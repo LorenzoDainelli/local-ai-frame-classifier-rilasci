@@ -252,7 +252,7 @@ class Travaso:
             if principale is None:
                 continue
 
-            impronta_mini = f"mini:{principale.impronta}"
+            impronta_mini = impronta_della_miniatura(principale.impronta, principale.e_video)
             if impronta_mini not in miniature:
                 miniature[impronta_mini] = Compito(
                     posto=_posto(riuso, presi, _per_il_riuso("miniatura", impronta_mini),
@@ -674,6 +674,12 @@ def _riusabili(gia: dict) -> dict[str, str]:
         if formato.e_a_caso(posto) and riga["impronta"]:
             riuso.setdefault(_per_il_riuso(riga["genere"], riga["impronta"]), posto)
     return riuso
+
+
+def impronta_della_miniatura(impronta: str, e_video: bool) -> str:
+    if e_video:
+        return f"mini:{impronta}:colori"
+    return f"mini:{impronta}"
 
 
 def _per_il_riuso(genere: str, impronta: str) -> str:

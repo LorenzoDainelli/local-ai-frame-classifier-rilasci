@@ -26,7 +26,8 @@ def _video_hdr(dove: Path, segnale: tuple[float, float, float], trasferimento: i
     with av.open(str(dove), "w") as fuori:
         traccia = fuori.add_stream("libx265", rate=30)
         traccia.width, traccia.height, traccia.pix_fmt = larghezza, altezza, "yuv420p10le"
-        traccia.options = {"x265-params": f"log-level=error:colorprim=bt2020:transfer={nome}"
+        traccia.options = {"x265-params": f"log-level=error:bframes=0:frame-threads=1"
+                                          f":colorprim=bt2020:transfer={nome}"
                                           ":colormatrix=bt2020nc"}
         traccia.codec_context.color_primaries = colori_video.BT2020
         traccia.codec_context.color_trc = trasferimento
@@ -102,8 +103,9 @@ def test_i_video_normali_tengono_i_loro_colori(tmp_path):
     with av.open(str(originale), "w") as fuori:
         traccia = fuori.add_stream("libx265", rate=30)
         traccia.width, traccia.height, traccia.pix_fmt = 192, 108, "yuv420p"
-        traccia.options = {"x265-params": "log-level=error"}
-        for colore_709, numero in (((200, 40, 40), 0), ((200, 40, 40), 1)):
+        traccia.options = {"x265-params": "log-level=error:bframes=0:frame-threads=1"}
+        for numero in range(3):
+            colore_709 = (200, 40, 40)
             quadro = np.zeros((108, 192, 3), np.uint8)
             quadro[...] = colore_709
             fotogramma = colori_video.rgb_in_yuv(av, quadro, numero, None)
@@ -159,3 +161,12 @@ def test_la_migrazione_toglie_le_copertine_dei_video():
                             [(1, "video", "a"), (2, "immagine", "b")])
     migrazioni._versione_94(connessione)
     assert dict(connessione.execute("SELECT id, miniatura FROM file_media")) == {1: None, 2: "b"}
+
+
+def test_la_miniatura_del_video_sul_telefono_si_rifa_coi_colori_veri():
+    from officina.telefono import costruzione
+    foto = costruzione.impronta_della_miniatura("abc", False)
+    video = costruzione.impronta_della_miniatura("abc", True)
+    assert foto == "mini:abc"
+    assert video != foto
+    assert costruzione._per_il_riuso("miniatura", video) != costruzione._per_il_riuso("miniatura", foto)
