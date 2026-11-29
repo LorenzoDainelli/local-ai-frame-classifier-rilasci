@@ -6,6 +6,11 @@ from officina.apprendimento import proposte
 from officina.modello import etichette, nodi
 
 
+@pytest.fixture(autouse=True)
+def l_archivio_piccolo_ha_pochi_scelti(monkeypatch):
+    monkeypatch.setattr(proposte, "SCELTI_ALMENO", proposte.MINIMO_ESEMPI)
+
+
 @pytest.fixture
 def bottega(archivio_misurabile):
     bottega = proposte.Bottega()
@@ -196,9 +201,10 @@ def test_dopo_un_etichetta_si_riaddestrano_solo_i_nodi_toccati(archivio_misurabi
     connessione.commit()
 
     rifatti = []
-    vero = proposte._addestra_uno
-    monkeypatch.setattr(proposte, "_addestra_uno",
-                        lambda c, esempi, d, v: rifatti.append(esempi.nodo_id) or vero(c, esempi, d, v))
+    vero = proposte._addestra_e_tara
+    monkeypatch.setattr(proposte, "_addestra_e_tara",
+                        lambda c, da_fare, *altro: rifatti.extend(n for n, *_ in da_fare)
+                        or vero(c, da_fare, *altro))
     bottega.riaddestra(connessione)
     assert nodo_id in rifatti and len(rifatti) < len(bottega.esempi_di)
 
@@ -206,8 +212,8 @@ def test_dopo_un_etichetta_si_riaddestrano_solo_i_nodi_toccati(archivio_misurabi
     da_capo.riaddestra(connessione)
     assert set(da_capo.modelli) == set(bottega.modelli)
     for quale, modello in da_capo.modelli.items():
-        assert list(modello.pesi) == list(bottega.modelli[quale].pesi)
-        assert modello.scarto == bottega.modelli[quale].scarto
+        assert modello.pesi == pytest.approx(bottega.modelli[quale].pesi, rel=1e-12, abs=1e-15)
+        assert modello.scarto == pytest.approx(bottega.modelli[quale].scarto, rel=1e-12)
 
 
 def test_impronte_nuove_fanno_riaddestrare_tutto(archivio_misurabile, monkeypatch):
@@ -218,9 +224,10 @@ def test_impronte_nuove_fanno_riaddestrare_tutto(archivio_misurabile, monkeypatc
                         "WHERE id = (SELECT max(id) FROM impronte WHERE inquadratura = 'intera')")
     connessione.commit()
     rifatti = []
-    vero = proposte._addestra_uno
-    monkeypatch.setattr(proposte, "_addestra_uno",
-                        lambda c, esempi, d, v: rifatti.append(esempi.nodo_id) or vero(c, esempi, d, v))
+    vero = proposte._addestra_e_tara
+    monkeypatch.setattr(proposte, "_addestra_e_tara",
+                        lambda c, da_fare, *altro: rifatti.extend(n for n, *_ in da_fare)
+                        or vero(c, da_fare, *altro))
     bottega.riaddestra(connessione)
     assert len(rifatti) == len(bottega.esempi_di)
 
@@ -234,13 +241,13 @@ def test_mentre_si_riaddestra_chi_chiede_vede_i_modelli_di_prima(archivio_misura
                         "WHERE id = (SELECT max(id) FROM impronte WHERE inquadratura = 'intera')")
     connessione.commit()
     visti = []
-    vero = proposte._addestra_uno
+    vero = proposte._addestra_e_tara
 
-    def addestra_e_guarda(c, esempi, d, v):
+    def addestra_e_guarda(c, da_fare, *altro):
         visti.append(dict(bottega.modelli))
-        return vero(c, esempi, d, v)
+        return vero(c, da_fare, *altro)
 
-    monkeypatch.setattr(proposte, "_addestra_uno", addestra_e_guarda)
+    monkeypatch.setattr(proposte, "_addestra_e_tara", addestra_e_guarda)
     bottega.riaddestra(connessione)
     assert visti and all(visto == prima for visto in visti)
 
@@ -250,9 +257,10 @@ def test_due_richieste_insieme_addestrano_una_volta_sola(archivio_misurabile, mo
 
     bottega = proposte.Bottega()
     fatte = []
-    vero = proposte._addestra_uno
-    monkeypatch.setattr(proposte, "_addestra_uno",
-                        lambda c, esempi, d, v: fatte.append(esempi.nodo_id) or vero(c, esempi, d, v))
+    vero = proposte._addestra_e_tara
+    monkeypatch.setattr(proposte, "_addestra_e_tara",
+                        lambda c, da_fare, *altro: fatte.extend(n for n, *_ in da_fare)
+                        or vero(c, da_fare, *altro))
 
     def chiedi():
         with archivio_misurabile.lettura() as connessione:

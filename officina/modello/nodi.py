@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from officina.archivio.database import adesso, inserisci, tutti, uno
 from officina.errori import OperazioneNonPermessa
 from officina.modello import cambiamenti
-from officina.modello import nomi, ripassi
+from officina.modello import nomi
 
 SEPARATORE = " › "
 
@@ -168,7 +168,6 @@ def crea(connessione: sqlite3.Connection, nome: str, genitore_id: int | None = N
         "INSERT INTO nodi (genitore_id, nome, criterio, creato_il) VALUES (?, ?, ?, ?)",
         genitore_id, nome, criterio, adesso(),
     )
-    ripassi.apri(connessione, nodo_id)
     cambiamenti.annota(connessione, "nodo", "creato", nodo_id=nodo_id, valore=nome)
     return nodo_id
 

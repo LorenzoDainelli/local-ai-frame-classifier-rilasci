@@ -66,8 +66,6 @@ def togli(connessione: sqlite3.Connection, scatto_id: int) -> dict:
         (riga["impronta"], riga["nome"], riga["percorso"], riga["dimensione"],
          riga["genere"], adesso()))
     connessione.execute("DELETE FROM storico_etichette WHERE scatto_id = ?", (scatto_id,))
-    connessione.execute("UPDATE ripassi SET ultimo_scatto_id = NULL "
-                        "WHERE ultimo_scatto_id = ?", (scatto_id,))
     connessione.execute("DELETE FROM sfide_togli WHERE file_id = ?", (riga["id"],))
     connessione.execute("DELETE FROM percorsi WHERE file_id = ?", (riga["id"],))
     connessione.execute("DELETE FROM file_media WHERE id = ?", (riga["id"],))

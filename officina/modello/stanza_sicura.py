@@ -13,7 +13,7 @@ from officina import registro
 from officina.archivio.database import tutti, uno
 from officina.modello import fiducia, luoghi
 
-GIUSTE_ALMENO = fiducia.GIUSTE_ALMENO
+GIUSTE_ALMENO = 0.67
 
 VICINI_DELL_ASPETTO = 7
 
@@ -330,11 +330,10 @@ def _conta(etichette: Etichette, prove: list[Prova], soglie: dict, accesi) -> Ta
     conto = Taratura(soglie=soglie, accesi=tuple(accesi), prove=len(prove))
     for prova in prove:
         stanza, _ = decidi(prova.risposte, soglie, accesi)
-        proposto = prova.casa if stanza is None else stanza
         if stanza is not None:
             conto.stanze += 1
             conto.giuste += stanza in prova.verita
-        conto.sbagli_ora += not non_sbaglia(etichette, proposto, prova.verita)
+            conto.sbagli_ora += stanza not in prova.verita
         conto.sbagli_prima += not non_sbaglia(etichette, prova.prima, prova.verita)
         conto.giuste_prima += prova.prima in prova.verita
     return conto
@@ -441,13 +440,10 @@ def scegli(connessione: sqlite3.Connection, scatto, voti: Counter,
     }
     stanza, chi = decidi(risposte, taratura.soglie, taratura.accesi)
     if stanza is None:
-        return {"posto_id": casa, "da": "gps",
-                "perche": "il GPS è vicino a scatti di stanze diverse di questo luogo: "
-                          "la stanza non è sicura, scegli tu"}
+        return {"niente": True}
     parole = {"gps": "quasi tutti gli scatti vicini col GPS",
               "vicini": "lo scatto fatto poco prima o dopo",
               "aspetto": "l'aspetto della foto"}
     return {"posto_id": stanza, "da": "gps",
-            "perche": (f"il GPS porta qui intorno e {' e '.join(parole[n] for n in chi)} "
-                       f"indica questa stanza: con le tue etichette questo modo ha "
-                       f"indovinato {taratura.giuste} volte su {taratura.stanze}")}
+            "perche": f"il GPS porta qui intorno e {' e '.join(parole[n] for n in chi)} "
+                      "indica questa stanza"}

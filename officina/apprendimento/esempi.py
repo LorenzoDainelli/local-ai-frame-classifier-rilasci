@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from officina.archivio.database import tutti, uno
 from officina.modello import nodi
@@ -15,6 +15,7 @@ class Esempi:
     no: list[int]
     no_regalati: int = 0
     no_dedotti: int = 0
+    scelti_qui: int = field(default=0, compare=False)
 
     @property
     def scatti(self) -> list[int]:
@@ -80,7 +81,10 @@ def di_nodo(connessione: sqlite3.Connection, nodo_id: int,
                 gia.add(scatto_id)
                 dedotti += 1
 
-    return Esempi(nodo_id, si, sorted(no), regalati, dedotti)
+    scelti_qui = int(uno(connessione,
+                         "SELECT count(DISTINCT scatto_id) AS q FROM etichette "
+                         "WHERE nodo_id = ? AND stato = 'si'", nodo_id)["q"])
+    return Esempi(nodo_id, si, sorted(no), regalati, dedotti, scelti_qui)
 
 
 def _dai_fratelli_esclusivi(connessione: sqlite3.Connection,
@@ -121,6 +125,7 @@ def nodi_con_esempi(connessione: sqlite3.Connection,
     for nodo_id in sorted(n for n, dati in forma.items() if dati["stato"] == "attivo"):
         esempi = _esempi_in_memoria(nodo_id, forma, del_ramo, suoi_no,
                                     diretti if con_dedotti else None, finiti)
+        esempi.scelti_qui = len(diretti.get(nodo_id, ()))
         if esempi.quanti >= minimo and esempi.si:
             fuori.append((nodo_id, esempi))
     return fuori

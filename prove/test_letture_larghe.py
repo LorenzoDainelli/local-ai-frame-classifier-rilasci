@@ -28,22 +28,17 @@ PERDONATE = {
         "cento del posto per guadagnarne trentacinque. Prezzo sbagliato "
         "accanto a quello della migrazione 22, che per otto MB e mezzo ne ha "
         "guadagnati quattrocentosettanta. La scelta è di non pagarlo."),
-    "scatti": (5,
-        "Cinque domande. La terza è larga davvero: quanti scatti non sono "
+    "scatti": (4,
+        "Quattro domande. La seconda è larga davvero: quanti scatti non sono "
         "finiti, cioè senza tipologia, senza persone o senza luogo. Per "
         "saperlo bisogna guardarli tutti, e il numero sta in alto in "
         "Etichetta e in Luoghi. Si tiene in memoria finché l'archivio non "
         "cambia, come il conto degli scatti senza etichetta.\n"
-        "Le altre due sembrano larghe e non lo sono.\n"
-        "La prima è «qual è il primo scatto in archivio», sulla schermata "
-        "di benvenuto: cammina sulla chiave primaria e si ferma al primo che "
-        "trova. Il piano dice SCAN perché non sa quando si fermerà, ma non "
-        "c'è nessuna tavola d'appoggio e l'ordine è quello della chiave.\n"
-        "La seconda è «quali scatti hai già deciso tu», e serve ai ripassi: "
-        "si legge una volta e poi si risponde per ogni nodo con una ricerca "
-        "binaria, invece di rifare la domanda per ognuno. È la stessa scelta "
-        "già fatta per le etichette, e per lo stesso motivo. Gira solo "
-        "quando c'è almeno un ripasso aperto.\n"
+        "La prima sembra larga e non lo è: è «qual è il primo scatto in "
+        "archivio», sulla schermata di benvenuto. Cammina sulla chiave "
+        "primaria e si ferma al primo che trova. Il piano dice SCAN perché "
+        "non sa quando si fermerà, ma non c'è nessuna tavola d'appoggio e "
+        "l'ordine è quello della chiave.\n"
         "Le ultime due sono di «Tempo e mappa», e sono larghe davvero: le "
         "barrette dei mesi contano tutti gli scatti con la data, e i punti "
         "della mappa leggono tutte le posizioni per raggrupparle. Su "
@@ -245,7 +240,7 @@ RACCOLTE = {
         "scrittura da lì in avanti.",
 }
 
-QUANTE_NON_SI_LEGGONO = 87
+QUANTE_NON_SI_LEGGONO = 83
 
 
 def test_nessuna_lettura_larga_nuova_nei_sorgenti():

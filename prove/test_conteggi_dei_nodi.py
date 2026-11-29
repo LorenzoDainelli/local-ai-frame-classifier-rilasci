@@ -245,30 +245,6 @@ def test_i_numeri_dei_nodi_non_costano_una_domanda_per_nodo(albero_e_foto):
         f"{piccolo} domande per una colonna di filtri sono già troppe")
 
 
-def test_le_righe_del_ripasso_non_costano_una_domanda_per_domanda(albero_e_foto):
-    from officina.modello import etichette, ripassi
-
-    archivio, tutti_i_nodi = albero_e_foto
-    with archivio.lettura() as c:
-        uno_scatto = uno_qualunque(c)
-    with archivio.scrittura() as c:
-        etichette.metti(c, uno_scatto, tutti_i_nodi[0], "si")
-
-    with archivio.lettura() as c:
-        piccolo = _quante_domande(c, lambda: ripassi.da_chiedere(c))
-
-    with archivio.scrittura() as c:
-        for n in range(len(tutti_i_nodi) * 3):
-            nodi.crea(c, "altro_nodo_%d" % n)
-
-    with archivio.lettura() as c:
-        grande = _quante_domande(c, lambda: ripassi.da_chiedere(c))
-
-    assert grande <= piccolo + 1, (
-        f"con quattro volte le domande aperte il ripasso ne fa {grande} "
-        f"invece di {piccolo}: sta tornando a chiederne una per nodo")
-
-
 def uno_qualunque(connessione) -> int:
     from officina.archivio.database import uno
 

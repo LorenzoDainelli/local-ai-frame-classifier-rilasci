@@ -125,6 +125,9 @@ def _parti_in_ordine(connessione: sqlite3.Connection, bottega, scatto_id: int,
 
 
 def _perche_niente_proposte(connessione: sqlite3.Connection, bottega) -> str:
+    if not bottega.pronta:
+        return ("Sto preparando le proposte: il programma si mette alla prova sulle tue "
+                "etichette. Arrivano tra poco, intanto puoi etichettare.")
     if not bottega.descrittore:
         return ("Nessuna impronta calcolata: finché non ci sono, il programma "
                 "non ha niente su cui basarsi. Si fanno con «impronte».")

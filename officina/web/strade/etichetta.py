@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse
 from officina.archivio import accesso
 from officina.corpi import chi_e
 from officina.errori import ErroreOfficina
-from officina.modello import etichette, nodi, ripassi, persone, scatti
+from officina.modello import etichette, nodi, persone, scatti
 from officina.modello import posti as posti_mod
 from officina.web import etichettatura, lavori, sosta, vista
 
@@ -47,8 +47,6 @@ def pagina_officina(richiesta: Request, scatto: int | None = None):
         luoghi_piatti = [{"id": r["id"], "nome": r["nome"], "genitore": r["genitore_id"]}
                          for r in posti_mod.attivi(connessione)]
         tutte_le_persone = _persone_per_la_pagina(connessione)
-        domande = ripassi.da_chiedere(connessione)
-        gia_passati = ripassi.quanti_gia_passati(connessione)
 
     return base.pagine.TemplateResponse(richiesta, "officina.html", {
         **base.comune(richiesta, "officina"),
@@ -66,8 +64,6 @@ def pagina_officina(richiesta: Request, scatto: int | None = None):
             "nodi": albero_intero,
             "filtro": vista.parametri_da_filtro(filtro),
             "quanti": quanti,
-            "ripassi": domande,
-            "gia_passati": gia_passati,
             "luoghi": luoghi_piatti,
             "persone": tutte_le_persone,
         }),
@@ -250,45 +246,6 @@ def api_persona_a_mano(scatto_id: int = Form(...), persona_id: int = Form(...),
             persone.metti_a_mano(connessione, scatto_id, persona_id)
             posti_mod.nessuna_persona(connessione, scatto_id, False)
     return {"fatto": True}
-
-
-@strada.get("/api/ripassi")
-def api_ripassi():
-    with accesso.aperto().lettura() as connessione:
-        return {"domande": ripassi.da_chiedere(connessione),
-                "gia_passati": ripassi.quanti_gia_passati(connessione)}
-
-
-@strada.post("/api/ripasso/accetta")
-def api_ripasso_accetta(nodo_id: int = Form(...)):
-    with accesso.aperto().scrittura() as connessione:
-        primo = ripassi.accetta(connessione, nodo_id)
-        restano = ripassi.quanti_restano(connessione, nodo_id)
-    return {"scatto_id": primo, "restano": restano}
-
-
-@strada.post("/api/ripasso/rifiuta")
-def api_ripasso_rifiuta(nodo_id: int = Form(...)):
-    with accesso.aperto().scrittura() as connessione:
-        ripassi.rifiuta(connessione, nodo_id)
-    return {"fatto": True}
-
-
-@strada.post("/api/ripasso/abbandona")
-def api_ripasso_abbandona(nodo_id: int = Form(...)):
-    with accesso.aperto().scrittura() as connessione:
-        ripassi.abbandona(connessione, nodo_id)
-        restano = ripassi.quanti_restano(connessione, nodo_id)
-    return {"restano": restano}
-
-
-@strada.post("/api/ripasso/avanti")
-def api_ripasso_avanti(nodo_id: int = Form(...), scatto_id: int = Form(...)):
-    with accesso.aperto().scrittura() as connessione:
-        ripassi.segna(connessione, nodo_id, scatto_id)
-        dopo = ripassi.prossimo(connessione, nodo_id)
-        restano = ripassi.quanti_restano(connessione, nodo_id)
-    return {"scatto_id": dopo, "restano": restano}
 
 
 @strada.get("/api/nodi")

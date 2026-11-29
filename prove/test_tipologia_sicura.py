@@ -72,7 +72,7 @@ def test_propone_solo_i_nodi_che_superano_la_prova(archivio):
         assert bottega.tarature[p["piccolo"]].soglia is None
         dette = {x.nodo_id: x for x in bottega.per_scatto(c, p["nuovo_grande"], quante=9)}
         assert dette[p["grande"]].ci_crede
-        assert "volte su" in dette[p["grande"]].perche
+        assert "volte su" not in dette[p["grande"]].perche
         assert not any(x.ci_crede for x in dette.values() if x.nodo_id == p["piccolo"])
         strane = bottega.per_scatto(c, p["nuovo_strano"], quante=9)
         assert not any(x.ci_crede and x.nodo_id == p["piccolo"] for x in strane)
@@ -108,3 +108,27 @@ def test_in_sottofondo_chi_chiede_non_aspetta(archivio):
         assert not bottega.scaduta(c)
     assert bottega.modelli is not prima
     assert p["nuovo_grande"] in bottega.esempi_di[p["grande"]].si
+
+
+def test_propone_solo_i_nodi_che_scegli_tu(archivio):
+    p = _albero(archivio)
+    with archivio.scrittura() as c:
+        sopra = nodi.crea(c, "Sopra")
+        sotto = nodi.crea(c, "Sotto", sopra)
+        scatti = [r[0] for r in c.execute(
+            "SELECT scatto_id FROM etichette WHERE nodo_id = ? ORDER BY scatto_id", (p["grande"],))]
+        for scatto in scatti[:20]:
+            etichette.metti(c, scatto, sotto, "si", "utente")
+        for scatto in scatti[20:20 + proposte.SCELTI_ALMENO - 1]:
+            etichette.metti(c, scatto, sopra, "si", "utente")
+    bottega = proposte.Bottega()
+    with archivio.lettura() as c:
+        bottega.riaddestra(c)
+    assert p["radice"] not in bottega.modelli
+    assert sopra not in bottega.modelli
+    assert sotto in bottega.modelli and p["grande"] in bottega.modelli
+    with archivio.scrittura() as c:
+        etichette.metti(c, scatti[40], sopra, "si", "utente")
+    with archivio.lettura() as c:
+        bottega.riaddestra(c)
+    assert sopra in bottega.modelli

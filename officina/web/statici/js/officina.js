@@ -76,11 +76,9 @@ const st = {
     aperti: new Set(leggi("eti-aperti", [])),
     parte: 0,
     apertiDi: { 0: null, 2: new Set(leggi("eti-aperti-luoghi", [])) },
-    recentiDi: { 0: null, 2: leggi("eti-recenti-luoghi", []) },
     persone: dati.persone || [],
     cursore: 0,
     vista: { x: 20, y: 20, k: 1 },
-    recenti: leggi("eti-recenti", []),
     appunti: {},
     info: false,
     tutte: false,
@@ -90,9 +88,6 @@ const st = {
     giro: 0,
     sessione: 0,
     ordine: new Map(),
-    domande: dati.ripassi || [],
-    ripasso: null,
-    primaDelRipasso: null,
     perche: null,
     live: false,
     fotogramma: 0,
@@ -172,11 +167,6 @@ function battito(id) {
     setTimeout(() => pulsanti.delete(id), 400);
 }
 
-function ricordaRecente(id) {
-    st.recenti = [id, ...st.recenti.filter((x) => x !== id)].slice(0, 20);
-    ricorda(st.parte === 2 ? "eti-recenti-luoghi" : "eti-recenti", st.recenti);
-}
-
 function prendiLeTre(risposta) {
     if (!risposta || !st.pezzo) return;
     if (risposta.tre) st.pezzo.tre = risposta.tre;
@@ -194,7 +184,6 @@ function mettiLuogo(id, via) {
             : proposte(2).find((x) => x.posto_id === id);
         if (!voce) return;
         st.pezzo.luoghi = [...(st.pezzo.luoghi || []), { posto_id: id, nome: voce.nome, percorso: voce.percorso || "" }];
-        if (n) ricordaRecente(id);
     }
     st.pezzo.tre = { ...(st.pezzo.tre || {}), luogo: !!(st.pezzo.luoghi || []).length, non_so: false };
     battito(id);
@@ -222,7 +211,6 @@ function metti(id, parte = st.parte) {
     st.pezzo.confermate = [...(st.pezzo.confermate || []), { nodo_id: id, nome: n ? n.nome : voce.nome, percorso: via, mia: true }];
     st.ordine.set(scattoId, [...(st.ordine.get(scattoId) || []).filter((x) => x !== id), id]);
     st.sessione += 1;
-    if (st.parte === 0) ricordaRecente(id);
     st.pezzo.tre = { ...(st.pezzo.tre || {}), tipologia: true };
     battito(id);
     disegnaTutto();
@@ -416,15 +404,6 @@ function apriFinoA(id) {
     ricorda(st.parte === 2 ? "eti-aperti-luoghi" : "eti-aperti", [...st.aperti]);
 }
 
-function disegnaRecenti() {
-    const validi = st.recenti.filter((id) => nodo(id));
-    $("recenti").innerHTML = '<span class="tit">Recenti</span>' + (validi.length
-        ? validi.map((id) => `<button type="button" data-recente="${id}" ` +
-            `title="${scampa(percorso(nodo(id)).map((n) => n.nome).join(" › "))}">` +
-            `${scampa(nomeCorto(id).join(" › "))}</button>`).join("")
-        : '<span class="vuote">i nodi che clicchi compaiono qui</span>');
-}
-
 function testoPillola(id, riserva) {
     const via = nodo(id) ? nomeCorto(id) : [riserva || "?"];
     return via.length > 1
@@ -589,7 +568,7 @@ function disegnaPillole() {
 
 function disegnaTutto() {
     if (st.parte === 1) disegnaGente();
-    else { disegnaAlbero(); disegnaRecenti(); }
+    else disegnaAlbero();
     disegnaPillole();
     disegnaLeTre();
 }
@@ -668,7 +647,6 @@ function cambiaParte(parte) {
     if (parte === st.parte) return;
     if (st.parte !== 1) {
         st.apertiDi[st.parte] = st.aperti;
-        st.recentiDi[st.parte] = st.recenti;
     }
     st.parte = parte;
     $("cerca").value = "";
@@ -676,11 +654,9 @@ function cambiaParte(parte) {
     $("cerca").placeholder = ["Cerca un nodo…", "Cerca una persona…", "Cerca un luogo…"][parte];
     $("gente").hidden = parte !== 1;
     $("tela").hidden = parte === 1;
-    $("recenti").hidden = parte === 1;
     if (parte !== 1) {
         indice = indici[parte];
         st.aperti = st.apertiDi[parte];
-        st.recenti = st.recentiDi[parte];
         st.cursore = 0;
     }
     $("luoghi-vuoti").hidden = !(parte === 2 && !indici[2].size);
@@ -1123,7 +1099,7 @@ async function vaiA(scattoId, verso = 0, fresco = false) {
         const pezzo = await prendiDalServer(scattoId);
         if (giro !== st.giro) return;
         mostra(pezzo, verso);
-        if (!st.ripasso) mandaModulo(`/api/officina/${scattoId}/qui`, { gruppo: st.filtro.gruppo || "" }).catch(() => {});
+        mandaModulo(`/api/officina/${scattoId}/qui`, { gruppo: st.filtro.gruppo || "" }).catch(() => {});
         preparaVicini();
     } catch (errore) {
         if (giro === st.giro) segnala(errore.message);
@@ -1139,14 +1115,12 @@ function avanti() {
             return;
         }
     }
-    if (st.ripasso) { avantiNelRipasso(); return; }
     const dove = st.pezzo && st.pezzo.vicini;
     if (dove && dove.dopo) vaiA(dove.dopo, 1);
     else avviso("Finiti: non ci sono altri scatti");
 }
 
 function indietro() {
-    if (st.ripasso) { avviso("Nel ripasso si va solo avanti"); return; }
     const dove = st.pezzo && st.pezzo.vicini;
     if (dove && dove.prima) vaiA(dove.prima, -1);
     else avviso("Sei al primo scatto");
@@ -1342,100 +1316,6 @@ async function persona(personaId, come) {
     }
 }
 
-function disegnaRipasso() {
-    const dove = $("ripasso");
-    if (st.ripasso) {
-        dove.hidden = false;
-        dove.innerHTML = `<span>Ripasso di <b>${scampa(st.ripasso.nome)}</b>: ne restano <span class="numeri">${st.ripasso.restano}</span></span>` +
-            '<button class="tasto-comando nudo minuscolo" type="button" data-ripasso="esci">esci</button>';
-        return;
-    }
-    const voce = st.domande[0];
-    if (!voce) { dove.hidden = true; dove.innerHTML = ""; return; }
-    const ripreso = voce.stato === "in_corso" || voce.rivisti > 0;
-    dove.hidden = false;
-    dove.innerHTML = `<span><b>${scampa(voce.nome)}</b> ` +
-        (ripreso ? "è un ripasso lasciato a metà"
-            : voce.restano === 1 ? "è nuova: rivedi lo scatto già passato?"
-                : `è nuova: rivedi i <span class="numeri">${voce.restano}</span> scatti già passati?`) +
-        "</span>" +
-        `<button class="tasto-comando principale minuscolo" type="button" data-ripasso="si">${ripreso ? "riprendi" : "sì"}</button>` +
-        '<button class="tasto-comando nudo minuscolo" type="button" data-ripasso="no">no</button>';
-}
-
-async function aggiornaDomande() {
-    try {
-        const risposta = await chiedi("/api/ripassi");
-        st.domande = risposta.domande || [];
-    } catch (errore) {
-        st.domande = [];
-    }
-    if (st.ripasso) {
-        const ancora = st.domande.find((v) => v.nodo_id === st.ripasso.nodo_id);
-        if (ancora) st.ripasso.restano = ancora.restano;
-        else { st.ripasso = null; tornaDalRipasso(); }
-    }
-    disegnaRipasso();
-}
-
-function tornaDalRipasso() {
-    const dove = st.primaDelRipasso;
-    st.primaDelRipasso = null;
-    if (dove !== null && dove !== undefined && (!st.pezzo || st.pezzo.scatto.id !== dove)) vaiA(dove);
-}
-
-async function ripasso(come) {
-    try {
-        if (come === "esci") {
-            const voce = st.ripasso;
-            st.ripasso = null;
-            if (voce) await mandaModulo("/api/ripasso/abbandona", { nodo_id: voce.nodo_id });
-            await aggiornaDomande();
-            tornaDalRipasso();
-            return;
-        }
-        const voce = st.domande[0];
-        if (!voce) return;
-        if (come === "no") {
-            await mandaModulo("/api/ripasso/rifiuta", { nodo_id: voce.nodo_id });
-            st.domande = st.domande.filter((v) => v.nodo_id !== voce.nodo_id);
-            disegnaRipasso();
-            return;
-        }
-        const risposta = await mandaModulo("/api/ripasso/accetta", { nodo_id: voce.nodo_id });
-        if (risposta.scatto_id === null || risposta.scatto_id === undefined) {
-            avviso("Non c'è più niente da rivedere");
-            await aggiornaDomande();
-            return;
-        }
-        st.primaDelRipasso = st.pezzo ? st.pezzo.scatto.id : null;
-        st.ripasso = { nodo_id: voce.nodo_id, nome: voce.nome, restano: risposta.restano };
-        disegnaRipasso();
-        await vaiA(risposta.scatto_id, 1);
-    } catch (errore) {
-        avviso(errore.message);
-    }
-}
-
-async function avantiNelRipasso() {
-    const voce = st.ripasso;
-    try {
-        const risposta = await mandaModulo("/api/ripasso/avanti", { nodo_id: voce.nodo_id, scatto_id: st.pezzo.scatto.id });
-        voce.restano = risposta.restano;
-        if (risposta.scatto_id === null || risposta.scatto_id === undefined) {
-            st.ripasso = null;
-            avviso("Ripasso finito");
-            await aggiornaDomande();
-            tornaDalRipasso();
-            return;
-        }
-        disegnaRipasso();
-        await vaiA(risposta.scatto_id, 1);
-    } catch (errore) {
-        avviso(errore.message);
-    }
-}
-
 function intero(si) {
     st.intero = si;
     document.body.classList.toggle("et-intero", si);
@@ -1475,7 +1355,7 @@ function scampa(testo) {
 let trascinato = false;
 
 document.addEventListener("click", (evento) => {
-    const t = evento.target.closest("[data-nodo],[data-piu],[data-recente],[data-pmio],[data-pia],[data-altre],[data-ris],[data-quadro],[data-persona],[data-togli-persona],[data-ripasso],[data-parte],[data-gente],[data-nessuna],[data-nonso],[data-corpo],[data-disegna]");
+    const t = evento.target.closest("[data-nodo],[data-piu],[data-pmio],[data-pia],[data-altre],[data-ris],[data-quadro],[data-persona],[data-togli-persona],[data-parte],[data-gente],[data-nessuna],[data-nonso],[data-corpo],[data-disegna]");
     if (!t) return;
     if (trascinato && t.closest("#tela")) return;
     const d = t.dataset;
@@ -1487,7 +1367,6 @@ document.addEventListener("click", (evento) => {
         else if (sceglibile(n) && !sulRamo) giraEtichetta(n.id);
         else aCursore(n.id);
     } else if (d.piu) nuovoNodo(Number(d.piu));
-    else if (d.recente) { const id = Number(d.recente); apriFinoA(id); metti(id); }
     else if (d.disegna) disegnaSagoma(Number(d.disegna));
     else if (d.pmio) togli(Number(d.pmio), d.di !== undefined ? Number(d.di) : st.parte);
     else if (d.pia) metti(Number(d.pia), d.di !== undefined ? Number(d.di) : st.parte);
@@ -1505,7 +1384,6 @@ document.addEventListener("click", (evento) => {
         disegnaStriscia();
     } else if (d.persona) persona(Number(d.persona), "metti");
     else if (d.togliPersona) persona(Number(d.togliPersona), "togli");
-    else if (d.ripasso) ripasso(d.ripasso);
 });
 
 document.addEventListener("mouseover", (evento) => {
@@ -1821,13 +1699,10 @@ caricaNodi(dati.luoghi, indici[2]);
 indice = indici[2];
 if (!st.apertiDi[2].size) radici().forEach((id) => st.apertiDi[2].add(id));
 [...st.apertiDi[2]].forEach((id) => { if (!nodo(id)) st.apertiDi[2].delete(id); });
-st.recentiDi[2] = st.recentiDi[2].filter((id) => nodo(id));
 indice = indici[0];
 if (!st.aperti.size) radici().forEach((id) => st.aperti.add(id));
 [...st.aperti].forEach((id) => { if (!nodo(id)) st.aperti.delete(id); });
-st.recenti = st.recenti.filter((id) => nodo(id));
 disegnaTutto();
-disegnaRipasso();
 if (dati.partenza) {
     try {
         mostra(dati.partenza);

@@ -132,16 +132,16 @@ def test_pochi_pezzi_non_cambiano_il_modello(archivio_misurabile, monkeypatch):
     _metti_sagome(archivio, nodo_id, scatti[:proposte.MINIMO_ESEMPI - 1])
     pezzi.Pezzi(archivio, "disegnato").esegui()
     chiamate = []
-    vero = proposte._addestra_uno
+    vero = proposte._addestra_e_tara
 
-    def conta(*argomenti):
-        chiamate.append(len(argomenti))
-        return vero(*argomenti)
+    def conta(connessione, da_fare, *altro):
+        chiamate.extend(len(pezzi) + len(contrari) for _, _, pezzi, contrari in da_fare)
+        return vero(connessione, da_fare, *altro)
 
-    monkeypatch.setattr(proposte, "_addestra_uno", conta)
+    monkeypatch.setattr(proposte, "_addestra_e_tara", conta)
     with archivio.lettura() as connessione:
         proposte.Bottega("disegnato").riaddestra(connessione)
-    assert chiamate and set(chiamate) == {4}
+    assert chiamate and set(chiamate) == {0}
 
 
 @pytest.mark.parametrize("quanti", [1])
@@ -177,14 +177,14 @@ def test_i_pezzi_degli_altri_nodi_insegnano_cosa_non_e(archivio_misurabile, monk
     loro = _metti_sagome(archivio, altro, fuori)
     pezzi.Pezzi(archivio, "disegnato").esegui()
     viste = []
-    vero = proposte._addestra_uno
+    vero = proposte._addestra_e_tara
 
-    def spia(connessione, gli_esempi, descrittore, versione, positivi=None, negativi=None):
-        if gli_esempi.nodo_id == nodo_id:
-            viste.append((len(positivi or []), len(negativi or [])))
-        return vero(connessione, gli_esempi, descrittore, versione, positivi, negativi)
+    def spia(connessione, da_fare, *altro):
+        viste.extend((len(positivi), len(negativi)) for quale, _, positivi, negativi in da_fare
+                     if quale == nodo_id)
+        return vero(connessione, da_fare, *altro)
 
-    monkeypatch.setattr(proposte, "_addestra_uno", spia)
+    monkeypatch.setattr(proposte, "_addestra_e_tara", spia)
     bottega = proposte.Bottega("disegnato")
     with archivio.lettura() as connessione:
         bottega.riaddestra(connessione)

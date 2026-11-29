@@ -29,7 +29,7 @@ NON_SI_GUARDA = (
 
 SI_PUO_SCRIVERE = tuple(re.compile(f"^{strada}$") for strada in (
     r"/api/etichetta", r"/api/cuore", r"/api/stella", r"/api/annulla",
-    r"/api/persona-a-mano", r"/api/ripasso/\w+", r"/api/nodi", r"/api/riaddestra",
+    r"/api/persona-a-mano", r"/api/nodi", r"/api/riaddestra",
     r"/api/persona-conferma", r"/api/nessuna-persona", r"/api/luogo", r"/api/non-so-dove",
     r"/api/luoghi", r"/luoghi/(nuovo|da-un-ramo|\d+/(nome|sposta|cestina|coordinate|dallo-scatto))",
     r"/scatto/\d+/(rimetti-in-coda|nota|fuori-archivio)",

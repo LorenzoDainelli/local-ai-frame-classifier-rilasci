@@ -134,7 +134,7 @@
 .pc-strip img { width: 52px; height: 52px; flex: none; object-fit: cover; border-radius: 7px; background: var(--pozzo); }
 
 .et-pagina { display: flex; flex-direction: column; min-height: 0; height: 100%; }
-.et-zona { display: flex; flex-direction: column; min-height: 0; height: 100%; overflow: hidden !important; }
+.et-principale { display: flex; flex-direction: column; min-height: 0; height: 100%; overflow: hidden !important; }
 .et-su { display: flex; align-items: center; gap: 10px; padding: 0 12px; min-height: 40px; border-bottom: 1px solid var(--linea); background: var(--laterale); font-size: 13px; flex: none; flex-wrap: nowrap; white-space: nowrap; min-width: 0; }
 .et-su > * { flex: none; }
 .et-su .ambito { margin: 0; flex: 0 1 auto; min-width: 0; }
@@ -147,9 +147,6 @@
 .et-indietro:hover { color: var(--ink); }
 .et-titolo { font-weight: 600; }
 .et-salvato { white-space: nowrap; margin-left: auto; padding-left: 4px; }
-.et-ripasso { display: flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; overflow: hidden; font-size: 12px; color: var(--attenuato); padding-left: 12px; border-left: 1px solid var(--linea); white-space: nowrap; }
-.et-ripasso .tasto-comando.minuscolo { height: 24px; min-height: 0; padding: 0 10px; font-size: 12px; border-radius: var(--raggio-controllo); }
-.et-ripasso[hidden] { display: none; }
 .et-corpo { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--sx, 75%) 6px minmax(0, 1fr); }
 .et-sinistra { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--laterale); }
 .et-su .et-cerca { flex: 0 1 200px; min-width: 100px; position: relative; }
@@ -160,11 +157,6 @@
 .et-risultati > div.su-di, .et-risultati > div:hover { background: var(--superficie-alta); }
 .et-risultati small { color: var(--tenue); display: block; font-size: 11px; }
 .et-risultati .vuoto { color: var(--tenue); cursor: default; }
-.et-recenti { display: flex; gap: 6px; padding: 0 12px 8px; overflow: hidden; white-space: nowrap; align-items: center; min-height: 26px; }
-.et-recenti .tit { color: var(--tenue); font-size: 11px; letter-spacing: var(--tracciato-maiuscolo); text-transform: uppercase; flex: none; }
-.et-recenti button { flex: none; background: transparent; border: 1px solid var(--linea-forte); border-radius: var(--raggio-pillola); padding: 2px 9px; font: inherit; font-size: 12px; cursor: pointer; color: var(--attenuato); }
-.et-recenti button:hover { border-color: var(--accento); color: var(--ink); }
-.et-recenti .vuote { color: var(--tenue); font-size: 12px; }
 .et-tela { flex: 1; position: relative; overflow: hidden; cursor: grab; border-top: 1px solid var(--linea); }
 .et-tela.trascina { cursor: grabbing; }
 .et-vuoto { position: absolute; left: 20px; top: 20px; }
@@ -288,7 +280,7 @@ body.et-intero .et-scena:hover .et-bottoni { opacity: 1; }
 .et-pillola.et-scappa.et-mio { border-style: solid; color: var(--su-accento); }
 .et-manca { margin: 0; }
 .et-manca.finito { color: var(--bene); }
-.et-tela[hidden], .et-recenti[hidden], .et-gente[hidden] { display: none !important; }
+.et-tela[hidden], .et-gente[hidden] { display: none !important; }
 .et-finestrina .et-copia-voce { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .et-sagome { position: absolute; z-index: 5; pointer-events: none; }
 .et-sagoma { position: absolute; border: 2px dashed var(--accento); border-radius: var(--raggio-controllo); transition: border-color var(--gesto) var(--uscita), box-shadow var(--gesto) var(--uscita); }

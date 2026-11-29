@@ -52,8 +52,8 @@ def test_l_etichetta_ha_tutti_i_pezzi_in_ogni_versione(cliente, quale):
     aspetto.imposta("lavoro", quale)
     pagina = cliente.get("/officina").text
     assert 'class="corpo et-pagina"' in pagina
-    for pezzo in ("tela", "mondo", "cerca", "risultati", "recenti", "bordo", "scena", "pillole",
-                  "striscia", "info", "persone-qui", "nota", "perche", "ripasso",
+    for pezzo in ("tela", "mondo", "cerca", "risultati", "bordo", "scena", "pillole",
+                  "striscia", "info", "persone-qui", "nota", "perche",
                   "b-cuore", "b-stella", "b-info", "b-intero", "conta", "salvato"):
         assert len(re.findall(rf'id="{pezzo}"', pagina)) == 1, (quale, pezzo)
     assert '<aside class="nav-a"' not in pagina

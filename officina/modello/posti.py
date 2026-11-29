@@ -406,6 +406,8 @@ def proposta(connessione: sqlite3.Connection, scatto_id: int,
                   lambda: _dai_vicini(connessione, scatto),
                   lambda: _dall_aspetto(connessione, scatto_id, bottega)):
         trovata = prova()
+        if trovata and trovata.get("niente"):
+            return None
         if trovata:
             riga = per_id(connessione, trovata["posto_id"])
             trovata["nome"] = riga["nome"]

@@ -19,7 +19,7 @@ ALTRI_DATABASE = frozenset({"sicuro"})
 
 PAGINE = (
     "/", "/api/griglia", "/scatto/1", "/miniatura/1", "/immagine/1",
-    "/officina", "/api/officina/1", "/api/persone/cerca?q=a", "/api/ripassi",
+    "/officina", "/api/officina/1", "/api/persone/cerca?q=a",
     "/api/nodi", "/importazione", "/api/importazione", "/elenchi",
     "/doppioni", "/api/doppioni", "/api/doppioni/gruppi", "/albero",
     "/api/albero/schermata", "/api/albero", "/api/albero/nodo/1",
@@ -50,7 +50,6 @@ COMANDI = (
     ("/api/cuore", {"scatto_id": 3, "acceso": 1}),
     ("/api/stella", {"scatto_id": 3, "acceso": 1}),
     ("/api/annulla", {}),
-    ("/api/ripasso/avanti", {"nodo_id": 1, "scatto_id": 3}),
     ("/api/albero/rinomina", {"nodo_id": 2, "nome": "rinominato"}),
     ("/api/albero/sposta", {"nodo_id": 2, "come": "radice"}),
     ("/api/albero/stato", {"nodo_id": 2, "stato": "congelato"}),

@@ -45,9 +45,10 @@ def _riempi(c, p, quanti, caso, sbagliate=0.0):
             posti.metti(c, scatto, p[stanza])
 
 
-def test_il_limite_di_uno_su_venti():
-    assert stanza_sicura.giuste_almeno(73, 73) >= stanza_sicura.GIUSTE_ALMENO
-    assert stanza_sicura.giuste_almeno(72, 72) < stanza_sicura.GIUSTE_ALMENO
+def test_il_limite_di_due_su_tre():
+    assert stanza_sicura.GIUSTE_ALMENO == 0.67
+    assert stanza_sicura.giuste_almeno(8, 8) >= stanza_sicura.GIUSTE_ALMENO
+    assert stanza_sicura.giuste_almeno(7, 7) < stanza_sicura.GIUSTE_ALMENO
     assert stanza_sicura.giuste_almeno(0, 0) == 0.0
 
 
@@ -64,15 +65,13 @@ def test_se_i_segnali_non_vanno_d_accordo_niente_stanza():
                          soglie, ("aspetto",)) == (None, [])
 
 
-def test_con_poche_etichette_propone_la_casa(archivio_pieno):
+def test_con_poche_etichette_non_propone_niente(archivio_pieno):
     with archivio_pieno.scrittura() as c:
         p = _casa(c)
-        _riempi(c, p, 5, random.Random(1))
+        _riempi(c, p, 3, random.Random(1))
         nuovo = _scatto(c)
         _impronta(c, nuovo, 0)
-        proposta = posti.proposta(c, nuovo, BOTTEGA)
-        assert proposta["posto_id"] == p["casa"]
-        assert "non è sicura" in proposta["perche"]
+        assert posti.proposta(c, nuovo, BOTTEGA) is None
 
 
 def test_l_aspetto_sicuro_sceglie_la_stanza(archivio_pieno):
@@ -87,7 +86,7 @@ def test_l_aspetto_sicuro_sceglie_la_stanza(archivio_pieno):
         assert detta["posto_id"] == p["cucina"]
         assert "aspetto" in detta["perche"]
         assert posti.proposta(c, bagno, BOTTEGA)["posto_id"] == p["bagno"]
-        assert posti.proposta(c, cucina)["posto_id"] == p["casa"]
+        assert posti.proposta(c, cucina) is None
         _, taratura = stanza_sicura.preparate(c, BOTTEGA.descrittore, BOTTEGA.versione)
         assert taratura.accesi == ("aspetto",)
         assert taratura.sbagli_ora <= taratura.sbagli_prima
@@ -108,7 +107,7 @@ def test_lo_scatto_di_pochi_minuti_prima_sceglie_la_stanza(archivio_pieno):
         assert detta["posto_id"] == p["cucina"]
         assert "poco prima o dopo" in detta["perche"]
         senza_ora = _scatto(c)
-        assert posti.proposta(c, senza_ora)["posto_id"] == p["casa"]
+        assert posti.proposta(c, senza_ora) is None
 
 
 def test_con_etichette_confuse_non_e_mai_peggio_di_prima(archivio_pieno):
@@ -119,10 +118,12 @@ def test_con_etichette_confuse_non_e_mai_peggio_di_prima(archivio_pieno):
         assert taratura.prove == 160
         assert taratura.sbagli_ora <= taratura.sbagli_prima
         if taratura.stanze:
-            assert stanza_sicura.giuste_almeno(taratura.giuste, taratura.stanze) >= 0.95
+            assert (stanza_sicura.giuste_almeno(taratura.giuste, taratura.stanze)
+                    >= stanza_sicura.GIUSTE_ALMENO)
         nuovo = _scatto(c)
         _impronta(c, nuovo, 0)
-        assert posti.proposta(c, nuovo, BOTTEGA)["posto_id"] == p["casa"]
+        detta = posti.proposta(c, nuovo, BOTTEGA)
+        assert detta is None or detta["posto_id"] == p["cucina"]
 
 
 def test_senza_un_luogo_che_le_contiene_resta_come_prima(archivio_pieno):

@@ -20,6 +20,7 @@ from officina.modello import fiducia, impronte as impronte_mod, nodi
 PREFERENZA = ("dinov3", "radio4", "siglip2", "disegnato")
 
 MINIMO_ESEMPI = 4
+SCELTI_ALMENO = 10
 
 VICINO = 0.55
 
@@ -81,9 +82,6 @@ class Proposta:
         else:
             frase = (f"Nessuno scatto confermato gli assomiglia da vicino: "
                      f"è un'ipotesi presa da {self.esempi} esempi.")
-        if self.ci_crede and self.taratura is not None:
-            frase += (f" Alla prova sulle tue etichette, quando l'ha proposto ha "
-                      f"indovinato {self.taratura.giuste} volte su {self.taratura.dette}.")
         return frase
 
     @property
@@ -147,7 +145,7 @@ class Bottega:
     def assicura(self, connessione: sqlite3.Connection) -> None:
         if not self.scaduta(connessione):
             return
-        if self.pronta and self._sottofondo is not None:
+        if self._sottofondo is not None:
             self._rifai_in_sottofondo()
             return
         with self._lucchetto:
@@ -208,11 +206,13 @@ class Bottega:
         esempi_di: dict[int, esempi_mod.Esempi] = {}
         luoghi_di: dict[int, dict[int, tuple[int, int]]] = {}
         saltati = 0
+        pronti: dict[int, tuple[classificatore.Modello | None, Taratura]] = {}
+        da_fare: list[tuple[int, esempi_mod.Esempi, list, list]] = []
 
         if descrittore:
             for nodo_id, gli_esempi in esempi_mod.nodi_con_esempi(
                     connessione, minimo=MINIMO_ESEMPI):
-                if len(gli_esempi.si) < MINIMO_ESEMPI:
+                if len(gli_esempi.si) < MINIMO_ESEMPI or gli_esempi.scelti_qui < SCELTI_ALMENO:
                     continue
                 esempi_di[nodo_id] = gli_esempi
                 luoghi_di[nodo_id] = _dove_stanno(connessione, gli_esempi)
@@ -220,21 +220,17 @@ class Bottega:
                                             versione)
                 pezzi_di[nodo_id] = tuple(sagoma_id for sagoma_id, _ in pezzi)
                 usati = (pezzi_di[nodo_id], tuple(sagoma_id for sagoma_id, _ in contrari))
+                usati_di[nodo_id] = usati
                 if (prima_esempi.get(nodo_id) == gli_esempi
                         and prima_pezzi.get(nodo_id) == usati
                         and nodo_id in prima_tarature):
-                    modello = prima_modelli.get(nodo_id)
-                    taratura = prima_tarature[nodo_id]
+                    pronti[nodo_id] = (prima_modelli.get(nodo_id), prima_tarature[nodo_id])
                 else:
-                    modello = (_addestra_uno(connessione, gli_esempi, descrittore, versione,
-                                             [valori for _, valori in pezzi],
-                                             [valori for _, valori in contrari]) if pezzi
-                               else _addestra_uno(connessione, gli_esempi, descrittore,
-                                                  versione))
-                    taratura = (_tara(connessione, gli_esempi, descrittore, versione,
-                                      pezzi, contrari, come, a_griglia)
-                                if modello is not None else Taratura(None))
-                usati_di[nodo_id] = usati
+                    da_fare.append((nodo_id, gli_esempi, pezzi, contrari))
+            pronti.update(_addestra_e_tara(connessione, da_fare, descrittore, versione,
+                                           come, a_griglia))
+            for nodo_id in esempi_di:
+                modello, taratura = pronti[nodo_id]
                 tarature[nodo_id] = taratura
                 if modello is None:
                     saltati += 1
@@ -461,35 +457,6 @@ def _pezzi_di(connessione: sqlite3.Connection, nodo_id: int, gli_esempi: esempi_
     return trovati, _a_passo(contrari, len(trovati))
 
 
-def _addestra_uno(connessione: sqlite3.Connection, gli_esempi: esempi_mod.Esempi,
-                  descrittore: str, versione: str,
-                  pezzi: list[bytes] | None = None,
-                  contrari: list[bytes] | None = None) -> classificatore.Modello | None:
-    elenco, dati = impronte_mod.passata(
-        connessione, descrittore, versione, "intera",
-        solo_scatti=gli_esempi.scatti)
-    if not elenco:
-        return None
-
-    dove = {scatto_id: indice for indice, scatto_id in enumerate(elenco)}
-    scelte, risposte = [], []
-    for scatto_id, risposta in zip(gli_esempi.scatti, gli_esempi.risposte, strict=True):
-        indice = dove.get(scatto_id)
-        if indice is not None:
-            scelte.append(dati[indice])
-            risposte.append(risposta)
-
-    if len(scelte) < MINIMO_ESEMPI or not any(risposte) or all(risposte):
-        return None
-    for valori in pezzi or []:
-        scelte.append(valori)
-        risposte.append(1)
-    for valori in contrari or []:
-        scelte.append(valori)
-        risposte.append(0)
-    return classificatore.addestra(vettori.matrice(scelte), risposte)
-
-
 def _scatto_delle_sagome(connessione: sqlite3.Connection, quali: list[int]) -> dict[int, int]:
     fuori: dict[int, int] = {}
     for riga in tutti(connessione,
@@ -516,54 +483,74 @@ def soglia_sicura(punteggi, veri) -> Taratura:
     return scelta
 
 
-def _tara(connessione: sqlite3.Connection, gli_esempi: esempi_mod.Esempi,
-          descrittore: str, versione: str, pezzi: list, contrari: list,
-          come: str, a_griglia: bool) -> Taratura:
+def _addestra_e_tara(connessione: sqlite3.Connection, da_fare: list, descrittore: str,
+                     versione: str, come: str, a_griglia: bool
+                     ) -> dict[int, tuple[classificatore.Modello | None, Taratura]]:
     numpy = vettori.numpy_o_spiega()
-    elenco, dati = impronte_mod.passata(connessione, descrittore, versione, "intera",
-                                        solo_scatti=gli_esempi.scatti)
-    dove = {scatto_id: indice for indice, scatto_id in enumerate(elenco)}
-    quali, scelte, risposte = [], [], []
-    for scatto_id, risposta in zip(gli_esempi.scatti, gli_esempi.risposte, strict=True):
-        indice = dove.get(scatto_id)
-        if indice is not None:
-            quali.append(scatto_id)
-            scelte.append(dati[indice])
-            risposte.append(risposta)
-    if len(set(risposte)) < 2:
-        return Taratura(None, provati=len(quali))
-    insieme = divisione.per_divisione(connessione, quali)
-    per_riga = [insieme[scatto_id] for scatto_id in quali]
+    fuori: dict[int, tuple[classificatore.Modello | None, Taratura]] = {}
+    if not da_fare:
+        return fuori
+    elenco, dati = impronte_mod.passata(
+        connessione, descrittore, versione, "intera",
+        solo_scatti=list(dict.fromkeys(s for _, e, _, _ in da_fare for s in e.scatti)))
+    riga_di = {scatto_id: indice for indice, scatto_id in enumerate(elenco)}
+    quando = divisione.quando_sono_stati_fatti(connessione, elenco) if elenco else {}
     caselle: dict[int, list[bytes]] = {}
-    if a_griglia:
+    if a_griglia and elenco:
         chi, valori = impronte_mod.della_griglia(connessione, descrittore, versione,
-                                                 solo_scatti=quali)
+                                                 solo_scatti=elenco)
         for scatto_id, casella in zip(chi, valori, strict=True):
             caselle.setdefault(scatto_id, []).append(casella)
-    di_chi = _scatto_delle_sagome(connessione, [s for s, _ in pezzi] + [s for s, _ in contrari])
-    tabella = vettori.matrice(scelte)
-    veri = numpy.asarray(risposte, dtype=numpy.float64)
-    punteggi = numpy.full(len(quali), numpy.nan)
-    for fetta in divisione.a_fette(per_riga, FETTE_DELLA_PROVA):
-        fuori = numpy.zeros(len(quali), dtype=bool)
-        fuori[fetta] = True
-        lasciati = {quali[i] for i in fetta}
-        righe = [tabella[~fuori]]
-        etichette = [veri[~fuori]]
-        for elenco_pezzi, segno in ((pezzi, 1.0), (contrari, 0.0)):
-            tenuti = [v for sagoma, v in elenco_pezzi if di_chi.get(sagoma) not in lasciati]
-            if tenuti:
-                righe.append(vettori.matrice(tenuti))
-                etichette.append(numpy.full(len(tenuti), segno))
-        per_imparare = numpy.concatenate(etichette)
-        if len(set(per_imparare.tolist())) < 2:
+    di_chi = _scatto_delle_sagome(connessione, [sagoma for _, _, pezzi, contrari in da_fare
+                                                for sagoma, _ in pezzi + contrari])
+
+    gruppi: list[classificatore.Gruppo] = []
+    lavori = []
+    for nodo_id, gli_esempi, pezzi, contrari in da_fare:
+        quali, risposte = [], []
+        for scatto_id, risposta in dict(zip(gli_esempi.scatti, gli_esempi.risposte,
+                                            strict=True)).items():
+            if scatto_id in riga_di:
+                quali.append(scatto_id)
+                risposte.append(risposta)
+        if len(quali) < MINIMO_ESEMPI or not any(risposte) or all(risposte):
+            fuori[nodo_id] = (None, Taratura(None, provati=len(quali)))
             continue
-        modello = classificatore.addestra(numpy.vstack(righe), per_imparare)
-        for indice in fetta:
-            punteggi[indice] = _punteggio(modello, scelte[indice],
-                                          caselle.get(quali[indice], []), come)
-    provati = ~numpy.isnan(punteggi)
-    return soglia_sicura(punteggi[provati], veri[provati] > 0.5)
+        aggiunti = pezzi + contrari
+        insieme = divisione.per_divisione(connessione, quali, quando)
+        fette = divisione.a_fette([insieme[scatto_id] for scatto_id in quali],
+                                  FETTE_DELLA_PROVA)
+        padroni = [di_chi.get(sagoma) for sagoma, _ in aggiunti]
+        maschere = numpy.ones((1 + len(fette), len(quali) + len(aggiunti)), dtype=bool)
+        for numero, fetta in enumerate(fette, start=1):
+            maschere[numero, fetta] = False
+            lasciati = {quali[i] for i in fetta}
+            for posto, padrone in enumerate(padroni):
+                if padrone in lasciati:
+                    maschere[numero, len(quali) + posto] = False
+        gruppi.append(classificatore.Gruppo(
+            righe=[riga_di[scatto_id] for scatto_id in quali], risposte=risposte,
+            maschere=maschere,
+            aggiunte=vettori.matrice([valori for _, valori in aggiunti]) if aggiunti else None,
+            risposte_aggiunte=[1.0] * len(pezzi) + [0.0] * len(contrari)))
+        lavori.append((nodo_id, quali, risposte, fette))
+
+    if gruppi:
+        allenati = classificatore.addestra_a_gruppi(vettori.matrice(dati), gruppi)
+    else:
+        allenati = []
+    for (nodo_id, quali, risposte, fette), modelli in zip(lavori, allenati, strict=True):
+        veri = numpy.asarray(risposte, dtype=numpy.float64)
+        punteggi = numpy.full(len(quali), numpy.nan)
+        for fetta, modello in zip(fette, modelli[1:], strict=True):
+            if modello is None:
+                continue
+            for indice in fetta:
+                punteggi[indice] = _punteggio(modello, dati[riga_di[quali[indice]]],
+                                              caselle.get(quali[indice], []), come)
+        provati = ~numpy.isnan(punteggi)
+        fuori[nodo_id] = (modelli[0], soglia_sicura(punteggi[provati], veri[provati] > 0.5))
+    return fuori
 
 
 def _dove_e_stato_preso(connessione: sqlite3.Connection, scatto_id: int
