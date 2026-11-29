@@ -18,6 +18,9 @@ from officina.sicuro.cache_cifrata import CHIUSA
 from officina.sicuro.dall_archivio import DallArchivio
 
 
+RICETTA_DEI_VIDEO = "chiara:colori:finestra"
+
+
 def formato_in_cache() -> tuple[str, str]:
     return ("avif", "AVIF") if consegna.capacita()["avif"] else ("jpg", "JPEG")
 
@@ -25,7 +28,7 @@ def formato_in_cache() -> tuple[str, str]:
 def fai(archivio: Archivio, impronta: str, percorso: Path, genere: str,
         lato: int = 640) -> str | None:
     coda, formato = formato_in_cache()
-    nome = archivio.nome_miniatura(impronta if genere == "immagine" else f"{impronta}:chiara:colori:finestra",
+    nome = archivio.nome_miniatura(impronta if genere == "immagine" else f"{impronta}:{RICETTA_DEI_VIDEO}",
                                    lato, coda)
 
     if archivio.c_e_miniatura(nome):

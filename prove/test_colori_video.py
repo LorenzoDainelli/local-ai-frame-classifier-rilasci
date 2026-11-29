@@ -176,3 +176,14 @@ def test_la_miniatura_del_video_sul_telefono_si_rifa_coi_colori_veri():
     assert foto == "mini:abc"
     assert video != foto
     assert costruzione._per_il_riuso("miniatura", video) != costruzione._per_il_riuso("miniatura", foto)
+
+
+def test_la_miniatura_del_video_sul_telefono_cambia_quando_cambia_quella_del_fisso(monkeypatch):
+    from officina.importazione import miniature
+    from officina.telefono import costruzione
+    prima = costruzione.impronta_della_miniatura("abc", True)
+    assert prima != "mini:abc:colori"
+    monkeypatch.setattr(miniature, "RICETTA_DEI_VIDEO", "un'altra")
+    dopo = costruzione.impronta_della_miniatura("abc", True)
+    assert dopo != prima
+    assert costruzione._per_il_riuso("miniatura", dopo) != costruzione._per_il_riuso("miniatura", prima)

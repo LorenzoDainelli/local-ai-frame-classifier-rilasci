@@ -678,7 +678,8 @@ def _riusabili(gia: dict) -> dict[str, str]:
 
 def impronta_della_miniatura(impronta: str, e_video: bool) -> str:
     if e_video:
-        return f"mini:{impronta}:colori"
+        from officina.importazione.miniature import RICETTA_DEI_VIDEO
+        return f"mini:{impronta}:{RICETTA_DEI_VIDEO}"
     return f"mini:{impronta}"
 
 

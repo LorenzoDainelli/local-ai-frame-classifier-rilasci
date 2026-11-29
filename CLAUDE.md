@@ -18,6 +18,7 @@ Non chiederle di nuovo: se cambiano, l'utente lo dice.
 - Niente commenti nel codice, in nessuna lingua.
 - Niente prove a misura di telefono: il programma si usa sul fisso e sul portatile.
 - Qualità prima di quantità: ore di calcolo in più vanno bene se il risultato è migliore.
+- Mai andare a tentativi: ogni scelta nasce da un ragionamento e da calcoli, spiegabili.
 - Prove sui computer di GitHub (Linux, Windows e Mac): si dividono sempre in pezzi secondo
   quanti posti sono liberi in quel momento (più posti, più pezzi), mai un numero fisso.
   Se un pezzo fallisce si rifà solo quel pezzo, non tutto da capo.
