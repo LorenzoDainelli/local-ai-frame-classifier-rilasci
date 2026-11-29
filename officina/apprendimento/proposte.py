@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import math
 import sqlite3
 import threading
@@ -491,14 +492,10 @@ def _addestra_uno(connessione: sqlite3.Connection, gli_esempi: esempi_mod.Esempi
 
 def _scatto_delle_sagome(connessione: sqlite3.Connection, quali: list[int]) -> dict[int, int]:
     fuori: dict[int, int] = {}
-    quali = list(dict.fromkeys(quali))
-    for inizio in range(0, len(quali), 900):
-        pezzo = quali[inizio:inizio + 900]
-        segnaposti = ",".join("?" * len(pezzo))
-        for riga in tutti(connessione,
-                          f"SELECT id, scatto_id FROM sagome WHERE id IN ({segnaposti})",
-                          *pezzo):
-            fuori[riga["id"]] = riga["scatto_id"]
+    for riga in tutti(connessione,
+                      "SELECT id, scatto_id FROM sagome WHERE id IN (SELECT value FROM json_each(?))",
+                      json.dumps(list(dict.fromkeys(int(q) for q in quali)))):
+        fuori[riga["id"]] = riga["scatto_id"]
     return fuori
 
 
@@ -586,14 +583,10 @@ def _dove_stanno(connessione: sqlite3.Connection, gli_esempi: esempi_mod.Esempi
     if not gli_esempi.scatti:
         return {}
     segni = dict(zip(gli_esempi.scatti, gli_esempi.risposte, strict=True))
-    righe = []
-    scatti = list(dict.fromkeys(gli_esempi.scatti))
-    for inizio in range(0, len(scatti), 900):
-        pezzo = scatti[inizio:inizio + 900]
-        segnaposto = ",".join("?" * len(pezzo))
-        righe.extend(tutti(connessione,
-                           f"SELECT id, luogo_id FROM scatti WHERE id IN ({segnaposto}) "
-                           "AND luogo_id IS NOT NULL", *pezzo))
+    righe = tutti(connessione,
+                  "SELECT id, luogo_id FROM scatti WHERE id IN (SELECT value FROM json_each(?)) "
+                  "AND luogo_id IS NOT NULL",
+                  json.dumps(list(dict.fromkeys(int(q) for q in gli_esempi.scatti))))
     for riga in righe:
         casella = conto.setdefault(int(riga["luogo_id"]), [0, 0])
         casella[1] += 1

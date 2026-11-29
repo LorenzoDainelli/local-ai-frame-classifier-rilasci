@@ -260,6 +260,10 @@ def test_nessun_filo_puo_morire_in_silenzio():
         "officina/programma/sigillo.py":
             "il filo di Windows Hello prende dentro anche i BaseException e chi "
             "lo aspetta li rilancia: il guasto arriva a chi ha chiesto il sigillo",
+        "officina/apprendimento/proposte.py":
+            "il filo che riaddestra le proposte in sottofondo prende dentro "
+            "qualunque errore e lo scrive nel registro: restano i modelli di "
+            "prima, e la prossima etichetta ne chiede un altro giro",
         "officina/apprendimento/rendiconto.py":
             "il filo che rifà la pagella prende dentro qualunque errore e lo "
             "scrive nel registro: la pagella vecchia resta, e la prossima "
