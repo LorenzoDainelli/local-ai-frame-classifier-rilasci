@@ -64,8 +64,53 @@ COME_LA_FINESTRA = {
 }
 
 
+def _piani_al_centro(percorso: Path):
+    with av.open(str(percorso)) as dentro:
+        contesto = dentro.streams.video[0].codec_context
+        segni = (contesto.codec.name, contesto.color_primaries, contesto.color_trc,
+                 contesto.colorspace, contesto.color_range)
+        fotogramma = next(dentro.decode(video=0))
+        piani = [np.frombuffer(p, np.uint16).reshape(p.height, p.line_size // 2)[:, :p.width]
+                 for p in fotogramma.planes]
+    return segni, fotogramma.format.name, [int(p[p.shape[0] // 2, p.shape[1] // 2]) for p in piani]
+
+
+@pytest.mark.skipif(compatibile.VIDEO_HDR not in av.codecs_available, reason="manca l'AV1")
 @pytest.mark.parametrize("nome", sorted(COME_LA_FINESTRA))
-def test_la_copia_si_vede_come_l_originale_nella_finestra(tmp_path, nome):
+def test_la_copia_di_un_video_hdr_tiene_la_luce(tmp_path, nome):
+    segnale, trasferimento, _ = COME_LA_FINESTRA[nome]
+    originale = _video_hdr(tmp_path / f"{nome}.mov", segnale, trasferimento)
+    copia = tmp_path / "copia.mp4"
+    compatibile._ricodifica(originale, copia)
+    segni, formato, centro = _piani_al_centro(copia)
+    assert segni == ("libdav1d", colori_video.BT2020, trasferimento, colori_video.BT2020, 1)
+    assert formato == "yuv420p10le"
+    assert np.abs(np.array(centro) - np.array(_yuv_2020(segnale))).max() <= 3
+
+
+@pytest.mark.parametrize("gradi", [90, 180, 270])
+def test_la_copia_hdr_gira_senza_toccare_i_valori(gradi):
+    righe = np.arange(64 * 48, dtype=np.uint16).reshape(48, 64) % 1024
+    fotogramma = av.VideoFrame(64, 48, "yuv420p10le")
+    attesi = []
+    for piano, quanto in zip(fotogramma.planes, (1, 2, 2)):
+        valori = np.ascontiguousarray(righe[::quanto, ::quanto][:piano.height, :piano.width])
+        spazio = np.zeros((piano.height, piano.line_size // 2), np.uint16)
+        spazio[:, :piano.width] = valori
+        piano.update(spazio.tobytes())
+        attesi.append(np.rot90(valori, gradi // 90))
+    fotogramma.pts = 7
+    girato = compatibile._con_la_luce(fotogramma, gradi, 64, 48)
+    assert girato.pts == 7
+    for piano, atteso in zip(girato.planes, attesi):
+        avuto = np.frombuffer(piano, np.uint16).reshape(piano.height,
+                                                        piano.line_size // 2)[:, :piano.width]
+        assert np.array_equal(avuto, atteso)
+
+
+@pytest.mark.parametrize("nome", sorted(COME_LA_FINESTRA))
+def test_senza_av1_la_copia_si_vede_come_l_originale_nella_finestra(tmp_path, monkeypatch, nome):
+    monkeypatch.setattr(compatibile, "VIDEO_HDR", "nessuno")
     segnale, trasferimento, atteso = COME_LA_FINESTRA[nome]
     originale = _video_hdr(tmp_path / f"{nome}.mov", segnale, trasferimento)
     copia = tmp_path / "copia.mp4"

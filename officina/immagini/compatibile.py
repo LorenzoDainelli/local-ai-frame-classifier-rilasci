@@ -13,9 +13,12 @@ from officina.sicuro.dall_archivio import per_av
 LATO_MASSIMO = 1920
 
 VIDEO = "libx264"
+VIDEO_HDR = "libsvtav1"
 SUONO = "aac"
 
 QUANTO_STRINGERE = "23"
+QUANTO_STRINGERE_HDR = "26"
+VELOCITA_HDR = "8"
 DI_PASSAGGIO = "di_passaggio"
 
 
@@ -150,16 +153,21 @@ def _ricodifica(originale: Path, verso: Path, al_passo=None) -> None:
 
         larghezza, altezza = _misure(entrata.codec_context.width,
                                      entrata.codec_context.height)
-        uscita = fuori.add_stream(VIDEO, rate=entrata.average_rate)
+        colori = colori_video.della_traccia(entrata)
+        luce = colori.hdr and VIDEO_HDR in av.codecs_available
+        uscita = fuori.add_stream(VIDEO_HDR if luce else VIDEO, rate=entrata.average_rate)
         uscita.width = larghezza
         uscita.height = altezza
-        uscita.pix_fmt = "yuv420p"
-        uscita.options = {"crf": QUANTO_STRINGERE, "preset": "veryfast"}
+        if luce:
+            uscita.pix_fmt = "yuv420p10le"
+            uscita.options = {"crf": QUANTO_STRINGERE_HDR, "preset": VELOCITA_HDR}
+        else:
+            uscita.pix_fmt = "yuv420p"
+            uscita.options = {"crf": QUANTO_STRINGERE, "preset": "veryfast"}
 
         entrata_suono = dentro.streams.audio[0] if dentro.streams.audio else None
         uscita_suono = fuori.add_stream(SUONO) if entrata_suono else None
 
-        colori = colori_video.della_traccia(entrata)
         gradi = None
         quali = [entrata] + ([entrata_suono] if entrata_suono else [])
         for pacchetto in dentro.demux(quali):
@@ -169,11 +177,17 @@ def _ricodifica(originale: Path, verso: Path, al_passo=None) -> None:
                         gradi = fotogrammi.rotazione(fotogramma)
                         if gradi in (90, 270):
                             uscita.width, uscita.height = altezza, larghezza
-                        da_rifare = bool(gradi) or colori.hdr
-                        colori_video.segna(uscita, None if da_rifare else colori)
+                        if luce:
+                            colori_video.segna(uscita, colori)
+                            uscita.codec_context.color_range = colori.intervallo or 1
+                        else:
+                            da_rifare = bool(gradi) or colori.hdr
+                            colori_video.segna(uscita, None if da_rifare else colori)
                     if al_passo is not None and fotogramma.time is not None:
                         al_passo(int(fotogramma.time * 1000))
-                    if gradi or colori.hdr:
+                    if luce:
+                        fotogramma = _con_la_luce(fotogramma, gradi, larghezza, altezza)
+                    elif gradi or colori.hdr:
                         fotogramma = _girato(fotogramma, gradi, larghezza, altezza, colori)
                     for fatto in uscita.encode(fotogramma):
                         fuori.mux(fatto)
@@ -187,6 +201,29 @@ def _ricodifica(originale: Path, verso: Path, al_passo=None) -> None:
         if uscita_suono is not None:
             for fatto in uscita_suono.encode():
                 fuori.mux(fatto)
+
+
+def _con_la_luce(fotogramma, gradi: int, larghezza: int, altezza: int):
+    import numpy as np
+
+    av = fotogrammi.decodificatore()
+    pronto = fotogramma.reformat(width=larghezza, height=altezza, format="yuv420p10le",
+                                 interpolation="LANCZOS")
+    if gradi:
+        piani = []
+        for piano in pronto.planes:
+            righe = np.frombuffer(piano, np.uint16).reshape(piano.height, piano.line_size // 2)
+            piani.append(np.ascontiguousarray(np.rot90(righe[:, :piano.width], gradi // 90)))
+        alto, largo = piani[0].shape
+        pronto = av.VideoFrame(largo, alto, "yuv420p10le")
+        for piano, valori in zip(pronto.planes, piani, strict=True):
+            spazio = np.zeros((piano.height, piano.line_size // 2), np.uint16)
+            spazio[:, :piano.width] = valori
+            piano.update(spazio.tobytes())
+    pronto.pts = fotogramma.pts
+    if fotogramma.time_base is not None:
+        pronto.time_base = fotogramma.time_base
+    return pronto
 
 
 def _girato(fotogramma, gradi: int, larghezza: int, altezza: int,

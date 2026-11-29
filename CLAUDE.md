@@ -6,8 +6,8 @@
 - RAM: 32 GB DDR4 3600 MHz
 - Sistema: Windows
 - «Intensità della scheda» nelle Impostazioni: 100
-- Monitor del fisso: 60 Hz
-- Portatile: schermo a 120 Hz; l'utente usa quasi sempre il portatile, collegato al fisso con il collegamento del programma
+- Monitor del fisso: 60 Hz, senza HDR
+- Portatile: schermo a 120 Hz con HDR (acceso in Windows); l'utente usa quasi sempre il portatile, collegato al fisso con il collegamento del programma
 - iPhone: iPhone 15 Pro, 256 GB, iOS 27.2.1 (per il Visore iPhone, versione 3)
 
 Non chiederle di nuovo: se cambiano, l'utente lo dice.

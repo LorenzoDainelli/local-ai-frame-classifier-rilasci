@@ -425,8 +425,9 @@ async def una_miniatura(richiesta: Request, file_id: int):
 def _foto_per_browser(percorso: Path, lato: int | None) -> tuple[bytes, str]:
     from officina import schermo
 
-    if schermo.dal_portatile() and not lato:
-        return consegna.a_piena_misura(percorso)
+    if not lato:
+        return consegna.con_la_luce(percorso, None if schermo.dal_portatile()
+                                    else consegna.lato_per_guardare(None))
     return consegna.per_browser(percorso, consegna.lato_per_guardare(lato))
 
 
@@ -446,7 +447,7 @@ async def una_immagine(richiesta: Request, file_id: int, lato: int | None = None
 
     from officina import schermo
 
-    atteso = segno("immagine", impronta, lato or 0, int(bool(schermo.dal_portatile())))
+    atteso = segno("immagine", impronta, lato or 0, int(bool(schermo.dal_portatile())), "luce")
     if gia_ce_l_ha(richiesta, atteso):
         return non_e_cambiata(atteso)
     fatta = await consegna.a_parte(richiesta, _foto_per_browser, percorso, lato)

@@ -187,7 +187,14 @@ def test_la_foto_aperta_non_arriva_a_grandezza_piena(archivio_misurabile, monkey
         chiesti.append(lato)
         return vero(percorso, lato)
 
+    luce = consegna.con_la_luce
+
+    def conta_la_luce(percorso, lato):
+        chiesti.append(lato)
+        return luce(percorso, lato)
+
     monkeypatch.setattr(consegna, "per_browser", conta)
+    monkeypatch.setattr(consegna, "con_la_luce", conta_la_luce)
     file_id = _file_di(archivio_misurabile, "immagine")
     cliente = _cliente()
     assert cliente.get(f"/immagine/{file_id}").status_code == 200

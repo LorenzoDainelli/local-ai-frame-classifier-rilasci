@@ -131,10 +131,18 @@ def lato_per_guardare(lato: int | None) -> int:
     return min(max(lato or LATO_PER_GUARDARE, 16), LATO_PER_GUARDARE)
 
 
-def a_piena_misura(percorso: Path) -> tuple[bytes, str]:
-    return da_immagine(lettura.copia_di_lavoro(percorso, None), "JPEG", QUALITA_PIENA)
-
-
 def per_browser(percorso: Path, lato_massimo: int | None = None) -> tuple[bytes, str]:
     immagine = lettura.copia_di_lavoro(percorso, lato_massimo)
+    return da_immagine(immagine)
+
+
+def con_la_luce(percorso: Path, lato_massimo: int | None) -> tuple[bytes, str]:
+    from officina.immagini import hdr_foto
+
+    immagine = lettura.copia_di_lavoro(percorso, lato_massimo)
+    con_mappa = hdr_foto.in_hdr(percorso, immagine)
+    if con_mappa is not None:
+        return con_mappa, "image/jpeg"
+    if lato_massimo is None:
+        return da_immagine(immagine, "JPEG", QUALITA_PIENA)
     return da_immagine(immagine)
