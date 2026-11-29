@@ -104,9 +104,12 @@
                {% if copia_pronta and not si_riproduce %}data-vero="/originale/{{ principale.id }}?vero=1"{% endif %}
                poster="/immagine/{{ principale.id }}" controls playsinline preload="metadata"></video>
         <img id="lastra-principale" src="/immagine/{{ principale.id }}" alt="" {% if si_vede %}hidden{% endif %}>
+        {% elif lato_schermo %}
+        <img id="lastra-principale" src="/immagine/{{ principale.id }}?lato={{ lato_schermo }}&amp;luce=1" data-intera="/immagine/{{ principale.id }}?intera=1" alt="">
         {% else %}
         <img id="lastra-principale" src="/immagine/{{ principale.id }}" alt="">
         {% endif %}
+        {% if lato_schermo %}{% for vicina in da_preparare %}<span hidden data-prepara="/immagine/{{ vicina }}?lato={{ lato_schermo }}&amp;luce=1"></span>{% endfor %}{% endif %}
         <div class="dentro-la-lastra ft-non-si-vede" id="foto-non-si-vede" hidden>
             <p class="attenuato piccolo"><b>Questa foto non si riesce a mostrare.</b> Il file è ancora al suo posto: magari il disco non è collegato, oppure il formato ha bisogno di un pezzo che manca.</p>
             <button class="tasto-comando" type="button" id="riprova-la-foto">Riprova</button>
@@ -504,7 +507,9 @@
     document.getElementById("riprova-la-foto").addEventListener("click", () => {
         sostituto.hidden = true;
         lastra.hidden = false;
-        lastra.src = lastra.src.split("?")[0] + "?di-nuovo=" + Date.now();
+        const indirizzo = new URL(lastra.src, location.href);
+        indirizzo.searchParams.set("di-nuovo", Date.now());
+        lastra.src = indirizzo.pathname + indirizzo.search;
     });
 })();
 
@@ -615,6 +620,15 @@
     if (!lastra) return;
     const MASSIMO = 5;
     const vista = { z: 1, x: 0, y: 0 };
+    const intera = () => {
+        const foto = document.getElementById("lastra-principale");
+        if (!foto || !foto.dataset.intera) return;
+        const indirizzo = foto.dataset.intera;
+        delete foto.dataset.intera;
+        const piena = new Image();
+        piena.onload = () => { if (!foto.hidden) foto.src = indirizzo; };
+        piena.src = indirizzo;
+    };
     let trascino = null;
     const media = () => [...lastra.querySelectorAll(":scope > img:not([hidden]), :scope > video:not([hidden]), video.live-al-passaggio, :scope > .ft-corpi:not([hidden])")];
     const come = (el) => vista.z === 1 ? "none"
@@ -629,6 +643,7 @@
     const metti = (morbido) => {
         tieni();
         lastra.classList.toggle("ingrandita", vista.z > 1);
+        if (vista.z > 1) intera();
         media().forEach(function (el) {
             const prima = getComputedStyle(el).transform;
             el.style.transformOrigin = "0 0";

@@ -173,6 +173,17 @@ def i_lavori_di_sottofondo_non_restano_accesi():
 
 
 @pytest.fixture(autouse=True)
+def le_foto_pronte_non_passano_da_una_prova_all_altra():
+    import sys
+
+    yield
+    consegna = sys.modules.get("officina.immagini.consegna")
+    if consegna is not None:
+        consegna.foto_pronte.svuota()
+        consegna.foto_dall_archivio.svuota()
+
+
+@pytest.fixture(autouse=True)
 def il_giro_non_resta_aperto():
     import sys
 

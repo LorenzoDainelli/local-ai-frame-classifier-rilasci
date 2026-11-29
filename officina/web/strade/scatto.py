@@ -77,6 +77,32 @@ def _c_e_in3d(connessione, scatto_id: int) -> bool:
         return False
 
 
+BISCOTTO_DELLO_SCHERMO = "lato_schermo"
+PEZZO_DA_RILEGGERE = 4 * 1024 * 1024
+
+
+def _lato_dal_biscotto(richiesta: Request) -> int | None:
+    scritto = richiesta.cookies.get(BISCOTTO_DELLO_SCHERMO, "")
+    if not scritto.isdigit():
+        return None
+    return consegna.lato_dello_schermo(int(scritto))
+
+
+def _foto_vicine(connessione, intorno: dict) -> list[int]:
+    vicine = []
+    for quale in (intorno.get("dopo"), intorno.get("prima")):
+        if quale is None:
+            continue
+        vicino = scatti.per_id(connessione, quale)
+        if vicino is None or vicino["genere"] == "video":
+            continue
+        principale = next((f["id"] for f in file_media.di_scatto(connessione, quale)
+                           if f["ruolo"] == "principale"), None)
+        if principale is not None:
+            vicine.append(principale)
+    return vicine
+
+
 @strada.get("/scatto/{scatto_id}", response_class=HTMLResponse)
 def uno_scatto(richiesta: Request, scatto_id: int):
     filtro = vista.filtro_da_parametri(richiesta.query_params)
@@ -107,6 +133,7 @@ def uno_scatto(richiesta: Request, scatto_id: int):
             })
 
         intorno = scatti.vicini(connessione, filtro, scatto_id)
+        da_preparare = _foto_vicine(connessione, intorno)
 
         messo_da_parte = uno(
             connessione,
@@ -175,6 +202,8 @@ def uno_scatto(richiesta: Request, scatto_id: int):
         "file_dello_scatto": elenco_file,
         "percorsi_in_piu": percorsi_in_piu,
         "vicini": intorno,
+        "lato_schermo": _lato_dal_biscotto(richiesta),
+        "da_preparare": da_preparare,
         "ritorno": vista.indirizzo(filtro),
         "quando": scatti.giorno_a_parole(scatto["giorno"]) + (
             f" · {scatto['data_locale'][11:16]}" if scatto["data_locale"] else ""),
@@ -422,18 +451,61 @@ async def una_miniatura(richiesta: Request, file_id: int):
     return da_ricontrollare(dati, _tipo_della_cache(nome), segno("miniatura", nome))
 
 
-def _foto_per_browser(percorso: Path, lato: int | None) -> tuple[bytes, str]:
+def _foto_per_browser(percorso: Path, lato: int | None, luce: bool = False,
+                      intera: bool = False) -> tuple[bytes, str]:
     from officina import schermo
 
+    if intera:
+        return consegna.con_la_luce(percorso, None)
+    if luce and lato:
+        return consegna.con_la_luce(percorso, consegna.lato_dello_schermo(lato))
     if not lato:
         return consegna.con_la_luce(percorso, None if schermo.dal_portatile()
                                     else consegna.lato_per_guardare(None))
     return consegna.per_browser(percorso, consegna.lato_per_guardare(lato))
 
 
+def _chiave_della_foto(impronta: str, lato: int | None, luce: bool, intera: bool) -> str:
+    from officina import schermo
+
+    if intera:
+        return f"foto#{impronta}#intera#luce"
+    if luce and lato:
+        return f"foto#{impronta}#{consegna.lato_dello_schermo(lato)}#luce"
+    if not lato:
+        return f"foto#{impronta}#0#{int(bool(schermo.dal_portatile()))}#luce"
+    return f"foto#{impronta}#{consegna.lato_per_guardare(lato)}"
+
+
+def _ancora_intera(trovata: DallArchivio) -> None:
+    with dall_archivio.attento(trovata):
+        lettore = trovata.apri()
+        try:
+            while lettore.read(PEZZO_DA_RILEGGERE):
+                pass
+        finally:
+            lettore.close()
+
+
+def _foto_pronta(percorso, impronta: str, lato: int | None, luce: bool,
+                 intera: bool) -> tuple[bytes, str] | None:
+    if isinstance(percorso, DallArchivio):
+        if not _archivio_ancora_aperto():
+            consegna.foto_dall_archivio.svuota()
+            return None
+        deposito = consegna.foto_dall_archivio
+        chiave = _chiave_della_foto(impronta, lato, luce, intera)
+        if deposito.prendi(chiave) is not None:
+            _ancora_intera(percorso)
+    else:
+        deposito = consegna.foto_pronte
+    return consegna.preparata(deposito, _chiave_della_foto(impronta, lato, luce, intera),
+                              _foto_per_browser, percorso, lato, luce, intera)
+
+
 @strada.get("/immagine/{file_id}")
 async def una_immagine(richiesta: Request, file_id: int, lato: int | None = None,
-                       sotto: int = 0):
+                       sotto: int = 0, luce: int = 0, intera: int = 0):
     trovato = await consegna.subito(_cosa_mostrare, file_id, bool(sotto))
     if trovato is None:
         return Response(status_code=404)
@@ -441,16 +513,17 @@ async def una_immagine(richiesta: Request, file_id: int, lato: int | None = None
 
     if riga["genere"] == "video":
         return await _manda_un_fotogramma(richiesta, percorso, impronta, 0, None, lato)
+    luce, intera = bool(luce), bool(intera)
     if isinstance(percorso, DallArchivio):
-        fatta = await consegna.a_parte(richiesta, _foto_per_browser, percorso, lato)
+        fatta = await consegna.a_parte(richiesta, _foto_pronta, percorso, impronta,
+                                       lato, luce, intera)
         return Response(status_code=404) if fatta is None else da_non_tenere(*fatta)
 
-    from officina import schermo
-
-    atteso = segno("immagine", impronta, lato or 0, int(bool(schermo.dal_portatile())), "luce")
+    atteso = segno("immagine", _chiave_della_foto(impronta, lato, luce, intera))
     if gia_ce_l_ha(richiesta, atteso):
         return non_e_cambiata(atteso)
-    fatta = await consegna.a_parte(richiesta, _foto_per_browser, percorso, lato)
+    fatta = await consegna.a_parte(richiesta, _foto_pronta, percorso, impronta,
+                                   lato, luce, intera)
     if fatta is None:
         return Response(status_code=404)
     dati, tipo = fatta

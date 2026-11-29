@@ -1,4 +1,11 @@
 (() => {
+    const latoDelloSchermo = Math.ceil(Math.max(screen.width, screen.height) * (window.devicePixelRatio || 1));
+    if (latoDelloSchermo > 0) document.cookie = `lato_schermo=${latoDelloSchermo}; path=/; max-age=31536000; SameSite=Strict`;
+    window.addEventListener("load", () => {
+        document.querySelectorAll("[data-prepara]").forEach((segno) => {
+            fetch(segno.dataset.prepara, { priority: "low" }).then((risposta) => risposta.blob()).catch(() => { });
+        });
+    });
     const fermo = () => (document.body && document.body.classList.contains("senza-movimento"))
         || matchMedia("(prefers-reduced-motion: reduce)").matches;
     let ultima = null;

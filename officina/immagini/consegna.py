@@ -23,6 +23,9 @@ INSIEME_AL_MASSIMO = 3
 
 FILMATI_INSIEME = 2
 PESO_IN_MEMORIA = 96 * 1024 * 1024
+PESO_DELLE_FOTO = 384 * 1024 * 1024
+PASSO_DELLO_SCHERMO = 256
+LATO_MASSIMO_DELLO_SCHERMO = 8192
 ATTESA_FRA_I_CONTROLLI = 0.25
 
 a_turno = threading.BoundedSemaphore(INSIEME_AL_MASSIMO)
@@ -66,6 +69,40 @@ class InMemoria:
 
 
 gia_pronte = InMemoria()
+foto_pronte = InMemoria(PESO_DELLE_FOTO)
+foto_dall_archivio = InMemoria(PESO_DELLE_FOTO)
+_in_preparazione: dict[str, threading.Event] = {}
+_lucchetto_della_preparazione = threading.Lock()
+
+
+def preparata(deposito: InMemoria, chiave: str, funzione, *argomenti) -> tuple[bytes, str] | None:
+    while True:
+        pronta = deposito.prendi(chiave)
+        if pronta is not None:
+            return pronta
+        with _lucchetto_della_preparazione:
+            altrui = _in_preparazione.get(chiave)
+            if altrui is None:
+                mio = _in_preparazione[chiave] = threading.Event()
+                break
+        altrui.wait()
+        pronta = deposito.prendi(chiave)
+        if pronta is not None:
+            return pronta
+    try:
+        fatta = funzione(*argomenti)
+        if fatta is not None:
+            deposito.metti(chiave, *fatta)
+        return fatta
+    finally:
+        with _lucchetto_della_preparazione:
+            _in_preparazione.pop(chiave, None)
+        mio.set()
+
+
+def lato_dello_schermo(lato: int) -> int:
+    alto = min(max(int(lato), PASSO_DELLO_SCHERMO), LATO_MASSIMO_DELLO_SCHERMO)
+    return -(-alto // PASSO_DELLO_SCHERMO) * PASSO_DELLO_SCHERMO
 
 
 def _senza_rumore(futuro) -> None:

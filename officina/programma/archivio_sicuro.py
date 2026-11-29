@@ -611,8 +611,10 @@ class Collegamento:
         return nomi
 
     def chiudi(self, aspetta: float = ASPETTA_ALLA_CHIUSURA) -> bool:
+        from officina.immagini import consegna
         from officina.sicuro import servizio as modulo
 
+        consegna.foto_dall_archivio.svuota()
         fine = time.monotonic() + max(0.0, aspetta)
         with self._serratura:
             self._finito = True
@@ -627,6 +629,7 @@ class Collegamento:
         from officina.sicuro import cache_cifrata
 
         cache_cifrata.dimentica_le_chiavi()
+        consegna.foto_dall_archivio.svuota()
         butta_le_copie_di_passaggio(self.posizione)
         registro.evento("sicuro.chiuso", fermo=fatto)
         self.guarda()

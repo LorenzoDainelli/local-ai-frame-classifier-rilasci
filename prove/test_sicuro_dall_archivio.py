@@ -1149,3 +1149,28 @@ def test_la_copia_di_una_versione_diversa_prende_il_nome_dalla_sua_impronta(
     assert risposta.status_code == 303
     assert compatibile.gia_fatta(pronta.archivio, _impronta(pronta.dati), passaggio=True)
     assert compatibile.gia_fatta(pronta.archivio, importata, passaggio=True) is None
+
+
+def test_la_foto_gia_preparata_dall_archivio_si_ricontrolla_ogni_volta(foto_nell_archivio):
+    from officina.immagini import consegna
+
+    pronta = foto_nell_archivio
+    indirizzo = f"/immagine/{pronta.file_id}?lato=500&luce=1"
+    assert pronta.cliente.get(indirizzo).status_code == 200
+    assert consegna.foto_dall_archivio._dati
+    casa = pronta.casa
+    _stacca(casa)
+    _rovina(casa, pronta.relativo)
+    assert pronta.cliente.get(indirizzo).status_code == 400
+    assert _stato(pronta)["persa"] is True
+
+
+def test_chiudendo_l_archivio_sicuro_le_foto_pronte_si_dimenticano(monkeypatch, tmp_path):
+    from officina.immagini import consegna
+
+    monkeypatch.setattr(archivio_sicuro, "butta_le_copie_di_passaggio", lambda posizione: 0)
+    posizione = SimpleNamespace(radice=tmp_path / "vero", nome="vero",
+                                miniature=tmp_path / "vero" / "miniature")
+    consegna.foto_dall_archivio.metti("foto#prova", b"foto", "image/jpeg")
+    assert archivio_sicuro.Collegamento(posizione).chiudi(ATTESA)
+    assert consegna.foto_dall_archivio.prendi("foto#prova") is None
