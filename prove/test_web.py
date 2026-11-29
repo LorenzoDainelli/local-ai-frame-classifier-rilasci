@@ -275,8 +275,11 @@ def test_da_guardare_si_raggiunge_sempre(cliente):
 
 
 def test_gli_scatti_senza_data_accendono_il_segno(cliente_senza_data):
-    pagina = cliente_senza_data.get("/officina").text
-    assert "da guardare" in pagina
+    import re
+
+    pagina = cliente_senza_data.get("/").text
+    dentro = re.search(r"<nav[^>]*>(.*?)</nav>", pagina, re.S).group(1)
+    assert re.search(r'href="/sistemare"(?:(?!</a>).)*class="conto numeri chiama"', dentro, re.S)
 
 
 def test_i_tasti_stanno_nelle_impostazioni(cliente):

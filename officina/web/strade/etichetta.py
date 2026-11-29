@@ -47,7 +47,6 @@ def pagina_officina(richiesta: Request, scatto: int | None = None):
         luoghi_piatti = [{"id": r["id"], "nome": r["nome"], "genitore": r["genitore_id"]}
                          for r in posti_mod.attivi(connessione)]
         tutte_le_persone = _persone_per_la_pagina(connessione)
-        non_finiti = posti_mod.quanti_non_finiti(connessione)
         domande = ripassi.da_chiedere(connessione)
         gia_passati = ripassi.quanti_gia_passati(connessione)
 
@@ -59,8 +58,6 @@ def pagina_officina(richiesta: Request, scatto: int | None = None):
         "filtro": filtro,
         "quanti": quanti,
         "senza_etichetta": senza_etichetta,
-        "non_finiti": non_finiti,
-        "ritorno": vista.indirizzo(filtro),
         "solo_da_fare": vista.indirizzo(filtro.copia_con(senza_etichetta=True),
                                         "/officina"),
         "dati": vista.json_per_la_pagina({
@@ -73,7 +70,6 @@ def pagina_officina(richiesta: Request, scatto: int | None = None):
             "gia_passati": gia_passati,
             "luoghi": luoghi_piatti,
             "persone": tutte_le_persone,
-            "non_finiti": non_finiti,
         }),
     })
 
@@ -327,8 +323,7 @@ def _le_tre(scatto_id: int) -> dict:
     with accesso.aperto().lettura() as connessione:
         return {"fatto": True,
                 "tre": posti_mod.stato_delle_tre(connessione, scatto_id),
-                "luoghi": posti_mod.di_scatto(connessione, scatto_id),
-                "non_finiti": posti_mod.quanti_non_finiti(connessione)}
+                "luoghi": posti_mod.di_scatto(connessione, scatto_id)}
 
 
 @strada.post("/api/persona-conferma")

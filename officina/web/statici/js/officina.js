@@ -78,7 +78,6 @@ const st = {
     apertiDi: { 0: null, 2: new Set(leggi("eti-aperti-luoghi", [])) },
     recentiDi: { 0: null, 2: leggi("eti-recenti-luoghi", []) },
     persone: dati.persone || [],
-    nonFiniti: dati.non_finiti ?? null,
     cursore: 0,
     vista: { x: 20, y: 20, k: 1 },
     recenti: leggi("eti-recenti", []),
@@ -182,7 +181,6 @@ function prendiLeTre(risposta) {
     if (!risposta || !st.pezzo) return;
     if (risposta.tre) st.pezzo.tre = risposta.tre;
     if (risposta.luoghi) st.pezzo.luoghi = risposta.luoghi;
-    if (risposta.non_finiti !== undefined) st.nonFiniti = risposta.non_finiti;
     disegnaLeTre();
 }
 
@@ -637,7 +635,6 @@ function disegnaLeTre() {
     const manca = PARTI.filter((_, j) => !f[j]);
     $("manca").textContent = manca.length ? `Manca: ${manca.join(", ")}` : "Scatto finito";
     $("manca").classList.toggle("finito", !manca.length);
-    if (st.nonFiniti !== null) $("non-finiti").textContent = Number(st.nonFiniti).toLocaleString("it-IT");
 }
 
 function disegnaGente() {
@@ -676,7 +673,7 @@ function cambiaParte(parte) {
     st.parte = parte;
     $("cerca").value = "";
     $("risultati").hidden = true;
-    $("cerca").placeholder = ["Cerca un nodo…  (Ctrl+F o /)", "Cerca una persona…  (Ctrl+F o /)", "Cerca un luogo…  (Ctrl+F o /)"][parte];
+    $("cerca").placeholder = ["Cerca un nodo…", "Cerca una persona…", "Cerca un luogo…"][parte];
     $("gente").hidden = parte !== 1;
     $("tela").hidden = parte === 1;
     $("recenti").hidden = parte === 1;
