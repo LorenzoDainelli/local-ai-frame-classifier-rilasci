@@ -21,6 +21,12 @@ PESI_DI_BASE = {"kpr-posetrack": 2.5, "kpr-market": 2.5, "kpr-duke": 2.5, "vesti
                 "corporatura": 1.5, "contesto": 3.0, "base": -7.0}
 
 SOGLIA = 0.30
+SOGLIA_DA_MOSTRARE = 0.70
+SOGLIA_MINIMA_DA_MOSTRARE = 0.50
+SOGLIA_MASSIMA = 0.95
+GIUSTE_DA_VOLERE = 0.85
+RISPOSTE_PER_MISURARE = 30
+DISTACCO = 0.15
 QUANTE_PER_CORPO = 3
 RIFERIMENTI_PER_PERSONA = 128
 GIORNI_DEI_VESTITI = 30.0
@@ -348,12 +354,79 @@ SQL_DEGLI_IGNOTI = (
     "AND c.id NOT IN (SELECT riga_id FROM persone_tolte WHERE dove = 'corpo') ORDER BY c.id")
 
 
+SQL_DEI_CORPI_ETICHETTATI = (
+    "SELECT c.id, c.scatto_id, c.area, c.volto_id, v.persona_id AS del_volto, "
+    "julianday(COALESCE(s.istante_utc, s.data_locale)) AS giorno, "
+    "COALESCE(s.data_locale, s.istante_utc) AS quando "
+    "FROM corpi c JOIN scatti s ON s.id = c.scatto_id AND s.genere != 'video' "
+    "LEFT JOIN volti v ON v.id = c.volto_id "
+    "WHERE c.scatto_id IN (SELECT scatto_id FROM persone_negli_scatti) "
+    "AND c.id NOT IN (SELECT riga_id FROM persone_tolte WHERE dove = 'corpo') "
+    "ORDER BY c.scatto_id, c.id")
+
+SQL_DELLE_ETICHETTE_A_MANO = (
+    "SELECT n.scatto_id, n.persona_id FROM persone_negli_scatti n "
+    "JOIN persone p ON p.id = n.persona_id AND p.stato = 'attiva' AND p.nome IS NOT NULL "
+    "JOIN scatti s ON s.id = n.scatto_id AND s.genere != 'video'")
+
+SQL_DEI_VOLTI_ETICHETTATI = (
+    "SELECT v.id, v.scatto_id, v.persona_id FROM volti v "
+    "JOIN scatti s ON s.id = v.scatto_id AND s.genere != 'video' "
+    "WHERE v.scatto_id IN (SELECT scatto_id FROM persone_negli_scatti)")
+
+AREA_DEDOTTA = 0.02
+
+
+def dedotti(connessione: sqlite3.Connection, righe_note: list) -> list:
+    di_chi = {int(riga["id"]): int(riga["persona_id"]) for riga in righe_note}
+    etichette: dict[int, set[int]] = {}
+    for riga in tutti(connessione, SQL_DELLE_ETICHETTE_A_MANO):
+        etichette.setdefault(int(riga["scatto_id"]), set()).add(int(riga["persona_id"]))
+    if not etichette:
+        return []
+    corpi_per_scatto: dict[int, list] = {}
+    for riga in tutti(connessione, SQL_DEI_CORPI_ETICHETTATI):
+        corpi_per_scatto.setdefault(int(riga["scatto_id"]), []).append(dict(riga))
+    volti_per_scatto: dict[int, list] = {}
+    for riga in tutti(connessione, SQL_DEI_VOLTI_ETICHETTATI):
+        volti_per_scatto.setdefault(int(riga["scatto_id"]), []).append(dict(riga))
+    no = {(int(a), int(b)) for a, b in connessione.execute(
+        "SELECT corpo_id, persona_id FROM corpi_delle_persone WHERE risposta = 'no'")}
+    fuori = []
+    for scatto_id, persone_qui in etichette.items():
+        corpi_qui = corpi_per_scatto.get(scatto_id, [])
+        presi = {di_chi[c["id"]] for c in corpi_qui if c["id"] in di_chi}
+        liberi = [c for c in corpi_qui if c["id"] not in di_chi and c["del_volto"] is None]
+        restano = persone_qui - presi
+        if len(restano) != 1 or len(liberi) != 1:
+            continue
+        persona_id = next(iter(restano))
+        corpo = liberi[0]
+        if (corpo["area"] or 0) < AREA_DEDOTTA or (corpo["id"], persona_id) in no:
+            continue
+        coi_corpi = {c["volto_id"] for c in corpi_qui if c["volto_id"] is not None}
+        if any(v["id"] not in coi_corpi and v["persona_id"] != persona_id
+               for v in volti_per_scatto.get(scatto_id, [])):
+            continue
+        fuori.append({"id": corpo["id"], "scatto_id": scatto_id, "persona_id": persona_id,
+                      "deciso": 0, "giorno": corpo["giorno"], "quando": corpo["quando"]})
+    return fuori
+
+
+def _in_ordine(riga) -> tuple:
+    return (riga["persona_id"], riga["giorno"] is not None, riga["giorno"] or 0, riga["id"])
+
+
 def noti(connessione: sqlite3.Connection) -> list:
-    return [dict(riga) for riga in tutti(connessione, SQL_DEI_NOTI)]
+    righe = [dict(riga) for riga in tutti(connessione, SQL_DEI_NOTI)]
+    return sorted(righe + dedotti(connessione, righe), key=_in_ordine)
 
 
-def ignoti(connessione: sqlite3.Connection) -> list:
-    return [dict(riga) for riga in tutti(connessione, SQL_DEGLI_IGNOTI)]
+def ignoti(connessione: sqlite3.Connection, righe_note: list | None = None) -> list:
+    if righe_note is None:
+        righe_note = noti(connessione)
+    gia = {int(riga["id"]) for riga in righe_note}
+    return [dict(riga) for riga in tutti(connessione, SQL_DEGLI_IGNOTI) if int(riga["id"]) not in gia]
 
 
 def scelti_per_persona(righe: list, quanti: int = RIFERIMENTI_PER_PERSONA) -> list:
@@ -768,7 +841,7 @@ class Passata:
                            pesi_di: dict[int, Pesi], tutto: bool,
                            al_passo: Callable[[Avanzamento], None] | None) -> None:
         with self.archivio.lettura() as connessione:
-            elenco = ignoti(connessione)
+            elenco = ignoti(connessione, [riga for righe in gruppi.values() for riga in righe])
             riferimento, segmenti = riferimenti(connessione, gruppi, da_rifare)
         ignoti_id = [riga["id"] for riga in elenco]
         with self.archivio.scrittura() as connessione:
@@ -890,9 +963,13 @@ def rispondi(connessione: sqlite3.Connection, corpo_id: int, persona_id: int,
     if riga is None or risposta not in ("si", "no"):
         return None
     scatto_id = int(riga[0])
+    proposta = connessione.execute(
+        "SELECT punteggio FROM proposte_dei_corpi WHERE corpo_id = ? AND persona_id = ?",
+        (corpo_id, persona_id)).fetchone()
     connessione.execute(
-        "INSERT OR REPLACE INTO corpi_delle_persone (corpo_id, persona_id, risposta, deciso_il) "
-        "VALUES (?, ?, ?, ?)", (corpo_id, persona_id, risposta, adesso()))
+        "INSERT OR REPLACE INTO corpi_delle_persone (corpo_id, persona_id, risposta, deciso_il, "
+        "punteggio) VALUES (?, ?, ?, ?, ?)",
+        (corpo_id, persona_id, risposta, adesso(), proposta[0] if proposta else None))
     if risposta == "si":
         connessione.execute(
             "DELETE FROM corpi_delle_persone WHERE corpo_id = ? AND persona_id != ? "
@@ -917,25 +994,56 @@ def dimentica_nello_scatto(connessione: sqlite3.Connection, scatto_id: int,
         (persona_id, scatto_id)).rowcount
 
 
+def soglia_da_mostrare(connessione: sqlite3.Connection) -> float:
+    risposte = [(float(punteggio), risposta == "si") for punteggio, risposta in connessione.execute(
+        "SELECT punteggio, risposta FROM corpi_delle_persone WHERE punteggio IS NOT NULL "
+        "ORDER BY punteggio DESC")]
+    if len(risposte) < RISPOSTE_PER_MISURARE:
+        return SOGLIA_DA_MOSTRARE
+    trovata = None
+    for fine in range(RISPOSTE_PER_MISURARE, len(risposte) + 1):
+        finestra = risposte[fine - RISPOSTE_PER_MISURARE:fine]
+        if sum(si for _, si in finestra) / RISPOSTE_PER_MISURARE < GIUSTE_DA_VOLERE:
+            break
+        trovata = finestra[-1][0]
+    if trovata is None:
+        return SOGLIA_MASSIMA
+    return min(SOGLIA_MASSIMA, max(SOGLIA_MINIMA_DA_MOSTRARE, trovata))
+
+
 def proposte_dello_scatto(connessione: sqlite3.Connection, scatto_id: int,
                           gia: set[int]) -> list[dict]:
+    soglia = soglia_da_mostrare(connessione)
     righe = tutti(
         connessione,
         "SELECT p.corpo_id, p.persona_id, p.punteggio, p.perche, p.simile_corpo_id, "
         "c.riquadro, c.fotogramma, n.nome FROM proposte_dei_corpi p "
         "JOIN corpi c ON c.id = p.corpo_id "
         "JOIN persone n ON n.id = p.persona_id AND n.stato = 'attiva' "
-        "WHERE p.scatto_id = ? AND p.punteggio >= ? AND NOT EXISTS ("
+        "WHERE p.scatto_id = ? AND NOT EXISTS ("
         "SELECT 1 FROM corpi_delle_persone d WHERE d.corpo_id = p.corpo_id "
         "AND (d.risposta = 'si' OR d.persona_id = p.persona_id)) "
-        "ORDER BY p.punteggio DESC, p.corpo_id", scatto_id, SOGLIA)
-    presi_corpi: set[int] = set()
-    presi = set(gia)
-    fuori = []
+        "ORDER BY p.punteggio DESC, p.corpo_id", scatto_id)
+    rifiutate = {persona_id for (persona_id,) in connessione.execute(
+        "SELECT d.persona_id FROM corpi_delle_persone d JOIN corpi c ON c.id = d.corpo_id "
+        "WHERE c.scatto_id = ? AND d.risposta = 'no'", (scatto_id,))}
+    escluse = set(gia) | rifiutate
+    per_corpo: dict[int, list] = {}
     for riga in righe:
-        if riga["corpo_id"] in presi_corpi or riga["persona_id"] in presi:
+        if riga["persona_id"] not in escluse:
+            per_corpo.setdefault(riga["corpo_id"], []).append(riga)
+    migliori = []
+    for candidati in per_corpo.values():
+        prima = candidati[0]
+        seconda = candidati[1]["punteggio"] if len(candidati) > 1 else 0.0
+        if prima["punteggio"] >= soglia and prima["punteggio"] - seconda >= DISTACCO:
+            migliori.append(prima)
+    migliori.sort(key=lambda riga: (-riga["punteggio"], riga["corpo_id"]))
+    presi: set[int] = set()
+    fuori = []
+    for riga in migliori:
+        if riga["persona_id"] in presi:
             continue
-        presi_corpi.add(riga["corpo_id"])
         presi.add(riga["persona_id"])
         fuori.append({
             "corpo_id": riga["corpo_id"], "persona_id": riga["persona_id"],

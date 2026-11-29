@@ -55,40 +55,45 @@ def _al_centro(percorso: Path) -> tuple[tuple[int, int, int], np.ndarray]:
     return segni, quadro[quadro.shape[0] // 2, quadro.shape[1] // 2].astype(int)
 
 
-def test_il_bianco_hlg_dell_iphone_resta_bianco_e_non_spento(tmp_path):
-    originale = _video_hdr(tmp_path / "bianco.mov", (0.75, 0.75, 0.75), colori_video.HLG)
+COME_LA_FINESTRA = {
+    "bianco": ((0.75, 0.75, 0.75), colori_video.HLG, (186, 186, 186)),
+    "grigio": ((0.5, 0.5, 0.5), colori_video.HLG, (98, 98, 98)),
+    "rosso": ((0.6, 0.2, 0.2), colori_video.HLG, (139, 0, 33)),
+    "scuro": ((0.25, 0.25, 0.25), colori_video.HLG, (40, 40, 40)),
+    "pq": ((0.58, 0.58, 0.58), colori_video.PQ, (184, 184, 184)),
+}
+
+
+@pytest.mark.parametrize("nome", sorted(COME_LA_FINESTRA))
+def test_la_copia_si_vede_come_l_originale_nella_finestra(tmp_path, nome):
+    segnale, trasferimento, atteso = COME_LA_FINESTRA[nome]
+    originale = _video_hdr(tmp_path / f"{nome}.mov", segnale, trasferimento)
     copia = tmp_path / "copia.mp4"
     compatibile._ricodifica(originale, copia)
     segni, centro = _al_centro(copia)
     assert segni == (colori_video.BT709, colori_video.BT709, colori_video.BT709)
-    assert centro.min() >= 225
-    assert centro.max() - centro.min() <= 10
+    assert np.abs(centro - np.array(atteso)).max() <= (16 if nome == "rosso" else 7)
 
 
-def test_i_toni_medi_hlg_restano_medi(tmp_path):
-    originale = _video_hdr(tmp_path / "grigio.mov", (0.5, 0.5, 0.5), colori_video.HLG)
-    copia = tmp_path / "copia.mp4"
-    compatibile._ricodifica(originale, copia)
-    _, centro = _al_centro(copia)
-    assert 105 <= centro.mean() <= 140
+@pytest.mark.parametrize("nome", sorted(COME_LA_FINESTRA))
+def test_la_miniatura_del_fisso_si_vede_come_il_video_nella_finestra(tmp_path, nome):
+    from officina.immagini import fotogrammi
+
+    segnale, trasferimento, atteso = COME_LA_FINESTRA[nome]
+    originale = _video_hdr(tmp_path / f"{nome}.mov", segnale, trasferimento)
+    copertina = fotogrammi.copertina(originale, lato=96, resa=colori_video.FINESTRA)
+    centro = np.array(copertina.convert("RGB").getpixel((copertina.width // 2,
+                                                         copertina.height // 2)))
+    assert np.abs(centro - np.array(atteso)).max() <= 6
 
 
-def test_un_colore_hlg_resta_saturo(tmp_path):
-    originale = _video_hdr(tmp_path / "rosso.mov", (0.6, 0.2, 0.2), colori_video.HLG)
-    copia = tmp_path / "copia.mp4"
-    compatibile._ricodifica(originale, copia)
-    _, centro = _al_centro(copia)
-    assert centro[0] >= 140
-    assert centro[0] - max(centro[1], centro[2]) >= 100
-
-
-def test_il_pq_si_converte_anche_lui(tmp_path):
-    originale = _video_hdr(tmp_path / "pq.mov", (0.58, 0.58, 0.58), colori_video.PQ)
-    copia = tmp_path / "copia.mp4"
-    compatibile._ricodifica(originale, copia)
-    segni, centro = _al_centro(copia)
-    assert segni[1] == colori_video.BT709
-    assert centro.min() >= 215
+def test_la_piega_della_finestra_sale_sempre_e_arriva_al_bianco():
+    relativa = np.linspace(0.0, 6.0, 2000)
+    piegata = colori_video.piega_come_la_finestra(relativa)
+    assert np.all(np.diff(piegata) >= 0)
+    assert piegata[0] == 0.0
+    assert abs(colori_video.piega_come_la_finestra(np.array([1000 / 203]))[0] - 0.99) <= 0.01
+    assert colori_video.piega_come_la_finestra(np.array([6.0]))[0] == 1.0
 
 
 def test_si_riconosce_cosa_e_hdr():
@@ -150,7 +155,8 @@ def test_le_copertine_vecchie_dei_video_si_rifanno(archivio, tmp_path):
     assert nome is not None and nome != vecchio
 
 
-def test_la_migrazione_toglie_le_copertine_dei_video():
+@pytest.mark.parametrize("versione", [94, 95])
+def test_la_migrazione_toglie_le_copertine_dei_video(versione):
     import sqlite3
 
     from officina.archivio import migrazioni
@@ -159,7 +165,7 @@ def test_la_migrazione_toglie_le_copertine_dei_video():
     connessione.execute("CREATE TABLE file_media (id INTEGER, genere TEXT, miniatura TEXT)")
     connessione.executemany("INSERT INTO file_media VALUES (?, ?, ?)",
                             [(1, "video", "a"), (2, "immagine", "b")])
-    migrazioni._versione_94(connessione)
+    getattr(migrazioni, f"_versione_{versione}")(connessione)
     assert dict(connessione.execute("SELECT id, miniatura FROM file_media")) == {1: None, 2: "b"}
 
 

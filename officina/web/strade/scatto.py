@@ -471,12 +471,14 @@ def _fotogramma_in_cache(percorso: Path, impronta: str, numero: int,
     from officina.immagini import fotogrammi as estrattore
 
     misura = consegna.lato_per_guardare(lato)
-    chiave = f"fotogramma#{impronta}#{numero}#{istante or 0}#{misura}"
+    chiave = f"fotogramma#{impronta}#{numero}#{istante or 0}#{misura}#finestra"
     si_tiene = not isinstance(percorso, DallArchivio)
     pronto = consegna.gia_pronte.prendi(chiave) if si_tiene else None
     if pronto is not None:
         return pronto
-    immagine = estrattore.uno(percorso, numero, istante, misura)
+    from officina.immagini import colori_video
+
+    immagine = estrattore.uno(percorso, numero, istante, misura, colori_video.FINESTRA)
     if immagine is None:
         return None
     dati, tipo = consegna.da_immagine(immagine)
@@ -489,7 +491,7 @@ async def _manda_un_fotogramma(richiesta: Request, percorso: Path, impronta: str
                                numero: int, istante: int | None,
                                lato: int | None) -> Response:
     atteso = segno("fotogramma", impronta, numero, istante or 0,
-                   consegna.lato_per_guardare(lato))
+                   consegna.lato_per_guardare(lato), "finestra")
     dall_archivio = isinstance(percorso, DallArchivio)
     if not dall_archivio and gia_ce_l_ha(richiesta, atteso):
         return non_e_cambiata(atteso)

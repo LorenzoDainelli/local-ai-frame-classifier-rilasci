@@ -264,3 +264,22 @@ def test_due_richieste_insieme_addestrano_una_volta_sola(archivio_misurabile, mo
     for filo in fili:
         filo.join(30)
     assert len(fatte) == len(bottega.esempi_di)
+
+
+def test_un_descrittore_a_meta_non_prende_il_posto_di_quello_finito(archivio_misurabile):
+    connessione = archivio_misurabile.connessione
+    connessione.execute(
+        "INSERT INTO impronte (scatto_id, descrittore, versione, inquadratura, metodo, "
+        "fotogramma, dimensione, valori, calcolata_il) "
+        "SELECT scatto_id, 'dinov3', 'nuova', 'intera', metodo, 0, dimensione, valori, calcolata_il "
+        "FROM impronte WHERE descrittore = 'disegnato' AND inquadratura = 'intera' "
+        "AND fotogramma = 0 LIMIT 2")
+    assert proposte.scegli_descrittore(connessione)[0] == "disegnato"
+    bottega = proposte.Bottega()
+    assert bottega.riaddestra(connessione)["descrittore"] == "disegnato"
+    connessione.execute(
+        "INSERT OR IGNORE INTO impronte (scatto_id, descrittore, versione, inquadratura, metodo, "
+        "fotogramma, dimensione, valori, calcolata_il) "
+        "SELECT scatto_id, 'dinov3', 'nuova', 'intera', metodo, 0, dimensione, valori, calcolata_il "
+        "FROM impronte WHERE descrittore = 'disegnato' AND inquadratura = 'intera' AND fotogramma = 0")
+    assert proposte.scegli_descrittore(connessione) == ("dinov3", "nuova")

@@ -29,6 +29,8 @@ DISTACCO = 0.15
 
 PEZZI_PER_SCATTO = 2
 
+COPERTURA = 0.9
+
 
 @dataclass
 class Proposta:
@@ -302,15 +304,22 @@ def _punteggio(modello: classificatore.Modello, impronta: bytes, caselle: list[b
 
 def scegli_descrittore(connessione: sqlite3.Connection,
                        voluto: str | None = None) -> tuple[str | None, str | None]:
-    presenti = dict(impronte_mod.modelli_presenti(connessione))
-    if voluto and voluto in presenti:
-        return voluto, presenti[voluto]
-    for nome in PREFERENZA:
-        if nome in presenti:
-            return nome, presenti[nome]
-    if presenti:
-        nome = sorted(presenti)[0]
-        return nome, presenti[nome]
+    quante = {(nome, versione): int(uno(
+        connessione,
+        "SELECT count(DISTINCT scatto_id) AS quante FROM impronte "
+        "WHERE descrittore = ? AND versione = ? AND inquadratura = 'intera'",
+        nome, versione)["quante"]) for nome, versione in impronte_mod.modelli_presenti(connessione)}
+    quante = {chiave: numero for chiave, numero in quante.items() if numero}
+    if not quante:
+        return None, None
+    piene = max(quante.values()) * COPERTURA
+    pronti: dict[str, tuple[int, str]] = {}
+    for (nome, versione), numero in quante.items():
+        if numero >= piene and numero > pronti.get(nome, (-1, ""))[0]:
+            pronti[nome] = (numero, versione)
+    for nome in ([voluto] if voluto else []) + list(PREFERENZA) + sorted(pronti):
+        if nome in pronti:
+            return nome, pronti[nome][1]
     return None, None
 
 

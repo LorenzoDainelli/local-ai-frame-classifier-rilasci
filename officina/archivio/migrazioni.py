@@ -2016,6 +2016,14 @@ def _versione_94(connessione: sqlite3.Connection) -> None:
     connessione.execute("UPDATE file_media SET miniatura = NULL WHERE genere = 'video'")
 
 
+def _versione_95(connessione: sqlite3.Connection) -> None:
+    connessione.execute("UPDATE file_media SET miniatura = NULL WHERE genere = 'video'")
+
+
+def _versione_96(connessione: sqlite3.Connection) -> None:
+    connessione.execute("ALTER TABLE corpi_delle_persone ADD COLUMN punteggio REAL")
+
+
 MIGRAZIONI: list[Migrazione] = [
     Migrazione(1, "schema iniziale: file, scatti, percorsi, nodi, etichette", _versione_1),
     Migrazione(2, "i dispositivi autorizzati sulla rete di casa", _versione_2),
@@ -2190,6 +2198,10 @@ MIGRAZIONI: list[Migrazione] = [
                _versione_93),
     Migrazione(94, "le copertine dei video HDR dell'iPhone, rifatte con i colori veri",
                _versione_94),
+    Migrazione(95, "le copertine dei video rifatte come si vedono quando il video parte",
+               _versione_95),
+    Migrazione(96, "le risposte sulle persone dal corpo ricordano quanto era sicuro il "
+                   "programma, per mostrare solo le proposte che ci prendono", _versione_96),
 ]
 
 

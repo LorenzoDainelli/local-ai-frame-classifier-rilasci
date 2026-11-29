@@ -266,14 +266,15 @@ def raddrizza(immagine: Image.Image, gradi: int) -> Image.Image:
     return immagine.transpose(giro) if giro is not None else immagine
 
 
-def _quadro_a_immagine(quadro, lato: int | None, traccia=None) -> Image.Image:
+def _quadro_a_immagine(quadro, lato: int | None, traccia=None,
+                       resa: str = colori_video.SCENA) -> Image.Image:
     larga, alta = quadro.width, quadro.height
     colori = colori_video.della_traccia(traccia) if traccia is not None else None
     if colori is not None and colori.hdr:
         if lato and max(larga, alta) > lato:
             scala = lato / max(larga, alta)
             larga, alta = max(2, round(larga * scala)), max(2, round(alta * scala))
-        immagine = Image.fromarray(colori_video.in_sdr(quadro, colori, larga, alta))
+        immagine = Image.fromarray(colori_video.in_sdr(quadro, colori, larga, alta, resa))
     elif not lato or max(larga, alta) <= lato:
         immagine = quadro.to_image()
     else:
@@ -450,7 +451,8 @@ def _non_si_apre(percorso: Path, codec: str | None, guasto: Exception) -> Resa:
 
 
 def copertina(percorso: Path, lato: int | None = None,
-              scansa_il_buio: bool = False) -> Image.Image | None:
+              scansa_il_buio: bool = False,
+              resa: str = colori_video.SCENA) -> Image.Image | None:
     campioni = quicktime.campioni_jpeg(percorso)
     if campioni:
         gradi = quicktime.rotazione(percorso)
@@ -463,7 +465,7 @@ def copertina(percorso: Path, lato: int | None = None,
         return None
     primo = None
     for istante in (ISTANTI_DELLA_COPERTINA if scansa_il_buio else (None,)):
-        immagine = _uno_col_decodificatore(percorso, 0, istante, lato)
+        immagine = _uno_col_decodificatore(percorso, 0, istante, lato, resa)
         if immagine is None:
             continue
         if primo is None:
@@ -484,7 +486,7 @@ def _e_buio(immagine: Image.Image) -> bool:
 
 
 def uno(percorso: Path, numero: int, istante_ms: int | None = None,
-        lato: int | None = None) -> Image.Image | None:
+        lato: int | None = None, resa: str = colori_video.SCENA) -> Image.Image | None:
     campioni = quicktime.campioni_jpeg(percorso)
     if campioni:
         if not 0 <= numero < len(campioni):
@@ -493,11 +495,12 @@ def uno(percorso: Path, numero: int, istante_ms: int | None = None,
 
     if not c_e_il_decodificatore():
         return None
-    return _uno_col_decodificatore(percorso, numero, istante_ms, lato)
+    return _uno_col_decodificatore(percorso, numero, istante_ms, lato, resa)
 
 
 def _uno_col_decodificatore(percorso: Path, numero: int, istante_ms: int | None,
-                            lato: int | None = None) -> Image.Image | None:
+                            lato: int | None = None,
+                            resa: str = colori_video.SCENA) -> Image.Image | None:
     av = _av()      # pragma: no cover - serve PyAV
 
     try:
@@ -510,11 +513,11 @@ def _uno_col_decodificatore(percorso: Path, numero: int, istante_ms: int | None,
                 contenitore.seek(int(istante_ms / 1000 / base), stream=traccia)
                 for quadro in contenitore.decode(traccia):
                     if quadro.pts is None or quadro.pts * base * 1000 >= istante_ms - 0.5:
-                        return _quadro_a_immagine(quadro, lato, traccia)
+                        return _quadro_a_immagine(quadro, lato, traccia, resa)
                 return None
             for indice, quadro in enumerate(contenitore.decode(traccia)):
                 if indice >= numero:
-                    return _quadro_a_immagine(quadro, lato, traccia)
+                    return _quadro_a_immagine(quadro, lato, traccia, resa)
     except Exception:
         return None
     return None

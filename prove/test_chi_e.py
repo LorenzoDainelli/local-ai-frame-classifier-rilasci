@@ -264,3 +264,170 @@ def test_una_risposta_strana_si_rifiuta(cliente):
     risposta = cliente.post("/api/corpo-risposta",
                             data={"corpo_id": 1, "persona_id": 1, "risposta": "forse"})
     assert risposta.status_code == 400
+
+
+def _a_mano(archivio, scatto_id: int, persona_id: int) -> None:
+    with archivio.scrittura() as c:
+        c.execute("INSERT INTO persone_negli_scatti (scatto_id, persona_id, messa_il) "
+                  "VALUES (?, ?, ?)", (scatto_id, persona_id, adesso()))
+
+
+def test_le_persone_messe_a_mano_insegnano_il_corpo(mondo):
+    anna = mondo.persona("Anna")
+    imparati = []
+    for numero, giorno in enumerate(GIORNI):
+        scatto_id = mondo.scatto(f"{giorno}T08:{numero:02d}:00")
+        imparati.append(mondo.corpo(scatto_id, "Anna", giorno, col_volto=False))
+        _a_mano(mondo.archivio, scatto_id, anna)
+    with mondo.archivio.lettura() as c:
+        noti = {r["id"]: r["persona_id"] for r in chi_e.noti(c)}
+        ignoti = {r["id"] for r in chi_e.ignoti(c)}
+    assert all(noti.get(corpo_id) == anna for corpo_id in imparati)
+    assert not ignoti & set(imparati)
+    nuovo = mondo.corpo(mondo.scatto("2024-05-04T19:00:00"), "Anna", "2024-05-04", col_volto=False)
+    chi_e.Passata(mondo.archivio).esegui()
+    proposte = _proposte(mondo.archivio, nuovo)
+    assert proposte and proposte[0][0] == anna
+
+
+def test_con_due_corpi_e_una_persona_a_mano_non_si_tira_a_indovinare(mondo):
+    scatto_id = mondo.scatto("2024-05-03T21:00:00")
+    uno = mondo.corpo(scatto_id, "Giulia", "2024-05-03", col_volto=False)
+    altro = mondo.corpo(scatto_id, "Marco", "2024-05-03", col_volto=False)
+    _a_mano(mondo.archivio, scatto_id, mondo.chi["Giulia"]["id"])
+    with mondo.archivio.lettura() as c:
+        noti = {r["id"] for r in chi_e.noti(c)}
+    assert uno not in noti and altro not in noti
+
+
+def test_chi_ha_gia_il_volto_lascia_l_altro_corpo_a_chi_e_messo_a_mano(mondo):
+    scatto_id = mondo.scatto("2024-05-03T22:00:00")
+    mondo.corpo(scatto_id, "Marco", "2024-05-03", col_volto=True)
+    giulia = mondo.corpo(scatto_id, "Giulia", "2024-05-03", col_volto=False)
+    _a_mano(mondo.archivio, scatto_id, mondo.chi["Giulia"]["id"])
+    _a_mano(mondo.archivio, scatto_id, mondo.chi["Marco"]["id"])
+    with mondo.archivio.lettura() as c:
+        noti = {r["id"]: r["persona_id"] for r in chi_e.noti(c)}
+    assert noti[giulia] == mondo.chi["Giulia"]["id"]
+
+
+def test_un_volto_sconosciuto_senza_corpo_ferma_la_deduzione(mondo):
+    scatto_id = mondo.scatto("2024-05-03T23:00:00")
+    corpo_id = mondo.corpo(scatto_id, "Giulia", "2024-05-03", col_volto=False)
+    with mondo.archivio.scrittura() as c:
+        c.execute("INSERT INTO volti (scatto_id, fotogramma, riquadro, area, nitidezza, sicurezza, "
+                  "modello, versione, persona_id, trovato_il) VALUES (?, 0, '[0.8,0.1,0.05,0.05]', "
+                  "0.0025, 1, 0.9, 'volti', '1', NULL, ?)", (scatto_id, adesso()))
+    _a_mano(mondo.archivio, scatto_id, mondo.chi["Giulia"]["id"])
+    with mondo.archivio.lettura() as c:
+        assert corpo_id not in {r["id"] for r in chi_e.noti(c)}
+
+
+def test_un_corpo_minuscolo_non_si_attacca_a_chi_e_messo_a_mano(mondo):
+    scatto_id = mondo.scatto("2024-05-02T23:00:00")
+    corpo_id = mondo.corpo(scatto_id, "Giulia", "2024-05-02", col_volto=False)
+    with mondo.archivio.scrittura() as c:
+        c.execute("UPDATE corpi SET area = 0.005 WHERE id = ?", (corpo_id,))
+    _a_mano(mondo.archivio, scatto_id, mondo.chi["Giulia"]["id"])
+    with mondo.archivio.lettura() as c:
+        assert corpo_id not in {r["id"] for r in chi_e.noti(c)}
+
+
+def _metti_proposte(archivio, scatto_id: int, voci: list[tuple[int, int, float]]) -> None:
+    with archivio.scrittura() as c:
+        c.execute("DELETE FROM proposte_dei_corpi WHERE scatto_id = ?", (scatto_id,))
+        c.executemany("INSERT INTO proposte_dei_corpi (corpo_id, persona_id, scatto_id, punteggio, "
+                      "perche, simile_corpo_id, calcolata_il) VALUES (?, ?, ?, ?, 'le somiglia', "
+                      "NULL, ?)", [(corpo, persona, scatto_id, punti, adesso())
+                                   for corpo, persona, punti in voci])
+
+
+def _mostrate(archivio, scatto_id: int) -> list[tuple[int, int]]:
+    with archivio.lettura() as c:
+        return [(v["corpo_id"], v["persona_id"])
+                for v in chi_e.proposte_dello_scatto(c, scatto_id, set())]
+
+
+def test_dopo_un_no_la_persona_non_torna_nello_scatto_e_non_arriva_una_a_caso(mondo):
+    scatto_id = mondo.scatto("2024-05-07T22:00:00")
+    a = mondo.corpo(scatto_id, "Giulia", "2024-05-07", col_volto=False)
+    b = mondo.corpo(scatto_id, "Luca", "2024-05-07", col_volto=False)
+    giulia, marco, luca = (mondo.chi[n]["id"] for n in ("Giulia", "Marco", "Luca"))
+    _metti_proposte(mondo.archivio, scatto_id,
+                    [(a, giulia, 0.92), (a, marco, 0.45), (b, giulia, 0.88), (b, luca, 0.5)])
+    assert _mostrate(mondo.archivio, scatto_id) == [(a, giulia)]
+    with mondo.archivio.scrittura() as c:
+        chi_e.rispondi(c, a, giulia, "no")
+    assert _mostrate(mondo.archivio, scatto_id) == []
+
+
+def test_una_proposta_per_persona_e_una_per_corpo(mondo):
+    scatto_id = mondo.scatto("2024-05-07T23:00:00")
+    a = mondo.corpo(scatto_id, "Giulia", "2024-05-07", col_volto=False)
+    b = mondo.corpo(scatto_id, "Marco", "2024-05-07", col_volto=False)
+    giulia, marco = mondo.chi["Giulia"]["id"], mondo.chi["Marco"]["id"]
+    _metti_proposte(mondo.archivio, scatto_id, [(a, giulia, 0.95), (b, marco, 0.9)])
+    assert sorted(_mostrate(mondo.archivio, scatto_id)) == sorted([(a, giulia), (b, marco)])
+
+
+def test_se_due_persone_si_somigliano_troppo_non_propone_niente(mondo):
+    scatto_id = mondo.scatto("2024-05-08T23:00:00")
+    a = mondo.corpo(scatto_id, "Giulia", "2024-05-08", col_volto=False)
+    giulia, marco = mondo.chi["Giulia"]["id"], mondo.chi["Marco"]["id"]
+    _metti_proposte(mondo.archivio, scatto_id, [(a, giulia, 0.82), (a, marco, 0.78)])
+    assert _mostrate(mondo.archivio, scatto_id) == []
+
+
+def test_le_proposte_poco_sicure_non_si_mostrano(mondo):
+    scatto_id = mondo.scatto("2024-05-08T22:00:00")
+    a = mondo.corpo(scatto_id, "Giulia", "2024-05-08", col_volto=False)
+    _metti_proposte(mondo.archivio, scatto_id, [(a, mondo.chi["Giulia"]["id"], 0.5)])
+    assert _mostrate(mondo.archivio, scatto_id) == []
+
+
+def test_la_risposta_ricorda_quanto_era_sicuro(mondo):
+    scatto_id = mondo.scatto("2024-05-08T21:00:00")
+    a = mondo.corpo(scatto_id, "Giulia", "2024-05-08", col_volto=False)
+    giulia = mondo.chi["Giulia"]["id"]
+    _metti_proposte(mondo.archivio, scatto_id, [(a, giulia, 0.81)])
+    with mondo.archivio.scrittura() as c:
+        chi_e.rispondi(c, a, giulia, "si")
+        assert c.execute("SELECT punteggio FROM corpi_delle_persone WHERE corpo_id = ?",
+                         (a,)).fetchone()[0] == pytest.approx(0.81)
+
+
+def _risposte_finte(archivio, voci: list[tuple[float, str]]) -> None:
+    with archivio.scrittura() as c:
+        c.execute("DELETE FROM corpi_delle_persone")
+        persona = c.execute("SELECT id FROM persone LIMIT 1").fetchone()[0]
+        for punteggio, risposta in voci:
+            scatto_id = c.execute(
+                "INSERT INTO scatti (genere, giorno, origine_data, creato_il) "
+                "VALUES ('foto', '2024-01-01', 'exif', ?)", (adesso(),)).lastrowid
+            corpo_id = c.execute(
+                "INSERT INTO corpi (scatto_id, fotogramma, riquadro, area, sicurezza, modello, "
+                "versione, trovato_il) VALUES (?, 0, '[0,0,1,1]', 0.2, 0.9, 'corpi', '1', ?)",
+                (scatto_id, adesso())).lastrowid
+            c.execute("INSERT INTO corpi_delle_persone (corpo_id, persona_id, risposta, deciso_il, "
+                      "punteggio) VALUES (?, ?, ?, ?, ?)",
+                      (corpo_id, persona, risposta, adesso(), punteggio))
+
+
+def test_la_soglia_si_misura_dalle_risposte(mondo):
+    with mondo.archivio.lettura() as c:
+        assert chi_e.soglia_da_mostrare(c) == chi_e.SOGLIA_DA_MOSTRARE
+    alte = [(0.95 - i * 0.005, "si") for i in range(30)]
+    medie = [(0.78 - i * 0.005, "si" if i % 4 else "no") for i in range(20)]
+    basse = [(0.6 - i * 0.005, "no" if i % 3 else "si") for i in range(20)]
+    _risposte_finte(mondo.archivio, alte + medie + basse)
+    with mondo.archivio.lettura() as c:
+        soglia = chi_e.soglia_da_mostrare(c)
+    tenute = [r for p, r in alte + medie + basse if p >= soglia]
+    assert sum(r == "si" for r in tenute) / len(tenute) >= chi_e.GIUSTE_DA_VOLERE
+    assert 0.6 < soglia <= 0.78
+
+
+def test_se_non_ci_prende_mai_mostra_solo_le_sicurissime(mondo):
+    _risposte_finte(mondo.archivio, [(0.9 - i * 0.01, "no" if i % 2 else "si") for i in range(40)])
+    with mondo.archivio.lettura() as c:
+        assert chi_e.soglia_da_mostrare(c) == chi_e.SOGLIA_MASSIMA

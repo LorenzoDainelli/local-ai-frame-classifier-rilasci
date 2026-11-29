@@ -12,7 +12,7 @@ from PIL import Image
 from officina import registro
 from officina.archivio.accesso import Archivio
 from officina.errori import FileNonLeggibile
-from officina.immagini import consegna, fotogrammi, lettura
+from officina.immagini import colori_video, consegna, fotogrammi, lettura
 from officina.modello import file_media
 from officina.sicuro.cache_cifrata import CHIUSA
 from officina.sicuro.dall_archivio import DallArchivio
@@ -25,7 +25,7 @@ def formato_in_cache() -> tuple[str, str]:
 def fai(archivio: Archivio, impronta: str, percorso: Path, genere: str,
         lato: int = 640) -> str | None:
     coda, formato = formato_in_cache()
-    nome = archivio.nome_miniatura(impronta if genere == "immagine" else f"{impronta}:chiara:colori",
+    nome = archivio.nome_miniatura(impronta if genere == "immagine" else f"{impronta}:chiara:colori:finestra",
                                    lato, coda)
 
     if archivio.c_e_miniatura(nome):
@@ -36,7 +36,8 @@ def fai(archivio: Archivio, impronta: str, percorso: Path, genere: str,
     if genere == "immagine":
         immagine = lettura.copia_di_lavoro(percorso, lato)
     else:
-        immagine = fotogrammi.copertina(percorso, lato, scansa_il_buio=True)
+        immagine = fotogrammi.copertina(percorso, lato, scansa_il_buio=True,
+                                        resa=colori_video.FINESTRA)
         if immagine is None:
             return None
         immagine.thumbnail((lato, lato), Image.Resampling.LANCZOS)

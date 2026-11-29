@@ -194,7 +194,7 @@ def _girato(fotogramma, gradi: int, larghezza: int, altezza: int,
     import numpy as np
 
     av = fotogrammi.decodificatore()
-    quadro = colori_video.in_rgb(fotogramma, colori, larghezza, altezza)
+    quadro = colori_video.in_rgb(fotogramma, colori, larghezza, altezza, colori_video.FINESTRA)
     if gradi:
         quadro = np.ascontiguousarray(np.rot90(quadro, gradi // 90))
     return colori_video.rgb_in_yuv(av, quadro, fotogramma.pts, fotogramma.time_base)
