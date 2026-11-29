@@ -3,15 +3,18 @@ from __future__ import annotations
 import math
 import sqlite3
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from officina import registro
 from officina.archivio import memoria
 from officina.apprendimento import classificatore, esempi as esempi_mod
+from officina.apprendimento import gruppi as divisione
 from officina.apprendimento import pezzi as pezzi_mod
 from officina.archivio.database import leggi_impostazione, tutti, uno
 from officina.descrittori import vettori
 from officina.descrittori import griglia
-from officina.modello import impronte as impronte_mod, nodi
+from officina.modello import fiducia, impronte as impronte_mod, nodi
 
 PREFERENZA = ("dinov3", "radio4", "siglip2", "disegnato")
 
@@ -31,6 +34,17 @@ PEZZI_PER_SCATTO = 2
 
 COPERTURA = 0.9
 
+FETTE_DELLA_PROVA = 5
+
+
+@dataclass
+class Taratura:
+
+    soglia: float | None
+    giuste: int = 0
+    dette: int = 0
+    provati: int = 0
+
 
 @dataclass
 class Proposta:
@@ -46,20 +60,30 @@ class Proposta:
     luogo: str = ""
     esempi_nel_luogo: int = 0
     si_nel_luogo: int = 0
+    taratura: Taratura | None = None
+    punteggio_base: float | None = None
 
     @property
     def ci_crede(self) -> bool:
-        return self.punteggio >= self.soglia
+        if self.taratura is None or self.taratura.soglia is None:
+            return False
+        base = self.punteggio if self.punteggio_base is None else self.punteggio_base
+        return base >= max(self.soglia, self.taratura.soglia)
 
     @property
     def perche(self) -> str:
         if self.simili:
             quanti = len(self.simili)
             uno_solo = quanti == 1
-            return (f"Assomiglia a {quanti} scatt{'o' if uno_solo else 'i'} "
-                    f"che hai confermato.")
-        return (f"Nessuno scatto confermato gli assomiglia da vicino: "
-                f"è un'ipotesi presa da {self.esempi} esempi.")
+            frase = (f"Assomiglia a {quanti} scatt{'o' if uno_solo else 'i'} "
+                     f"che hai confermato.")
+        else:
+            frase = (f"Nessuno scatto confermato gli assomiglia da vicino: "
+                     f"è un'ipotesi presa da {self.esempi} esempi.")
+        if self.ci_crede and self.taratura is not None:
+            frase += (f" Alla prova sulle tue etichette, quando l'ha proposto ha "
+                      f"indovinato {self.taratura.giuste} volte su {self.taratura.dette}.")
+        return frase
 
     @property
     def perche_il_luogo(self) -> str:
@@ -75,10 +99,16 @@ class Proposta:
 
 class Bottega:
 
-    def __init__(self, descrittore: str | None = None, versione: str | None = None):
+    def __init__(self, descrittore: str | None = None, versione: str | None = None,
+                 sottofondo: Callable | None = None):
         self.descrittore = descrittore
         self.versione = versione
         self.modelli: dict[int, classificatore.Modello] = {}
+        self.tarature: dict[int, Taratura] = {}
+        self._sottofondo = sottofondo
+        self._filo: threading.Thread | None = None
+        self._ancora = False
+        self._lucchetto_del_filo = threading.Lock()
         self.esempi_di: dict[int, esempi_mod.Esempi] = {}
         self.luoghi_di: dict[int, dict[int, tuple[int, int]]] = {}
         self.il_luogo_aiuta = True
@@ -114,10 +144,42 @@ class Bottega:
         return pezzi_mod.firma(connessione, self.descrittore, self.versione) != self.pezzi
 
     def assicura(self, connessione: sqlite3.Connection) -> None:
-        if self.scaduta(connessione):
-            with self._lucchetto:
-                if self.scaduta(connessione):
-                    self._riaddestra(connessione)
+        if not self.scaduta(connessione):
+            return
+        if self.pronta and self._sottofondo is not None:
+            self._rifai_in_sottofondo()
+            return
+        with self._lucchetto:
+            if self.scaduta(connessione):
+                self._riaddestra(connessione)
+
+    def _rifai_in_sottofondo(self) -> None:
+        with self._lucchetto_del_filo:
+            if self._filo is not None and self._filo.is_alive():
+                self._ancora = True
+                return
+            self._ancora = False
+            self._filo = threading.Thread(target=self._in_sottofondo,
+                                          name="proposte-tipologia", daemon=True)
+            self._filo.start()
+
+    def _in_sottofondo(self) -> None:
+        while True:
+            try:
+                with self._sottofondo() as connessione, self._lucchetto:
+                    if self.scaduta(connessione):
+                        self._riaddestra(connessione)
+            except Exception as errore:                     # noqa: BLE001
+                registro.errore("proposte.riaddestra_in_sottofondo",
+                                **registro.dove_si_e_rotto(errore))
+                with self._lucchetto_del_filo:
+                    self._filo = None
+                return
+            with self._lucchetto_del_filo:
+                if not self._ancora:
+                    self._filo = None
+                    return
+                self._ancora = False
 
 
     def riaddestra(self, connessione: sqlite3.Connection) -> dict:
@@ -132,9 +194,12 @@ class Bottega:
         if (self.pronta and (descrittore, versione, impronte)
                 == (self.descrittore, self.versione, self.impronte)):
             prima_modelli, prima_esempi = self.modelli, self.esempi_di
-            prima_pezzi = self._usati_di
+            prima_pezzi, prima_tarature = self._usati_di, self.tarature
         else:
-            prima_modelli, prima_esempi, prima_pezzi = {}, {}, {}
+            prima_modelli, prima_esempi, prima_pezzi, prima_tarature = {}, {}, {}, {}
+        come = str(leggi_impostazione(connessione, "griglia_come_si_somma", griglia.MASSIMO))
+        a_griglia = bool(leggi_impostazione(connessione, "impronte_a_griglia", False))
+        tarature: dict[int, Taratura] = {}
         pezzi_di: dict[int, tuple[int, ...]] = {}
         usati_di: dict[int, tuple] = {}
         il_luogo_aiuta = bool(leggi_impostazione(connessione, "luogo_aiuta", True))
@@ -146,6 +211,8 @@ class Bottega:
         if descrittore:
             for nodo_id, gli_esempi in esempi_mod.nodi_con_esempi(
                     connessione, minimo=MINIMO_ESEMPI):
+                if len(gli_esempi.si) < MINIMO_ESEMPI:
+                    continue
                 esempi_di[nodo_id] = gli_esempi
                 luoghi_di[nodo_id] = _dove_stanno(connessione, gli_esempi)
                 pezzi, contrari = _pezzi_di(connessione, nodo_id, gli_esempi, descrittore,
@@ -153,15 +220,21 @@ class Bottega:
                 pezzi_di[nodo_id] = tuple(sagoma_id for sagoma_id, _ in pezzi)
                 usati = (pezzi_di[nodo_id], tuple(sagoma_id for sagoma_id, _ in contrari))
                 if (prima_esempi.get(nodo_id) == gli_esempi
-                        and prima_pezzi.get(nodo_id) == usati):
+                        and prima_pezzi.get(nodo_id) == usati
+                        and nodo_id in prima_tarature):
                     modello = prima_modelli.get(nodo_id)
+                    taratura = prima_tarature[nodo_id]
                 else:
                     modello = (_addestra_uno(connessione, gli_esempi, descrittore, versione,
                                              [valori for _, valori in pezzi],
                                              [valori for _, valori in contrari]) if pezzi
                                else _addestra_uno(connessione, gli_esempi, descrittore,
                                                   versione))
+                    taratura = (_tara(connessione, gli_esempi, descrittore, versione,
+                                      pezzi, contrari, come, a_griglia)
+                                if modello is not None else Taratura(None))
                 usati_di[nodo_id] = usati
+                tarature[nodo_id] = taratura
                 if modello is None:
                     saltati += 1
                 else:
@@ -170,10 +243,18 @@ class Bottega:
         self.descrittore, self.versione, self.impronte = descrittore, versione, impronte
         self.il_luogo_aiuta = il_luogo_aiuta
         self.esempi_di, self.luoghi_di, self.modelli = esempi_di, luoghi_di, modelli
+        self.tarature = tarature
         self.pezzi, self.pezzi_di, self._usati_di = firma_dei_pezzi, pezzi_di, usati_di
         self.quante, self.quando = firma
         self.pronta = True
-        return {"descrittore": descrittore, "nodi": len(modelli), "saltati": saltati}
+        sicuri = sum(1 for t in tarature.values() if t.soglia is not None)
+        registro.evento("proposte.riaddestrate", nodi=len(modelli), sicuri=sicuri,
+                        saltati=saltati)
+        return {"descrittore": descrittore, "nodi": len(modelli), "saltati": saltati,
+                "sicuri": sicuri}
+
+    def qualcuno_e_sicuro(self) -> bool:
+        return any(t.soglia is not None for t in self.tarature.values())
 
 
     def per_scatto(self, connessione: sqlite3.Connection, scatto_id: int,
@@ -181,7 +262,7 @@ class Bottega:
                    ) -> list[Proposta]:
         self.assicura(connessione)
         modelli, descrittore, versione = self.modelli, self.descrittore, self.versione
-        esempi_di, luoghi_di = self.esempi_di, self.luoghi_di
+        esempi_di, luoghi_di, tarature = self.esempi_di, self.luoghi_di, self.tarature
         if not modelli or not descrittore:
             return []
 
@@ -212,6 +293,8 @@ class Bottega:
                 punteggio=punteggio,
                 soglia=float(riga["soglia"]),
                 esempi=gli_esempi.quanti if gli_esempi else 0,
+                taratura=tarature.get(nodo_id),
+                punteggio_base=punteggio,
             )
             if self.il_luogo_aiuta and luogo_id is not None and gli_esempi:
                 _aggiungi_il_luogo(proposta, gli_esempi,
@@ -233,9 +316,12 @@ class Bottega:
             return None
         self.assicura(connessione)
         modelli, descrittore, versione = self.modelli, self.descrittore, self.versione
+        tarature = self.tarature
         if not modelli or not descrittore:
             return None
-        con_modello = [voce for voce in candidati if voce["nodo_id"] in modelli]
+        con_modello = [voce for voce in candidati if voce["nodo_id"] in modelli
+                       and tarature.get(voce["nodo_id"]) is not None
+                       and tarature[voce["nodo_id"]].soglia is not None]
         if not con_modello:
             return None
         impronta = _impronta_di(connessione, scatto_id, descrittore, versione)
@@ -250,7 +336,8 @@ class Bottega:
             if riga is None or riga["stato"] != "attivo":
                 continue
             punteggio = _punteggio(modelli[voce["nodo_id"]], impronta, caselle, come)
-            margini[voce["nodo_id"]] = punteggio - float(riga["soglia"])
+            margini[voce["nodo_id"]] = punteggio - max(
+                float(riga["soglia"]), tarature[voce["nodo_id"]].soglia)
         creduti = {nodo_id for nodo_id, margine in margini.items() if margine >= 0}
         if not creduti:
             return None
@@ -400,6 +487,86 @@ def _addestra_uno(connessione: sqlite3.Connection, gli_esempi: esempi_mod.Esempi
         scelte.append(valori)
         risposte.append(0)
     return classificatore.addestra(vettori.matrice(scelte), risposte)
+
+
+def _scatto_delle_sagome(connessione: sqlite3.Connection, quali: list[int]) -> dict[int, int]:
+    fuori: dict[int, int] = {}
+    quali = list(dict.fromkeys(quali))
+    for inizio in range(0, len(quali), 900):
+        pezzo = quali[inizio:inizio + 900]
+        segnaposti = ",".join("?" * len(pezzo))
+        for riga in tutti(connessione,
+                          f"SELECT id, scatto_id FROM sagome WHERE id IN ({segnaposti})",
+                          *pezzo):
+            fuori[riga["id"]] = riga["scatto_id"]
+    return fuori
+
+
+def soglia_sicura(punteggi, veri) -> Taratura:
+    coppie = sorted(zip((float(p) for p in punteggi), (bool(v) for v in veri),
+                        strict=True), key=lambda c: -c[0])
+    giuste = dette = 0
+    scelta = Taratura(None, provati=len(coppie))
+    posto = 0
+    while posto < len(coppie):
+        livello = coppie[posto][0]
+        while posto < len(coppie) and coppie[posto][0] == livello:
+            dette += 1
+            giuste += coppie[posto][1]
+            posto += 1
+        if fiducia.giuste_almeno(giuste, dette) >= fiducia.GIUSTE_ALMENO:
+            scelta = Taratura(livello, giuste, dette, len(coppie))
+    return scelta
+
+
+def _tara(connessione: sqlite3.Connection, gli_esempi: esempi_mod.Esempi,
+          descrittore: str, versione: str, pezzi: list, contrari: list,
+          come: str, a_griglia: bool) -> Taratura:
+    numpy = vettori.numpy_o_spiega()
+    elenco, dati = impronte_mod.passata(connessione, descrittore, versione, "intera",
+                                        solo_scatti=gli_esempi.scatti)
+    dove = {scatto_id: indice for indice, scatto_id in enumerate(elenco)}
+    quali, scelte, risposte = [], [], []
+    for scatto_id, risposta in zip(gli_esempi.scatti, gli_esempi.risposte, strict=True):
+        indice = dove.get(scatto_id)
+        if indice is not None:
+            quali.append(scatto_id)
+            scelte.append(dati[indice])
+            risposte.append(risposta)
+    if len(set(risposte)) < 2:
+        return Taratura(None, provati=len(quali))
+    insieme = divisione.per_divisione(connessione, quali)
+    per_riga = [insieme[scatto_id] for scatto_id in quali]
+    caselle: dict[int, list[bytes]] = {}
+    if a_griglia:
+        chi, valori = impronte_mod.della_griglia(connessione, descrittore, versione,
+                                                 solo_scatti=quali)
+        for scatto_id, casella in zip(chi, valori, strict=True):
+            caselle.setdefault(scatto_id, []).append(casella)
+    di_chi = _scatto_delle_sagome(connessione, [s for s, _ in pezzi] + [s for s, _ in contrari])
+    tabella = vettori.matrice(scelte)
+    veri = numpy.asarray(risposte, dtype=numpy.float64)
+    punteggi = numpy.full(len(quali), numpy.nan)
+    for fetta in divisione.a_fette(per_riga, FETTE_DELLA_PROVA):
+        fuori = numpy.zeros(len(quali), dtype=bool)
+        fuori[fetta] = True
+        lasciati = {quali[i] for i in fetta}
+        righe = [tabella[~fuori]]
+        etichette = [veri[~fuori]]
+        for elenco_pezzi, segno in ((pezzi, 1.0), (contrari, 0.0)):
+            tenuti = [v for sagoma, v in elenco_pezzi if di_chi.get(sagoma) not in lasciati]
+            if tenuti:
+                righe.append(vettori.matrice(tenuti))
+                etichette.append(numpy.full(len(tenuti), segno))
+        per_imparare = numpy.concatenate(etichette)
+        if len(set(per_imparare.tolist())) < 2:
+            continue
+        modello = classificatore.addestra(numpy.vstack(righe), per_imparare)
+        for indice in fetta:
+            punteggi[indice] = _punteggio(modello, scelte[indice],
+                                          caselle.get(quali[indice], []), come)
+    provati = ~numpy.isnan(punteggi)
+    return soglia_sicura(punteggi[provati], veri[provati] > 0.5)
 
 
 def _dove_e_stato_preso(connessione: sqlite3.Connection, scatto_id: int

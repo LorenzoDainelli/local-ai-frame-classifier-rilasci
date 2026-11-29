@@ -2024,6 +2024,10 @@ def _versione_96(connessione: sqlite3.Connection) -> None:
     connessione.execute("ALTER TABLE corpi_delle_persone ADD COLUMN punteggio REAL")
 
 
+def _versione_97(connessione: sqlite3.Connection) -> None:
+    connessione.execute("ALTER TABLE tolti_dal_programma ADD COLUMN rimesso_il TEXT")
+
+
 MIGRAZIONI: list[Migrazione] = [
     Migrazione(1, "schema iniziale: file, scatti, percorsi, nodi, etichette", _versione_1),
     Migrazione(2, "i dispositivi autorizzati sulla rete di casa", _versione_2),
@@ -2202,6 +2206,7 @@ MIGRAZIONI: list[Migrazione] = [
                _versione_95),
     Migrazione(96, "le risposte sulle persone dal corpo ricordano quanto era sicuro il "
                    "programma, per mostrare solo le proposte che ci prendono", _versione_96),
+    Migrazione(97, "chi rimetti a mano nel programma non viene più tolto da solo", _versione_97),
 ]
 
 

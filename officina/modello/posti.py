@@ -7,7 +7,7 @@ from datetime import datetime
 from officina.archivio import memoria
 from officina.archivio.database import adesso, esegui, inserisci, tutti, uno
 from officina.errori import OperazioneNonPermessa
-from officina.modello import luoghi, nodi, nomi
+from officina.modello import luoghi, nodi, nomi, stanza_sicura
 
 SEPARATORE = " › "
 
@@ -298,7 +298,7 @@ def _momento(testo: str | None) -> datetime | None:
         return None
 
 
-def _dal_gps(connessione: sqlite3.Connection, scatto) -> dict | None:
+def _dal_gps(connessione: sqlite3.Connection, scatto, bottega=None) -> dict | None:
     lat, lon = scatto["latitudine"], scatto["longitudine"]
     if lat is None or lon is None:
         return None
@@ -312,6 +312,10 @@ def _dal_gps(connessione: sqlite3.Connection, scatto) -> dict | None:
             scatto["id"], lat - 0.01, lat + 0.01, lon - 0.015, lon + 0.015):
         if luoghi.distanza_metri(lat, lon, riga["latitudine"], riga["longitudine"]) <= VICINO_METRI:
             voti[riga["posto_id"]] += 1
+    if len(voti) > 1:
+        scelta = stanza_sicura.scegli(connessione, scatto, voti, bottega)
+        if scelta is not None:
+            return scelta
     if voti:
         posto_id, quante = voti.most_common(1)[0]
         return {"posto_id": posto_id, "da": "gps",
@@ -398,7 +402,7 @@ def proposta(connessione: sqlite3.Connection, scatto_id: int,
     scatto = uno(connessione, "SELECT * FROM scatti WHERE id = ?", scatto_id)
     if scatto is None:
         return None
-    for prova in (lambda: _dal_gps(connessione, scatto),
+    for prova in (lambda: _dal_gps(connessione, scatto, bottega),
                   lambda: _dai_vicini(connessione, scatto),
                   lambda: _dall_aspetto(connessione, scatto_id, bottega)):
         trovata = prova()

@@ -66,6 +66,7 @@ def test_le_due_strade_danno_gli_stessi_esempi(albero_intricato):
         assert altro.si == suoi.si, f"nodo {nodo_id}: i «si»"
         assert altro.no == suoi.no, f"nodo {nodo_id}: i «no»"
         assert altro.no_regalati == suoi.no_regalati, f"nodo {nodo_id}: i regalati"
+        assert altro.no_dedotti == suoi.no_dedotti, f"nodo {nodo_id}: i dedotti"
 
 
 def test_l_albero_della_prova_contiene_davvero_i_tre_casi(albero_intricato):
@@ -76,8 +77,16 @@ def test_l_albero_della_prova_contiene_davvero_i_tre_casi(albero_intricato):
     per_nome = {nomi[n]: e for n, e in trovati.items()}
 
     assert len(per_nome["vestiti"].si) == 4
-    assert len(per_nome["vestiti"].no) == 1
+    assert len(per_nome["vestiti"].no) == 5
+    assert per_nome["vestiti"].no_dedotti == 4
     assert per_nome["rosso"].no_regalati == 2
+    tommy = per_nome["tommy"]
+    assert len(tommy.si) == 2 and tommy.no_dedotti == 4
+    with albero_intricato.lettura() as connessione:
+        primi = [r["id"] for r in connessione.execute(
+            "SELECT id FROM scatti ORDER BY id LIMIT 12").fetchall()]
+    assert primi[2] not in tommy.no and primi[3] not in tommy.no
+    assert primi[10] not in tommy.no and primi[5] not in tommy.no
     assert "mai usato" not in per_nome
 
 

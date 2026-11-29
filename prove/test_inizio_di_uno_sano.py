@@ -189,3 +189,103 @@ def test_le_pagine_dicono_il_probabile_doppione(rovinato):
     assert f'data-pm-gemello="{sano}"' in pagina
     assert "Probabilmente è un doppione rovinato" in pagina
     assert f'data-gemello-di="{sano}"' in cliente.get("/sistemare").text
+
+
+def _senza_lavoro(archivio, scatto_id: int) -> None:
+    with archivio.scrittura() as connessione:
+        for tabella in ("etichette", "persone_negli_scatti", "posti_negli_scatti"):
+            connessione.execute(f"DELETE FROM {tabella} WHERE scatto_id = ?", (scatto_id,))
+        connessione.execute("UPDATE scatti SET nessuna_persona = 0, posto_non_so = 0, "
+                            "cuore = 0, evidenziato = 0, nota = NULL WHERE id = ?",
+                            (scatto_id,))
+
+
+def _c_e(archivio, scatto_id: int) -> bool:
+    with archivio.lettura() as connessione:
+        return connessione.execute("SELECT 1 FROM scatti WHERE id = ?",
+                                   (scatto_id,)).fetchone() is not None
+
+
+def _togli(archivio) -> list[dict]:
+    inizi._ricordati.clear()
+    return inizi.togli_i_pezzi_dei_sani(archivio)
+
+
+def test_il_pezzo_di_uno_sano_si_toglie_da_solo_e_il_file_resta(coppia):
+    from officina.modello import tolti
+
+    archivio, rotto, sano, posto, _ = coppia
+    _metti(archivio, rotto, posto)
+    _senza_lavoro(archivio, rotto)
+    segno = impronta_file.del_file(posto)
+    fatti = _togli(archivio)
+    assert [(f["scatto"], f["sano"]) for f in fatti] == [(rotto, sano)]
+    assert not _c_e(archivio, rotto) and _c_e(archivio, sano)
+    assert posto.is_file() and impronta_file.del_file(posto) == segno
+    with archivio.lettura() as connessione:
+        assert tolti.e_tolto(connessione, segno)
+        assert [r["nome"] for r in tolti.elenco(connessione)] == [posto.name]
+        assert not [r for r in segnalazioni.non_si_aprono(connessione)
+                    if r["scatto_id"] == rotto]
+
+
+def test_un_solo_byte_diverso_non_si_toglie(coppia):
+    archivio, rotto, _, posto, dati = coppia
+    pezzo = bytearray(dati[: len(dati) // 2])
+    pezzo[-1] ^= 0xFF
+    posto.write_bytes(bytes(pezzo))
+    _metti(archivio, rotto, posto)
+    _senza_lavoro(archivio, rotto)
+    assert _togli(archivio) == []
+    assert _c_e(archivio, rotto)
+
+
+@pytest.mark.parametrize("lavoro", [
+    "INSERT INTO etichette (scatto_id, nodo_id, stato, origine, creata_il) "
+    "VALUES (?1, (SELECT id FROM nodi ORDER BY id LIMIT 1), 'si', 'utente', '2026-01-01')",
+    "UPDATE scatti SET cuore = 1 WHERE id = ?1",
+    "UPDATE scatti SET nota = 'mia' WHERE id = ?1",
+    "UPDATE scatti SET posto_non_so = 1 WHERE id = ?1",
+])
+def test_se_ci_hai_lavorato_sopra_non_si_toglie_da_solo(coppia, lavoro):
+    from officina.modello import nodi
+
+    archivio, rotto, _, posto, _ = coppia
+    _metti(archivio, rotto, posto)
+    _senza_lavoro(archivio, rotto)
+    with archivio.scrittura() as connessione:
+        if not connessione.execute("SELECT 1 FROM nodi").fetchone():
+            nodi.crea(connessione, "nodo_di_prova")
+        connessione.execute(lavoro, (rotto,))
+    assert _togli(archivio) == []
+    assert _c_e(archivio, rotto)
+
+
+def test_se_lo_hai_rimesso_tu_non_si_toglie_piu_da_solo(coppia):
+    from officina.archivio.database import adesso
+
+    archivio, rotto, _, posto, _ = coppia
+    _metti(archivio, rotto, posto)
+    _senza_lavoro(archivio, rotto)
+    with archivio.scrittura() as connessione:
+        connessione.execute(
+            "INSERT INTO tolti_dal_programma (impronta, nome, tolto_il, rimesso_il) "
+            "VALUES (?, ?, ?, ?)",
+            (impronta_file.del_file(posto), posto.name, adesso(), adesso()))
+    assert _togli(archivio) == []
+    assert _c_e(archivio, rotto)
+
+
+def test_rimesso_torna_al_prossimo_giro_e_resta_ricordato(archivio):
+    from officina.archivio.database import adesso
+    from officina.modello import tolti
+
+    connessione = archivio.connessione
+    connessione.execute("INSERT INTO tolti_dal_programma (impronta, nome, tolto_il) "
+                        "VALUES ('abc', 'x.heic', ?)", (adesso(),))
+    tolto_id = connessione.execute("SELECT id FROM tolti_dal_programma").fetchone()[0]
+    assert tolti.e_tolto(connessione, "abc") and not tolti.rimesso_a_mano(connessione, "abc")
+    assert tolti.rimetti(connessione, tolto_id) is True
+    assert tolti.rimetti(connessione, tolto_id) is False
+    assert not tolti.e_tolto(connessione, "abc") and tolti.rimesso_a_mano(connessione, "abc")
+    assert tolti.elenco(connessione) == []

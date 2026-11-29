@@ -48,6 +48,8 @@ def stato_dello_scatto(connessione: sqlite3.Connection, bottega, scatto_id: int,
     elenco_proposte = []
     for proposta in bottega.per_scatto(connessione, scatto_id,
                                        quante=quante_proposte, escludi=gia):
+        if not proposta.ci_crede:
+            continue
         elenco_proposte.append({
             "nodo_id": proposta.nodo_id,
             "nome": proposta.nome,
@@ -130,6 +132,10 @@ def _perche_niente_proposte(connessione: sqlite3.Connection, bottega) -> str:
         return ("Nessun nodo ha ancora abbastanza esempi per proporre qualcosa. "
                 "Serve etichettarne qualcuno a mano: da lì in poi comincia ad "
                 "aiutare.")
+    if not bottega.qualcuno_e_sicuro():
+        return ("Nessun nodo ha ancora superato la prova: il programma propone un nodo "
+                "solo quando, provando sulle tue etichette, sbaglia meno di 1 volta "
+                "su 20. Con più esempi comincia a proporre.")
     return ""
 
 

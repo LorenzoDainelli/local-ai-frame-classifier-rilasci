@@ -3,6 +3,7 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
+from officina import registro
 from officina.archivio.database import tutti, uno
 
 CANDIDATI_AL_MASSIMO = 40
@@ -97,3 +98,48 @@ def _stessa_macchina(una, altra) -> bool:
         if una[chiave] and altra[chiave] and una[chiave] != altra[chiave]:
             return False
     return True
+
+
+TOCCATO_DA_TE = (
+    "SELECT 1 FROM etichette WHERE scatto_id = ?1 "
+    "UNION ALL SELECT 1 FROM persone_negli_scatti WHERE scatto_id = ?1 "
+    "UNION ALL SELECT 1 FROM posti_negli_scatti WHERE scatto_id = ?1 "
+    "UNION ALL SELECT 1 FROM scatti WHERE id = ?1 AND (nessuna_persona = 1 "
+    "OR posto_non_so = 1 OR cuore = 1 OR evidenziato = 1 OR trim(coalesce(nota, '')) != '') "
+    "LIMIT 1"
+)
+
+
+def _si_puo_togliere_da_solo(connessione, scatto_id: int) -> bool:
+    from officina.modello import tolti
+
+    if uno(connessione, TOCCATO_DA_TE, scatto_id) is not None:
+        return False
+    if tolti.perche_no(connessione, scatto_id) is not None:
+        return False
+    riga = uno(connessione, "SELECT impronta FROM file_media WHERE scatto_id = ?", scatto_id)
+    return bool(riga and riga["impronta"]
+                and not tolti.rimesso_a_mano(connessione, riga["impronta"]))
+
+
+def togli_i_pezzi_dei_sani(archivio, al_massimo: int = 500) -> list[dict]:
+    from officina.modello import segnalazioni, tolti
+
+    with archivio.lettura() as connessione:
+        rotti = [riga["scatto_id"] for riga
+                 in segnalazioni.non_si_aprono(connessione, al_massimo)]
+    fatti = []
+    for scatto_id in rotti:
+        with archivio.lettura() as connessione:
+            if not _si_puo_togliere_da_solo(connessione, scatto_id):
+                continue
+            sano = sano_che_lo_contiene(connessione, scatto_id)
+        if sano is None:
+            continue
+        with archivio.scrittura() as connessione:
+            if not _si_puo_togliere_da_solo(connessione, scatto_id):
+                continue
+            fatto = tolti.togli(connessione, scatto_id)
+        registro.evento("scatti.pezzo_di_un_sano_tolto", scatto=scatto_id, sano=sano)
+        fatti.append({**fatto, "scatto": scatto_id, "sano": sano})
+    return fatti

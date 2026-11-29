@@ -46,7 +46,7 @@ def test_togli_chiede_conferma_poi_toglie_e_si_rimette(navigatore, rotto):  # no
         pagina.close()
     with archivio.lettura() as connessione:
         assert connessione.execute(
-            "SELECT count(*) FROM tolti_dal_programma").fetchone()[0] == 0
+            "SELECT count(*) FROM tolti_dal_programma WHERE rimesso_il IS NULL").fetchone()[0] == 0
 
 
 def test_se_ha_avuto_l_impronta_dice_che_si_e_sistemato(navigatore, rotto):  # noqa: F811

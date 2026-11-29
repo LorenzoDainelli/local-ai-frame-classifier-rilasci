@@ -44,7 +44,13 @@ passi_corpi = None
 
 gia_ripreso = False
 
-bottega = proposte.Bottega()
+def _per_le_proposte():
+    from officina.archivio import accesso
+
+    return accesso.aperto().lettura()
+
+
+bottega = proposte.Bottega(sottofondo=_per_le_proposte)
 
 pagella_pronta = rendiconto.Sempre()
 

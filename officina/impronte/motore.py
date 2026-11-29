@@ -472,9 +472,19 @@ class Coda:
                 self.finite.append(self.passata.avanzamento)
                 self.passata = None
         if not self.fermata:
+            self._togli_i_pezzi_dei_sani()
             self._fai_i_pezzi()
             self._togli_le_superate()
         return self
+
+    def _togli_i_pezzi_dei_sani(self) -> None:
+        from officina.modello import inizi
+
+        try:
+            inizi.togli_i_pezzi_dei_sani(self.archivio)
+        except Exception as guasto:
+            registro.errore("impronte.pezzi_dei_sani_non_tolti",
+                            **registro.dove_si_e_rotto(guasto))
 
     def _fai_i_pezzi(self) -> None:
         from officina.apprendimento import pezzi, proposte

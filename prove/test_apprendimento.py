@@ -115,8 +115,11 @@ def test_un_ramo_esclusivo_regala_i_no(archivio):
     assert del_primo.no_regalati == 1
 
     with archivio.lettura() as connessione:
-        senza = raccolta.di_nodo(connessione, primo, con_esclusivi=False)
+        senza = raccolta.di_nodo(connessione, primo, con_esclusivi=False,
+                                 con_dedotti=False)
+        dedotti = raccolta.di_nodo(connessione, primo, con_esclusivi=False)
     assert senza.no == []
+    assert dedotti.no == [2] and dedotti.no_dedotti == 1
 
 
 def test_non_deciso_non_diventa_mai_un_no(archivio):
@@ -162,13 +165,13 @@ def test_un_ramo_interno_diventa_scegline_uno_dall_albero(archivio):
     assert cliente.get(f"/api/albero/nodo/{stato}").json()["scegline_uno"] is True
 
     with archivio.lettura() as connessione:
-        di_aperto = raccolta.di_nodo(connessione, aperto)
+        di_aperto = raccolta.di_nodo(connessione, aperto, con_dedotti=False)
     assert di_aperto.no == [2]
     assert di_aperto.no_regalati == 1
 
     cliente.post("/api/albero/scegline-uno", data={"nodo_id": stato, "acceso": "0"})
     with archivio.lettura() as connessione:
-        assert raccolta.di_nodo(connessione, aperto).no == []
+        assert raccolta.di_nodo(connessione, aperto, con_dedotti=False).no == []
 
 
 def test_un_ramo_si_copia_dentro_piu_oggetti_coi_figli(archivio):

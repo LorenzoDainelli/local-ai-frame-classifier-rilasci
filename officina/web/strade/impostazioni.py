@@ -165,7 +165,7 @@ def ripristina_fotografia(numero: int = Form(...)):
 
 @strada.post("/impostazioni/azzera-addestramento", dependencies=qui_o_portatile)
 def azzera_addestramento():
-    comune.bottega = proposte.Bottega()
+    comune.bottega = proposte.Bottega(sottofondo=comune._per_le_proposte)
     comune.pagella_pronta.dimentica()
     quanti = 0
     imparato = accesso.aperto().dove.imparato

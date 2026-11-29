@@ -39,6 +39,7 @@ def _parte_trovata(connessione, scatto_id: int, nodo_id: int) -> int:
 def _bottega(monkeypatch, punteggi: dict[int, float]) -> proposte.Bottega:
     bottega = proposte.Bottega(descrittore="finto", versione="1")
     bottega.modelli = {nodo_id: Fisso(valore) for nodo_id, valore in punteggi.items()}
+    bottega.tarature = {nodo_id: proposte.Taratura(0.0, 80, 80, 80) for nodo_id in punteggi}
     monkeypatch.setattr(bottega, "assicura", lambda connessione: None)
     monkeypatch.setattr(proposte, "_impronta_di", lambda *argomenti: b"impronta")
     monkeypatch.setattr(proposte, "_caselle_di", lambda *argomenti: [])
@@ -223,3 +224,15 @@ def test_nel_browser_una_pillola_sola_per_parte_e_le_altre_dietro_al_piu(archivi
     assert dopo == [ramo["radice"]]
     assert resto.strip() == "+2"
     assert tutte == [ramo["radice"], ramo["aperto"], ramo["teso"]]
+
+
+def test_un_nodo_che_non_ha_superato_la_prova_non_si_segna(archivio, monkeypatch):
+    with archivio.scrittura() as connessione:
+        scatto_id = _scatto(connessione)
+        ramo = _ramo(connessione)
+        _soglie(connessione, ramo)
+        bottega = _bottega(monkeypatch, {ramo["aperto"]: 0.9, ramo["chiuso"]: 0.1})
+        bottega.tarature[ramo["aperto"]] = proposte.Taratura(None)
+        scelto = bottega.piu_probabile(
+            connessione, scatto_id, _candidati(connessione, ramo["radice"]))
+    assert scelto is None

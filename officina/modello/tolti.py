@@ -61,7 +61,8 @@ def togli(connessione: sqlite3.Connection, scatto_id: int) -> dict:
     connessione.execute(
         "INSERT INTO tolti_dal_programma (impronta, nome, percorso, dimensione, genere, "
         "tolto_il) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(impronta) DO UPDATE SET "
-        "nome = excluded.nome, percorso = excluded.percorso, tolto_il = excluded.tolto_il",
+        "nome = excluded.nome, percorso = excluded.percorso, tolto_il = excluded.tolto_il, "
+        "rimesso_il = NULL",
         (riga["impronta"], riga["nome"], riga["percorso"], riga["dimensione"],
          riga["genere"], adesso()))
     connessione.execute("DELETE FROM storico_etichette WHERE scatto_id = ?", (scatto_id,))
@@ -76,19 +77,26 @@ def togli(connessione: sqlite3.Connection, scatto_id: int) -> dict:
 
 
 def e_tolto(connessione: sqlite3.Connection, impronta: str) -> bool:
-    return uno(connessione, "SELECT 1 FROM tolti_dal_programma WHERE impronta = ?",
-               impronta) is not None
+    return uno(connessione, "SELECT 1 FROM tolti_dal_programma WHERE impronta = ? "
+               "AND rimesso_il IS NULL", impronta) is not None
+
+
+def rimesso_a_mano(connessione: sqlite3.Connection, impronta: str) -> bool:
+    return uno(connessione, "SELECT 1 FROM tolti_dal_programma WHERE impronta = ? "
+               "AND rimesso_il IS NOT NULL", impronta) is not None
 
 
 def elenco(connessione: sqlite3.Connection) -> list[dict]:
     return [dict(riga) for riga in tutti(
         connessione, "SELECT id, nome, percorso, genere, dimensione, tolto_il "
-        "FROM tolti_dal_programma ORDER BY tolto_il DESC, id DESC")]
+        "FROM tolti_dal_programma WHERE rimesso_il IS NULL "
+        "ORDER BY tolto_il DESC, id DESC")]
 
 
 def rimetti(connessione: sqlite3.Connection, tolto_id: int) -> bool:
-    fatto = connessione.execute("DELETE FROM tolti_dal_programma WHERE id = ?",
-                                (tolto_id,)).rowcount > 0
+    fatto = connessione.execute("UPDATE tolti_dal_programma SET rimesso_il = ? "
+                                "WHERE id = ? AND rimesso_il IS NULL",
+                                (adesso(), tolto_id)).rowcount > 0
     if fatto:
         registro.evento("scatti.rimesso_nel_programma")
     return fatto
