@@ -128,3 +128,15 @@ a.imp-una:hover { text-decoration: none; border-color: var(--linea-forte); }
 .asp-linguette i { font-style: normal; font-size: 11px; color: var(--attenuato); margin-left: 4px; font-variant-numeric: tabular-nums; }
 .asp-pannello[hidden] { display: none !important; }
 .imp-c .asp-linguette [data-linguetta="colori"] { display: none; }
+
+.prova-della-luce {
+    display: flex;
+    gap: 12px;
+    margin-block: 8px;
+}
+
+.prova-della-luce img {
+    width: 120px;
+    height: 120px;
+    border-radius: 8px;
+}

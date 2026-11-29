@@ -32,6 +32,19 @@ IMPOSTAZIONI_DEL_COMPUTER = frozenset({
 IMPOSTAZIONI_ANCHE_DAL_PORTATILE = frozenset({"cartella_raccolta"})
 
 
+@strada.get("/prova-della-luce/{quale}")
+async def prova_della_luce(quale: str):
+    from fastapi.responses import Response
+
+    from officina.immagini import hdr_foto
+
+    if quale not in ("piatta", "luce"):
+        return Response(status_code=404)
+    piatta, luce = hdr_foto.prova_della_luce()
+    return Response(piatta if quale == "piatta" else luce, media_type="image/jpeg",
+                    headers={"Cache-Control": "no-store"})
+
+
 @strada.get("/impostazioni", response_class=HTMLResponse)
 def impostazioni(richiesta: Request):
     archivio = accesso.aperto()

@@ -232,3 +232,30 @@ def test_la_miniatura_del_video_sul_telefono_cambia_quando_cambia_quella_del_fis
     dopo = costruzione.impronta_della_miniatura("abc", True)
     assert dopo != prima
     assert costruzione._per_il_riuso("miniatura", dopo) != costruzione._per_il_riuso("miniatura", prima)
+
+
+def test_la_miniatura_del_video_fatta_dal_pacchetto_ha_la_stessa_ricetta_del_fisso(tmp_path):
+    import io
+    from types import SimpleNamespace
+
+    from PIL import Image
+
+    from officina.immagini import fotogrammi
+    from officina.telefono import costruzione
+
+    originale = _video_hdr(tmp_path / "rosso.mov", (0.6, 0.2, 0.2), colori_video.HLG)
+    compito = costruzione.Compito(posto="m", genere="miniatura", sorgente=originale, e_video=True)
+    dati = costruzione.Travaso._miniatura(SimpleNamespace(archivio=None), compito)
+    avuta = Image.open(io.BytesIO(dati)).convert("RGB")
+    dal_fisso = fotogrammi.copertina(originale, costruzione.LATO_MINIATURA, scansa_il_buio=True,
+                                     resa=colori_video.FINESTRA).convert("RGB").resize(avuta.size)
+    centro = (avuta.width // 2, avuta.height // 2)
+    assert np.abs(np.array(avuta.getpixel(centro)) - np.array(dal_fisso.getpixel(centro))).max() <= 4
+    assert np.abs(np.array(avuta.getpixel(centro))
+                  - np.array(COME_LA_FINESTRA["rosso"][2])).max() <= 16
+
+
+def test_le_miniature_dei_video_fatte_male_dal_pacchetto_si_rifanno():
+    from officina.telefono import costruzione
+
+    assert costruzione.impronta_della_miniatura("abc", True) != "mini:abc:chiara:colori:finestra"

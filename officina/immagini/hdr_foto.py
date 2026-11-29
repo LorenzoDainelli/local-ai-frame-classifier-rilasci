@@ -23,6 +23,8 @@ QUALITA_BASE = 95
 QUALITA_MAPPA = 95
 DENOMINATORE = 1_000_000
 TOLLERANZA = 0.02
+STOP_DELLA_PROVA = 2.0
+LATO_DELLA_PROVA = 240
 BASE_E_COLORI = 0x40
 
 
@@ -281,3 +283,10 @@ def in_hdr(percorso, base: Image.Image) -> bytes | None:
     except Exception as errore:
         registro.avviso("hdr_foto.senza_mappa", motivo=registro.tipo_di(errore))
         return None
+
+
+def prova_della_luce() -> tuple[bytes, bytes]:
+    misura = (LATO_DELLA_PROVA, LATO_DELLA_PROVA)
+    bianco = _jpeg(Image.new("RGB", misura, (255, 255, 255)), QUALITA_BASE)
+    piena = _jpeg(Image.new("L", misura, 255), QUALITA_MAPPA)
+    return bianco, con_mappa(bianco, piena, _metadati_iso_apple(STOP_DELLA_PROVA))

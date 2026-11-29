@@ -217,3 +217,28 @@ def test_la_ricostruzione_hdr_della_finestra_e_quella_di_apple():
     passo = np.asarray(codificata, dtype=np.float32).ravel() / 255.0
     iso = 2 ** (passo * stops)
     assert np.max(np.abs(np.log2(iso) - np.log2(apple))) <= stops / 255 / 2 + 1e-6
+
+
+def test_la_prova_della_luce_ha_la_mappa_solo_a_destra():
+    piatta, luce = hdr_foto.prova_della_luce()
+    assert _iso_di(piatta) is None
+    assert _iso_di(luce) == hdr_foto._metadati_iso_apple(hdr_foto.STOP_DELLA_PROVA)[:4]
+    base, mappa, _ = _due(luce)
+    assert base.convert("RGB").getpixel((10, 10)) == (255, 255, 255)
+    assert mappa.convert("L").getpixel((10, 10)) >= 254
+    iso = _iso_di(_seconda(luce))
+    _, _, alto, sotto = struct.unpack(">IIII", iso[5:21])
+    assert alto / sotto == pytest.approx(hdr_foto.STOP_DELLA_PROVA)
+
+
+def test_la_prova_della_luce_si_apre_dalle_impostazioni():
+    from fastapi.testclient import TestClient
+    from fastapi import FastAPI
+
+    from officina.web.strade import impostazioni
+
+    app = FastAPI()
+    app.include_router(impostazioni.strada)
+    cliente = TestClient(app)
+    assert cliente.get("/prova-della-luce/luce").content == hdr_foto.prova_della_luce()[1]
+    assert cliente.get("/prova-della-luce/altro").status_code == 404

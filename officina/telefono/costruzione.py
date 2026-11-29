@@ -20,6 +20,7 @@ from officina.telefono.orologio import unita
 LATO_MINIATURA = 640
 LATO_VOLTO = 320
 QUALITA = 84
+MINIATURE_DEI_VIDEO = "pacchetto-come-il-fisso"
 A_GRUPPI = 64
 DIVERSA = ("nell'Archivio sicuro c'è solo una versione cambiata dopo l'importazione: "
            "non va sul telefono")
@@ -490,14 +491,15 @@ class Travaso:
     def _miniatura(self, compito: Compito) -> bytes:
         from PIL import Image
 
-        from officina.immagini import fotogrammi, lettura
+        from officina.immagini import colori_video, fotogrammi, lettura
 
         grezzo = (self.archivio.leggi_miniatura(compito.cache)
                   if compito.cache else None)
         if grezzo:
             immagine = Image.open(io.BytesIO(grezzo), formats=lettura.formati_aperti())
         elif compito.e_video:
-            immagine = fotogrammi.copertina(compito.sorgente, LATO_MINIATURA, scansa_il_buio=True)
+            immagine = fotogrammi.copertina(compito.sorgente, LATO_MINIATURA, scansa_il_buio=True,
+                                            resa=colori_video.FINESTRA)
             if immagine is None:
                 raise FileNonLeggibile(
                     "Di questo video non si riesce a tirare fuori nemmeno un "
@@ -679,7 +681,7 @@ def _riusabili(gia: dict) -> dict[str, str]:
 def impronta_della_miniatura(impronta: str, e_video: bool) -> str:
     if e_video:
         from officina.importazione.miniature import RICETTA_DEI_VIDEO
-        return f"mini:{impronta}:{RICETTA_DEI_VIDEO}"
+        return f"mini:{impronta}:{RICETTA_DEI_VIDEO}:{MINIATURE_DEI_VIDEO}"
     return f"mini:{impronta}"
 
 
