@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sqlite3
 from dataclasses import dataclass
 
@@ -45,7 +46,7 @@ def raggruppa(connessione: sqlite3.Connection, insieme: float = INSIEME,
 
     liberi = [dict(riga) for riga in tutti(
         connessione,
-        "SELECT id, impronta FROM volti "
+        "SELECT id, impronta, scatto_id FROM volti "
         "WHERE persona_id IS NULL AND impronta IS NOT NULL "
         "AND id NOT IN (SELECT riga_id FROM persone_tolte WHERE dove = 'volto') ORDER BY id")]
     if not liberi:
@@ -79,16 +80,26 @@ def _attacca_ai_conosciuti(connessione: sqlite3.Connection, liberi: list[dict],
     conosciuti = Conosciuti(connessione, sicuro)
     if not conosciuti:
         return liberi
-    restano = []
+    occupati = {(riga["scatto_id"], riga["persona_id"]) for riga in tutti(
+        connessione,
+        "SELECT DISTINCT scatto_id, persona_id FROM volti WHERE persona_id IS NOT NULL "
+        "AND scatto_id IN (SELECT value FROM json_each(?))",
+        json.dumps(sorted({volto["scatto_id"] for volto in liberi})))}
+    trovati = []
     for volto in liberi:
-        persona = conosciuti.chi_e(volto["impronta"])
-        if persona is not None:
-            connessione.execute(
-                "UPDATE volti SET persona_id = ? WHERE id = ?", (persona, volto["id"]))
-            fuori.assegnati_in_silenzio += 1
-        else:
-            restano.append(volto)
-    return restano
+        trovato = conosciuti.chi_e_e_quanto(volto["impronta"])
+        if trovato is not None:
+            trovati.append((-trovato[1], volto["id"], trovato[0], volto["scatto_id"]))
+    assegnati = set()
+    for _, volto_id, persona, scatto_id in sorted(trovati):
+        if (scatto_id, persona) in occupati:
+            continue
+        occupati.add((scatto_id, persona))
+        connessione.execute(
+            "UPDATE volti SET persona_id = ? WHERE id = ?", (persona, volto_id))
+        assegnati.add(volto_id)
+        fuori.assegnati_in_silenzio += 1
+    return [volto for volto in liberi if volto["id"] not in assegnati]
 
 
 MARGINE = 0.08
@@ -129,6 +140,10 @@ class Conosciuti:
         return self._centri is not None
 
     def chi_e(self, impronta: bytes) -> int | None:
+        trovato = self.chi_e_e_quanto(impronta)
+        return None if trovato is None else trovato[0]
+
+    def chi_e_e_quanto(self, impronta: bytes) -> tuple[int, float] | None:
         if self._centri is None:
             return None
         numpy = vettori.numpy_o_spiega()
@@ -140,7 +155,7 @@ class Conosciuti:
         primo = float(per_persona[ordine[0]])
         secondo = float(per_persona[ordine[1]]) if len(ordine) > 1 else -1.0
         if primo >= self.sicuro and primo - secondo >= self.margine:
-            return self.persone[int(ordine[0])]
+            return self.persone[int(ordine[0])], primo
         return None
 
 

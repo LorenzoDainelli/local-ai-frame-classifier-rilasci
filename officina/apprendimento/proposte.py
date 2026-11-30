@@ -111,6 +111,8 @@ class Bottega:
         self.esempi_di: dict[int, esempi_mod.Esempi] = {}
         self.luoghi_di: dict[int, dict[int, tuple[int, int]]] = {}
         self.il_luogo_aiuta = True
+        self.griglia: tuple = (griglia.MASSIMO, False)
+        self.caselle: tuple | None = None
         self.quando: str | None = None
         self.quante: int = 0
         self.pronta = False
@@ -137,6 +139,8 @@ class Bottega:
             return True
         if self.il_luogo_aiuta != bool(
                 leggi_impostazione(connessione, "luogo_aiuta", True)):
+            return True
+        if _come_si_guarda(connessione) != self.griglia:
             return True
         if self._firma(connessione) != (self.quante, self.quando):
             return True
@@ -190,14 +194,16 @@ class Bottega:
         descrittore, versione = scegli_descrittore(connessione, self.descrittore)
         impronte = _firma_delle_impronte(connessione, descrittore, versione) if descrittore else None
         firma_dei_pezzi = pezzi_mod.firma(connessione, descrittore, versione)
-        if (self.pronta and (descrittore, versione, impronte)
-                == (self.descrittore, self.versione, self.impronte)):
+        come, a_griglia = guardata = _come_si_guarda(connessione)
+        caselle_firma = (_firma_delle_impronte(connessione, descrittore, versione, "griglia")
+                         if descrittore and a_griglia else None)
+        if (self.pronta and (descrittore, versione, impronte, guardata, caselle_firma)
+                == (self.descrittore, self.versione, self.impronte, self.griglia,
+                    self.caselle)):
             prima_modelli, prima_esempi = self.modelli, self.esempi_di
             prima_pezzi, prima_tarature = self._usati_di, self.tarature
         else:
             prima_modelli, prima_esempi, prima_pezzi, prima_tarature = {}, {}, {}, {}
-        come = str(leggi_impostazione(connessione, "griglia_come_si_somma", griglia.MASSIMO))
-        a_griglia = bool(leggi_impostazione(connessione, "impronte_a_griglia", False))
         tarature: dict[int, Taratura] = {}
         pezzi_di: dict[int, tuple[int, ...]] = {}
         usati_di: dict[int, tuple] = {}
@@ -239,6 +245,7 @@ class Bottega:
 
         self.descrittore, self.versione, self.impronte = descrittore, versione, impronte
         self.il_luogo_aiuta = il_luogo_aiuta
+        self.griglia, self.caselle = guardata, caselle_firma
         self.esempi_di, self.luoghi_di, self.modelli = esempi_di, luoghi_di, modelli
         self.tarature = tarature
         self.pezzi, self.pezzi_di, self._usati_di = firma_dei_pezzi, pezzi_di, usati_di
@@ -428,12 +435,19 @@ def _impronta_di(connessione: sqlite3.Connection, scatto_id: int,
 
 
 def _firma_delle_impronte(connessione: sqlite3.Connection, descrittore: str,
-                          versione: str | None) -> tuple:
+                          versione: str | None, quali: str = "intera") -> tuple:
+    dove = ("inquadratura = 'intera'" if quali == "intera"
+            else "inquadratura GLOB 'griglia_r[0-9][0-9]c[0-9][0-9]'")
     riga = uno(connessione,
                "SELECT count(*) AS quante, max(calcolata_il) AS quando FROM impronte "
-               "WHERE descrittore = ? AND versione = ? AND inquadratura = 'intera'",
+               f"WHERE descrittore = ? AND versione = ? AND {dove}",
                descrittore, versione)
     return (riga["quante"], riga["quando"]) if riga else (0, None)
+
+
+def _come_si_guarda(connessione: sqlite3.Connection) -> tuple[str, bool]:
+    return (str(leggi_impostazione(connessione, "griglia_come_si_somma", griglia.MASSIMO)),
+            bool(leggi_impostazione(connessione, "impronte_a_griglia", False)))
 
 
 def _a_passo(trovati: list, al_massimo: int) -> list:
@@ -494,7 +508,8 @@ def _addestra_e_tara(connessione: sqlite3.Connection, da_fare: list, descrittore
         connessione, descrittore, versione, "intera",
         solo_scatti=list(dict.fromkeys(s for _, e, _, _ in da_fare for s in e.scatti)))
     riga_di = {scatto_id: indice for indice, scatto_id in enumerate(elenco)}
-    raffica_di = divisione.per_divisione(connessione, elenco)
+    raffica_di = {**divisione.raffiche_di_tutti(connessione),
+                  **divisione.per_divisione(connessione, elenco)}
     caselle: dict[int, list[bytes]] = {}
     if a_griglia and elenco:
         chi, valori = impronte_mod.della_griglia(connessione, descrittore, versione,
@@ -520,13 +535,7 @@ def _addestra_e_tara(connessione: sqlite3.Connection, da_fare: list, descrittore
         fette = divisione.a_fette([raffica_di[scatto_id] for scatto_id in quali],
                                   FETTE_DELLA_PROVA)
         padroni = [di_chi.get(sagoma) for sagoma, _ in aggiunti]
-        maschere = numpy.ones((1 + len(fette), len(quali) + len(aggiunti)), dtype=bool)
-        for numero, fetta in enumerate(fette, start=1):
-            maschere[numero, fetta] = False
-            lasciati = {quali[i] for i in fetta}
-            for posto, padrone in enumerate(padroni):
-                if padrone in lasciati:
-                    maschere[numero, len(quali) + posto] = False
+        maschere = _maschere(quali, fette, padroni, raffica_di)
         gruppi.append(classificatore.Gruppo(
             righe=[riga_di[scatto_id] for scatto_id in quali], risposte=risposte,
             maschere=maschere,
@@ -550,6 +559,19 @@ def _addestra_e_tara(connessione: sqlite3.Connection, da_fare: list, descrittore
         provati = ~numpy.isnan(punteggi)
         fuori[nodo_id] = (modelli[0], soglia_sicura(punteggi[provati], veri[provati] > 0.5))
     return fuori
+
+
+def _maschere(quali: list[int], fette: list[list[int]], padroni: list, raffica_di: dict):
+    numpy = vettori.numpy_o_spiega()
+    maschere = numpy.ones((1 + len(fette), len(quali) + len(padroni)), dtype=bool)
+    for numero, fetta in enumerate(fette, start=1):
+        maschere[numero, fetta] = False
+        lasciati = {quali[i] for i in fetta}
+        raffiche = {raffica_di.get(scatto_id) for scatto_id in lasciati} - {None}
+        for posto, padrone in enumerate(padroni):
+            if padrone in lasciati or raffica_di.get(padrone) in raffiche:
+                maschere[numero, len(quali) + posto] = False
+    return maschere
 
 
 def _dove_e_stato_preso(connessione: sqlite3.Connection, scatto_id: int

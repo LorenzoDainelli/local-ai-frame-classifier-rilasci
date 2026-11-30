@@ -140,3 +140,45 @@ def test_la_regola_del_firewall_vale_solo_per_le_reti_di_casa(monkeypatch):
                         lambda: PureWindowsPath(r"C:\Windows\System32"))
     assert rete._di_sistema("netsh.exe") == r"C:\Windows\System32\netsh.exe"
     assert rete._di_sistema("cmd.exe") == r"C:\Windows\System32\cmd.exe"
+
+
+def _manda_alla_porta(percorso: str, pezzi: int, grande: int = 1024 * 1024,
+                      lunghezza: str | None = None):
+    import asyncio
+
+    letti = []
+    mandati = []
+
+    async def ricevi():
+        letti.append(1)
+        return {"type": "http.request", "body": b"x" * grande,
+                "more_body": len(letti) < pezzi}
+
+    async def manda(messaggio):
+        mandati.append(messaggio)
+
+    intestazioni = [(b"content-type", b"application/json")]
+    if lunghezza is not None:
+        intestazioni.append((b"content-length", lunghezza.encode()))
+    scope = {"type": "http", "method": "POST", "path": percorso, "headers": intestazioni}
+    asyncio.run(porta_mod.app_della_porta(scope, ricevi, manda))
+    return len(letti), mandati[0]["status"]
+
+
+@pytest.mark.parametrize("percorso", ["/schermo/entra", "/schermo/abbina/uno",
+                                      "/schermo/abbina/due", "/schermo/esci"])
+def test_chi_non_e_abbinato_non_riempie_la_memoria_del_fisso(porta, percorso):
+    letti, stato = _manda_alla_porta(percorso, pezzi=4096)
+    assert stato == 413
+    assert letti * 1024 * 1024 <= porta_mod.CORPO_AL_MASSIMO + 1024 * 1024
+
+
+def test_una_lunghezza_dichiarata_troppo_grande_si_rifiuta_senza_leggere(porta):
+    letti, stato = _manda_alla_porta("/schermo/entra", pezzi=1,
+                                     lunghezza=str(porta_mod.CORPO_AL_MASSIMO + 1))
+    assert stato == 413 and letti == 0
+
+
+def test_le_richieste_normali_della_porta_passano_ancora(porta):
+    letti, stato = _manda_alla_porta("/schermo/esci", pezzi=1, grande=2)
+    assert stato == 400 and letti == 1

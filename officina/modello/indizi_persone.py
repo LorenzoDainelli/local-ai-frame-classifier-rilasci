@@ -137,8 +137,8 @@ def punteggi(connessione: sqlite3.Connection, scatto_id: int, gia: set[int],
 
     for amico_id in sorted(compagni or ()):
         insieme = connessione.execute(
-            "SELECT count(*) FROM persone_negli_scatti WHERE persona_id = ?",
-            (amico_id,)).fetchone()[0]
+            "SELECT count(*) FROM persone_negli_scatti WHERE persona_id = ? AND scatto_id != ?",
+            (amico_id, scatto_id)).fetchone()[0]
         if not insieme:
             continue
         nome_amico = connessione.execute(

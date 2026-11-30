@@ -39,6 +39,10 @@ class Riga:
         return self.voto.azzecca if self.voto else None
 
     @property
+    def si_indipendenti(self) -> int:
+        return self.voto.gruppi_si if self.voto else self.esempi_si
+
+    @property
     def giudicabile(self) -> bool:
         return bool(self.voto and self.voto.abbastanza and self.azzecca is not None)
 
@@ -55,7 +59,7 @@ class Riga:
     @property
     def perche(self) -> str:
         if not self.giudicabile:
-            if self.esempi_si < pagella.MINIMO_SI:
+            if self.si_indipendenti < pagella.MINIMO_SI:
                 return ("Non ha ancora abbastanza esempi nemmeno per essere "
                         "misurato.")
             return ("Ha esempi, ma quasi tutti da una parte sola: per misurarlo "
@@ -146,9 +150,15 @@ def calcola(connessione: sqlite3.Connection, descrittore: str | None = None,
             "WHERE stato = 'si' GROUP BY nodo_id")
     }
     si_per_nodo = _si_per_nodo(connessione)
+    con_esempi = esempi_mod.nodi_con_esempi(connessione, minimo=1)
+    tutti_gli_scatti = sorted({scatto_id for _, gli_esempi in con_esempi
+                               for scatto_id in gli_esempi.scatti})
+    impronta_di = dict(zip(*magazzino.passata(connessione, nome, versione, "intera",
+                                              solo_scatti=tutti_gli_scatti), strict=True))
+    raffica_di = divisione.per_divisione(connessione, tutti_gli_scatti)
 
     righe: list[Riga] = []
-    for nodo_id, gli_esempi in esempi_mod.nodi_con_esempi(connessione, minimo=1):
+    for nodo_id, gli_esempi in con_esempi:
         riga_nodo = nodi.per_id(connessione, nodo_id)
         if riga_nodo is None:
             continue
@@ -161,7 +171,7 @@ def calcola(connessione: sqlite3.Connection, descrittore: str | None = None,
             figli_sotto=len(nodi.discendenti(connessione, nodo_id)) - 1,
             giorni_dall_ultimo=_quanti_giorni(ultimo_tocco.get(nodo_id)),
         )
-        riga.voto, sbagliati = _voto_di(connessione, gli_esempi, nome, versione)
+        riga.voto, sbagliati = _voto_di(connessione, gli_esempi, impronta_di, raffica_di)
         riga.confusi = _con_chi_lo_confonde(connessione, nodo_id, sbagliati,
                                             si_per_nodo)
         righe.append(riga)
@@ -177,23 +187,18 @@ def calcola(connessione: sqlite3.Connection, descrittore: str | None = None,
     return fuori
 
 
-def _voto_di(connessione: sqlite3.Connection, gli_esempi, descrittore: str,
-             versione: str) -> tuple[pagella.Voto | None, list[int]]:
-    elenco, dati = magazzino.passata(connessione, descrittore, versione, "intera",
-                                     solo_scatti=gli_esempi.scatti)
-    if not elenco:
-        return None, []
-
-    dove = {scatto_id: indice for indice, scatto_id in enumerate(elenco)}
+def _voto_di(connessione: sqlite3.Connection, gli_esempi, impronta_di: dict[int, bytes],
+             raffica_di: dict[int, int]) -> tuple[pagella.Voto | None, list[int]]:
     scelte, risposte, quali = [], [], []
     for scatto_id, risposta in zip(gli_esempi.scatti, gli_esempi.risposte, strict=True):
-        indice = dove.get(scatto_id)
-        if indice is not None:
-            scelte.append(dati[indice])
+        impronta = impronta_di.get(scatto_id)
+        if impronta is not None:
+            scelte.append(impronta)
             risposte.append(risposta)
             quali.append(scatto_id)
-    insieme = divisione.per_divisione(connessione, quali)
-    per_riga = [insieme[scatto_id] for scatto_id in quali]
+    if not scelte:
+        return None, []
+    per_riga = [raffica_di[scatto_id] for scatto_id in quali]
 
     if len(scelte) < 2 or len(set(risposte)) < 2:
         return pagella.Voto(
@@ -282,14 +287,14 @@ def _coda(connessione: sqlite3.Connection, fuori: Pagella) -> list[Compito]:
             ))
 
     for riga in fuori.righe:
-        if riga.giudicabile or riga.esempi_si >= pagella.MINIMO_SI:
+        if riga.giudicabile or riga.si_indipendenti >= pagella.MINIMO_SI:
             continue
-        mancano = pagella.MINIMO_SI - riga.esempi_si
+        mancano = pagella.MINIMO_SI - riga.si_indipendenti
         quanti = "un esempio" if mancano == 1 else f"{mancano} esempi"
         compiti.append(Compito(
             genere="nutri",
             testo=f"Dai {quanti} in più a «{riga.nome}»",
-            perche=f"Ha {riga.esempi_si} esempi: sotto la soglia, non viene "
+            perche=f"Ha {riga.si_indipendenti} esempi: sotto la soglia, non viene "
                    "nemmeno misurato.",
             guadagno="da 0 a misurabile",
             dove="/officina?da_fare=1",

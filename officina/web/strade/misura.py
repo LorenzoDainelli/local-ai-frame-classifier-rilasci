@@ -17,38 +17,47 @@ from officina.web.strade import base, comune
 strada = APIRouter()
 
 
-def _quanto_manca_per_un_voto(connessione, con_esempi=None) -> list[dict]:
+def _quanto_manca_per_un_voto(connessione) -> list[dict]:
+    import numpy
+
     from officina.apprendimento import esempi as raccolta
     from officina.apprendimento import gruppi as divisione
     from officina.apprendimento.pagella import MINIMO_NO, MINIMO_SI
 
-    if con_esempi is None:
-        con_esempi = raccolta.nodi_con_esempi(connessione, minimo=1)
+    con_esempi = [(nodo_id, numpy.packbits(si), numpy.packbits(no), si.size)
+                  for nodo_id, si, no, *_ in raccolta.maschere_dei_nodi(connessione, minimo=1)]
 
     come_si_chiama = {riga["id"]: riga["nome"] for riga in tutti(
         connessione, "SELECT id, nome FROM nodi")}
 
-    import numpy
+    def aperta(stretta, grande: int) -> numpy.ndarray:
+        return numpy.unpackbits(stretta, count=grande).view(bool)
 
-    tutti_gli_scatti = numpy.unique(numpy.concatenate([
-        numpy.zeros(0, dtype=numpy.int64),
-        *(numpy.asarray(elenco, dtype=numpy.int64)
-          for _, suoi in con_esempi for elenco in (suoi.si, suoi.no))]))
+    insieme = numpy.zeros(max((grande for *_, grande in con_esempi), default=0), dtype=bool)
+    for _, si, no, grande in con_esempi:
+        insieme |= aperta(si, grande)
+        insieme |= aperta(no, grande)
+    tutti_gli_scatti = numpy.flatnonzero(insieme)
     gruppo_di = divisione.per_divisione(connessione, tutti_gli_scatti.tolist())
     piu_alto = int(tutti_gli_scatti[-1]) if tutti_gli_scatti.size else 0
     ultimo = max(gruppo_di.values(), default=0)
     gruppi = numpy.arange(piu_alto + 1, dtype=numpy.int64) + ultimo + 1
     for scatto_id, gruppo in gruppo_di.items():
         gruppi[scatto_id] = gruppo
+    visto = numpy.zeros(int(gruppi.max()) + 1, dtype=bool)
 
-    def distinti(scatti: list[int]) -> int:
-        return int(numpy.unique(gruppi[numpy.asarray(scatti, dtype=numpy.int64)]).size) \
-            if scatti else 0
+    def distinti(stretta, grande: int) -> int:
+        scatti = numpy.flatnonzero(aperta(stretta, grande))
+        if not scatti.size:
+            return 0
+        visto[:] = False
+        visto[gruppi[scatti]] = True
+        return int(numpy.count_nonzero(visto))
 
     fuori = []
-    for nodo_id, suoi in con_esempi:
-        gruppi_si = distinti(suoi.si)
-        gruppi_no = distinti(suoi.no)
+    for nodo_id, si, no, grande in con_esempi:
+        gruppi_si = distinti(si, grande)
+        gruppi_no = distinti(no, grande)
         fuori.append({
             "nome": come_si_chiama.get(nodo_id, "?"),
             "gruppi_si": gruppi_si,
@@ -86,7 +95,6 @@ def _stato_della_misura() -> dict:
     avanzamento = letti["avanzamento"]
     impronte_qui = contesto_impronte(archivio, avanzamento, letti["quanti_scatti"])
     peso = letti["peso"]
-    con_esempi = letti["con_esempi"]
     decisi = letti["decisi"]
     quanto_manca = letti["quanto_manca"]
     ultima = dict(letti["ultima"]) if letti["ultima"] else None
@@ -98,7 +106,7 @@ def _stato_della_misura() -> dict:
         "modo_in_uso": archivio.impostazione("griglia_come_si_somma"),
         "avanzamento": avanzamento,
         "peso_impronte": vista.peso_a_parole(peso),
-        "nodi_con_esempi": len(con_esempi),
+        "nodi_con_esempi": len(quanto_manca),
         "scatti_decisi": decisi,
         "descrittori_pronti": pronti(archivio.dove.modelli),
         "schede": SCHEDE,
@@ -162,14 +170,12 @@ def righe_impronte(avanzamento: list[dict], quanti_scatti: int,
 def _leggi_la_misura(connessione) -> dict:
     from officina.apprendimento import esempi as raccolta
 
-    con_esempi = raccolta.nodi_con_esempi(connessione, minimo=1)
     return {
         "avanzamento": magazzino_impronte.avanzamento(connessione),
         "quanti_scatti": quanti_scatti_in_archivio(connessione),
         "peso": magazzino_impronte.peso(connessione),
-        "con_esempi": con_esempi,
         "decisi": raccolta.quanti_decisi(connessione),
-        "quanto_manca": _quanto_manca_per_un_voto(connessione, con_esempi),
+        "quanto_manca": _quanto_manca_per_un_voto(connessione),
         "ultima": uno(connessione,
                       "SELECT fatta_il, scatti, gruppi, nodi, rapporto FROM misure "
                       "ORDER BY id DESC LIMIT 1"),

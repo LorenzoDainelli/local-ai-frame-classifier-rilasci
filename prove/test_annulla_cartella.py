@@ -132,3 +132,43 @@ def test_unisci_i_gruppi_sta_accanto_a_dai_i_nomi(archivio):
     assert "pe-barra-unisci" in pagina
     assert "unisci_persone.js" in pagina
     assert "pe-unisci-dentro" not in pagina
+
+
+def _cartelle_a_caso(connessione, seme: int) -> None:
+    import random
+
+    caso = random.Random(seme)
+    quando = "2026-01-01T00:00:00Z"
+    cartelle = [connessione.execute(
+        "INSERT INTO cartelle_sorgente (percorso, aggiunta_il, attiva) VALUES (?, ?, ?)",
+        (f"D:/caso{seme}/{n}", quando, caso.choice((0, 1)))).lastrowid
+        for n in range(caso.randint(1, 7))]
+    scatti = [connessione.execute(
+        "INSERT INTO scatti (genere, creato_il) VALUES ('foto', ?)", (quando,)).lastrowid
+        for _ in range(caso.randint(5, 60))]
+    numero = 0
+    for indice in range(caso.randint(5, 120)):
+        scatto = None if caso.random() < 0.1 else caso.choice(scatti)
+        file_id = connessione.execute(
+            "INSERT INTO file_media (impronta, dimensione, genere, scatto_id, aggiunto_il) "
+            "VALUES (?, 1, 'immagine', ?, ?)", (f"caso{seme}-{indice}", scatto, quando)).lastrowid
+        for _ in range(caso.choice((0, 1, 1, 1, 2, 3))):
+            numero += 1
+            connessione.execute(
+                "INSERT INTO percorsi (file_id, cartella_id, percorso, nome, visto_il) "
+                "VALUES (?, ?, ?, 'x', ?)",
+                (file_id, None if caso.random() < 0.1 else caso.choice(cartelle),
+                 f"D:/caso{seme}/p{numero}", quando))
+
+
+def test_i_conti_di_tutte_le_cartelle_insieme_sono_quelli_di_una_alla_volta(archivio):
+    connessione = archivio.connessione
+    for seme in range(25):
+        _cartelle_a_caso(connessione, seme)
+    insieme = annulla.conti(connessione)
+    quali = [riga[0] for riga in connessione.execute("SELECT id FROM cartelle_sorgente")]
+    assert sorted(insieme) == sorted(quali)
+    for cartella_id in quali:
+        assert insieme[cartella_id] == annulla.conta(connessione, cartella_id)
+    assert any(conto.spariscono for conto in insieme.values())
+    assert any(conto.restano for conto in insieme.values())

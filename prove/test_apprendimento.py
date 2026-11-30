@@ -217,3 +217,63 @@ def test_un_ramo_si_copia_dentro_piu_oggetti_coi_figli(archivio):
         assert connessione.execute(
             "SELECT count(*) FROM nodi WHERE genitore_id = ?",
             (nodi.discendenti(connessione, sacchetto)[1],)).fetchone()[0] == 0
+
+
+def _scatti_alle(connessione, secondi):
+    fuori = []
+    for s in secondi:
+        istante = None if s is None else f"2025-06-01T10:00:{s:02d}+00:00"
+        connessione.execute(
+            "INSERT INTO scatti (genere, istante_utc, origine_data, creato_il) "
+            "VALUES ('foto', ?, 'exif', '2025-06-01T10:00:00')", (istante,))
+        fuori.append(connessione.execute("SELECT last_insert_rowid()").fetchone()[0])
+    connessione.commit()
+    return fuori
+
+
+def test_la_raffica_resta_una_anche_se_ne_etichetti_solo_due(archivio):
+    connessione = archivio.connessione
+    primo, _, _, quarto, lontano, senza = _scatti_alle(connessione, [0, 3, 6, 9, 30, None])
+    gruppo_di = gruppi.per_divisione(connessione, [primo, quarto, lontano, senza])
+    assert gruppo_di[primo] == gruppo_di[quarto], "0 s e 9 s stanno nella stessa raffica"
+    assert len({gruppo_di[primo], gruppo_di[lontano], gruppo_di[senza]}) == 3
+
+
+def test_senza_fuso_la_raffica_si_riconosce_dall_ora_della_fotocamera(archivio):
+    connessione = archivio.connessione
+    fatti = []
+    for ora, origine in (("10:00:00", "exif"), ("10:00:02", "exif"), ("10:00:04", "exif"),
+                         ("12:00:00", "nome"), ("12:00:00", "nome")):
+        connessione.execute(
+            "INSERT INTO scatti (genere, data_locale, origine_data, creato_il) "
+            "VALUES ('foto', ?, ?, '2025-06-01T10:00:00')", (f"2025-06-02T{ora}", origine))
+        fatti.append(connessione.execute("SELECT last_insert_rowid()").fetchone()[0])
+    connessione.commit()
+    gruppo_di = gruppi.per_divisione(connessione, fatti)
+    assert gruppo_di[fatti[0]] == gruppo_di[fatti[1]] == gruppo_di[fatti[2]]
+    assert len({gruppo_di[fatti[0]], gruppo_di[fatti[3]], gruppo_di[fatti[4]]}) == 3, (
+        "una data presa dal nome del file non dice l'ora dello scatto")
+
+
+def test_esempi_tutti_di_due_raffiche_chiedono_altri_esempi():
+    from officina.apprendimento import rendiconto
+
+    voto = pagella.Voto(esempi_si=8, esempi_no=20, gruppi_si=2, gruppi_no=20,
+                        abbastanza=False)
+    riga = rendiconto.Riga(nodo_id=1, nome="Nodo", percorso="", esempi=28, esempi_si=8,
+                           figli_sotto=0, voto=voto)
+    assert riga.perche.startswith("Non ha ancora abbastanza esempi"), riga.perche
+    compiti = rendiconto._coda(None, rendiconto.Pagella(righe=[riga]))
+    nutri = [c for c in compiti if c.genere == "nutri"]
+    assert len(nutri) == 1 and "3 esempi" in nutri[0].testo
+    assert "Ha 2 esempi" in nutri[0].perche
+
+
+def test_il_voto_non_conta_due_volte_una_raffica_con_si_e_no():
+    numpy = vettori.numpy_o_spiega()
+    si = _impronte("tema_a", range(8))
+    no = _impronte("tema_c", range(8))
+    gruppi_ = list(range(8)) + [0, 1, 2, 3, 4, 5, 6, 7]
+    voto = pagella.valuta(numpy.array(si + no), [1] * 8 + [0] * 8, gruppi_)
+    assert voto.abbastanza
+    assert "(8 gruppi)" in voto.a_parole(), voto.a_parole()

@@ -57,3 +57,20 @@ def test_chi_sta_sempre_insieme_viene_proposto(archivio_pieno):
     fuori = indizi_persone.proposte(connessione, scatti[6], {uno}, {uno})
     assert fuori and fuori[0]["persona_id"] == due
     assert "sta con" in fuori[0]["perche"]
+
+
+def test_sta_con_non_conta_lo_scatto_che_si_sta_guardando(archivio_pieno):
+    connessione = archivio_pieno.connessione
+    scatti = [riga[0] for riga in connessione.execute("SELECT id FROM scatti ORDER BY id LIMIT 7")]
+    for n, scatto_id in enumerate(scatti):
+        _in_ora(connessione, scatto_id, f"20{10 + n}-01-01T10:00:00")
+    uno = persone.crea(connessione, "persona 1")
+    due = persone.crea(connessione, "persona 2")
+    for scatto_id in scatti[:6]:
+        persone.metti_a_mano(connessione, scatto_id, uno)
+        persone.metti_a_mano(connessione, scatto_id, due)
+    persone.metti_a_mano(connessione, scatti[6], uno)
+    connessione.commit()
+
+    _, perche = indizi_persone.punteggi(connessione, scatti[6], {uno}, {uno})[due]
+    assert "6 volte su 6" in perche, perche

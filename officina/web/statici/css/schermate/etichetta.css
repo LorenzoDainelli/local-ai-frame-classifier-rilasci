@@ -94,7 +94,6 @@
 
 .sd-uno { position: relative; }
 
-.pagina-raddrizzamento { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; }
 
 .rd-testa { display: grid; gap: 4px; }
 

@@ -22,6 +22,7 @@ TENTATIVI_PER_CODICE = 5
 TENTATIVI_IN_TUTTO = 20
 DURATA_DI_UN_ABBINAMENTO = 60.0
 MASSIMO_ABBINAMENTI_APERTI = 8
+CORPO_AL_MASSIMO = 64 * 1024
 CHI_PORTATILE_ID = b"portatile"
 CHI_FISSO_ID = b"fisso"
 
@@ -345,11 +346,23 @@ class Porta:
 porta = Porta()
 
 
-async def _leggi_il_corpo(receive) -> bytes:
+class _CorpoTroppoGrande(Exception):
+    pass
+
+
+async def _leggi_il_corpo(scope, receive) -> bytes:
+    dichiarata = (_intestazione(scope, "content-length") or "").strip()
+    if dichiarata.isdecimal() and int(dichiarata) > CORPO_AL_MASSIMO:
+        raise _CorpoTroppoGrande
     pezzi = []
+    letti = 0
     while True:
         messaggio = await receive()
-        pezzi.append(messaggio.get("body", b""))
+        pezzo = messaggio.get("body", b"")
+        letti += len(pezzo)
+        if letti > CORPO_AL_MASSIMO:
+            raise _CorpoTroppoGrande
+        pezzi.append(pezzo)
         if not messaggio.get("more_body"):
             return b"".join(pezzi)
 
@@ -388,7 +401,7 @@ async def _della_porta(scope, receive, send) -> None:
         await _rispondi(send, 404, {"messaggio": "Qui non c'è niente."})
         return
     try:
-        dati = json.loads(await _leggi_il_corpo(receive) or b"{}")
+        dati = json.loads(await _leggi_il_corpo(scope, receive) or b"{}")
         if percorso == "/schermo/abbina/uno":
             fuori = porta.abbina_uno(str(dati["id"]), str(dati.get("nome") or ""))
         elif percorso == "/schermo/abbina/due":
@@ -409,6 +422,10 @@ async def _della_porta(scope, receive, send) -> None:
             return
     except NoDallaPorta as errore:
         await _rispondi(send, 403, {"messaggio": errore.messaggio})
+        return
+    except _CorpoTroppoGrande:
+        await _rispondi(send, 413, {"messaggio": "Richiesta troppo grande."},
+                        [(b"connection", b"close")])
         return
     except (KeyError, ValueError, TypeError):
         await _rispondi(send, 400, {"messaggio": "Richiesta non valida."})

@@ -76,14 +76,18 @@ def _ultima_finita(connessione: sqlite3.Connection) -> str | None:
     return riga["quando"] if riga else None
 
 
-def tessere(connessione: sqlite3.Connection, oggi=None) -> list[Tessera]:
+def tessere(connessione: sqlite3.Connection, oggi=None,
+            conti: dict[int, annulla.Conto] | None = None) -> list[Tessera]:
     from officina.importazione import scansione
 
+    cartelle = scansione.cartelle(connessione)
+    if conti is None and cartelle:
+        conti = annulla.conti(connessione)
     arrivi = _arrivi(connessione)
     finita = _ultima_finita(connessione)
     elenco = []
-    for riga in scansione.cartelle(connessione):
-        conto = annulla.conta(connessione, riga["id"])
+    for riga in cartelle:
+        conto = conti.get(riga["id"])
         if conto is None:
             continue
         percorso = riga["percorso"]
@@ -97,14 +101,17 @@ def tessere(connessione: sqlite3.Connection, oggi=None) -> list[Tessera]:
     return elenco
 
 
-def tolte(connessione: sqlite3.Connection, oggi=None) -> list[Tolta]:
+def tolte(connessione: sqlite3.Connection, oggi=None,
+          conti: dict[int, annulla.Conto] | None = None) -> list[Tolta]:
     righe = tutti(connessione,
                   "SELECT id, percorso, tolta_il FROM cartelle_sorgente "
                   "WHERE attiva = 0 AND conclusa_da IS NULL "
                   "ORDER BY tolta_il IS NULL, tolta_il DESC, id DESC")
+    if conti is None and righe:
+        conti = annulla.conti(connessione)
     elenco = []
     for riga in righe:
-        conto = annulla.conta(connessione, riga["id"])
+        conto = conti.get(riga["id"])
         if conto is None:
             continue
         elenco.append(Tolta(
@@ -114,13 +121,16 @@ def tolte(connessione: sqlite3.Connection, oggi=None) -> list[Tolta]:
     return elenco
 
 
-def concluse(connessione: sqlite3.Connection) -> dict[int, list[Tolta]]:
+def concluse(connessione: sqlite3.Connection,
+             conti: dict[int, annulla.Conto] | None = None) -> dict[int, list[Tolta]]:
     righe = tutti(connessione,
                   "SELECT id, percorso, conclusa_da FROM cartelle_sorgente "
                   "WHERE attiva = 0 AND conclusa_da IS NOT NULL ORDER BY id")
+    if conti is None and righe:
+        conti = annulla.conti(connessione)
     per_importazione: dict[int, list[Tolta]] = {}
     for riga in righe:
-        conto = annulla.conta(connessione, riga["id"])
+        conto = conti.get(riga["id"])
         if conto is None:
             continue
         per_importazione.setdefault(riga["conclusa_da"], []).append(Tolta(

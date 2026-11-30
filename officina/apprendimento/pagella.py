@@ -28,6 +28,7 @@ class Voto:
     forza: float = FORZA
     detti_si_a_torto: list[int] = field(default_factory=list)
     non_visti: list[int] = field(default_factory=list)
+    gruppi: int | None = None
 
     @property
     def azzecca(self) -> float | None:
@@ -53,8 +54,9 @@ class Voto:
         if not self.abbastanza:
             return (f"{TROPPO_POCHI} "
                     f"({self.gruppi_si} sì, {self.gruppi_no} no)")
+        quanti = self.gruppi if self.gruppi is not None else self.gruppi_si + self.gruppi_no
         return (f"{self.azzecca * 100:.0f}% su {self.esempi_si + self.esempi_no} "
-                f"esempi ({self.gruppi_si + self.gruppi_no} gruppi)")
+                f"esempi ({quanti} gruppi)")
 
 
 def valuta(tabella, risposte: Sequence[int], gruppi: Sequence[int],
@@ -74,6 +76,7 @@ def valuta(tabella, risposte: Sequence[int], gruppi: Sequence[int],
 
     numpy = vettori.numpy_o_spiega()
     risposte = numpy.asarray(risposte, dtype=numpy.float64)
+    provati: set = set()
 
     for fetta in divisione.a_fette(gruppi, fette):
         da_verificare = numpy.zeros(len(risposte), dtype=bool)
@@ -96,11 +99,13 @@ def valuta(tabella, risposte: Sequence[int], gruppi: Sequence[int],
         voto.mancati += int((~detti & veri).sum())
 
         dove = numpy.nonzero(da_verificare)[0]
+        provati.update(gruppi[int(x)] for x in dove)
         voto.detti_si_a_torto.extend(int(x) for x in dove[detti & ~veri])
         voto.non_visti.extend(int(x) for x in dove[~detti & veri])
 
     voto.esempi_si = voto.azzeccati_si + voto.mancati
     voto.esempi_no = voto.azzeccati_no + voto.proposti_a_torto
+    voto.gruppi = len(provati)
     if not voto.esempi_si or not voto.esempi_no:
         voto.abbastanza = False
     return voto

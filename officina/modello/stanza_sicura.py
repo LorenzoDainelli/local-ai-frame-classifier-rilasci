@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from itertools import combinations
 
 from officina import registro
+from officina.apprendimento import gruppi as divisione
 from officina.archivio.database import tutti, uno
 from officina.modello import fiducia, luoghi
 
@@ -53,6 +54,11 @@ class Etichette:
     righe: object = None
     impronte: dict[int, int] = field(default_factory=dict)
     matrice: object = None
+    raffica: dict[int, int] = field(default_factory=dict)
+
+
+def _raffica(etichette: Etichette, scatto: int) -> int:
+    return etichette.raffica.get(scatto, -scatto)
 
 
 def catena(etichette: Etichette, posto_id: int) -> list[int]:
@@ -104,16 +110,20 @@ def _carica(connessione: sqlite3.Connection, descrittore, versione) -> Etichette
             del_giorno.setdefault(giorno, []).append((istante, scatto))
     per_giorno = {giorno: ([c[0] for c in sorted(coppie)], [c[1] for c in sorted(coppie)])
                   for giorno, coppie in del_giorno.items()}
+    di_tutti = divisione.raffiche_di_tutti(connessione)
+    raffica = {s: di_tutti[s] for s in posti_di if s in di_tutti}
     coppie = [(dove[s][0], dove[s][1], s, p) for s, ps in posti_di.items() if s in dove
               for p in sorted(ps)]
     coppie.sort(key=lambda c: c[0])
     righe = (numpy.array([c[0] for c in coppie], dtype=numpy.float64),
              numpy.array([c[1] for c in coppie], dtype=numpy.float64),
              numpy.array([c[2] for c in coppie], dtype=numpy.int64),
-             numpy.array([c[3] for c in coppie], dtype=numpy.int64))
+             numpy.array([c[3] for c in coppie], dtype=numpy.int64),
+             numpy.array([raffica.get(c[2], -c[2]) for c in coppie], dtype=numpy.int64))
     etichette = Etichette(genitore=genitore,
                           posti_di={s: frozenset(p) for s, p in posti_di.items()},
-                          dove=dove, quando=quando, per_giorno=per_giorno, righe=righe)
+                          dove=dove, quando=quando, per_giorno=per_giorno, righe=righe,
+                          raffica=raffica)
     if descrittore and versione and posti_di:
         elenco, dati = impronte_mod.passata(connessione, descrittore, versione, "intera",
                                             solo_scatti=sorted(posti_di))
@@ -127,7 +137,7 @@ def voti_di_tanti(etichette: Etichette, chi: list[int]) -> dict[int, Counter]:
     from officina.modello.posti import VICINO_METRI
 
     numpy = __import__("numpy")
-    lati, loni, scatti, posti_ = etichette.righe
+    lati, loni, scatti, posti_, raffiche = etichette.righe
     chi = sorted(chi, key=lambda s: etichette.dove[s][0])
     fuori: dict[int, Counter] = {}
     for inizio in range(0, len(chi), 256):
@@ -139,13 +149,13 @@ def voti_di_tanti(etichette: Etichette, chi: list[int]) -> dict[int, Counter]:
         if a <= da:
             fuori.update({s: Counter() for s in pezzo})
             continue
-        la, lo, sc = lati[None, da:a], loni[None, da:a], scatti[None, da:a]
+        la, lo, ra = lati[None, da:a], loni[None, da:a], raffiche[None, da:a]
         passo = luoghi.METRI_PER_GRADO
         dy = ((la - lat) * passo).astype(numpy.float32)
         dx = ((lo - lon) * (passo * numpy.cos(numpy.radians(lat)))).astype(numpy.float32)
         dentro = ((dx * dx + dy * dy <= numpy.float32(VICINO_METRI * VICINO_METRI))
                   & (numpy.abs(dy) <= numpy.float32(0.01 * passo))
-                  & (sc != numpy.array(pezzo)[:, None]))
+                  & (ra != numpy.array([_raffica(etichette, s) for s in pezzo])[:, None]))
         nomi, quale = numpy.unique(posti_[da:a], return_inverse=True)
         uno_per_posto = numpy.zeros((a - da, len(nomi)), dtype=numpy.float32)
         uno_per_posto[numpy.arange(a - da), quale] = 1.0
@@ -166,7 +176,8 @@ def dal_gps(voti: Counter) -> tuple[int, float] | None:
 
 
 def dai_vicini(etichette: Etichette, giorno: str | None, istante: float | None,
-               escluso: int, candidati) -> tuple[int, float] | None:
+               escluso: int, candidati, raffica: int | None = None
+               ) -> tuple[int, float] | None:
     from officina.modello.posti import ORE_VICINE
 
     if not giorno or istante is None or giorno not in etichette.per_giorno:
@@ -185,7 +196,8 @@ def dai_vicini(etichette: Etichette, giorno: str | None, istante: float | None,
             destra += 1
         if secondi > ORE_VICINE * 3600:
             return None
-        if scatto == escluso:
+        if scatto == escluso or (raffica is not None
+                                 and _raffica(etichette, scatto) == raffica):
             continue
         dentro = etichette.posti_di.get(scatto, frozenset()) & candidati
         if dentro:
@@ -246,15 +258,17 @@ def _aspetto_di_tanti(etichette: Etichette, chi: list[int], candidati) -> dict:
     if not domande or not membri:
         return {}
     tabella = etichette.matrice[[etichette.impronte[s] for s in membri]]
-    posizione = {s: i for i, s in enumerate(membri)}
+    sorelle: dict[int, list[int]] = {}
+    for i, s in enumerate(membri):
+        sorelle.setdefault(_raffica(etichette, s), []).append(i)
     fuori = {}
     for inizio in range(0, len(domande), 256):
         pezzo = domande[inizio:inizio + 256]
         punti = etichette.matrice[[etichette.impronte[s] for s in pezzo]] @ tabella.T
         for riga, scatto in enumerate(pezzo):
             suoi = punti[riga].astype(numpy.float64)
-            if scatto in posizione:
-                suoi[posizione[scatto]] = -numpy.inf
+            for compagno in sorelle.get(_raffica(etichette, scatto), ()):
+                suoi[compagno] = -numpy.inf
             vicini = _piu_vicini(numpy, suoi, membri, VICINI_DELL_ASPETTO)
             fuori[scatto] = _voto_dell_aspetto(etichette, vicini, candidati)
     return fuori
@@ -303,7 +317,8 @@ def _prove(etichette: Etichette) -> list[Prova]:
             continue
         giorno, istante = etichette.quando.get(scatto, (None, None))
         risposte = {"gps": dal_gps(voti),
-                    "vicini": dai_vicini(etichette, giorno, istante, scatto, candidati),
+                    "vicini": dai_vicini(etichette, giorno, istante, scatto, candidati,
+                                         _raffica(etichette, scatto)),
                     "aspetto": None}
         prove.append(Prova(scatto, etichette.posti_di[scatto], casa,
                            voti.most_common(1)[0][0], risposte))

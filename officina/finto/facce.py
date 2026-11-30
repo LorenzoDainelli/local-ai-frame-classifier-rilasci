@@ -41,17 +41,3 @@ def disegna(misura=(400, 400), centro=(200, 200), raggio: float = 120.0,
         punti.append((centro[0] + x * coseno - y * seno,
                       centro[1] + x * seno + y * coseno))
     return immagine, punti
-
-
-def una_manciata(quante: int = 8, misura=(320, 320)):
-    fuori = []
-    for indice in range(quante):
-        gradi = -30.0 + indice * (60.0 / max(1, quante - 1))
-        raggio = misura[0] * (0.20 + 0.06 * ((indice % 3) / 2.0))
-        centro = (misura[0] / 2 + (indice % 3 - 1) * misura[0] * 0.07,
-                  misura[1] / 2 + (indice % 2 - 0.5) * misura[1] * 0.06)
-        immagine, punti = disegna(
-            misura=misura, centro=centro, raggio=raggio, gradi=gradi,
-            colore=CARNAGIONI[indice % len(CARNAGIONI)])
-        fuori.append((round(gradi, 1), immagine, punti))
-    return fuori

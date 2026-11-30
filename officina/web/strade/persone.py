@@ -273,47 +273,6 @@ def api_raggruppa():
     return {"detto": fatto.a_parole()}
 
 
-QUANTE_FACCE_FINTE = 8
-
-
-def _le_facce_finte():
-    from officina.finto import facce
-
-    return facce.una_manciata(QUANTE_FACCE_FINTE)
-
-
-@strada.get("/volti/raddrizzamento", response_class=HTMLResponse)
-def pagina_raddrizzamento(richiesta: Request):
-    from officina.volti import allineamento
-
-    return base.pagine.TemplateResponse(richiesta, "raddrizzamento.html", {
-        **base.comune(richiesta, "stato"),
-        "lato": allineamento.LATO,
-        "facce": [{"indice": indice, "gradi": gradi}
-                  for indice, (gradi, _, _) in enumerate(_le_facce_finte())],
-    })
-
-
-@strada.get("/volti/raddrizzamento/{indice}/{quale}.png")
-def una_faccia_finta(indice: int, quale: str):
-    import io
-
-    from officina.volti import allineamento
-
-    manciata = _le_facce_finte()
-    if not 0 <= indice < len(manciata) or quale not in ("prima", "dopo"):
-        return Response(status_code=404)
-    _, immagine, punti = manciata[indice]
-
-    if quale == "dopo":
-        immagine = allineamento.raddrizza(immagine, punti, lato=320)
-
-    dati = io.BytesIO()
-    immagine.save(dati, format="PNG")
-    return Response(dati.getvalue(), media_type="image/png",
-                    headers={"Cache-Control": "no-store"})
-
-
 @strada.post("/persone/trova")
 def trova_i_volti():
     trova_i_volti_in(accesso.aperto())

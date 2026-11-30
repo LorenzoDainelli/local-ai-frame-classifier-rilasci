@@ -289,3 +289,17 @@ def test_rimesso_torna_al_prossimo_giro_e_resta_ricordato(archivio):
     assert tolti.rimetti(connessione, tolto_id) is False
     assert not tolti.e_tolto(connessione, "abc") and tolti.rimesso_a_mano(connessione, "abc")
     assert tolti.elenco(connessione) == []
+
+
+def test_un_file_che_sul_disco_ora_e_vuoto_non_e_l_inizio_di_niente(coppia):
+    archivio, rotto, sano, posto, _ = coppia
+    _metti(archivio, rotto, posto)
+    posto.write_bytes(b"")
+    assert _trova(archivio, rotto) is None
+
+
+def test_un_file_cambiato_dopo_l_importazione_non_si_toglie(coppia):
+    archivio, rotto, sano, posto, dati = coppia
+    _metti(archivio, rotto, posto)
+    posto.write_bytes(dati[: len(dati) // 4])
+    assert _trova(archivio, rotto) is None

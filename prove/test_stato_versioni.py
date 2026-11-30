@@ -34,7 +34,7 @@ def test_le_tre_versioni_dello_stato_si_aprono_con_tutto_dentro(cliente, quale):
     pagina = cliente.get("/stato")
     assert pagina.status_code == 200
     for punto in ('id="pagella"', 'id="misura"', 'id="salute"', 'id="guasto-modelli"',
-                  "Le copie del database", "/volti/raddrizzamento"):
+                  "Le copie del database"):
         assert punto in pagina.text, (quale, punto)
     for segno in SEGNI[quale]:
         assert segno in pagina.text, (quale, segno)

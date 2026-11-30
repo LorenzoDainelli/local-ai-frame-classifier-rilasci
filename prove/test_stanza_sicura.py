@@ -145,3 +145,28 @@ def test_una_nuova_etichetta_rifà_i_conti(archivio_pieno):
         assert stanza_sicura.preparate(c)[0] is prima[0]
         posti.metti(c, _scatto(c), p["bagno"])
         assert stanza_sicura.preparate(c)[0] is not prima[0]
+
+
+def _raffiche_a_caso(c, p, quante, caso):
+    for numero in range(quante):
+        giorno = f"2023-{1 + numero // 56:02d}-{1 + (numero // 2) % 28:02d}"
+        ora = 9 + numero % 2
+        stanza = caso.choice(("cucina", "bagno"))
+        asse = caso.randrange(8)
+        for secondo in range(3):
+            scatto = _scatto(c, 43.0 + caso.uniform(-0.0003, 0.0003),
+                             11.0 + caso.uniform(-0.0003, 0.0003), giorno,
+                             f"{giorno}T{ora:02d}:00:{secondo:02d}Z")
+            _impronta(c, scatto, asse, caso=caso)
+            posti.metti(c, scatto, p[stanza])
+
+
+def test_la_stessa_raffica_non_fa_da_prova_a_se_stessa(archivio_pieno):
+    with archivio_pieno.scrittura() as c:
+        p = _casa(c)
+        _raffiche_a_caso(c, p, 80, random.Random(5))
+        _, taratura = stanza_sicura.preparate(c, BOTTEGA.descrittore, BOTTEGA.versione)
+        assert taratura.prove == 240
+        assert taratura.stanze == 0, (
+            "la stanza qui si indovina solo copiando dalla stessa raffica: "
+            f"accesi {taratura.accesi}, {taratura.giuste} giuste su {taratura.stanze}")

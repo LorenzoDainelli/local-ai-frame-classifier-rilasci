@@ -29,7 +29,7 @@ PAGINE = (
     "/blocco", "/api/modelli", "/api/volti", "/api/parole", "/senza-data",
     "/telefono", "/api/telefono", "/sincronia", "/api/sincronia",
     "/benvenuto", "/benvenuto/cartella", "/benvenuto/lavoro",
-    "/benvenuto/pronto", "/volti/raddrizzamento", "/miglioramento",
+    "/benvenuto/pronto", "/miglioramento",
     "/api/miglioramento", "/miglioramento/rivedi", "/miglioramento/sfida",
     "/miglioramento/sfida/com-e-andata",
 )

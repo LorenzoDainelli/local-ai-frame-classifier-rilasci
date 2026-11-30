@@ -42,6 +42,11 @@ def sano_che_lo_contiene(connessione, scatto_id: int) -> int | None:
     if rotto is None or not rotto["dimensione"]:
         return None
     corto = Path(rotto["percorso"])
+    try:
+        if corto.stat().st_size != rotto["dimensione"]:
+            return None
+    except OSError:
+        return None
     candidati = tutti(
         connessione,
         "SELECT f.id, f.impronta, f.scatto_id, f.dimensione, "

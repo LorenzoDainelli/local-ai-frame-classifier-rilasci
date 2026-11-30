@@ -53,6 +53,38 @@ def conta(connessione: sqlite3.Connection, cartella_id: int) -> Conto | None:
                  restano=max(tutti_qui["scatti"] - spariscono, 0))
 
 
+SPARISCONO_PER_CARTELLA = (
+    "WITH per_file AS (SELECT file_id, min(cartella_id) AS sola FROM percorsi "
+    "GROUP BY file_id HAVING count(*) = count(cartella_id) "
+    "AND min(cartella_id) = max(cartella_id)) "
+    "SELECT sola, count(*) AS quanti FROM (SELECT min(pf.sola) AS sola FROM file_media f "
+    "LEFT JOIN per_file pf ON pf.file_id = f.id WHERE f.scatto_id IS NOT NULL "
+    "GROUP BY f.scatto_id HAVING count(*) = count(pf.sola) "
+    "AND min(pf.sola) = max(pf.sola)) GROUP BY sola")
+
+
+def conti(connessione: sqlite3.Connection) -> dict[int, Conto]:
+    cartelle = tutti(connessione, "SELECT id, percorso, attiva FROM cartelle_sorgente")
+    if not cartelle:
+        return {}
+    numeri = {riga["cartella_id"]: (riga["scatti"], riga["file"]) for riga in tutti(
+        connessione,
+        "SELECT p.cartella_id, count(DISTINCT f.scatto_id) AS scatti, "
+        "count(DISTINCT f.id) AS file FROM percorsi p JOIN file_media f ON f.id = p.file_id "
+        "WHERE p.cartella_id IS NOT NULL GROUP BY p.cartella_id")}
+    spariscono = {riga["sola"]: riga["quanti"]
+                  for riga in tutti(connessione, SPARISCONO_PER_CARTELLA)}
+    fuori = {}
+    for cartella in cartelle:
+        scatti, file = numeri.get(cartella["id"], (0, 0))
+        via = spariscono.get(cartella["id"], 0)
+        fuori[cartella["id"]] = Conto(
+            cartella_id=cartella["id"], percorso=cartella["percorso"],
+            attiva=bool(cartella["attiva"]), file=file, spariscono=via,
+            restano=max(scatti - via, 0))
+    return fuori
+
+
 def tolte_con_scatti(connessione: sqlite3.Connection) -> list[Conto]:
     righe = tutti(
         connessione,

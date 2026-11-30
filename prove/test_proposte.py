@@ -291,3 +291,42 @@ def test_un_descrittore_a_meta_non_prende_il_posto_di_quello_finito(archivio_mis
         "SELECT scatto_id, 'dinov3', 'nuova', 'intera', metodo, 0, dimensione, valori, calcolata_il "
         "FROM impronte WHERE descrittore = 'disegnato' AND inquadratura = 'intera' AND fotogramma = 0")
     assert proposte.scegli_descrittore(connessione) == ("dinov3", "nuova")
+
+
+
+@pytest.mark.parametrize("cosa, valore", [("impronte_a_griglia", True),
+                                          ("griglia_come_si_somma", "media")])
+def test_cambiare_la_griglia_ritara_le_soglie(archivio_misurabile, monkeypatch, cosa, valore):
+    connessione = archivio_misurabile.connessione
+    bottega = proposte.Bottega()
+    bottega.riaddestra(connessione)
+    if cosa == "griglia_come_si_somma":
+        archivio_misurabile.imposta("impronte_a_griglia", True)
+        bottega.assicura(connessione)
+    rifatti = []
+    vero = proposte._addestra_e_tara
+    monkeypatch.setattr(proposte, "_addestra_e_tara",
+                        lambda c, da_fare, d, v, come, a_griglia:
+                        rifatti.extend((n, come, a_griglia) for n, *_ in da_fare)
+                        or vero(c, da_fare, d, v, come, a_griglia))
+    archivio_misurabile.imposta(cosa, valore)
+    bottega.assicura(connessione)
+    come = str(archivio_misurabile.impostazione("griglia_come_si_somma"))
+    assert sorted(rifatti) == sorted((n, come, True) for n in bottega.esempi_di)
+
+
+def test_un_pezzo_della_stessa_raffica_non_impara_mentre_si_prova():
+    quali = [10, 11, 12, 13, 14, 15]
+    raffica = {10: 1, 11: 2, 12: 3, 13: 4, 14: 5, 15: 6, 99: 2, 98: 7}
+    fette = [[0, 3], [1, 4], [2, 5]]
+    maschere = proposte._maschere(quali, fette, [99, 98, None, 11], raffica)
+    assert maschere.shape == (4, 10)
+    assert maschere[0].all()
+    for numero, fetta in enumerate(fette, start=1):
+        provate = {raffica[quali[i]] for i in fetta}
+        for i in range(len(quali)):
+            assert maschere[numero, i] == (i not in fetta)
+        assert maschere[numero, 6] == (raffica[99] not in provate)
+        assert maschere[numero, 7]
+        assert maschere[numero, 8]
+        assert maschere[numero, 9] == (raffica[11] not in provate)

@@ -1085,3 +1085,26 @@ def test_la_memoria_dei_gruppi_non_cresce_col_quadrato():
     assert gruppi.QUANTI_ALLA_VOLTA <= 1024, (
         "con un blocco così grande la memoria torna a dipendere dal quadrato "
         "del numero dei volti")
+
+
+def test_in_silenzio_una_persona_va_su_un_volto_solo_per_foto(archivio):
+    connessione = archivio.connessione
+    scatti = metti_scatti(connessione, 6)
+    marco = persone.crea(connessione, "Persona A")
+    for scatto_id in scatti[:2]:
+        volto = metti_volto(connessione, scatto_id, 0.95, persona_id=marco)
+        connessione.execute("UPDATE volti SET deciso_da = 'utente' WHERE id = ?", (volto,))
+    connessione.commit()
+
+    meno = metti_volto(connessione, scatti[4], 0.93)
+    piu = metti_volto(connessione, scatti[4], 0.95)
+    gia = metti_volto(connessione, scatti[5], 0.95, persona_id=marco)
+    connessione.execute("UPDATE volti SET deciso_da = 'utente' WHERE id = ?", (gia,))
+    accanto = metti_volto(connessione, scatti[5], 0.94)
+    gruppi.raggruppa(connessione)
+    connessione.commit()
+
+    di = dict(connessione.execute("SELECT id, persona_id FROM volti").fetchall())
+    assert di[piu] == marco
+    assert di[meno] != marco, "nella stessa foto la stessa persona non ha due volti"
+    assert di[accanto] != marco, "in questa foto la persona ha già il suo volto"

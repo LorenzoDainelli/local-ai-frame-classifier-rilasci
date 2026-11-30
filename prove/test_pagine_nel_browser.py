@@ -12,7 +12,7 @@ PAGINE = (
     "/miglioramento/sfida", "/miglioramento/sfida/com-e-andata", "/stato", "/impostazioni",
     "/officina", "/albero", "/doppioni", "/sistemare", "/senza-data", "/persone",
     "/persone/mazzo", "/persone/cassetto", "/luoghi", "/tempo", "/elenchi", "/importazione",
-    "/misura/banco", "/novita", "/telefono", "/sincronia", "/volti/raddrizzamento",
+    "/misura/banco", "/novita", "/telefono", "/sincronia",
     "/scatto/1", "/ritocco", "/ritocco/rivedi",
 )
 

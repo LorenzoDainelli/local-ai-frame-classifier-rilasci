@@ -51,6 +51,6 @@ def test_gli_indizi_dai_compagni_non_rileggono_tutte_le_persone_messe_a_mano(arc
             def fare(c=c, amico=amico, cercato=cercato):
                 for _ in range(10):
                     punti = indizi_persone.punteggi(c, 1, set(), {amico})
-                    assert cercato in punti and "10 volte su 20" in punti[cercato][1]
+                    assert cercato in punti and "10 volte su 19" in punti[cercato][1]
             misure.append(_lavoro(c, fare))
     assert misure[1] / max(1, misure[0]) < 2, misure

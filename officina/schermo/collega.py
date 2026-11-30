@@ -38,6 +38,8 @@ MINIATURE_AL_MASSIMO = 64 * 1024 * 1024
 MINIATURA_AL_MASSIMO = 2 * 1024 * 1024
 MINIATURA_DURA = 600.0
 FISSO_SENTITO_DA = 30.0
+SI_POSSONO_RIMANDARE = ("GET", "HEAD", "OPTIONS")
+BLOCCO = "/blocco"
 
 NON_RAGGIUNGO = ("Non riesco a raggiungere il fisso. Controlla che sia acceso, "
                  "che il programma sia aperto con la porta aperta, e che i due "
@@ -404,6 +406,7 @@ class Ponte:
         self.aggiornamento: dict | None = None
         self.ultima_pagina = "/"
         self._lucchetto = threading.Lock()
+        self._lucchetto_ritrova = threading.Lock()
         self._locale = threading.local()
         self._tenute: list[tuple[http.client.HTTPSConnection, float]] = []
         self._lucchetto_tenute = threading.Lock()
@@ -464,6 +467,7 @@ class Ponte:
             connessione = None
         if connessione is None:
             connessione = self._una_tenuta(adesso)
+        self._locale.riusata = connessione is not None
         if connessione is None:
             connessione = _connessione(self.fisso.indirizzo, self.fisso.porta,
                                        self.fisso.pem, self.fisso.impronta,
@@ -485,6 +489,12 @@ class Ponte:
         for connessione in vecchie:
             connessione.close()
         return trovata
+
+    def _si_puo_rimandare(self, metodo: str, guasto: BaseException) -> bool:
+        if metodo.upper() in SI_POSSONO_RIMANDARE:
+            return True
+        return (getattr(self._locale, "riusata", False)
+                and not isinstance(guasto, TimeoutError))
 
     def _riponi_la_connessione(self) -> None:
         connessione = getattr(self._locale, "connessione", None)
@@ -590,6 +600,7 @@ class Ponte:
             gestore.wfile.write(corpo)
 
     def _chiuso(self, gestore: BaseHTTPRequestHandler) -> None:
+        self._segna_chiuso()
         corpo = PAGINA_CHIUSA.encode()
         gestore.send_response(200)
         gestore.send_header("content-type", "text/html; charset=utf-8")
@@ -598,7 +609,6 @@ class Ponte:
         gestore.end_headers()
         if gestore.command != "HEAD":
             gestore.wfile.write(corpo)
-        self._segna_chiuso()
 
     def _segna_chiuso(self) -> None:
         self._dimentica_le_miniature()
@@ -806,18 +816,9 @@ class Ponte:
         intestazioni[INTESTAZIONE] = self.sessione
         if corpo is not None:
             intestazioni["content-length"] = str(len(corpo))
-        risposta = None
-        for _prova in range(2):
-            try:
-                connessione = self._verso_il_fisso()
-                connessione.request(gestore.command, gestore.path, body=corpo,
-                                    headers=intestazioni)
-                risposta = connessione.getresponse()
-                break
-            except NoDalFisso:
-                break
-            except (OSError, http.client.HTTPException, ssl.SSLError):
-                self._butta_la_connessione()
+        risposta, raggiunto = self._al_fisso_per(gestore, corpo, intestazioni)
+        if risposta is None and pagina and not raggiunto and self._ritrova_il_fisso():
+            risposta, _ = self._al_fisso_per(gestore, corpo, intestazioni)
         if risposta is not None and risposta.getheader(CAVO):
             self.accendi_le_mani()
         if risposta is not None and risposta.status == 503 and risposta.getheader(AGGIORNA):
@@ -843,10 +844,10 @@ class Ponte:
             if pagina:
                 self._chiuso(gestore)
             else:
-                self._in_json(gestore, 503, FISSO_CHIUSO)
                 self._segna_chiuso()
+                self._in_json(gestore, 503, FISSO_CHIUSO)
             return
-        if risposta.status in (401, 403):
+        if risposta.status in (401, 403) or self._verso_il_blocco(risposta):
             self._dimentica_le_miniature()
         elif risposta.status < 400:
             with self._lucchetto_miniature:
@@ -865,6 +866,50 @@ class Ponte:
             self._rimanda(gestore, risposta)
         except (OSError, http.client.HTTPException, ssl.SSLError):
             self._butta_la_connessione()
+
+    def _al_fisso_per(self, gestore: BaseHTTPRequestHandler, corpo: bytes | None,
+                      intestazioni: dict) -> tuple:
+        for _prova in range(2):
+            raggiunto = False
+            try:
+                connessione = self._verso_il_fisso()
+                raggiunto = True
+                connessione.request(gestore.command, gestore.path, body=corpo,
+                                    headers=intestazioni)
+                return connessione.getresponse(), True
+            except NoDalFisso:
+                break
+            except (OSError, http.client.HTTPException, ssl.SSLError) as guasto:
+                rimando = self._si_puo_rimandare(gestore.command, guasto)
+                self._butta_la_connessione()
+                if not rimando:
+                    break
+        return None, raggiunto
+
+    def _ritrova_il_fisso(self) -> bool:
+        if not self._lucchetto_ritrova.acquire(blocking=False):
+            return False
+        try:
+            if self.chiuso or self._fermo.is_set():
+                return False
+            try:
+                fisso = ritrova(self.fisso)
+            except (ErroreOfficina, OSError, http.client.HTTPException, ssl.SSLError):
+                return False
+            self.fisso = fisso
+            self._butta_la_connessione()
+            self._svuota_le_tenute()
+            registro.evento("schermo.fisso_ritrovato")
+            return True
+        finally:
+            self._lucchetto_ritrova.release()
+
+    @staticmethod
+    def _verso_il_blocco(risposta) -> bool:
+        if not 300 <= risposta.status < 400:
+            return False
+        dove = (risposta.getheader("location") or "").split("?", 1)[0].split("#", 1)[0]
+        return dove.rstrip("/") == BLOCCO
 
     @staticmethod
     def _da_tenere(risposta) -> bool:

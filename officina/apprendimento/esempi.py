@@ -118,17 +118,78 @@ def _dai_fratelli_esclusivi(connessione: sqlite3.Connection,
 
 def nodi_con_esempi(connessione: sqlite3.Connection,
                     minimo: int = 1, con_dedotti: bool = True) -> list[tuple[int, Esempi]]:
-    forma = _com_e_fatto_l_albero(connessione)
-    del_ramo, suoi_no, diretti, finiti = _tutte_le_etichette(connessione, forma)
+    import numpy
 
-    fuori = []
+    return [(nodo_id, Esempi(nodo_id, numpy.flatnonzero(si).tolist(),
+                             numpy.flatnonzero(no).tolist(), regalati, dedotti, scelti_qui))
+            for nodo_id, si, no, regalati, dedotti, scelti_qui
+            in maschere_dei_nodi(connessione, minimo, con_dedotti)]
+
+
+def maschere_dei_nodi(connessione: sqlite3.Connection, minimo: int = 1,
+                      con_dedotti: bool = True):
+    import numpy
+
+    forma = _com_e_fatto_l_albero(connessione)
+    diretti, suoi_no = _etichette_per_nodo(connessione, forma)
+    vuoto = numpy.zeros(0, dtype=numpy.int64)
+    grande = 1 + max((int(scatti[-1]) for gruppo in (diretti, suoi_no)
+                      for scatti in gruppo.values() if scatti.size), default=-1)
+    if not grande:
+        return
+
+    pezzi: dict[int, list] = {}
+    for nodo_id, scatti in diretti.items():
+        for quale in _risalendo(forma, nodo_id):
+            pezzi.setdefault(quale, []).append(scatti)
+    del_ramo = {quale: numpy.unique(numpy.concatenate(suoi)) for quale, suoi in pezzi.items()}
+
+    def maschera(*elenchi) -> numpy.ndarray:
+        fuori = numpy.zeros(grande, dtype=bool)
+        for scatti in elenchi:
+            fuori[scatti] = True
+        return fuori
+
+    finiti = maschera(*(scatti for nodo_id, scatti in diretti.items()
+                        if forma[nodo_id]["stato"] == "attivo"))
+    ci_sono_finiti = con_dedotti and bool(finiti.any())
+
     for nodo_id in sorted(n for n, dati in forma.items() if dati["stato"] == "attivo"):
-        esempi = _esempi_in_memoria(nodo_id, forma, del_ramo, suoi_no,
-                                    diretti if con_dedotti else None, finiti)
-        esempi.scelti_qui = len(diretti.get(nodo_id, ()))
-        if esempi.quanti >= minimo and esempi.si:
-            fuori.append((nodo_id, esempi))
-    return fuori
+        si = maschera(del_ramo.get(nodo_id, vuoto))
+        no = maschera(suoi_no.get(nodo_id, vuoto))
+        no &= ~si
+
+        regalati = 0
+        padre = forma[nodo_id]["genitore"]
+        if padre in forma and forma[padre]["scegline_uno"]:
+            dai_fratelli = maschera(*(del_ramo.get(fratello, vuoto)
+                                      for fratello in forma[padre]["figli"]
+                                      if fratello != nodo_id
+                                      and forma[fratello]["stato"] == "attivo"))
+            nuovi = dai_fratelli & ~si & ~no
+            regalati = int(numpy.count_nonzero(nuovi))
+            no |= nuovi
+
+        dedotti = 0
+        if ci_sono_finiti:
+            incerti = maschera(*(diretti.get(quale, vuoto)
+                                 for quale in _risalendo(forma, padre, visti={nodo_id})))
+            nuovi = finiti & ~si & ~no & ~incerti
+            dedotti = int(numpy.count_nonzero(nuovi))
+            no |= nuovi
+
+        quanti_si = int(numpy.count_nonzero(si))
+        if quanti_si and quanti_si + int(numpy.count_nonzero(no)) >= minimo:
+            yield (nodo_id, si, no, regalati, dedotti,
+                   int(diretti.get(nodo_id, vuoto).size))
+
+
+def _risalendo(forma: dict, quale, visti: set | None = None):
+    visti = set() if visti is None else set(visti)
+    while quale is not None and quale in forma and quale not in visti:
+        visti.add(quale)
+        yield quale
+        quale = forma[quale]["genitore"]
 
 
 def _com_e_fatto_l_albero(connessione: sqlite3.Connection) -> dict:
@@ -148,64 +209,17 @@ def _com_e_fatto_l_albero(connessione: sqlite3.Connection) -> dict:
     return forma
 
 
-def _tutte_le_etichette(connessione: sqlite3.Connection, forma: dict):
-    del_ramo: dict[int, set[int]] = {}
-    suoi_no: dict[int, set[int]] = {}
-    diretti: dict[int, set[int]] = {}
-    finiti: set[int] = set()
-    for riga in tutti(connessione,
-                      "SELECT scatto_id, nodo_id, stato FROM etichette"):
-        nodo_id = riga["nodo_id"]
-        if nodo_id not in forma:
-            continue
-        if riga["stato"] == "no":
-            suoi_no.setdefault(nodo_id, set()).add(riga["scatto_id"])
-            continue
-        diretti.setdefault(nodo_id, set()).add(riga["scatto_id"])
-        if forma[nodo_id]["stato"] == "attivo":
-            finiti.add(riga["scatto_id"])
-        visti = set()
-        quale = nodo_id
-        while quale is not None and quale in forma and quale not in visti:
-            visti.add(quale)
-            del_ramo.setdefault(quale, set()).add(riga["scatto_id"])
-            quale = forma[quale]["genitore"]
-    return del_ramo, suoi_no, diretti, finiti
+def _etichette_per_nodo(connessione: sqlite3.Connection, forma: dict):
+    import numpy
 
-
-def _esempi_in_memoria(nodo_id: int, forma: dict, del_ramo: dict,
-                       suoi_no: dict, diretti: dict | None = None,
-                       finiti: set[int] | None = None) -> Esempi:
-    si = del_ramo.get(nodo_id, set())
-    no = sorted(suoi_no.get(nodo_id, set()) - si)
-
-    regalati = 0
-    padre = forma[nodo_id]["genitore"]
-    if padre in forma and forma[padre]["scegline_uno"]:
-        gia = si | set(no)
-        dai_fratelli = set()
-        for fratello in forma[padre]["figli"]:
-            if fratello == nodo_id or forma[fratello]["stato"] != "attivo":
-                continue
-            dai_fratelli |= del_ramo.get(fratello, set())
-        nuovi = sorted(dai_fratelli - gia)
-        regalati = len(nuovi)
-        no = sorted(set(no) | set(nuovi))
-
-    dedotti = 0
-    if diretti is not None and finiti:
-        incerti: set[int] = set()
-        visti = {nodo_id}
-        quale = forma[nodo_id]["genitore"]
-        while quale is not None and quale in forma and quale not in visti:
-            visti.add(quale)
-            incerti |= diretti.get(quale, set())
-            quale = forma[quale]["genitore"]
-        nuovi = finiti - si - set(no) - incerti
-        dedotti = len(nuovi)
-        no = sorted(set(no) | nuovi)
-
-    return Esempi(nodo_id, sorted(si), no, regalati, dedotti)
+    si: dict[int, list[int]] = {}
+    no: dict[int, list[int]] = {}
+    for scatto_id, nodo_id, stato in connessione.execute(
+            "SELECT scatto_id, nodo_id, stato FROM etichette"):
+        if nodo_id in forma:
+            (no if stato == "no" else si).setdefault(nodo_id, []).append(scatto_id)
+    return tuple({nodo_id: numpy.unique(numpy.asarray(scatti, dtype=numpy.int64))
+                  for nodo_id, scatti in gruppo.items()} for gruppo in (si, no))
 
 
 def quanti_decisi(connessione: sqlite3.Connection) -> int:

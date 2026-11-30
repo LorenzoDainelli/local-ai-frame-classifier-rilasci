@@ -158,9 +158,12 @@ def pagina_importazione(richiesta: Request, aggiunta: int | None = None,
 
     motore = motore_attuale()
     with accesso.aperto().lettura() as connessione:
-        tessere = pagina.tessere(connessione)
-        tolte = pagina.tolte(connessione)
-        concluse = pagina.concluse(connessione)
+        from officina.importazione import annulla
+
+        conti = annulla.conti(connessione)
+        tessere = pagina.tessere(connessione, conti=conti)
+        tolte = pagina.tolte(connessione, conti=conti)
+        concluse = pagina.concluse(connessione, conti=conti)
         elenco_gruppi = gruppi.elenco(connessione)
         gruppo_ultimo = gruppi.ultimo(connessione)
         tutte = storico.mandate(connessione)
