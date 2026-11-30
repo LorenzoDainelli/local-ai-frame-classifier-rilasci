@@ -151,11 +151,12 @@ def costruisci(dove: Path, quante: int = QUANTE, seme: int = 7):
 def misura(dove: Path) -> list[tuple[float, float, int, str]]:
     from fastapi.testclient import TestClient
 
-    from officina.web import in_disparte
+    from officina.web import in_disparte, origine
     from officina.web.server import app
 
     in_disparte.A_PARTE = False
     cliente = TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 51000))
+    cliente.cookies.set(origine.BISCOTTO_DELLA_FINESTRA, origine.chiave_della_finestra())
     fuori = []
     for pagina in PAGINE:
         risposta = cliente.get(pagina)

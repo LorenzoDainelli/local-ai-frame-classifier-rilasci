@@ -28,14 +28,27 @@ def _quanto_manca_per_un_voto(connessione, con_esempi=None) -> list[dict]:
     come_si_chiama = {riga["id"]: riga["nome"] for riga in tutti(
         connessione, "SELECT id, nome FROM nodi")}
 
-    quando = divisione.quando_sono_stati_fatti(
-        connessione, sorted({s for _, suoi in con_esempi for s in suoi.scatti}))
+    import numpy
+
+    tutti_gli_scatti = numpy.unique(numpy.concatenate([
+        numpy.zeros(0, dtype=numpy.int64),
+        *(numpy.asarray(elenco, dtype=numpy.int64)
+          for _, suoi in con_esempi for elenco in (suoi.si, suoi.no))]))
+    gruppo_di = divisione.per_divisione(connessione, tutti_gli_scatti.tolist())
+    piu_alto = int(tutti_gli_scatti[-1]) if tutti_gli_scatti.size else 0
+    ultimo = max(gruppo_di.values(), default=0)
+    gruppi = numpy.arange(piu_alto + 1, dtype=numpy.int64) + ultimo + 1
+    for scatto_id, gruppo in gruppo_di.items():
+        gruppi[scatto_id] = gruppo
+
+    def distinti(scatti: list[int]) -> int:
+        return int(numpy.unique(gruppi[numpy.asarray(scatti, dtype=numpy.int64)]).size) \
+            if scatti else 0
 
     fuori = []
     for nodo_id, suoi in con_esempi:
-        gruppo_di = divisione.per_divisione(connessione, suoi.scatti, quando)
-        gruppi_si = len({gruppo_di.get(s, s) for s in suoi.si})
-        gruppi_no = len({gruppo_di.get(s, s) for s in suoi.no})
+        gruppi_si = distinti(suoi.si)
+        gruppi_no = distinti(suoi.no)
         fuori.append({
             "nome": come_si_chiama.get(nodo_id, "?"),
             "gruppi_si": gruppi_si,

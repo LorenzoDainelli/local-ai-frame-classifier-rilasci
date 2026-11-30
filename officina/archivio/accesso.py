@@ -172,6 +172,9 @@ class Archivio:
             with self._lucchetto:
                 self._connessione.close()
                 self._connessione = None
+            from officina.archivio import memoria
+
+            memoria.chiudi_le_sentinelle(str(self.dove.database))
             if not self.di_prova:
                 from officina.archivio import chiusura
 
@@ -327,6 +330,9 @@ class Archivio:
         return lettore
 
     def _chiudi_i_lettori(self) -> None:
+        from officina.archivio import memoria
+
+        memoria.chiudi_le_sentinelle(str(self.dove.database))
         with self._lucchetto_dei_lettori:
             lettori, self._tutti_i_lettori = self._tutti_i_lettori, []
             self._lettori = threading.local()

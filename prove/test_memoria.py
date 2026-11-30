@@ -113,7 +113,7 @@ def test_il_segno_cambia_solo_quando_cambia_il_database(db):
     assert memoria.com_e_adesso(db) != prima
 
 
-def test_ogni_connessione_tiene_il_suo_ricordo(db, tmp_path):
+def test_le_connessioni_allo_stesso_archivio_si_dividono_il_ricordo(db, tmp_path):
     ricordo = memoria.Ricordo("prova")
     ricordi = memoria.Ricordi("prova")
     altra = sqlite3.connect(tmp_path / "prova.sqlite")
@@ -123,9 +123,51 @@ def test_ogni_connessione_tiene_il_suo_ricordo(db, tmp_path):
             for connessione in (db, altra):
                 ricordo.prendi(connessione, lambda: volte.append(1) or 7)
                 ricordi.prendi(connessione, "a", lambda: volte.append(1) or 8)
-        assert len(volte) == 4
+        assert len(volte) == 2
     finally:
         altra.close()
+        memoria.chiudi_le_sentinelle()
+
+
+def test_una_scrittura_da_un_altra_connessione_si_vede_da_tutte(db, tmp_path):
+    ricordo = memoria.Ricordo("prova")
+    lettore = sqlite3.connect(tmp_path / "prova.sqlite", isolation_level=None)
+    scrittore = sqlite3.connect(tmp_path / "prova.sqlite", isolation_level=None)
+    try:
+        assert ricordo.prendi(lettore, lambda: "vecchia") == "vecchia"
+        assert ricordo.prendi(scrittore, lambda: "non serve") == "vecchia"
+        scrittore.execute("INSERT INTO cose (valore) VALUES ('e')")
+        assert ricordo.prendi(lettore, lambda: "nuova") == "nuova"
+    finally:
+        lettore.close()
+        scrittore.close()
+        memoria.chiudi_le_sentinelle()
+
+
+def test_dentro_una_scrittura_non_aperta_usa_il_ricordo_suo(db, tmp_path):
+    ricordo = memoria.Ricordo("prova")
+    altra = sqlite3.connect(tmp_path / "prova.sqlite", isolation_level=None)
+    try:
+        assert ricordo.prendi(altra, lambda: "di tutti") == "di tutti"
+        altra.execute("BEGIN IMMEDIATE")
+        altra.execute("INSERT INTO cose (valore) VALUES ('f')")
+        assert ricordo.prendi(altra, lambda: "dentro") == "dentro"
+        altra.execute("ROLLBACK")
+        assert ricordo.prendi(altra, lambda: "non serve") == "di tutti"
+    finally:
+        altra.close()
+        memoria.chiudi_le_sentinelle()
+
+
+def test_chiudere_l_archivio_chiude_la_sentinella(archivio):
+    from officina.archivio import accesso
+
+    with archivio.lettura() as connessione:
+        memoria.Ricordo("prova").prendi(connessione, lambda: 1)
+    dove = str(archivio.dove.database)
+    assert dove in memoria._sentinelle
+    accesso.chiudi(con_copia=False)
+    assert dove not in memoria._sentinelle
 
 
 def test_le_connessioni_ricordate_non_crescono_senza_fine(tmp_path):

@@ -191,7 +191,8 @@
 .et-destra { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 10px 12px; gap: 8px; }
 .et-testa { display: flex; align-items: center; gap: 8px; color: var(--tenue); font-size: 12px; font-variant-numeric: tabular-nums; min-width: 0; }
 .et-testa b { color: var(--ink); font-weight: 600; flex: none; }
-.et-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.et-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
+.et-testa > .minuscolo { flex: none; white-space: nowrap; }
 .et-scena { flex: 1; min-height: 0; position: relative; background: var(--pozzo); border-radius: var(--raggio-controllo); overflow: hidden; }
 .et-scorre { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
 .et-scorre.entra-d { animation: et-entra-d .28s var(--uscita); }
@@ -206,7 +207,8 @@
 .et-bottoni button[disabled] { opacity: .4; cursor: default; }
 .et-bottoni button[hidden] { display: none !important; }
 #b-sotto { touch-action: none; user-select: none; -webkit-user-select: none; }
-.et-segno { position: absolute; top: 8px; left: 8px; background: color-mix(in srgb, var(--pozzo) 80%, transparent); border-radius: 6px; padding: 2px 8px; font-size: 12px; z-index: 5; color: var(--attenuato); }
+.et-segno { position: absolute; top: 8px; left: 8px; max-width: calc(100% - 248px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: color-mix(in srgb, var(--pozzo) 80%, transparent); border-radius: 6px; padding: 2px 8px; font-size: 12px; z-index: 5; color: var(--attenuato); }
+.et-segno:empty { display: none; }
 .et-volti { position: absolute; z-index: 4; pointer-events: none; }
 .et-volto { position: absolute; border: 2px solid var(--accento); border-radius: 6px; }
 .et-volto span { position: absolute; top: 100%; left: -2px; background: var(--accento); color: var(--su-accento); font-size: 11px; padding: 0 5px; border-radius: 0 0 4px 4px; white-space: nowrap; }

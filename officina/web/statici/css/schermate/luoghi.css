@@ -96,7 +96,7 @@
 .lu-pannello-campi { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .lu-pannello-campi .campo { flex: 1 1 200px; width: auto; }
 .lu-pannello-campi .campo[hidden] { display: none; }
-.tasto-comando.pericolo { background: var(--male); border-color: var(--male); color: var(--su-accento); }
+.tasto-comando.pericolo:not(.nudo) { background: var(--male); border-color: var(--male); color: var(--su-accento); }
 
 .lu-dov-e, .lu-senza, .lu-da-ramo { display: grid; gap: 10px; padding: 14px 16px; }
 .lu-dov-e > summary, .lu-da-ramo > summary { cursor: pointer; font-weight: 600; display: flex; gap: 8px; align-items: center; }

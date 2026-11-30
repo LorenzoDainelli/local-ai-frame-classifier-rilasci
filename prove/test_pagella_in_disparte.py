@@ -32,7 +32,7 @@ def test_dopo_un_cambio_risponde_subito_e_rifà_in_disparte(archivio, monkeypatc
     fatte = _finta(monkeypatch, via)
     sempre = rendiconto.Sempre()
     with archivio.lettura() as connessione:
-        assert sempre.per_subito(connessione).motivo_vuota == "1"
+        assert sempre.per(connessione).motivo_vuota == "1"
     _un_nodo(archivio, "nuovo")
     with archivio.lettura() as connessione:
         assert sempre.per_subito(connessione).motivo_vuota == "1"
@@ -60,11 +60,13 @@ def test_un_altro_archivio_non_riceve_la_pagella_del_primo(archivio, tmp_path, m
     _finta(monkeypatch)
     sempre = rendiconto.Sempre()
     with archivio.lettura() as connessione:
-        sempre.per_subito(connessione)
+        sempre.per(connessione)
     altra = database.connetti(tmp_path / "altro" / "archivio.sqlite")
     try:
         altra.execute("CREATE TABLE IF NOT EXISTS etichette (creata_il TEXT)")
         altra.execute("CREATE TABLE IF NOT EXISTS nodi (id INTEGER PRIMARY KEY, genitore_id INTEGER)")
+        assert sempre.per_subito(altra).motivo_vuota == rendiconto.IN_PREPARAZIONE
+        sempre.aspetta()
         assert sempre.per_subito(altra).motivo_vuota == "2"
     finally:
         altra.close()
@@ -75,7 +77,7 @@ def test_mentre_si_etichetta_aspetta_una_pausa(archivio, monkeypatch):
     monkeypatch.setattr(rendiconto, "QUIETE_PRIMA_DI_RIFARE", 0.3)
     sempre = rendiconto.Sempre()
     with archivio.lettura() as connessione:
-        sempre.per_subito(connessione)
+        sempre.per(connessione)
     _un_nodo(archivio, "primo")
     with archivio.lettura() as connessione:
         sempre.per_subito(connessione)
@@ -120,7 +122,7 @@ def test_lo_stato_mostra_quella_di_prima_mentre_rifà(archivio, monkeypatch):
     fatte = _finta(monkeypatch, via)
     sempre = rendiconto.Sempre()
     with archivio.lettura() as connessione:
-        assert sempre.per_subito(connessione, senza_etichetta=3).senza_etichetta == 3
+        assert sempre.per(connessione, senza_etichetta=3).senza_etichetta == 3
     _un_nodo(archivio, "nuovo")
     with archivio.lettura() as connessione:
         tenuta = sempre.per_subito(connessione, senza_etichetta=4)
@@ -140,3 +142,18 @@ def test_all_avvio_si_preparano_pagella_e_proposte(archivio_misurabile, monkeypa
     comune.prepara_i_conti()
     assert comune.pagella_pronta.pagella is not None
     assert comune.bottega.pronta and comune.bottega.modelli
+
+
+def test_la_prima_volta_la_pagina_non_aspetta_il_conto(archivio, monkeypatch):
+    via = threading.Event()
+    fatte = _finta(monkeypatch, via)
+    sempre = rendiconto.Sempre()
+    avvio = time.monotonic()
+    with archivio.lettura() as connessione:
+        assert sempre.per_subito(connessione).motivo_vuota == rendiconto.IN_PREPARAZIONE
+    assert time.monotonic() - avvio < 1
+    via.set()
+    sempre.aspetta()
+    with archivio.lettura() as connessione:
+        assert sempre.per_subito(connessione).motivo_vuota == "1"
+    assert fatte == ["pagella"]

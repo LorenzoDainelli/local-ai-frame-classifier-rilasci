@@ -326,6 +326,9 @@ def _coda(connessione: sqlite3.Connection, fuori: Pagella) -> list[Compito]:
 
 QUIETE_PRIMA_DI_RIFARE = 10.0
 
+IN_PREPARAZIONE = ("Sto preparando il quadro: il programma si mette alla prova sulle tue "
+                   "etichette. Arriva tra poco.")
+
 
 def _dove(connessione: sqlite3.Connection) -> str:
     riga = connessione.execute("PRAGMA database_list").fetchone()
@@ -382,8 +385,11 @@ class Sempre:
         firma = self._firma(connessione)
         dove = _dove(connessione)
         tenuta = self.pagella
-        if tenuta is None or not dove or dove != self.dove:
+        if not dove:
             return self.per(connessione, senza_etichetta=senza_etichetta)
+        if tenuta is None or dove != self.dove:
+            self._rifai_in_disparte(dove, subito=True, senza_etichetta=senza_etichetta)
+            return Pagella(senza_etichetta=senza_etichetta, motivo_vuota=IN_PREPARAZIONE)
         if firma != self.firma:
             self._rifai_in_disparte(dove)
         return self._con_quelle_senza(connessione, tenuta, senza_etichetta)
@@ -395,7 +401,8 @@ class Sempre:
             pagella.coda = _coda(connessione, pagella)
         return pagella
 
-    def _rifai_in_disparte(self, dove: str) -> None:
+    def _rifai_in_disparte(self, dove: str, subito: bool = False,
+                           senza_etichetta: int = 0) -> None:
         with self._lucchetto:
             if self._in_corso:
                 return
@@ -406,20 +413,21 @@ class Sempre:
                 connessione = database.connetti(Path(dove))
                 try:
                     firma = self._conta(connessione)
-                    while True:
+                    while not subito:
                         time.sleep(QUIETE_PRIMA_DI_RIFARE)
                         adesso = self._conta(connessione)
                         if adesso == firma:
                             break
                         firma = adesso
-                    senza = self.pagella.senza_etichetta if self.pagella else 0
+                    senza = self.pagella.senza_etichetta \
+                        if self.pagella and self.dove == dove else senza_etichetta
                     with self._calcolo:
                         nuova = calcola(connessione, senza_etichetta=senza)
                 finally:
                     connessione.close()
                 with self._lucchetto:
-                    if self.dove == dove:
-                        self.pagella, self.firma = nuova, firma
+                    if self.dove == dove or subito:
+                        self.pagella, self.firma, self.dove = nuova, firma, dove
             except Exception:
                 try:
                     registro.errore("pagella.in_disparte_rotta")

@@ -494,7 +494,7 @@ def _addestra_e_tara(connessione: sqlite3.Connection, da_fare: list, descrittore
         connessione, descrittore, versione, "intera",
         solo_scatti=list(dict.fromkeys(s for _, e, _, _ in da_fare for s in e.scatti)))
     riga_di = {scatto_id: indice for indice, scatto_id in enumerate(elenco)}
-    quando = divisione.quando_sono_stati_fatti(connessione, elenco) if elenco else {}
+    raffica_di = divisione.per_divisione(connessione, elenco)
     caselle: dict[int, list[bytes]] = {}
     if a_griglia and elenco:
         chi, valori = impronte_mod.della_griglia(connessione, descrittore, versione,
@@ -517,8 +517,7 @@ def _addestra_e_tara(connessione: sqlite3.Connection, da_fare: list, descrittore
             fuori[nodo_id] = (None, Taratura(None, provati=len(quali)))
             continue
         aggiunti = pezzi + contrari
-        insieme = divisione.per_divisione(connessione, quali, quando)
-        fette = divisione.a_fette([insieme[scatto_id] for scatto_id in quali],
+        fette = divisione.a_fette([raffica_di[scatto_id] for scatto_id in quali],
                                   FETTE_DELLA_PROVA)
         padroni = [di_chi.get(sagoma) for sagoma, _ in aggiunti]
         maschere = numpy.ones((1 + len(fette), len(quali) + len(aggiunti)), dtype=bool)
