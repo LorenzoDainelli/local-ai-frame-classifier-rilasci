@@ -28,8 +28,8 @@ PERDONATE = {
         "cento del posto per guadagnarne trentacinque. Prezzo sbagliato "
         "accanto a quello della migrazione 22, che per otto MB e mezzo ne ha "
         "guadagnati quattrocentosettanta. La scelta è di non pagarlo."),
-    "scatti": (4,
-        "Quattro domande. La seconda è larga davvero: quanti scatti non sono "
+    "scatti": (5,
+        "Cinque domande. La seconda è larga davvero: quanti scatti non sono "
         "finiti, cioè senza tipologia, senza persone o senza luogo. Per "
         "saperlo bisogna guardarli tutti, e il numero sta in alto in "
         "Etichetta e in Luoghi. Si tiene in memoria finché l'archivio non "
@@ -48,7 +48,14 @@ PERDONATE = {
         "come il conto degli scatti non finiti. Due indici parziali apposta "
         "le portavano a 75 e 390 solo dopo un ANALYZE, e senza ANALYZE SQLite "
         "non li sceglieva nemmeno: troppo poco per tre megabyte in più e una "
-        "scrittura in più a ogni scatto."),
+        "scrittura in più a ogni scatto.\n"
+        "La quinta è la linea del tempo di tutto l'archivio, per le raffiche: "
+        "due foto scattate a pochi secondi l'una dall'altra devono finire "
+        "insieme anche se la foto in mezzo non ha etichette, se no una "
+        "insegna e l'altra fa da prova e il voto viene più alto del vero. "
+        "Per saperlo bisogna guardare l'ora di tutti gli scatti: 138 "
+        "millesimi di secondo su centomila scatti finti, poi si tiene in "
+        "memoria finché l'archivio non cambia."),
     "file_media": (2,
         "«Le ultime ventiquattro con la miniatura», mentre l'importazione "
         "va. Il piano dice SCAN, ma è un `ORDER BY id DESC LIMIT 24` e `id` "

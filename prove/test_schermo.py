@@ -318,7 +318,7 @@ def test_dal_fisso_si_apre_la_porta_e_il_codice_occupa_la_finestra(porta_finta, 
     assert codice
     assert all(f"<span>{cifra}</span>" in pagina for cifra in codice)
     assert fisso.get("/api/schermo").json()["codice"] == codice
-    assert "Il portatile" in fisso.get("/impostazioni").text
+    assert "Portatile" in fisso.get("/fuori?dove=portatile").text
 
     fisso.post("/schermo/chiudi-porta", follow_redirects=False)
     assert not porta_finta.aperta
