@@ -533,6 +533,7 @@ def quanti_mancano_ia(archivio) -> dict:
             volti_mancano = volti_motore.quanti_mancano_senza_aprire(connessione)
         except Exception:
             volti_mancano = 0
+        stanze_mancano = 0
         try:
             corpi_mancano = (corpi_motore.quanti_mancano_senza_aprire(connessione)
                              + corpi_motore.quanti_da_ripuntare_senza_aprire(connessione))
@@ -570,9 +571,10 @@ def quanti_mancano_ia(archivio) -> dict:
             from officina.stanza import costruzione
 
             if costruzione.ci_sono(archivio.dove.modelli):
-                corpi_mancano += len(costruzione.da_fare(connessione))
+                stanze_mancano = len(costruzione.da_fare(connessione))
         except Exception:
             pass
+        corpi_mancano += stanze_mancano
         try:
             scritte_mancano = scritte.quanti_da_leggere(
                 connessione, parole_mod.SCHEDA.nome, parole_mod.SCHEDA.versione)
@@ -589,6 +591,7 @@ def quanti_mancano_ia(archivio) -> dict:
             "pezzi": _pezzi_che_mancano(archivio),
             "volti": volti_mancano,
             "corpi": corpi_mancano,
+            "stanze": stanze_mancano,
             "scritte": scritte_mancano,
             "modelli_impronte": [r["titolo"] for r in righe]}
 

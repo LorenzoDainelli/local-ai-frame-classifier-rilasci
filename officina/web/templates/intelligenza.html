@@ -38,9 +38,10 @@
     <div class="ia-carte">
         {% for L in LAVORI %}
         {% set k = L.chiave %}
-        {% set pezzi = (mancano.pezzi or 0) if k == "impronte" else 0 %}
-        {% set manca_scatti = [mancano[k], totale]|min %}
-        {% set manca = mancano[k] + pezzi %}
+        {% set pezzi = (mancano.pezzi or 0) if k == "impronte" else ((mancano.stanze or 0) if k == "corpi" else 0) %}
+        {% set nei_scatti = mancano[k] - pezzi if k == "corpi" else mancano[k] %}
+        {% set manca_scatti = [nei_scatti, totale]|min %}
+        {% set manca = nei_scatti + pezzi %}
         {% set fatti = totale - manca_scatti %}
         {% set vivo = fila.lavori[k] %}
         {% set da_sole = not corre and fila.impronte_da_sole and k == "impronte" %}
@@ -91,7 +92,11 @@
                 {% elif manca == 0 %}
                 <span class="bollino bene">Tutti {{ L.fatti }}</span>
                 {% elif manca_scatti == 0 %}
+                {% if k == "corpi" %}
+                <span class="bollino attenzione">{{ pezzi|numero }} {{ 'stanza' if pezzi == 1 else 'stanze' }} in 3D da aggiornare</span>
+                {% else %}
                 <span class="bollino attenzione">Mancano {{ pezzi|numero }} {{ 'sagoma' if pezzi == 1 else 'sagome' }} da imparare</span>
+                {% endif %}
                 {% elif in_fila %}
                 <span class="bollino" data-fila-scritta>In fila</span>
                 {% elif corre and not acceso %}
