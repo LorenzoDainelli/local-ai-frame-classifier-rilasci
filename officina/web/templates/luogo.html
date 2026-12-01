@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% from "_icone.html" import icona %}
+{% from "_luoghi_pezzi.html" import tessera %}
+{% block titolo %}{{ luogo.nome }} — Local AI Frame Classifier{% endblock %}
+
+{% block corpo %}
+{% set sopra = luogo.catena[-1] if luogo.catena else None %}
+{% set dove = luogo.coordinate %}
+<div class="corpo">
+<main class="zona-principale">
+<div class="pagina pagina-luogo ps-a lg-a">
+
+    <div class="ps-in-alto">
+        <a class="torna-tondo" id="lg-indietro" href="{{ '/luoghi/%d' % sopra.id if sopra else '/luoghi' }}" aria-label="Indietro a {{ sopra.nome if sopra else 'Luoghi' }}" title="Indietro a {{ sopra.nome if sopra else 'Luoghi' }} (Esc)">{{ icona('indietro', 17) }}</a>
+        <nav class="lg-catena piccolo" aria-label="Dentro quali luoghi sta">
+            <a class="tenue" href="/luoghi">Tutti i luoghi</a>
+            {% for antenato in luogo.catena %}<span class="tenue" aria-hidden="true">›</span><a href="/luoghi/{{ antenato.id }}">{{ antenato.nome }}</a>{% endfor %}
+        </nav>
+    </div>
+
+    <div class="ps-testa">
+        <span class="lg-copertina">{% if luogo.ultimi %}<img src="/miniatura/{{ luogo.ultimi[0].file_id }}" alt="">{% else %}{{ icona('luoghi', 30) }}{% endif %}</span>
+        <div class="ps-chi">
+            <h1 class="titolo-pagina"><span id="lg-nome">{{ luogo.nome }}</span> <button class="tasto-comando nudo piccolo lg-rinomina" type="button" data-azione="rinomina" title="Cambia nome" aria-label="Cambia nome">{{ icona('pennello', 15) }}</button></h1>
+            <p class="sottotitolo">in <b class="numeri">{{ luogo.scatti|numero }}</b> {{ 'scatto' if luogo.scatti == 1 else 'scatti' }}{% if luogo.figli_sotto %} · <b class="numeri">{{ luogo.propri|numero }}</b> messi proprio qui, gli altri nei <b class="numeri">{{ luogo.figli_sotto|numero }}</b> {{ 'luogo' if luogo.figli_sotto == 1 else 'luoghi' }} dentro{% endif %}</p>
+        </div>
+        <a class="tasto-comando principale {{ 'disattivo' if not luogo.scatti }}" id="lg-galleria" href="{{ in_galleria() }}">{{ icona('foto', 15) }} Guardali nella Galleria</a>
+    </div>
+
+    <p class="lu-esito piccolo" id="lu-esito" role="status" aria-live="polite" hidden></p>
+
+    {% if numeri.quanti %}
+    <dl class="ag-conti ps-conti">
+        <div><dt>Foto</dt><dd class="numeri">{{ numeri.foto|numero }}</dd></div>
+        <div><dt>Video</dt><dd class="numeri">{{ numeri.video|numero }}</dd></div>
+        <div><dt>La prima volta</dt><dd>{{ numeri.prima or '—' }}</dd></div>
+        <div class="accento"><dt>L'anno con più scatti</dt><dd class="numeri">{% if numeri.anno_piu %}{{ numeri.anno_piu.anno }} · {{ numeri.anno_piu.quanti|numero }}{% else %}—{% endif %}</dd></div>
+        <div><dt>L'ultima volta</dt><dd>{{ numeri.ultima or '—' }}</dd></div>
+    </dl>
+    {% endif %}
+
+    {% if luogo.ultimi %}
+    <section class="carta ag-fascia">
+        <div class="ag-fascia-testa"><h2>Gli ultimi scatti</h2><a class="piccolo" href="{{ in_galleria() }}">Vedi tutti {{ icona('avanti', 13) }}</a></div>
+        <div class="lg-mosaico">
+            {% for foto in luogo.ultimi %}<a href="/scatto/{{ foto.scatto_id }}?luogo={{ luogo.posto_id }}"><img src="/miniatura/{{ foto.file_id }}" alt="" loading="lazy"></a>{% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
+    {% if numeri.anni|length > 1 %}
+    <section class="carta ag-fascia ps-anni">
+        <div class="ag-fascia-testa"><h2>Negli anni</h2><span class="minuscolo tenue">clicca un anno per vedere gli scatti fatti qui quell'anno</span></div>
+        <div class="ps-barre" style="--quanti: {{ numeri.anni|length }}">
+            {% for anno in numeri.anni %}
+            <a class="ps-anno {{ 'piu' if numeri.anno_piu and anno.anno == numeri.anno_piu.anno }}" href="{{ in_galleria(anno=anno.anno) }}" title="{{ anno.anno }}: {{ anno.quanti|numero }} {{ 'scatto' if anno.quanti == 1 else 'scatti' }}">
+                <span class="ps-anno-quanti numeri">{{ anno.quanti|numero }}</span>
+                <span class="ps-anno-barra"><i style="height:{{ anno.parte }}%"></i></span>
+                <span class="ps-anno-nome numeri">{{ anno.anno }}</span>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
+    {% if chi or numeri.nodi %}
+    <div class="ps-due">
+        {% if chi %}
+        <section class="carta ag-fascia ps-insieme">
+            <div class="ag-fascia-testa"><h2>Chi c'era</h2><span class="minuscolo tenue">clicca per i suoi scatti qui</span></div>
+            <div class="ps-fila-volti">
+                {% for persona in chi %}
+                <a class="ps-compagno" href="{{ in_galleria(persona=persona.id) }}">
+                    <span class="pe-tondo">{% if persona.volto_id %}<img src="/volto/{{ persona.volto_id }}?lato=120" alt="" loading="lazy">{% endif %}</span>
+                    <b>{{ persona.nome or 'senza nome' }}</b>
+                    <span class="minuscolo tenue numeri">{{ persona.volte|numero }} {{ 'scatto' if persona.volte == 1 else 'scatti' }}</span>
+                </a>
+                {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+        {% if numeri.nodi %}
+        <section class="carta ag-fascia">
+            <div class="ag-fascia-testa"><h2>Nei nodi</h2></div>
+            <div class="ps-righe">
+                {% for nodo in numeri.nodi %}
+                <a class="ps-riga-nodo" href="{{ in_galleria(nodo=nodo.id) }}">
+                    <span class="ps-luogo-nome">{{ nodo.nome }}</span>
+                    <span class="minuscolo tenue numeri">{{ nodo.volte|numero }}</span>
+                    {{ icona('avanti', 14) }}
+                </a>
+                {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <section class="carta ag-fascia">
+        <div class="ag-fascia-testa">
+            <h2>Luoghi qui dentro{% if figli %} <span class="tenue numeri">{{ figli|length }}</span>{% endif %}</h2>
+            <button class="tasto-comando piccolo" type="button" data-azione="dentro">{{ icona('piu', 14) }} Luogo qui dentro</button>
+        </div>
+        {% if figli %}
+        <div class="lu-tessere">{% for voce in figli %}{{ tessera(voce, False) }}{% endfor %}</div>
+        {% else %}
+        <p class="piccolo tenue">Nessuno, per ora. Una casa può avere le sue stanze, una città i suoi quartieri.</p>
+        {% endif %}
+    </section>
+
+    <div class="ps-due">
+        <section class="carta ag-fascia lg-dove">
+            <div class="ag-fascia-testa"><h2>Dov'è</h2></div>
+            {% if dove %}
+            <p class="in-fila">
+                <span class="bollino {{ '' if dove.da == 'padre' else 'bene' }} numeri">{{ '%.5f'|format(dove.latitudine) }}, {{ '%.5f'|format(dove.longitudine) }}</span>
+                <span class="minuscolo tenue">{% if dove.da == 'foto' %}prese dal GPS delle sue foto{% if dove.raggio_metri %}, in un raggio di {{ dove.raggio_metri|round|int|numero }} m{% endif %}{% elif dove.da == 'a_mano' %}scritte da te{% elif dove.da == 'scatto' %}prese da una foto{% elif dove.da == 'padre' %}quelle di {{ dove.padre }}{% endif %}</span>
+            </p>
+            {% else %}
+            <p class="in-fila"><span class="bollino attenzione">Non so dov'è</span><span class="minuscolo tenue">Dagli le coordinate, o metti qui qualche foto col GPS.</span></p>
+            {% endif %}
+            <div class="in-fila">
+                {% if dove and dove.da != 'padre' %}<a class="tasto-comando piccolo" href="/tempo?posto={{ luogo.posto_id }}">{{ icona('bussola', 14) }} Sulla mappa</a>{% endif %}
+                <button class="tasto-comando piccolo" type="button" data-azione="coordinate">Coordinate</button>
+            </div>
+        </section>
+        <section class="carta ag-fascia lg-cosa">
+            <div class="ag-fascia-testa"><h2>Cosa puoi farci</h2></div>
+            <div class="in-fila">
+                <button class="tasto-comando piccolo" type="button" data-azione="sposta">Sposta</button>
+                <button class="tasto-comando piccolo" type="button" data-azione="unisci">Unisci con…</button>
+                <button class="tasto-comando nudo piccolo" type="button" data-azione="togli">{{ icona('cestino', 14) }} Togli</button>
+            </div>
+            <p class="minuscolo tenue">Ogni cosa si può annullare subito dopo.</p>
+        </section>
+    </div>
+
+    {% if luogo.unioni %}
+    <section class="carta ag-fascia" id="lg-unioni">
+        <div class="ag-fascia-testa"><h2>Unioni fatte qui</h2><span class="minuscolo tenue">luoghi che hai unito a questo: si possono rimettere com'erano</span></div>
+        <div class="ps-righe">
+            {% for unione in luogo.unioni %}
+            <div class="lg-unione">
+                <span>«{{ unione.da or 'un luogo' }}»</span>
+                <span class="minuscolo tenue numeri">{{ unione.fatta_il[:10] if unione.fatta_il }}{% if unione.scatti %} · {{ unione.scatti|numero }} {{ 'scatto' if unione.scatti == 1 else 'scatti' }}{% endif %}</span>
+                <button class="tasto-comando nudo piccolo" type="button" data-annulla-unione="{{ unione.id }}" title="Rimette «{{ unione.da or 'il luogo' }}» e i suoi scatti com'erano prima dell'unione">Annulla</button>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
+    <datalist id="lu-tutti"></datalist>
+</div>
+</main>
+</div>
+
+<dialog class="finestra" id="lg-finestra" aria-labelledby="lg-finestra-titolo">
+    <header><h2 id="lg-finestra-titolo"></h2><button class="tasto-comando nudo piccolo" type="button" data-chiudi-finestra aria-label="Chiudi">{{ icona('x', 18) }}</button></header>
+    <form class="finestra-dentro in-colonna" id="lu-pannello">
+        <p id="lu-pannello-testo"></p>
+        <input class="campo" type="text" id="lu-pannello-campo" autocomplete="off" maxlength="160">
+        <p class="minuscolo tenue" id="lu-pannello-nota"></p>
+        <div class="ag-tasti-fine">
+            <button class="tasto-comando" type="button" data-chiudi-finestra>Annulla</button>
+            <button class="tasto-comando principale" type="submit" id="lu-pannello-si">Fatto</button>
+        </div>
+    </form>
+</dialog>
+<script id="lg-dati" type="application/json">{{ dati_del_luogo|safe }}</script>
+{% endblock %}
+
+{% block coda %}
+<script type="module" src="{{ statico('/statici/js/luogo.js') }}"></script>
+{% endblock %}

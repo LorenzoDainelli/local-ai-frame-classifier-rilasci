@@ -12,8 +12,8 @@
 <div class="et-corpo" id="et-corpo">
     <section class="et-sinistra" aria-label="L'albero">
         <div class="et-su" id="schede-riga">
-            <a class="et-indietro" href="/lavoro" title="Torna a Lavoro e rimetti i menu">{{ icona('indietro', 14) }} Lavoro</a>
-            <span class="et-titolo">Etichetta</span>
+            <a class="torna-tondo et-indietro" id="et-indietro" href="/lavoro" aria-label="Indietro a Lavoro" title="Indietro a Lavoro (Esc)">{{ icona('indietro', 17) }}</a>
+            <span class="torna-titolo"><span class="minuscolo tenue">Lavoro ›</span><b class="et-titolo">Etichetta</b></span>
             {{ ambito('etichetta', gruppi_ambito|default([]), gruppo_ambito|default(none), '/officina') }}
             <div class="et-schede" role="tablist" id="schede">
                 <button type="button" role="tab" data-parte="0" aria-selected="true"><i class="et-punto" id="punto-0"></i>Tipologia <kbd>Q</kbd></button>

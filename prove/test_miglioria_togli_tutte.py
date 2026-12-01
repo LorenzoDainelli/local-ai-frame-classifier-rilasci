@@ -9,7 +9,6 @@ from fastapi.testclient import TestClient
 from officina import registro
 from officina.importazione.motore import Motore
 from officina.miglioria import attesa, coda, pezzi
-from officina.programma import aspetto
 from officina.web import miglioramento as miglioramento_web
 from prove.test_miglioria import _jpeg, _riga, _scatto_di
 
@@ -118,10 +117,7 @@ def test_senza_il_numero_non_si_toglie_niente(cliente, importato):
     assert [riga["id"] for riga in _riga(importato, coda.IN_CODA)] == numeri
 
 
-@pytest.mark.parametrize("versione", ["A", "B"])
-def test_la_pagina_chiede_conferma_prima_di_togliere_tutti(cliente, importato, monkeypatch,
-                                                          versione):
-    aspetto.imposta("miglioramento", versione)
+def test_la_pagina_chiede_conferma_prima_di_togliere_tutti(cliente, importato, monkeypatch):
     _in_coda(importato, NOMI[0])
     assert "Togli tutti" not in _pagina(cliente)
     _in_coda(importato, NOMI[1])

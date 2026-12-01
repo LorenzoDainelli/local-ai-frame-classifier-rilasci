@@ -39,12 +39,14 @@
     {{ miniatura(riga) }}
     <span class="nome">{{ nome(riga) }}
         <span class="minuscolo tenue">{{ riga.guasto }}</span></span>
-    <form method="post" action="/ritocco/{{ riga.id }}/lascia">
-        <button class="tasto-comando nudo piccolo" type="submit">Lascia stare</button>
-    </form>
-    <form method="post" action="/ritocco/{{ riga.id }}/rimetti">
-        <button class="tasto-comando piccolo" type="submit">Rimetti in coda</button>
-    </form>
+    <span class="rt-azioni">
+        <form method="post" action="/ritocco/{{ riga.id }}/lascia">
+            <button class="tasto-comando nudo piccolo" type="submit">Lascia stare</button>
+        </form>
+        <form method="post" action="/ritocco/{{ riga.id }}/rimetti">
+            <button class="tasto-comando piccolo" type="submit">Rimetti in coda</button>
+        </form>
+    </span>
 </li>
 {% endmacro %}
 
@@ -59,7 +61,7 @@
 {% block corpo %}
 <div class="corpo">
 <main class="zona-principale">
-<div class="pagina pagina-miglioramento pagina-ritocco">
+<div class="pagina pagina-miglioramento pagina-ritocco mg-b">
 
     <div class="mg-testa">
         <div>
@@ -82,62 +84,86 @@
     <p class="avviso" role="alert">{{ lavoro.guasto }}</p>
     {% endif %}
 
-    {% if conti.da_rivedere %}
-    <div class="carta mg-rivedi" data-da-rivedere>
-        <div class="mg-anteprime">
-            {% for riga in da_rivedere %}{% if riga.file_id %}<img src="/miniatura/{{ riga.file_id }}" alt="" loading="lazy">{% endif %}{% endfor %}
+    {% set passo = 'ritocca' if lavoro.sta_lavorando else ('rivedi' if conti.da_rivedere else ('coda' if conti.in_coda else '')) %}
+    {% set PASSI = [('coda', 'In coda'), ('ritocca', 'Ritocca'), ('rivedi', 'Rivedi'), ('posto', 'Al suo posto')] %}
+    {% set dove_sono = PASSI|map(attribute=0)|list %}
+    <div class="carta ia-fila mg-fila">
+        <span class="etichetta">La fila</span>
+        <div class="ia-passi">
+            {% for chiave, nome in PASSI %}
+            {% set fatto = passo and loop.index0 < dove_sono.index(passo) %}
+            {% if not loop.first %}<span class="tra" aria-hidden="true"></span>{% endif %}
+            <span class="p {{ 'qui' if chiave == passo }} {{ 'fatto' if fatto }}" data-passo="{{ chiave }}">
+                <span class="ia-tondo">{% if fatto %}{{ icona('spunta', 13) }}{% else %}{{ loop.index }}{% endif %}</span>{{ nome }}
+            </span>
+            {% endfor %}
         </div>
-        <div>
-            <h2>{{ conti.da_rivedere|numero }} da rivedere</h2>
-            <p class="piccolo attenuato">Pronti, in una cartella nascosta sullo stesso disco. Guardi prima e dopo e scegli se tenere il ritocco: <kbd>A</kbd> tieni, <kbd>R</kbd> scarta.</p>
-        </div>
-        <a class="tasto-comando accento" href="/ritocco/rivedi">Rivedi</a>
-    </div>
-    {% else %}
-    <div class="carta mg-niente">
-        <span class="bollino bene">Niente da rivedere</span>
-        <span class="piccolo tenue">Quando un ritocco è pronto, lo trovi qui per dire sì o no.</span>
-    </div>
-    {% endif %}
-
-    <div class="carta mg-motore" id="riquadro-ritocco">
-        <span class="bollino {{ 'bene' if lavoro.sta_lavorando }}">{{ "Al lavoro" if lavoro.sta_lavorando else "Fermo" }}</span>
-        <span class="mg-motore-cosa">{% if cosa_fa.nome %}<b>{{ cosa_fa.nome }}</b>{% else %}{{ cosa_fa.detto }}{% endif %}
-            <span class="minuscolo tenue numeri" id="numeri-ritocco"></span>
-            <span class="minuscolo tenue" id="righe-ritocco"></span>
-        </span>
-        {% if lavoro.sta_lavorando %}
-        <span class="barretta" aria-hidden="true"><span id="fatto-ritocco" style="width:{{ lavoro.percento or 0 }}%"></span></span>
-        {% endif %}
-        <span class="piccolo tenue numeri">{{ conti.in_coda|numero }} in coda</span>
+        <span class="ag-bollo {{ 'arancio' if lavoro.sta_lavorando }}">{{ "Al lavoro" if lavoro.sta_lavorando else "Fermo" }}</span>
         {{ comando() }}
     </div>
 
-    <div class="mg-tre">
-        <section class="carta mg-carta" data-in-coda>
-            <h2>In coda <span class="tenue numeri">{{ (conti.in_coda + conti.in_lavoro)|numero }}</span></h2>
-            {% if in_coda %}
+    <div class="mg-colonne">
+        <section class="carta mg-col" data-in-coda>
+            <div class="mg-col-testa"><h2>In coda</h2><span class="mg-quanti numeri">{{ conti.in_coda|numero }}</span></div>
+            {% set aspettano = in_coda|rejectattr('stato', 'equalto', 'in_lavoro')|list %}
+            {% if aspettano %}
             <ul class="righe-coda">
-                {% for riga in in_coda[:5] %}{{ riga_in_coda(riga) }}{% endfor %}
+                {% for riga in aspettano[:3] %}{{ riga_in_coda(riga) }}{% endfor %}
             </ul>
-            {% if in_coda|length > 5 %}
+            {% if aspettano|length > 3 %}
             <details class="mg-tutte">
                 <summary class="tasto-comando nudo piccolo">Mostra tutti</summary>
                 <ul class="righe-coda">
-                    {% for riga in in_coda[5:] %}{{ riga_in_coda(riga) }}{% endfor %}
+                    {% for riga in aspettano[3:] %}{{ riga_in_coda(riga) }}{% endfor %}
                 </ul>
-                {% if conti.in_coda + conti.in_lavoro > in_coda|length %}
-                <p class="minuscolo tenue">e altri {{ (conti.in_coda + conti.in_lavoro - in_coda|length)|numero }}</p>
+                {% if conti.in_coda > aspettano|length %}
+                <p class="minuscolo tenue">e altri {{ (conti.in_coda - aspettano|length)|numero }}</p>
                 {% endif %}
             </details>
             {% endif %}
+            {% elif not lavoro.sta_lavorando %}
+            <p class="piccolo tenue">{{ cosa_fa.detto }}</p>
             {% else %}
             <p class="piccolo tenue">Vuota.</p>
             {% endif %}
         </section>
 
-        <section class="carta mg-carta" data-non-riusciti>
-            <h2>Non riusciti <span class="tenue numeri">{{ quanti_non_riusciti|numero }}</span></h2>
+        <section class="carta mg-col {{ 'attiva' if lavoro.sta_lavorando }}" id="riquadro-ritocco">
+            <div class="mg-col-testa"><h2>Sta ritoccando</h2></div>
+            {% if lavoro.sta_lavorando and al_lavoro %}
+            <div class="mg-pezzo">
+                {% if al_lavoro.file_id %}<img src="/miniatura/{{ al_lavoro.file_id }}" alt="">{% endif %}
+                <span><b>{{ cosa_fa.nome or al_lavoro.nome }}</b></span>
+                {% if cosa_fa.detto %}<span class="minuscolo tenue">{{ cosa_fa.detto }}</span>{% endif %}
+                <span class="barretta" aria-hidden="true"><span id="fatto-ritocco" style="width:{{ lavoro.percento or 0 }}%"></span></span>
+                <span class="minuscolo tenue numeri" id="numeri-ritocco"></span>
+            </div>
+            {% elif lavoro.sta_lavorando %}
+            <p class="piccolo tenue">{{ cosa_fa.detto }}</p>
+            {% else %}
+            <p class="piccolo tenue">{{ cosa_fa.detto if conti.in_coda else 'Fermo.' }}</p>
+            {% endif %}
+            <p class="minuscolo tenue" id="righe-ritocco"></p>
+        </section>
+
+        <section class="carta mg-col" data-da-rivedere>
+            <div class="mg-col-testa"><h2>Da rivedere</h2><span class="mg-quanti numeri {{ 'accento' if conti.da_rivedere }}">{{ conti.da_rivedere|numero }}</span></div>
+            {% set con_miniatura = da_rivedere|selectattr('file_id')|list %}
+            {% if con_miniatura %}
+            <div class="mg-mosaico">
+                {% for riga in con_miniatura[:4] %}<img src="/miniatura/{{ riga.file_id }}" alt="{{ riga.nome }}" title="{{ riga.nome }}" loading="lazy">{% endfor %}
+            </div>
+            {% endif %}
+            {% if conti.da_rivedere %}
+            <p class="minuscolo tenue">Pronti, in una cartella nascosta sullo stesso disco. <kbd>A</kbd> tieni, <kbd>R</kbd> scarta.</p>
+            <a class="tasto-comando accento" href="/ritocco/rivedi">Rivedi tutti</a>
+            {% else %}
+            <p class="piccolo tenue">Niente da rivedere. Quando un ritocco è pronto, lo trovi qui per dire sì o no.</p>
+            {% endif %}
+        </section>
+
+        <section class="carta mg-col" data-non-riusciti>
+            <div class="mg-col-testa"><h2>Non riusciti</h2><span class="mg-quanti numeri">{{ quanti_non_riusciti|numero }}</span></div>
             {% if non_riusciti %}
             <ul class="righe-coda">
                 {% for riga in non_riusciti %}{{ riga_non_riuscita(riga) }}{% endfor %}
@@ -155,8 +181,6 @@
             <ul class="righe-coda">
                 {% for riga in fermi %}{{ riga_ferma(riga) }}{% endfor %}
             </ul>
-            {% else %}
-            <p class="minuscolo tenue">Scambi fermi: nessuno.</p>
             {% endif %}
         </section>
     </div>

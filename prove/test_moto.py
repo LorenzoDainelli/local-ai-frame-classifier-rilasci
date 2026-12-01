@@ -12,7 +12,7 @@ CSS = (Path(__file__).resolve().parent.parent
 
 DICHIARAZIONE = re.compile(r"transition:\s*([^;}]+);", re.S)
 
-HA_UN_TEMPO = re.compile(r"\d+(\.\d+)?m?s\b|var\(--gesto\)|var\(--scena\)")
+HA_UN_TEMPO = re.compile(r"\d+(\.\d+)?m?s\b|var\(--gesto\)|var\(--passo\)|var\(--scena\)")
 
 
 def pezzi(dichiarazione: str) -> list[str]:
@@ -116,6 +116,8 @@ def test_nessuno_prova_ad_animare_una_cosa_che_non_si_anima():
             riga = testo.count("\n", 0, incontro.start()) + 1
             for pezzo in pezzi(incontro.group(1)):
                 quale = pezzo.split()[0]
+                if quale in ("display", "overlay") and "allow-discrete" in pezzo.split():
+                    continue
                 assert quale not in NON_SI_ANIMANO, (
                     f"{nome}:{riga} — «{quale}» cambia di scatto comunque: "
                     "la riga promette un passaggio morbido che non c'è")
@@ -125,7 +127,7 @@ FONDAMENTA = CSS / "fondamenta.css"
 
 
 def _tempi_azzerati(blocco: str) -> set[str]:
-    return set(re.findall(r"(--gesto|--scena):\s*0\.01ms\s*!important", blocco))
+    return set(re.findall(r"(--gesto|--passo|--scena):\s*0\.01ms\s*!important", blocco))
 
 
 def test_le_due_strade_azzerano_gli_stessi_tempi():
@@ -136,8 +138,8 @@ def test_le_due_strade_azzerano_gli_stessi_tempi():
     sistema = testo[dal_sistema:dall_interruttore]
     interruttore = testo[dall_interruttore:dall_interruttore + 400]
 
-    assert _tempi_azzerati(sistema) == {"--gesto", "--scena"}
-    assert _tempi_azzerati(interruttore) == {"--gesto", "--scena"}, (
+    assert _tempi_azzerati(sistema) == {"--gesto", "--passo", "--scena"}
+    assert _tempi_azzerati(interruttore) == {"--gesto", "--passo", "--scena"}, (
         "l'interruttore del programma non azzera più gli stessi tempi "
         "dell'impostazione di sistema: la stessa richiesta ottiene due "
         "risposte diverse a seconda di dove la si fa")

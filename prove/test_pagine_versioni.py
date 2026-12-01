@@ -64,19 +64,16 @@ def test_una_foto_apre_l_ultima_guardata(cliente, archivio_pieno):
     assert risposta.headers["location"] == f"/scatto/{scatto}"
 
 
-def test_il_miglioramento_ha_le_sue_due_versioni(cliente):
+def test_il_miglioramento_ha_la_fila_e_le_quattro_corsie(cliente):
     from officina.programma import aspetto
 
-    pagina = cliente.get("/miglioramento").text
-    assert "pagina-miglioramento mg-a" in pagina
-    assert "Niente da rivedere" in pagina
-    assert "Avvia</button>" in pagina
-
-    aspetto.imposta("miglioramento", "B")
+    assert "miglioramento" not in aspetto.SCELTE
     pagina = cliente.get("/miglioramento").text
     assert "pagina-miglioramento mg-b" in pagina
+    assert 'class="carta ia-fila mg-fila"' in pagina
     for colonna in ("In coda", "Sta migliorando", "Da rivedere", "Non riuscite"):
         assert f"<h2>{colonna}</h2>" in pagina, colonna
+    assert "Niente da rivedere" in pagina
     assert "Avvia</button>" in pagina
 
 
@@ -128,26 +125,18 @@ def test_aggiungi_foto_e_due_fasce_larghe(cliente):
     assert '<dialog class="finestra" id="raccolta"' in pagina
 
 
-def test_le_persone_hanno_le_loro_due_versioni(cliente, archivio_pieno):
+def test_le_persone_hanno_il_prossimo_passo_e_le_fasce(cliente, archivio_pieno):
     from officina.modello import persone
-    from officina.programma import aspetto
 
     with archivio_pieno.scrittura() as connessione:
         persone.crea(connessione)
         persone.crea(connessione, "persona 1")
     pagina = cliente.get("/persone").text
     assert "pagina-persone persone-a" in pagina
-    assert 'class="carta pe-invito"' in pagina and 'href="/persone/mazzo"' in pagina
+    assert 'class="carta fu-prossimo pe-invito pe-prossimo"' in pagina and 'href="/persone/mazzo"' in pagina
+    assert "Con un nome" in pagina and "Senza nome, già utili" in pagina
     assert "persona 1" in pagina
     assert 'src="/statici/js/mazzo.js' not in pagina
-
-    aspetto.imposta("persone", "C")
-    pagina = cliente.get("/persone").text
-    assert "pagina-persone persone-c" in pagina
-    assert 'data-persona="' in pagina and "data-senza-fuoco" in pagina
-    assert "Non lo so, dopo" in pagina and 'id="dai-il-nome"' in pagina
-    assert 'src="/statici/js/mazzo.js' in pagina
-    assert "persona 1" in pagina
 
 
 def test_telefono_e_computer_hanno_la_loro_pagina(cliente):
@@ -187,8 +176,7 @@ def test_le_versioni_nuove_si_provano(cliente):
     from officina.programma import aspetto
     from officina.web import in_prova
 
-    for chiave in ("foto", "persone", "doppioni",
-                   "miglioramento"):
+    for chiave in ("foto", "doppioni"):
         ultima = list(aspetto.VOCI[chiave]["versioni"])[-1]
         risposta = cliente.post("/prova/comincia", data={
             "chiave": chiave, "valore": ultima, "con": "copia"}, follow_redirects=False)

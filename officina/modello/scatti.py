@@ -243,6 +243,21 @@ def conta(connessione: sqlite3.Connection, filtro: Filtro) -> int:
     return riga["quanti"] if riga else 0
 
 
+def riassunto(connessione: sqlite3.Connection, filtro: Filtro) -> dict:
+    dove, parametri = _condizioni(connessione, filtro)
+    conti = uno(connessione,
+                f"SELECT count(*) AS quanti, coalesce(sum(s.genere = 'video'), 0) AS video, "
+                f"min(s.giorno) AS dal, max(s.giorno) AS al FROM scatti s WHERE {dove}",
+                *parametri)
+    anni = [{"anno": r["anno"], "quanti": r["quanti"]} for r in tutti(
+        connessione,
+        f"SELECT substr(s.giorno, 1, 4) AS anno, count(*) AS quanti FROM scatti s "
+        f"WHERE {dove} AND s.giorno IS NOT NULL GROUP BY anno ORDER BY anno",
+        *parametri)]
+    return {"quanti": conti["quanti"], "video": conti["video"], "dal": conti["dal"],
+            "al": conti["al"], "anni": anni}
+
+
 def soli_numeri(connessione: sqlite3.Connection, filtro: Filtro) -> list[int]:
     dove, parametri = _condizioni(connessione, filtro)
     return [r[0] for r in connessione.execute(

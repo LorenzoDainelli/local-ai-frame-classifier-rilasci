@@ -11,9 +11,7 @@ SCELTE: dict[str, tuple[str, ...]] = {
     "lavoro": ("A", "B", "C"),
     "impostazioni": ("A", "B", "C"),
     "foto": ("A", "C"),
-    "persone": ("A", "C"),
     "doppioni": ("A", "B"),
-    "miglioramento": ("A", "B"),
     "impronte": ("A", "C"),
     "qualita": ("A", "C"),
     "misura": ("A", "B"),
@@ -46,9 +44,7 @@ PARTENZA: dict[str, str] = {
     "lavoro": "A",
     "impostazioni": "A",
     "foto": "A",
-    "persone": "A",
     "doppioni": "A",
-    "miglioramento": "A",
     "impronte": "A",
     "qualita": "A",
     "misura": "A",
@@ -285,8 +281,8 @@ MOVIMENTI: dict[str, dict] = {
     },
 }
 
-VERSIONI = ("navigazione", "stato", "lavoro", "impostazioni", "foto", "persone",
-            "doppioni", "miglioramento", "qualita", "impronte", "misura",
+VERSIONI = ("navigazione", "stato", "lavoro", "impostazioni", "foto",
+            "doppioni", "qualita", "impronte", "misura",
             *MOVIMENTI)
 
 PRONTE = VERSIONI
@@ -380,20 +376,6 @@ VOCI: dict[str, dict] = {
                   "Per leggere i dati devi scorrere sotto la foto."),
         },
     },
-    "persone": {
-        "titolo": "Le persone",
-        "dove": "/persone",
-        "versioni": {
-            "A": ("Prima i nomi", "facce",
-                  "In cima l'invito a dare i nomi ai gruppi di facce che non ce "
-                  "l'hanno; sotto le facce rotonde di chi un nome ce l'ha.",
-                  "Per dare i nomi si apre il mazzo, in una pagina a parte."),
-            "C": ("Il mazzo sempre aperto", "mazzo",
-                  "A sinistra c'è sempre una faccia da nominare, con il campo per "
-                  "il nome; a destra chi ha già un nome.",
-                  "Il mazzo sta lì anche quando non hai voglia di dare nomi."),
-        },
-    },
     "doppioni": {
         "titolo": "I doppioni, dentro un gruppo",
         "dove": "/doppioni",
@@ -406,20 +388,6 @@ VOCI: dict[str, dict] = {
                   "Aprendo un gruppo vedi due copie grandi affiancate e decidi con "
                   "la tastiera: frecce, D e Spazio.",
                   "Con tre copie o più si confrontano a coppie."),
-        },
-    },
-    "miglioramento": {
-        "titolo": "Il miglioramento",
-        "dove": "/miglioramento",
-        "versioni": {
-            "A": ("Prima quello da guardare", "prima",
-                  "In cima le foto da rivedere, sotto una riga su cosa fa il "
-                  "motore, in fondo tre carte: coda, non riuscite, sfida.",
-                  "Coda e non riuscite mostrano solo le prime righe."),
-            "B": ("Quattro colonne", "colonne",
-                  "Il viaggio di ogni foto in quattro colonne: in coda, sta "
-                  "migliorando, da rivedere, non riuscite.",
-                  "Con tante foto le colonne diventano lunghe."),
         },
     },
     "qualita": {

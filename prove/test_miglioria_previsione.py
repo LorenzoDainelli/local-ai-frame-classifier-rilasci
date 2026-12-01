@@ -17,7 +17,6 @@ from officina.archivio import migrazioni
 from officina.archivio.database import scrivi_impostazione, tutti, uno
 from officina.importazione import gruppi
 from officina.miglioria import coda, lavoro, misura, previsione
-from officina.programma import aspetto
 from prove.test_miglioria import SCELTI, cartella, importato
 from prove.test_miglioria import _metti as _metti_davvero
 from prove.test_web_miglioramento import cliente
@@ -864,9 +863,7 @@ def test_la_pagina_dice_quando_arriva_la_previsione(cliente, importato):
     assert "sbagliato" not in testo
 
 
-@pytest.mark.parametrize("versione", ["A", "B"])
-def test_la_pagina_dice_quanto_manca_e_quanto_sbaglia(cliente, importato, versione):
-    aspetto.imposta("miglioramento", versione)
+def test_la_pagina_dice_quanto_manca_e_quanto_sbaglia(cliente, importato):
     _metti_davvero(importato, "piccola.jpg")
     _impara_le_foto(importato, secondi=7200.0, prevista=6480.0, quante=5)
     testo = _pagina(cliente)

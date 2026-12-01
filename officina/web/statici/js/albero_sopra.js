@@ -34,6 +34,13 @@ async function riempi(dove) {
         await import("/statici/js/mappa_persone.js");
         const chiudi = $("chiudi-albero");
         if (chiudi) chiudi.addEventListener("click", chiudi_albero);
+        const da = document.querySelector(".voce[aria-current='page'] .voce-nome")?.textContent.trim()
+            || document.querySelector("#et-indietro") && "Etichetta";
+        if (da && $("albero-da")) {
+            $("albero-da").textContent = `${da} ›`;
+            chiudi?.setAttribute("aria-label", `Indietro a ${da}`);
+            chiudi?.setAttribute("title", `Indietro a ${da} (Esc)`);
+        }
     })();
     try {
         await stato.caricando;

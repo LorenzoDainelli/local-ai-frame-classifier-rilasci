@@ -319,6 +319,65 @@ export function passwordSbagliata(campo) {
     anima(campo, [0, -9, 8, -6, 4, -2, 0].map((x) => ({ transform: `translateX(${x}px)` })), { d: 480, e: "linear" });
 }
 
+export function scuoti(campo) {
+    if (!campo || !acceso()) return;
+    anima(campo, [0, -8, 7, -5, 3, 0].map((x) => ({ transform: `translateX(${x}px)` })), { d: 360, e: "out", f: "none" });
+}
+
+const CUORE_PIENO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3S3.5 15.2 3.5 9.3A4.6 4.6 0 0 1 12 6.8a4.6 4.6 0 0 1 8.5 2.5c0 5.9-8.5 11-8.5 11z" fill="currentColor"/></svg>';
+
+export function cuore(tasto, su, palco = null) {
+    if (!tasto || !acceso()) return;
+    if (!su) {
+        anima(tasto, [{ transform: "scale(1)" }, { transform: "scale(.86)" }, { transform: "scale(1)" }], { d: 260, f: "none" });
+        return;
+    }
+    anima(tasto, [{ transform: "scale(1)" }, { transform: "scale(.78)", offset: .22 }, { transform: "scale(1.32)", offset: .55 },
+                  { transform: "scale(.96)", offset: .8 }, { transform: "scale(1)" }], { d: 520, e: "out", f: "none" });
+    const r = tasto.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const anello = nuovo('<span class="mv-cuore-anello" aria-hidden="true"></span>');
+    anello.style.left = `${cx}px`;
+    anello.style.top = `${cy}px`;
+    document.body.appendChild(anello);
+    finito(anima(anello, [{ transform: "translate(-50%,-50%) scale(.4)", opacity: .9 }, { transform: "translate(-50%,-50%) scale(1.9)", opacity: 0 }],
+                 { d: 520, e: "out" })).then(() => anello.remove());
+    for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + .2, d = 26 + rnd(i) * 8;
+        const s = nuovo('<span class="mv-cuore-scintilla" aria-hidden="true"></span>');
+        s.style.left = `${cx}px`;
+        s.style.top = `${cy}px`;
+        document.body.appendChild(s);
+        finito(anima(s, [{ transform: "translate(-50%,-50%) scale(1)", opacity: 1 },
+                         { transform: `translate(calc(-50% + ${f(Math.cos(a) * d)}px), calc(-50% + ${f(Math.sin(a) * d)}px)) scale(.2)`, opacity: 0 }],
+                     { d: 480, e: "out", r: 60 })).then(() => s.remove());
+    }
+    if (!palco) return;
+    palco.querySelectorAll(".mv-cuore-grande").forEach((x) => x.remove());
+    const grande = nuovo(`<span class="mv-cuore-grande" aria-hidden="true">${CUORE_PIENO}</span>`);
+    palco.appendChild(grande);
+    finito(anima(grande, [{ opacity: 0, transform: "translate(-50%,-50%) scale(.4)" },
+                          { opacity: 1, transform: "translate(-50%,-50%) scale(1.14)", offset: .28 },
+                          { transform: "translate(-50%,-50%) scale(.95)", offset: .42 },
+                          { transform: "translate(-50%,-50%) scale(1)", offset: .56 },
+                          { opacity: 1, transform: "translate(-50%,-50%) scale(1)", offset: .78 },
+                          { opacity: 0, transform: "translate(-50%,-50%) scale(1.06)" }], { d: 900, e: "out" })).then(() => grande.remove());
+}
+
+export async function daParte(foto, cassetto, indietro = false) {
+    if (!foto || !cassetto || !acceso()) return;
+    const a = foto.getBoundingClientRect(), b = cassetto.getBoundingClientRect();
+    const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
+    const passi = [{ transform: "none", opacity: 1 },
+                   { transform: `translate(${f(dx * .35)}px, ${f(dy * .2 - 20)}px) scale(.6) rotate(-6deg)`, opacity: 1, offset: indietro ? .6 : .4 },
+                   { transform: `translate(${f(dx)}px, ${f(dy)}px) scale(.08) rotate(-12deg)`, opacity: .2 }];
+    if (indietro) passi.reverse();
+    const salto = () => anima(cassetto, [{ transform: "scale(1)" }, { transform: "scale(1.18)" }, { transform: "scale(1)" }], { d: 360, e: "elastica", f: "none" });
+    if (indietro) salto();
+    await finito(anima(foto, passi, { d: 360, e: "uscita", f: indietro ? "none" : "forwards" }));
+    if (!indietro) salto();
+}
+
 
 const CHIAVE_GRIGLIA = "mv.griglia";
 
@@ -884,7 +943,7 @@ function fotinaDiPassaggio() {
 
 export { nuovo, bezier, aspetta, f, cl, rnd, punti, SPUNTA, MOLLE, CURVE };
 
-window.movimenti = { acceso, versione, anima, etichetta, fotoDelPalco, numero, apriArchivio, passwordSbagliata,
+window.movimenti = { acceso, versione, anima, etichetta, fotoDelPalco, numero, apriArchivio, passwordSbagliata, scuoti, cuore, daParte,
                      grigliaArrivata, cambiaTema, tastoLavora, ramoAperto, ramoChiuso, avviso, doppione, lavoriCambiati,
                      volti, primaEDopo };
 

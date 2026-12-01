@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from officina.miglioria import coda, preparazione, scambio
-from officina.programma import archivio_sicuro, aspetto
+from officina.programma import archivio_sicuro
 from officina.sicuro import accoglienza
 from officina.sicuro.cestino import PROBLEMI
 from officina.web import miglioramento as miglioramento_web
@@ -57,15 +57,12 @@ def _con_un_altro_numero(pronta, riga, nuovo: int = 7) -> dict:
     return {**dict(riga), "id": nuovo}
 
 
-@pytest.mark.parametrize("versione", ["A", "B"])
 @pytest.mark.parametrize("pronto", [False, True])
-def test_la_pagina_dice_dove_e_rimasta_la_copia_in_chiaro(pronta, tmp_path, monkeypatch,
-                                                          versione, pronto):
+def test_la_pagina_dice_dove_e_rimasta_la_copia_in_chiaro(pronta, tmp_path, monkeypatch, pronto):
     riga, _, in_attesa = _rimasta(pronta, tmp_path, monkeypatch)
     riga = _con_un_altro_numero(pronta, riga)
     assert riga["id"] != riga["file_id"]
     monkeypatch.setattr(preparazione, "e_pronto", lambda *argomenti: pronto)
-    aspetto.imposta("miglioramento", versione)
     pagina = _pagina(_cliente())
     riquadro = _riquadro(pagina)
     assert riquadro is not None

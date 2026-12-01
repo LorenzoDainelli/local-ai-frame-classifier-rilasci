@@ -6,24 +6,117 @@
 {% block corpo %}
 <div class="corpo">
 <main class="zona-principale">
-<div class="pagina pagina-persona">
+<div class="pagina pagina-persona ps-a">
 
-    <a class="ps-torna" href="/persone">{{ icona('indietro', 14) }} Tutte le persone</a>
+    <div class="ps-in-alto">
+        <a class="torna-tondo" id="ps-indietro" href="/persone" aria-label="Indietro a Persone" title="Indietro a Persone (Esc)">{{ icona('indietro', 17) }}</a>
+        <a class="piccolo tenue ps-torna-testo" href="/persone">Tutte le persone</a>
+    </div>
 
     <div class="ps-testa">
-        {% if chi.copertina %}
-        <span class="pe-tondo ps-copertina"><img src="/volto/{{ chi.copertina.id }}?lato=220" alt=""></span>
-        {% endif %}
+        <span class="pe-tondo ps-copertina">{% if chi.copertina %}<img src="/volto/{{ chi.copertina.id }}?lato=220" alt="">{% endif %}</span>
         <div class="ps-chi">
             <h1 class="titolo-pagina">{{ chi.nome or 'Senza nome' }}</h1>
             <p class="sottotitolo">in <b class="numeri">{{ chi.scatti|numero }}</b> {{ 'scatto' if chi.scatti == 1 else 'scatti' }}{% if fascicolo.dal_corpo %} · <b class="numeri">{{ fascicolo.dal_corpo|numero }}</b> {{ 'riconosciuto' if fascicolo.dal_corpo == 1 else 'riconosciuti' }} dal corpo{% endif %}</p>
         </div>
-        <a class="tasto-comando principale" href="/?persona={{ chi.id }}">{{ icona('foto', 15) }} Vedi i suoi scatti</a>
+        <a class="tasto-comando principale" href="{{ in_galleria() }}">{{ icona('foto', 15) }} Vedi i suoi scatti</a>
     </div>
 
+    {% if numeri.quanti %}
+    <dl class="ag-conti ps-conti">
+        <div><dt>Foto</dt><dd class="numeri">{{ numeri.foto|numero }}</dd></div>
+        <div><dt>Video</dt><dd class="numeri">{{ numeri.video|numero }}</dd></div>
+        <div><dt>La prima</dt><dd>{{ numeri.prima or '—' }}</dd></div>
+        <div class="accento"><dt>L'anno con più scatti</dt><dd class="numeri">{% if numeri.anno_piu %}{{ numeri.anno_piu.anno }} · {{ numeri.anno_piu.quanti|numero }}{% else %}—{% endif %}</dd></div>
+        <div><dt>L'ultima</dt><dd>{{ numeri.ultima or '—' }}</dd></div>
+    </dl>
+    {% endif %}
+
+    {% if fascicolo.compagni %}
+    <section class="carta ag-fascia ps-insieme">
+        <div class="ag-fascia-testa"><h2>Spesso insieme a</h2><span class="minuscolo tenue">clicca per aprire</span></div>
+        <div class="ps-fila-volti">
+            {% for compagno in fascicolo.compagni %}
+            <a class="ps-compagno" href="/persone/{{ compagno.id }}">
+                <span class="pe-tondo">{% if compagno.volto_id %}<img src="/volto/{{ compagno.volto_id }}?lato=120" alt="" loading="lazy">{% endif %}</span>
+                <b>{{ compagno.nome }}</b>
+                <span class="minuscolo tenue numeri">{{ compagno.volte|numero }} insieme</span>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
+    {% if numeri.anni|length > 1 %}
+    <section class="carta ag-fascia ps-anni">
+        <div class="ag-fascia-testa"><h2>Negli anni</h2><span class="minuscolo tenue">clicca un anno per vedere i suoi scatti di quell'anno</span></div>
+        <div class="ps-barre" style="--quanti: {{ numeri.anni|length }}">
+            {% for anno in numeri.anni %}
+            <a class="ps-anno {{ 'piu' if numeri.anno_piu and anno.anno == numeri.anno_piu.anno }}" href="{{ in_galleria(anno=anno.anno) }}" title="{{ anno.anno }}: {{ anno.quanti|numero }} {{ 'scatto' if anno.quanti == 1 else 'scatti' }}">
+                <span class="ps-anno-quanti numeri">{{ anno.quanti|numero }}</span>
+                <span class="ps-anno-barra"><i style="height:{{ anno.parte }}%"></i></span>
+                <span class="ps-anno-nome numeri">{{ anno.anno }}</span>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
+    {% if fascicolo.luoghi or numeri.nodi %}
+    <div class="ps-due">
+        {% if fascicolo.luoghi %}
+        <section class="carta ag-fascia">
+            <div class="ag-fascia-testa"><h2>Dove</h2></div>
+            <div class="ps-elenco">
+                {% for luogo in fascicolo.luoghi %}
+                <a class="ps-luogo" href="{{ in_galleria(luogo=luogo.id) }}">
+                    <span class="ps-luogo-nome">{{ luogo.nome }}</span>
+                    <span class="ps-barra"><i style="width:{{ luogo.parte }}%"></i></span>
+                    <span class="minuscolo tenue numeri">{{ luogo.volte|numero }}</span>
+                </a>
+                {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+        {% if numeri.nodi %}
+        <section class="carta ag-fascia">
+            <div class="ag-fascia-testa"><h2>Nei nodi</h2></div>
+            <div class="ps-righe">
+                {% for nodo in numeri.nodi %}
+                <a class="ps-riga-nodo" href="{{ in_galleria(nodo=nodo.id) }}">
+                    <span class="ps-luogo-nome">{{ nodo.nome }}</span>
+                    <span class="minuscolo tenue numeri">{{ nodo.volte|numero }}</span>
+                    {{ icona('avanti', 14) }}
+                </a>
+                {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {% if coppie %}
+    <section class="carta ag-fascia">
+        <div class="ag-fascia-testa"><h2>Insieme, in due</h2><span class="minuscolo tenue">gli scatti dove ci sono tutti e due</span></div>
+        <div class="ps-righe">
+            {% for compagno in coppie %}
+            <a class="ps-coppia" href="{{ in_galleria(con=compagno.id) }}">
+                <span class="ps-due-volti">
+                    <span class="pe-tondo">{% if chi.copertina %}<img src="/volto/{{ chi.copertina.id }}?lato=80" alt="" loading="lazy">{% endif %}</span>
+                    <span class="pe-tondo">{% if compagno.volto_id %}<img src="/volto/{{ compagno.volto_id }}?lato=80" alt="" loading="lazy">{% endif %}</span>
+                </span>
+                <span class="ps-luogo-nome">{{ chi.nome or 'Senza nome' }} e {{ compagno.nome }}</span>
+                <span class="minuscolo tenue numeri">{{ compagno.volte|numero }}</span>
+                {{ icona('avanti', 14) }}
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
     {% if chi.volti %}
-    <section class="ps-sezione">
-        <div class="ps-sez-testa"><h2 class="titolo-sezione">Le sue facce</h2><span class="minuscolo tenue">le più diverse fra loro</span></div>
+    <section class="carta ag-fascia ps-sezione">
+        <div class="ag-fascia-testa"><h2>Le sue facce</h2><span class="minuscolo tenue">le più diverse fra loro</span></div>
         <div class="ps-facce">
             {% for volto in chi.volti %}
             <span class="pe-tondo"><img src="/volto/{{ volto.id }}?lato=160" alt="" loading="lazy"></span>
@@ -33,8 +126,8 @@
     {% endif %}
 
     {% if fascicolo.corpi %}
-    <section class="ps-sezione">
-        <div class="ps-sez-testa"><h2 class="titolo-sezione">Il suo corpo</h2><span class="minuscolo tenue">{{ 'ritagli presi in anni diversi' if fascicolo.anni > 1 else 'ritagli presi in momenti diversi' }}</span></div>
+    <section class="carta ag-fascia ps-sezione">
+        <div class="ag-fascia-testa"><h2>Il suo corpo</h2><span class="minuscolo tenue">{{ 'ritagli presi in anni diversi' if fascicolo.anni > 1 else 'ritagli presi in momenti diversi' }}</span></div>
         <div class="ps-corpi">
             {% for corpo in fascicolo.corpi %}
             <span class="ps-ritaglio" title="{{ corpo.quando }}"><img src="/corpo/{{ corpo.id }}?lato=320" alt="" loading="lazy"></span>
@@ -44,8 +137,8 @@
     {% endif %}
 
     {% if fascicolo.quanti_corpi %}
-    <section class="ps-sezione">
-        <div class="ps-sez-testa"><h2 class="titolo-sezione">I vestiti visti</h2><span class="minuscolo tenue">dal più frequente</span></div>
+    <section class="carta ag-fascia ps-sezione">
+        <div class="ag-fascia-testa"><h2>I vestiti visti</h2><span class="minuscolo tenue">dal più frequente</span></div>
         {% if fascicolo.vestiti.capi %}
         <div class="ps-vestiti">
             {% for capo in fascicolo.vestiti.capi %}
@@ -65,43 +158,6 @@
         <p class="minuscolo tenue">Ancora nessun capo visto almeno due volte.</p>
         {% endif %}
     </section>
-    {% endif %}
-
-    {% if fascicolo.luoghi or fascicolo.compagni %}
-    <div class="ps-due">
-        <section class="ps-sezione">
-            <div class="ps-sez-testa"><h2 class="titolo-sezione">Dove sta più spesso</h2></div>
-            {% if fascicolo.luoghi %}
-            <div class="ps-elenco">
-                {% for luogo in fascicolo.luoghi %}
-                <div class="ps-luogo">
-                    <span class="ps-luogo-nome">{{ luogo.nome }}</span>
-                    <span class="ps-barra"><i style="width:{{ luogo.parte }}%"></i></span>
-                    <span class="minuscolo tenue numeri">{{ luogo.volte|numero }} {{ 'scatto' if luogo.volte == 1 else 'scatti' }}</span>
-                </div>
-                {% endfor %}
-            </div>
-            {% else %}
-            <p class="minuscolo tenue">Nessun luogo, per ora, nei suoi scatti.</p>
-            {% endif %}
-        </section>
-        <section class="ps-sezione">
-            <div class="ps-sez-testa"><h2 class="titolo-sezione">Con chi sta più spesso</h2></div>
-            {% if fascicolo.compagni %}
-            <div class="ps-elenco">
-                {% for compagno in fascicolo.compagni %}
-                <a class="ps-compagno" href="/persone/{{ compagno.id }}">
-                    <span class="pe-tondo">{% if compagno.volto_id %}<img src="/volto/{{ compagno.volto_id }}?lato=80" alt="" loading="lazy">{% endif %}</span>
-                    <span class="ps-luogo-nome">{{ compagno.nome }}</span>
-                    <span class="minuscolo tenue numeri">{{ compagno.volte|numero }} {{ 'scatto' if compagno.volte == 1 else 'scatti' }} insieme</span>
-                </a>
-                {% endfor %}
-            </div>
-            {% else %}
-            <p class="minuscolo tenue">Nei suoi scatti non c'è ancora nessun altro con un nome.</p>
-            {% endif %}
-        </section>
-    </div>
     {% endif %}
 
     <div class="carta ps-come">
@@ -218,6 +274,13 @@
 {% endblock %}
 
 {% block coda %}
+<script type="module">
+    document.addEventListener("keydown", (evento) => {
+        if (evento.key !== "Escape" || evento.defaultPrevented || document.querySelector("dialog[open]")) return;
+        if (evento.target.closest && evento.target.closest("input, textarea, select, [contenteditable]")) return;
+        document.getElementById("ps-indietro").click();
+    });
+</script>
 <script type="module">
 
     const zona = document.getElementById("corso-insegna");

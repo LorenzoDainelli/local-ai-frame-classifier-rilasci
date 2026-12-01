@@ -107,7 +107,7 @@ def test_pronto_si_rivede_si_guarda_e_si_tiene(cliente, importato):  # noqa: F81
     lavoro_id = _pronto(importato)
     file_id = _file_di(importato, "giro.mp4")
 
-    assert "1 da rivedere" in _pagina(cliente, "/ritocco")
+    assert 'href="/ritocco/rivedi"' in _pagina(cliente, "/ritocco")
     testo = _pagina(cliente, "/ritocco/rivedi")
 
     assert "Ritocco &rsaquo; Da rivedere" in testo and "1 di 1" in testo

@@ -46,22 +46,6 @@
 </div>
 {% endmacro %}
 
-{% macro gli_ignorati() %}
-{% if ignorate %}
-<details class="pe-ignorati">
-    <summary><span class="etichetta">Ignorati <span class="numeri">{{ ignorate|length }}</span></span> <span class="tasto-comando nudo piccolo">Mostra</span></summary>
-    <p class="piccolo tenue">Passanti, riflessi, facce sui manifesti. Non tornano nel mazzo, ma non sono cancellati.</p>
-    <div class="in-fila">
-        {% for voce in ignorate %}
-        <span class="pillola">{{ voce.nome or 'senza nome' }}
-            <span class="conto numeri">{{ voce.scatti|numero }}</span>
-            <button class="via" type="button" data-riprendi="{{ voce.id }}" title="rimettilo fra le persone">&#8630;</button></span>
-        {% endfor %}
-    </div>
-</details>
-{% endif %}
-{% endmacro %}
-
 {% macro unisci_gruppi() %}
 {% if persone|length > 1 %}
 <button class="tasto-comando" type="button" data-unisci-via>Unisci i gruppi</button>
@@ -93,12 +77,11 @@
 {% endmacro %}
 
 {% block corpo %}
-{% set versione = aspetto.persone %}
 {% set con_nome = persone | selectattr('nome') | list %}
 {% set senza = persone | rejectattr('nome') | list %}
 <div class="corpo">
 <main class="zona-principale">
-<div class="pagina pagina-persone persone-{{ versione|lower }}">
+<div class="pagina pagina-persone persone-a">
 
     <div class="pe-testa">
         <div>
@@ -121,92 +104,64 @@
     </div>
     {{ nessuno_trovato() }}
 
-    {% if versione == 'C' %}
-
-    <div class="pe-c">
-        <section class="carta pe-mazzo">
-            {% if gruppo %}
-            <div data-persona="{{ gruppo.id }}" data-senza-fuoco>
-                <div class="pe-mazzo-testa">
-                    <h2>Chi è?</h2>
-                    <span class="minuscolo tenue numeri">{{ resta.senza_nome|numero }} senza nome</span>
-                </div>
-                <p class="piccolo attenuato">Compare in <b class="numeri">{{ gruppo.scatti|numero }}</b> scatti. Qui i suoi volti più diversi fra loro.</p>
-                <div class="facce pe-facce-mazzo">
-                    {% for volto in gruppo.volti %}
-                    <label class="faccia sceglibile">
-                        <input type="checkbox" value="{{ volto.id }}" data-volto>
-                        <img src="/volto/{{ volto.id }}?lato=160" alt="" loading="lazy">
-                    </label>
-                    {% endfor %}
-                </div>
-                <input class="campo" id="nome" type="text" autocomplete="off" placeholder="Come si chiama?">
-                <div class="in-fila">
-                    <button class="tasto-comando principale piccolo" id="dai-il-nome" type="button">Salva</button>
-                    <button class="tasto-comando piccolo" id="salta" type="button" title="Torna in fondo al mazzo: «salta» non vuol dire «non m'interessa»">Non lo so, dopo</button>
-                    <button class="tasto-comando nudo piccolo" id="ignora" type="button" title="Passanti, riflessi, facce sui manifesti">Ignora</button>
-                </div>
-                <div id="domanda-omonimo" hidden></div>
-                <p class="minuscolo tenue">
-                    Se qualcuno di questi volti non è lui, spuntalo e premi
-                    <button class="tasto-comando nudo minuscolo" id="non-e-lui" type="button" disabled>non è lui</button>:
-                    diventa un gruppo nuovo senza nome, e nessun volto viene cancellato.
-                </p>
-            </div>
-            {% else %}
-            <div class="pe-mazzo-testa"><h2>Nessun nome da dare</h2></div>
-            <p class="piccolo attenuato">Tutti i gruppi hanno un nome, oppure le facce non sono ancora state cercate.</p>
-            {% endif %}
-        </section>
-
-        <section class="pe-destra">
-            {{ cerca_le_facce() }}
-            <h2 class="etichetta">Già con un nome <span class="numeri">{{ con_nome|length }}</span></h2>
-            {% if con_nome %}
-            <div class="pe-griglia">{% for voce in con_nome %}{{ faccia(voce, False) }}{% endfor %}</div>
-            {% else %}
-            <p class="piccolo tenue">Ancora nessuno: il primo nome lo dai qui a fianco.</p>
-            {% endif %}
-            {% if senza %}
-            <h2 class="etichetta">Senza nome, già utili <span class="numeri">{{ senza|length }}</span></h2>
-            <div class="pe-griglia piccola">{% for voce in senza %}{{ faccia(voce, False) }}{% endfor %}</div>
-            {% endif %}
-            {{ unisci_gruppi() }}
-            {{ gli_ignorati() }}
-        </section>
-    </div>
-
-    {% else %}
-
     {% if resta.senza_nome %}
-    <div class="carta pe-invito">
-        <div class="pe-invito-facce" aria-hidden="true">
-            {% for voce in senza[:3] %}<span class="pe-tondo">{% if voce.copertina %}<img src="/volto/{{ voce.copertina.id }}?lato=120" alt="" loading="lazy">{% endif %}</span>{% endfor %}
+    {% set piu_grande = senza | map(attribute='scatti') | max if senza else 0 %}
+    <section class="carta fu-prossimo pe-invito pe-prossimo">
+        <div class="fu-prossimo-testo">
+            <span class="fu-etichetta">Il prossimo passo</span>
+            <h2>{% if resta.senza_nome == 1 %}C'è un gruppo di volti senza nome{% else %}Ci sono {{ resta.senza_nome|numero }} gruppi di volti senza nome{% endif %}</h2>
+            <p>{% if piu_grande %}Il più grande è in <span class="numeri">{{ piu_grande|numero }}</span> {{ 'scatto' if piu_grande == 1 else 'scatti' }}. {% endif %}Uno alla volta, dal più grande: dagli un nome e il programma ritrova quella persona ovunque.</p>
         </div>
-        <div>
-            <h2>{% if resta.senza_nome == 1 %}C'è un gruppo senza nome{% else %}Ci sono {{ resta.senza_nome|numero }} gruppi senza nome{% endif %}</h2>
-            <p class="piccolo attenuato">Uno alla volta, dal più grande: sono le foto che dopo si cercano meglio.</p>
+        <div class="pe-invito-facce" aria-hidden="true">
+            {% for voce in senza[:4] %}<span class="pe-tondo">{% if voce.copertina %}<img src="/volto/{{ voce.copertina.id }}?lato=120" alt="" loading="lazy">{% endif %}</span>{% endfor %}
         </div>
         <div class="in-fila">
-            <a class="tasto-comando accento" href="/persone/mazzo">Dai i nomi</a>
+            <a class="tasto-comando accento fu-grande" href="/persone/mazzo">Dai i nomi {{ icona('avanti', 16) }}</a>
             {{ unisci_gruppi() }}
         </div>
-    </div>
+    </section>
     {% endif %}
 
     {% if persone or passata.sta_lavorando %}{{ cerca_le_facce() }}{% endif %}
 
-    {% if con_nome %}
-    <div class="pe-griglia grande">{% for voce in con_nome %}{{ faccia(voce, True) }}{% endfor %}</div>
+    {% if persone %}
+    {% if ignorate %}
+    <nav class="st-linguette ag-linguette pe-linguette" role="tablist" aria-label="Le persone">
+        <button type="button" role="tab" id="pe-linguetta-persone" aria-controls="pe-persone" aria-selected="true">Le persone <b class="numeri">{{ persone|length }}</b></button>
+        <button type="button" role="tab" id="pe-linguetta-ignorati" aria-controls="pe-ignorati" aria-selected="false">Ignorati <b class="numeri">{{ ignorate|length }}</b></button>
+    </nav>
     {% endif %}
-    {% if senza %}
-    <h2 class="etichetta">Senza nome, già utili <span class="numeri">{{ senza|length }}</span></h2>
-    <div class="pe-griglia piccola">{% for voce in senza %}{{ faccia(voce, False) }}{% endfor %}</div>
+    <div class="pe-pannello" role="tabpanel" id="pe-persone" aria-labelledby="pe-linguetta-persone">
+        {% if con_nome %}
+        <section class="carta ag-fascia">
+            <div class="ag-fascia-testa"><h2>Con un nome <span class="tenue numeri">{{ con_nome|length }}</span></h2></div>
+            <div class="pe-griglia grande">{% for voce in con_nome %}{{ faccia(voce, True) }}{% endfor %}</div>
+        </section>
+        {% endif %}
+        {% if senza %}
+        <section class="carta ag-fascia">
+            <div class="ag-fascia-testa"><h2>Senza nome, già utili <span class="tenue numeri">{{ senza|length }}</span></h2><span class="minuscolo tenue">funzionano già come filtro in Galleria</span></div>
+            <div class="pe-griglia piccola">{% for voce in senza %}{{ faccia(voce, False) }}{% endfor %}</div>
+        </section>
+        {% endif %}
+        {% if not resta.senza_nome %}<div class="in-fila">{{ unisci_gruppi() }}</div>{% endif %}
+    </div>
+    {% if ignorate %}
+    <div class="pe-pannello" role="tabpanel" id="pe-ignorati" aria-labelledby="pe-linguetta-ignorati" hidden>
+        <section class="carta ag-fascia pe-ignorati">
+            <p class="piccolo tenue">Passanti, riflessi, facce sui manifesti. Non tornano nel mazzo, ma non sono cancellati: si rimettono fra le persone con la freccia.</p>
+            <div class="in-fila">
+                {% for voce in ignorate %}
+                <span class="pillola">{{ voce.nome or 'senza nome' }}
+                    <span class="conto numeri">{{ voce.scatti|numero }}</span>
+                    <button class="via" type="button" data-riprendi="{{ voce.id }}" title="rimettilo fra le persone">&#8630;</button></span>
+                {% endfor %}
+            </div>
+        </section>
+    </div>
     {% endif %}
-    {% if not persone and not passata.sta_lavorando %}{{ vuota() }}{% endif %}
-    {% if not resta.senza_nome %}<div class="in-fila">{{ unisci_gruppi() }}</div>{% endif %}
-            {{ gli_ignorati() }}
-
+    {% elif not passata.sta_lavorando %}
+    {{ vuota() }}
     {% endif %}
 
     {{ barra_unisci() }}
@@ -218,9 +173,18 @@
 
 {% block coda %}
 <script type="module" src="{{ statico('/statici/js/unisci_persone.js') }}"></script>
-{% if aspetto.persone == 'C' and gruppo %}
-<script type="module" src="{{ statico('/statici/js/mazzo.js') }}"></script>
-{% endif %}
+<script type="module">
+    const linguette = [...document.querySelectorAll(".pe-linguette [role=tab]")];
+    linguette.forEach((linguetta) => {
+        linguetta.addEventListener("click", () => {
+            linguette.forEach((altra) => {
+                const sua = altra === linguetta;
+                altra.setAttribute("aria-selected", String(sua));
+                document.getElementById(altra.getAttribute("aria-controls")).hidden = !sua;
+            });
+        });
+    });
+</script>
 <script type="module">
     const casella = document.getElementById("pe-cerca");
     if (casella) {

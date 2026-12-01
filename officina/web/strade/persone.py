@@ -12,13 +12,13 @@ from officina.archivio.database import uno
 from officina.corpi import aiuti_persona, fascicolo
 from officina.errori import ErroreOfficina
 from officina.immagini import consegna, lettura
-from officina.modello import aiuti, file_media, persone
+from officina.modello import aiuti, file_media, persone, scatti
 from officina.volti import gruppi as volti_gruppi
 from officina.volti import motore as volti_motore
 from officina.volti import rilevatore as volti_rilevatore
 from officina.volti import riferimento as volti_riferimento
 
-from officina.web import in_disparte, lavori, sosta
+from officina.web import in_disparte, lavori, sosta, vista
 from officina.web import passi as passi_mod
 from officina.web.strade import base, comune
 
@@ -37,15 +37,8 @@ def pagina_persone(richiesta: Request):
             voce["copertina"] = persone.copertina(connessione, voce["id"])
         resta = persone.quanti_da_guardare(connessione)
         ignorate = persone.elenco(connessione, "ignora")
-        primo = None
-        if insieme["aspetto"]["persone"] == "C":
-            fila = persone.mazzo(connessione)
-            if fila:
-                primo = dict(fila[0])
-                primo["volti"] = persone.volti_di(connessione, primo["id"], 6)
     return base.pagine.TemplateResponse(richiesta, "persone.html", {
         **insieme,
-        "gruppo": primo,
         "persone": elenco,
         "ignorate": ignorate,
         "resta": resta,
@@ -366,6 +359,16 @@ def _guarda_le_facce(archivio, passata) -> None:
             comune.lavoro_volti.di(riga)
 
 
+def _in_galleria(persona_id: int, con: int | None = None, anno: str | None = None,
+                luogo: int | None = None, nodo: int | None = None) -> str:
+    return vista.indirizzo(scatti.Filtro(
+        persone=[persona_id] + ([con] if con else []),
+        dal=f"{anno}-01-01" if anno else None,
+        al=f"{anno}-12-31" if anno else None,
+        luogo=luogo,
+        nodi_e=[nodo] if nodo else []))
+
+
 @strada.get("/persone/{persona_id}", response_class=HTMLResponse)
 def pagina_persona(richiesta: Request, persona_id: int):
     archivio = accesso.aperto()
@@ -378,6 +381,8 @@ def pagina_persona(richiesta: Request, persona_id: int):
         chi["volti"] = persone.volti_di(connessione, persona_id, 12)
         suo = fascicolo.di(connessione, persona_id, chi.get("nome"))
         chi["scatti"] = suo["scatti"]
+        numeri = fascicolo.riassunto(connessione, persona_id)
+        coppie = suo["compagni"][:fascicolo.COPPIE_DA_MOSTRARE]
         insegnate = [r for r in volti_riferimento.elenco(connessione, persona_id)
                      if not str(r["da_file"]).startswith(aiuti_persona.PREFISSO)]
         di_aiuto = aiuti.di_persona(connessione, persona_id)
@@ -386,6 +391,9 @@ def pagina_persona(richiesta: Request, persona_id: int):
         **base.comune(richiesta, "persone"),
         "chi": chi,
         "fascicolo": suo,
+        "numeri": numeri,
+        "coppie": coppie,
+        "in_galleria": lambda **cosa: _in_galleria(persona_id, **cosa),
         "insegnate": insegnate,
         "di_aiuto": di_aiuto,
         "conti_di_aiuto": conti_di_aiuto,

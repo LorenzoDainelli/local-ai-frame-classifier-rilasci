@@ -82,14 +82,38 @@ button.versione:hover .versione-segno.provala { color: var(--ink); }
 .officina .binario .sezione { border-bottom: 0.5px solid var(--linea); }
 .binario details.sezione { display: block; }
 
+.imp-a .due-colonne { grid-template-columns: 228px minmax(0, 1fr); gap: 24px; }
 .imp-a .due-colonne > div > section[id]:not(.in-vista) { display: none; }
+.imp-a.cercando .due-colonne > div > section[id]:not([hidden]) { display: grid; }
+.imp-a .fuori-ricerca, .imp-a.cercando .due-colonne > div > section.fuori-ricerca { display: none !important; }
+.imp-a .due-colonne > div > section[id] { display: grid; gap: 12px; align-content: start; min-width: 0; margin-bottom: 14px; padding: 18px 20px; border: 0.5px solid var(--linea); border-radius: 14px; background: var(--carta); }
 .imp-a .due-colonne > div > section.in-vista { animation: entra var(--passo) var(--uscita); }
+.imp-a .due-colonne > div > section > h2 { display: flex; align-items: center; gap: 12px; margin: 0; font: 400 21px/1.25 var(--serif); }
+.imp-a .due-colonne > div > section > h2 .imp-ico { width: 34px; height: 34px; border-radius: 10px; background: var(--alone); color: var(--accento); }
+.imp-a .due-colonne > div > section > .sd { margin: -4px 0 0; }
+.imp-a .due-colonne > div > section .riquadro { padding: 0; border: 0; border-radius: 0; background: none; }
+.imp-a .due-colonne > div > section .riquadro + .riquadro { padding-top: 6px; border-top: 0.5px solid var(--linea); }
+.imp-a .due-colonne > div > section .scheda-righe .riga { padding: 13px 0; border-bottom: 0.5px solid var(--linea); }
+.imp-a .due-colonne > div > section .scheda-righe .riga:last-child { border-bottom: 0; }
+.imp-a .scheda-righe .nome { font-size: 14.5px; font-weight: 500; }
+.imp-a .scheda-righe .ds { max-width: 64ch; font-size: 12.5px; }
+.imp-a .tacca { height: 19px; padding: 0 8px; border: 0; background: var(--pozzo); color: var(--tenue); font-size: 11px; font-weight: 600; }
+.imp-a .tacca.archivio { background: var(--alone-lontano); color: var(--accento); }
+.imp-a .due-colonne > div > section.imp-rossa { border-color: color-mix(in srgb, var(--male) 55%, var(--linea)); }
+.imp-a .due-colonne > div > section.imp-rossa > h2 { color: var(--male); }
+.imp-a .due-colonne > div > section.imp-rossa > h2 .imp-ico { background: color-mix(in srgb, var(--male) 14%, transparent); color: var(--male); }
+.imp-ico { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 8px; background: var(--carta-sopra); color: var(--attenuato); transition: background var(--gesto) var(--uscita), color var(--gesto) var(--uscita); }
 .imp-a .indice { display: grid; gap: 2px; }
-.imp-a .indice a { padding: 8px 12px; border: 0; border-radius: 9px; color: var(--attenuato); font-size: 14px; }
+.imp-a .indice a { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border: 0; border-radius: 10px; color: var(--attenuato); font-size: 13.5px; }
 .imp-a .indice a:hover { background: var(--carta-sopra); color: var(--ink); text-decoration: none; }
 .imp-a .indice a.qui { background: var(--carta-sopra); color: var(--ink); font-weight: 500; }
-.imp-a .indice a.pericolo { color: var(--tenue); }
-.imp-a .due-colonne > div > section > h2 { font: 400 24px/1.25 var(--serif); }
+.imp-a .indice a.qui .imp-ico { background: var(--alone); color: var(--accento); }
+.imp-a .indice .stacco { height: 6px; }
+.imp-a .indice a.pericolo { color: var(--male); }
+.imp-a .indice a.pericolo .imp-ico { background: color-mix(in srgb, var(--male) 14%, transparent); color: var(--male); }
+.imp-a .indice a.pericolo.qui { background: color-mix(in srgb, var(--male) 9%, transparent); }
+.imp-a .imp-cerca { max-width: 560px; margin-bottom: 4px; }
+@media (max-width: 900px) { .imp-a .due-colonne { grid-template-columns: minmax(0, 1fr); } }
 
 .imp-b .indice { display: none; }
 .imp-b .due-colonne { grid-template-columns: minmax(0, 1fr); }
@@ -140,3 +164,5 @@ a.imp-una:hover { text-decoration: none; border-color: var(--linea-forte); }
     height: 120px;
     border-radius: 8px;
 }
+.imp-a .scheda-righe .riga { grid-template-columns: minmax(0, 1fr) fit-content(50%); gap: 6px 24px; }
+.imp-a .scheda-righe .riga > .in-fila { flex-wrap: wrap; justify-content: flex-end; }

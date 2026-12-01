@@ -63,38 +63,48 @@ def test_la_pagina_dei_luoghi_funziona_nel_browser(archivio_pieno, misura):
     gestore, browser, pagina, errori = apri(archivio_pieno, *misura)
     try:
         pagina.goto("http://prova/luoghi")
-        pagina.wait_for_selector(f'.lu-riga[data-id="{p["cucina"]}"]')
+        pagina.wait_for_selector(f'.lu-tessera[data-id="{p["paese"]}"]')
         pagina.wait_for_selector(".lu-giornata")
         assert pagina.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        assert pagina.locator(f'.lu-tessera[data-id="{p["cucina"]}"]').count() == 0, "in cima solo i primi"
+        senza = pagina.locator("#lu-senza").bounding_box()
         elenco = pagina.locator("#lu-elenco").bounding_box()
-        scheda = pagina.locator("#lu-scheda").bounding_box()
-        assert scheda["x"] > elenco["x"] + elenco["width"] - 1
-
-        pagina.locator(f'.lu-riga[data-id="{p["casa"]}"]').click()
-        pagina.wait_for_function("() => document.querySelector('#lu-fatti dd')")
-        assert pagina.locator("#lu-nome").inner_text() == "Casa finta"
-        assert "luogo=" in pagina.locator("#lu-galleria").get_attribute("href")
-        assert pagina.locator("#lu-catena .lu-salto").inner_text() == "Paese finto"
+        assert senza["y"] < elenco["y"]
 
         pagina.fill("#lu-cerca", "cuc")
-        pagina.wait_for_function("() => document.querySelectorAll('.lu-riga').length === 1")
+        pagina.wait_for_selector(f'.lu-tessera[data-id="{p["cucina"]}"]')
+        assert pagina.locator(".lu-tessera").count() == 1
+        assert "Piano terra" in pagina.locator(".lu-tessera").inner_text()
         pagina.fill("#lu-cerca", "")
+
+        pagina.goto("about:blank")
+        pagina.goto(f"http://prova/luoghi#luogo-{p['casa']}")
+        pagina.wait_for_url(f"**/luoghi/{p['casa']}")
+        assert pagina.locator("#lg-nome").inner_text() == "Casa finta"
+        assert "luogo=" in pagina.locator("#lg-galleria").get_attribute("href")
+        assert "Paese finto" in pagina.locator(".lg-catena").inner_text()
+        assert pagina.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
         pagina.locator('[data-azione="dentro"]').click()
         pagina.fill("#lu-pannello-campo", "Soffitta finta")
-        pagina.locator("#lu-pannello-si").click()
-        pagina.wait_for_function("() => document.querySelector('#lu-nome').textContent === 'Soffitta finta'")
+        with pagina.expect_navigation():
+            pagina.locator("#lu-pannello-si").click()
+        pagina.wait_for_function("() => document.querySelector('#lg-nome').textContent === 'Soffitta finta'")
+        assert "Aggiunto" in pagina.locator("#lu-esito").inner_text()
+        assert "Casa finta" in pagina.locator(".lg-catena").inner_text()
 
-        pagina.locator(f'.lu-riga[data-id="{p["bagno"]}"]').click()
-        pagina.wait_for_function("() => document.querySelector('#lu-nome').textContent === 'Bagno'")
+        pagina.goto(f"http://prova/luoghi/{p['bagno']}")
         pagina.locator('[data-azione="unisci"]').click()
         pagina.fill("#lu-pannello-campo", "Paese finto › Casa finta › Piano terra › Cucina")
         pagina.locator("#lu-pannello-si").click()
         pagina.wait_for_function("() => document.querySelector('#lu-pannello-si').textContent === 'Sì, unisci'")
-        pagina.locator("#lu-pannello-si").click()
-        pagina.wait_for_function("() => document.querySelector('#lu-nome').textContent === 'Cucina'")
-        assert pagina.locator(f'.lu-riga[data-id="{p["bagno"]}"]').count() == 0
+        with pagina.expect_navigation():
+            pagina.locator("#lu-pannello-si").click()
+        pagina.wait_for_function("() => document.querySelector('#lg-nome').textContent === 'Cucina'")
+        assert pagina.locator("#lu-esito [data-annulla]").count() == 1
 
+        pagina.goto("http://prova/luoghi")
+        pagina.wait_for_selector(".lu-giornata")
         prima = pagina.locator(".lu-giornata").count()
         carta = pagina.locator(".lu-giornata").first
         carta.locator("input[name=luogo]").fill("Piazza")

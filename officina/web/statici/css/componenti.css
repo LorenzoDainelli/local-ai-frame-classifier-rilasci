@@ -471,3 +471,4 @@ kbd { font: 500 11px/1 var(--mono); padding: 3px 5px; border-radius: 5px; border
 .avanza { display: grid; gap: 4px; max-width: 420px; }
 .avanza-barra { height: 6px; border-radius: 3px; background: var(--linea); overflow: hidden; }
 .avanza-barra > span { display: block; height: 100%; width: 0; background: var(--accento); transition: width var(--gesto) var(--uscita); }
+.tasto-comando[hidden] { display: none; }

@@ -78,7 +78,7 @@ def test_la_riga_in_alto_sta_su_una_riga_sola_e_dentro_la_colonna(navigatore, cl
             return {riga: {sinistra: riga.left, destra: riga.right, alto: riga.top, basso: riga.bottom}, pezzi};
         }""")
         nomi = [p["nome"] for p in misure["pezzi"]]
-        for atteso in ("et-indietro", "et-titolo", "ambito", "et-schede", "et-cerca", "et-salvato"):
+        for atteso in ("torna-tondo et-indietro", "torna-titolo", "ambito", "et-schede", "et-cerca", "et-salvato"):
             assert any(atteso in n for n in nomi), (atteso, nomi)
         for pezzo in misure["pezzi"]:
             assert pezzo["alto"] >= misure["riga"]["alto"] - 0.5 and pezzo["basso"] <= misure["riga"]["basso"] + 0.5, pezzo
@@ -88,7 +88,7 @@ def test_la_riga_in_alto_sta_su_una_riga_sola_e_dentro_la_colonna(navigatore, cl
         assert cerca["largo"] >= 100
         assert not pagina.query_selector(".et-guida, #non-finiti")
         assert pagina.get_attribute(".et-indietro", "href") == "/lavoro"
-        assert pagina.inner_text(".et-titolo") == "Etichetta"
+        assert pagina.inner_text(".torna-titolo .et-titolo") == "Etichetta"
         assert errori == []
     finally:
         pagina.close()

@@ -321,6 +321,12 @@ export class Griglia {
         }
         scheda.append(didascalia);
 
+        scheda.addEventListener("contextmenu", (evento) => {
+            if (!scatto.file_id) return;
+            evento.preventDefault();
+            this._anteprima(indice);
+        });
+
         scheda.addEventListener("click", (evento) => {
             if (evento.shiftKey || evento.ctrlKey || evento.metaKey) {
                 evento.preventDefault();
@@ -460,27 +466,75 @@ export class Griglia {
         }
     }
 
-    _anteprima() {
+    _anteprima(indice = this.ultimoIndice ?? 0) {
         if (document.querySelector(".anteprima")) { this._chiudiAnteprima(); return; }
-        const indice = this.ultimoIndice ?? 0;
         const scatto = this.scatti[indice];
-        if (!scatto) return;
+        if (!scatto || !scatto.file_id) return;
+        const scheda = this.elemento.querySelector(`.scheda[data-indice="${indice}"]`);
+        const zona = scheda?.querySelector(".immagine");
+        const mini = zona?.querySelector("img");
 
         const strato = document.createElement("div");
         strato.className = "anteprima";
+        strato.setAttribute("role", "dialog");
+        strato.setAttribute("aria-modal", "true");
+        strato.setAttribute("aria-label", "Foto ingrandita: tasto destro, clic o Esc per chiudere");
+        const velo = document.createElement("div");
+        velo.className = "anteprima-velo";
         const figura = document.createElement("img");
-        figura.src = `/immagine/${scatto.file_id}?lato=1600`;
         figura.alt = "";
+        figura.src = mini?.currentSrc || `/miniatura/${scatto.file_id}`;
         const sotto = document.createElement("div");
         sotto.className = "sotto";
-        sotto.textContent = "barra spaziatrice per chiudere";
-        strato.append(figura, sotto);
-        strato.addEventListener("click", () => this._chiudiAnteprima());
+        sotto.textContent = "tasto destro, clic o Esc per chiudere";
+        strato.append(velo, figura, sotto);
+        const chiudi = (evento) => { evento.preventDefault(); this._chiudiAnteprima(); };
+        strato.addEventListener("click", chiudi);
+        strato.addEventListener("contextmenu", chiudi);
         document.body.append(strato);
+
+        const grande = new Image();
+        grande.src = `/immagine/${scatto.file_id}?lato=1600`;
+        grande.decode().then(() => { if (figura.isConnected) figura.src = grande.src; }).catch(() => {});
+
+        const larga = mini?.naturalWidth || zona?.clientWidth || 0;
+        const alta = mini?.naturalHeight || zona?.clientHeight || 0;
+        if (larga && alta) {
+            const bordo = parseFloat(getComputedStyle(strato).paddingLeft) || 32;
+            const k = Math.min((window.innerWidth - 2 * bordo) / larga, (window.innerHeight - 2 * bordo) / alta);
+            figura.style.width = `${Math.round(larga * k)}px`;
+            figura.style.height = `${Math.round(alta * k)}px`;
+        }
+        this._aperta = { zona, figura, velo, strato };
+        if (!zona || !window.movimenti?.acceso()) return;
+        const da = zona.getBoundingClientRect(), a = figura.getBoundingClientRect();
+        if (!a.width || !a.height) return;
+        zona.style.visibility = "hidden";
+        figura.animate([
+            { transform: `translate(${da.left - a.left}px, ${da.top - a.top}px) scale(${da.width / a.width}, ${da.height / a.height})`, borderRadius: "8px" },
+            { transform: "none", borderRadius: "6px" },
+        ], { duration: 360, easing: "cubic-bezier(.2,.8,.2,1)" });
+        velo.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 360, easing: "cubic-bezier(.2,.8,.2,1)" });
+        sotto.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 200, fill: "backwards" });
     }
 
     _chiudiAnteprima() {
-        document.querySelector(".anteprima")?.remove();
+        const aperta = this._aperta;
+        this._aperta = null;
+        const strato = aperta?.strato || document.querySelector(".anteprima");
+        if (!strato) return;
+        const via = () => { strato.remove(); if (aperta?.zona) aperta.zona.style.visibility = ""; };
+        if (!aperta?.zona?.isConnected || !window.movimenti?.acceso()) { via(); return; }
+        const verso = aperta.zona.getBoundingClientRect(), ora = aperta.figura.getBoundingClientRect();
+        const dentro = verso.bottom > 0 && verso.top < window.innerHeight && verso.width > 0;
+        if (!dentro || !ora.width) { via(); return; }
+        strato.style.pointerEvents = "none";
+        aperta.figura.animate([
+            { transform: "none" },
+            { transform: `translate(${verso.left - ora.left}px, ${verso.top - ora.top}px) scale(${verso.width / ora.width}, ${verso.height / ora.height})`, borderRadius: "8px" },
+        ], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" }).finished.then(via, via);
+        aperta.velo.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" });
+        strato.querySelector(".sotto")?.remove();
     }
 
     async _forseAltraPagina() {

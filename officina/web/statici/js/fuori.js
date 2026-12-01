@@ -39,6 +39,13 @@ document.querySelectorAll(".fu-via").forEach((modulo) => {
     const giusto = (modulo.dataset.nome || "").trim().toLowerCase();
     campo.addEventListener("input", () => {
         tasto.disabled = campo.value.trim().toLowerCase() !== giusto;
+        campo.classList.remove("sbagliato");
+    });
+    campo.addEventListener("keydown", (evento) => {
+        if (evento.key !== "Enter" || !tasto.disabled) return;
+        evento.preventDefault();
+        campo.classList.add("sbagliato");
+        window.movimenti?.scuoti?.(campo);
     });
     modulo.closest("dialog")?.addEventListener("close", () => {
         campo.value = "";

@@ -8,13 +8,15 @@ from officina.corpi import VESTITI, chi_e, vestiti_a_parole
 from officina.corpi.kpr import VERSIONI
 from officina.descrittori import vettori
 from officina.importazione.storico import MESI
-from officina.modello import persone
+from officina.modello import nodi, persone, scatti
 
 CORPI_DA_MOSTRARE = 8
 VESTITI_DA_MOSTRARE = 4
 VESTITI_DA_GUARDARE = 4000
 LUOGHI_DA_MOSTRARE = 5
 COMPAGNI_DA_MOSTRARE = 5
+NODI_DA_MOSTRARE = 10
+COPPIE_DA_MOSTRARE = 3
 NOMI_DI_KPR = {chi_e.KPR[i]: nome for i, nome in enumerate(VERSIONI)}
 A_PAROLE_DI_KPR = {"posetrack": "PoseTrack", "market": "Market", "duke": "Duke"}
 
@@ -283,4 +285,39 @@ def di(connessione: sqlite3.Connection, persona_id: int, nome: str | None) -> di
         "luoghi": luoghi(connessione, persona_id),
         "compagni": compagni(connessione, persona_id),
         "come": come_la_riconosce(connessione, persona_id, nome, len(corpi)),
+    }
+
+
+def nei_nodi(connessione: sqlite3.Connection, filtro: scatti.Filtro,
+             quanti: int = NODI_DA_MOSTRARE) -> list[dict]:
+    conti = scatti.conteggi_dei_nodi(connessione, filtro)
+    attivi = nodi.elenco(connessione)
+    ci_sono = {riga["id"] for riga in attivi}
+    teste = [{"id": riga["id"], "nome": riga["nome"], "volte": conti.get(riga["id"], 0)}
+             for riga in attivi if riga["genitore_id"] not in ci_sono]
+    teste = [testa for testa in teste if testa["volte"] > 0]
+    teste.sort(key=lambda testa: (-testa["volte"], testa["nome"].casefold(), testa["id"]))
+    return teste[:quanti]
+
+
+def riassunto(connessione: sqlite3.Connection, persona_id: int) -> dict:
+    return riassunto_del_filtro(connessione, scatti.Filtro(persone=[persona_id]))
+
+
+def riassunto_del_filtro(connessione: sqlite3.Connection, filtro: scatti.Filtro) -> dict:
+    numeri = scatti.riassunto(connessione, filtro)
+    anni = numeri["anni"]
+    massimo = max((anno["quanti"] for anno in anni), default=1)
+    for anno in anni:
+        anno["parte"] = round(100.0 * anno["quanti"] / massimo, 1)
+    piu = max(anni, key=lambda anno: (anno["quanti"], -int(anno["anno"])), default=None)
+    return {
+        "foto": numeri["quanti"] - numeri["video"],
+        "video": numeri["video"],
+        "quanti": numeri["quanti"],
+        "prima": scatti.giorno_a_parole(numeri["dal"]) if numeri["dal"] else "",
+        "ultima": scatti.giorno_a_parole(numeri["al"]) if numeri["al"] else "",
+        "anno_piu": piu,
+        "anni": anni,
+        "nodi": nei_nodi(connessione, filtro),
     }

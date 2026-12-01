@@ -19,7 +19,7 @@
                 per capire dov'è, e da lì propone il luogo per le foto nuove.
                 Una stanza senza coordinate sue usa quelle della casa che la
                 contiene.</p>
-                <p>Clicca un luogo per vedere quando ci sei stato, le sue foto e cosa
+                <p>Clicca un luogo per aprire la sua pagina: quando ci sei stato, chi c'era, le sue foto e cosa
                 puoi farci: rinominarlo, spostarlo, unirlo a un altro, dargli le coordinate.</p>
             {% endcall %}</h1>
             <p class="sottotitolo">Ogni scatto ha bisogno di un luogo, oppure di un «Non so dove». Scatti non ancora finiti: <b class="numeri">{{ non_finiti|numero }}</b>.</p>
@@ -43,89 +43,33 @@
 
     <p class="lu-esito piccolo" id="lu-esito" role="status" aria-live="polite" hidden></p>
 
-    <div class="lu-corpo">
-        <section class="carta lu-elenco-carta" aria-label="Elenco dei luoghi">
-            <div class="lu-barra">
-                <div class="campo-cerca lu-cerca">
-                    <span class="segno">{{ icona('cerca', 15) }}</span>
-                    <input id="lu-cerca" type="search" autocomplete="off" spellcheck="false" placeholder="Cerca un luogo" aria-label="Cerca un luogo">
-                </div>
-                <select class="campo lu-ordine" id="lu-ordine" aria-label="In che ordine">
-                    <option value="albero">Come l'albero</option>
-                    <option value="scatti">Più scatti</option>
-                    <option value="nome">Nome, dalla A</option>
-                    <option value="recenti">Ci sei stato da poco</option>
-                    <option value="vecchi">Ci sei stato per primo</option>
-                </select>
-                <span class="segmenti" role="group" aria-label="Quali luoghi">
-                    <button type="button" data-filtro="tutti" aria-pressed="true">Tutti</button>
-                    <button type="button" data-filtro="senza-gps" aria-pressed="false">Senza coordinate</button>
-                    <button type="button" data-filtro="vuoti" aria-pressed="false">Vuoti</button>
-                </span>
+    <section class="carta lu-senza lu-prossimo" id="lu-senza" aria-labelledby="lu-senza-titolo">
+        <div class="lu-senza-testa">
+            <div>
+                <span class="fu-etichetta">Il prossimo passo</span>
+                <h2 id="lu-senza-titolo">Scatti ancora senza luogo{% call spiega("Una giornata alla volta") %}
+                    <p>Gli scatti dello stesso giorno di solito sono fatti nello stesso posto.
+                    Qui li vedi raggruppati per giornata, dalla più recente.</p>
+                    <p>Se il GPS o gli scatti vicini nel tempo dicono dove sono stati fatti,
+                    te lo propongo: basta un clic. Altrimenti scegli tu il luogo, oppure «Non so dove».</p>
+                    <p>Cliccando una miniatura la togli dalla scelta: resta senza luogo e la sistemi dopo.</p>
+                    <p>Se più giornate sono nello stesso posto, spunta «Scegli» su ognuna e dai il luogo a tutte in un colpo.</p>
+                    <p>Ogni scelta si può annullare subito dopo.</p>
+                {% endcall %}</h2>
+                <p class="piccolo tenue" id="lu-senza-sotto">Raggruppati per giornata.</p>
             </div>
-
-            <form class="lu-nuovo" id="lu-nuovo" hidden>
-                <input class="campo" type="text" name="nome" maxlength="120" placeholder="Nome del nuovo luogo" required aria-label="Nome del nuovo luogo">
-                <input class="campo" type="text" name="dentro" list="lu-tutti" placeholder="Dentro… (vuoto = in cima)" aria-label="Dentro quale luogo">
-                <button class="tasto-comando principale piccolo" type="submit">Aggiungi</button>
-                <button class="tasto-comando nudo piccolo" type="button" data-chiudi>Annulla</button>
-            </form>
-
-            <div class="lu-vista" data-vista-di="lista">
-                <div class="lu-intesta minuscolo tenue" aria-hidden="true">
-                    <span>Luogo</span><span>Quando</span><span>Scatti</span>
-                </div>
-                <div class="lu-elenco" id="lu-elenco" role="listbox" aria-label="I luoghi" tabindex="0"></div>
-                <p class="lu-vuoto piccolo tenue" id="lu-vuoto" hidden></p>
-            </div>
-            {% if albero %}
-            <div class="lu-vista mappa lu-mappa" data-vista-di="albero" hidden>
-                <div class="mappa-testa">{{ mappa_luoghi.testa("pl-") }}</div>
-                {{ mappa_luoghi.corpo("pl-", dati_dei_luoghi, nascosto=False) }}
-            </div>
-            {% else %}
-            <p class="lu-vista piccolo tenue" data-vista-di="albero" hidden>L'albero compare quando hai almeno un luogo.</p>
-            {% endif %}
-        </section>
-
-        <aside class="carta lu-scheda" id="lu-scheda" aria-live="polite">
-            <div class="lu-scheda-vuota" id="lu-scheda-vuota">
-                <span class="lu-scheda-segno">{{ icona('luoghi', 28) }}</span>
-                <p class="piccolo tenue">Clicca un luogo per vedere quando ci sei stato, le sue foto e cosa puoi farci.</p>
-            </div>
-            <div class="lu-scheda-piena" id="lu-scheda-piena" hidden>
-                <nav class="lu-catena minuscolo" id="lu-catena" aria-label="Dentro quali luoghi sta"></nav>
-                <div class="lu-scheda-titolo">
-                    <h2 id="lu-nome"></h2>
-                    <button class="tasto-comando nudo piccolo" type="button" data-azione="rinomina" title="Cambia nome">{{ icona('pennello', 14) }}</button>
-                </div>
-                <div class="lu-mosaico" id="lu-mosaico"></div>
-                <dl class="lu-fatti" id="lu-fatti"></dl>
-                <div class="lu-anni" id="lu-anni" aria-label="Scatti per anno"></div>
-                <div class="lu-dove" id="lu-dove"></div>
-                <div class="lu-figli" id="lu-figli"></div>
-                <div class="lu-unioni" id="lu-unioni" hidden></div>
-                <div class="lu-azioni">
-                    <a class="tasto-comando principale piccolo" id="lu-galleria" href="/">{{ icona('foto', 14) }} Guardali nella Galleria</a>
-                    <a class="tasto-comando piccolo" id="lu-mappa-tempo" href="/tempo" hidden>{{ icona('bussola', 14) }} Sulla mappa</a>
-                    <button class="tasto-comando piccolo" type="button" data-azione="dentro">{{ icona('piu', 14) }} Luogo qui dentro</button>
-                    <button class="tasto-comando nudo piccolo" type="button" data-azione="sposta">Sposta</button>
-                    <button class="tasto-comando nudo piccolo" type="button" data-azione="unisci">Unisci con…</button>
-                    <button class="tasto-comando nudo piccolo" type="button" data-azione="coordinate">Coordinate</button>
-                    <button class="tasto-comando nudo piccolo" type="button" data-azione="togli">{{ icona('cestino', 14) }} Togli</button>
-                </div>
-                <form class="lu-pannello" id="lu-pannello" hidden>
-                    <p class="piccolo" id="lu-pannello-testo"></p>
-                    <div class="lu-pannello-campi">
-                        <input class="campo" type="text" id="lu-pannello-campo" autocomplete="off" maxlength="160">
-                        <button class="tasto-comando principale piccolo" type="submit" id="lu-pannello-si">Fatto</button>
-                        <button class="tasto-comando nudo piccolo" type="button" data-chiudi>Annulla</button>
-                    </div>
-                    <p class="minuscolo tenue" id="lu-pannello-nota"></p>
-                </form>
-            </div>
-        </aside>
-    </div>
+        </div>
+        <form class="lu-insieme" id="lu-insieme" hidden>
+            <span class="lu-insieme-conto piccolo" id="lu-insieme-conto" aria-live="polite"></span>
+            <input class="campo" type="text" name="luogo" list="lu-tutti" autocomplete="off" placeholder="Il luogo per tutte" aria-label="Il luogo per tutte le giornate scelte">
+            <button class="tasto-comando principale piccolo" type="submit">Metti</button>
+            <button class="tasto-comando nudo piccolo" type="button" data-insieme-non-so>Non so dove</button>
+            <button class="tasto-comando nudo piccolo" type="button" data-insieme-lascia>Lascia</button>
+        </form>
+        <div class="lu-giornate" id="lu-giornate"></div>
+        <p class="piccolo tenue" id="lu-giornate-stato">Cerco gli scatti senza luogo…</p>
+        <button class="tasto-comando nudo piccolo" type="button" id="lu-altre-giornate" hidden>Mostra altre giornate</button>
+    </section>
 
     {% if dove_sono %}
     <details class="carta lu-dov-e" {% if dove_sono|length <= 6 %}open{% endif %}>
@@ -153,31 +97,46 @@
     </details>
     {% endif %}
 
-    <section class="carta lu-senza" id="lu-senza" aria-labelledby="lu-senza-titolo">
-        <div class="lu-senza-testa">
-            <div>
-                <h2 id="lu-senza-titolo">Scatti ancora senza luogo{% call spiega("Una giornata alla volta") %}
-                    <p>Gli scatti dello stesso giorno di solito sono fatti nello stesso posto.
-                    Qui li vedi raggruppati per giornata, dalla più recente.</p>
-                    <p>Se il GPS o gli scatti vicini nel tempo dicono dove sono stati fatti,
-                    te lo propongo: basta un clic. Altrimenti scegli tu il luogo, oppure «Non so dove».</p>
-                    <p>Cliccando una miniatura la togli dalla scelta: resta senza luogo e la sistemi dopo.</p>
-                    <p>Se più giornate sono nello stesso posto, spunta «Scegli» su ognuna e dai il luogo a tutte in un colpo.</p>
-                    <p>Ogni scelta si può annullare subito dopo.</p>
-                {% endcall %}</h2>
-                <p class="piccolo tenue" id="lu-senza-sotto">Raggruppati per giornata.</p>
+    <section class="carta ag-fascia lu-elenco-carta" aria-labelledby="lu-elenco-titolo">
+        <div class="ag-fascia-testa"><h2 id="lu-elenco-titolo">I tuoi luoghi <span class="tenue numeri" data-conto="luoghi">{{ conti.luoghi|numero }}</span></h2><span class="minuscolo tenue">clicca un luogo per aprire la sua pagina</span></div>
+        <div class="lu-barra">
+            <div class="campo-cerca lu-cerca">
+                <span class="segno">{{ icona('cerca', 15) }}</span>
+                <input id="lu-cerca" type="search" autocomplete="off" spellcheck="false" placeholder="Cerca un luogo" aria-label="Cerca un luogo">
             </div>
+            <select class="campo lu-ordine" id="lu-ordine" aria-label="In che ordine">
+                <option value="albero">Quelli in cima</option>
+                <option value="scatti">Più scatti</option>
+                <option value="nome">Nome, dalla A</option>
+                <option value="recenti">Ci sei stato da poco</option>
+                <option value="vecchi">Ci sei stato per primo</option>
+            </select>
+            <span class="segmenti" role="group" aria-label="Quali luoghi">
+                <button type="button" data-filtro="tutti" aria-pressed="true">Tutti</button>
+                <button type="button" data-filtro="senza-gps" aria-pressed="false">Senza coordinate</button>
+                <button type="button" data-filtro="vuoti" aria-pressed="false">Vuoti</button>
+            </span>
         </div>
-        <form class="lu-insieme" id="lu-insieme" hidden>
-            <span class="lu-insieme-conto piccolo" id="lu-insieme-conto" aria-live="polite"></span>
-            <input class="campo" type="text" name="luogo" list="lu-tutti" autocomplete="off" placeholder="Il luogo per tutte" aria-label="Il luogo per tutte le giornate scelte">
-            <button class="tasto-comando principale piccolo" type="submit">Metti</button>
-            <button class="tasto-comando nudo piccolo" type="button" data-insieme-non-so>Non so dove</button>
-            <button class="tasto-comando nudo piccolo" type="button" data-insieme-lascia>Lascia</button>
+
+        <form class="lu-nuovo" id="lu-nuovo" hidden>
+            <input class="campo" type="text" name="nome" maxlength="120" placeholder="Nome del nuovo luogo" required aria-label="Nome del nuovo luogo">
+            <input class="campo" type="text" name="dentro" list="lu-tutti" placeholder="Dentro… (vuoto = in cima)" aria-label="Dentro quale luogo">
+            <button class="tasto-comando principale piccolo" type="submit">Aggiungi</button>
+            <button class="tasto-comando nudo piccolo" type="button" data-chiudi>Annulla</button>
         </form>
-        <div class="lu-giornate" id="lu-giornate"></div>
-        <p class="piccolo tenue" id="lu-giornate-stato">Cerco gli scatti senza luogo…</p>
-        <button class="tasto-comando nudo piccolo" type="button" id="lu-altre-giornate" hidden>Mostra altre giornate</button>
+
+        <div class="lu-vista" data-vista-di="lista">
+            <div class="lu-tessere" id="lu-elenco" aria-label="I luoghi"></div>
+            <p class="lu-vuoto piccolo tenue" id="lu-vuoto" hidden></p>
+        </div>
+        {% if albero %}
+        <div class="lu-vista mappa lu-mappa" data-vista-di="albero" hidden>
+            <div class="mappa-testa">{{ mappa_luoghi.testa("pl-") }}</div>
+            {{ mappa_luoghi.corpo("pl-", dati_dei_luoghi, nascosto=False) }}
+        </div>
+        {% else %}
+        <p class="lu-vista piccolo tenue" data-vista-di="albero" hidden>L'albero compare quando hai almeno un luogo.</p>
+        {% endif %}
     </section>
 
     {% if cime %}
@@ -195,6 +154,7 @@
     {% endif %}
 
     <datalist id="lu-tutti"></datalist>
+    <template id="lu-segno-luogo">{{ icona('luoghi', 22) }}</template>
 </div>
 </main>
 </div>

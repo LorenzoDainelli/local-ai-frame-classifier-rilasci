@@ -28,6 +28,11 @@ dialog.finestra[open]::backdrop { animation: gsVelo var(--scena) var(--uscita) b
     100% { opacity: 1; translate: 0 0; scale: 1; }
 }
 @keyframes gsVelo { from { opacity: 0; } }
+dialog.finestra { transition: opacity var(--passo) var(--uscita), translate var(--passo) var(--uscita), overlay var(--passo) allow-discrete, display var(--passo) allow-discrete; }
+dialog.finestra:not([open]) { opacity: 0; translate: 0 8px; }
+dialog.finestra::backdrop { transition: opacity var(--passo) var(--uscita), overlay var(--passo) allow-discrete, display var(--passo) allow-discrete; }
+dialog.finestra:not([open])::backdrop { opacity: 0; }
+.campo.sbagliato { border-color: var(--male); box-shadow: 0 0 0 3px color-mix(in srgb, var(--male) 22%, transparent); }
 
 .tendina-dentro, .sd-uno-dentro, .ag-menu[open] > .ag-menu-dentro, .pannello { animation: gsComparsa calc(var(--scena) * 1.519) both; transform-origin: 0 0; }
 .tendina-dentro.a-destra, .sd-uno-dentro.a-destra, .ag-menu[open] > .ag-menu-dentro:not(.a-sinistra) { transform-origin: 100% 0; }
@@ -51,3 +56,7 @@ dialog.finestra[open]::backdrop { animation: gsVelo var(--scena) var(--uscita) b
 :target { scroll-margin-top: 24px; }
 .pagina :target { animation: gsBattito 1.6s var(--uscita); }
 @keyframes gsBattito { 0%, 25% { box-shadow: 0 0 0 3px var(--alone); } 100% { box-shadow: 0 0 0 3px transparent; } }
+
+:is(a.carta, button.carta, a.tessera, button.tessera, a.ag-tessera, button.ag-tessera, .fu-dev:is(a, button)) { transition: transform var(--gesto) var(--uscita), box-shadow var(--gesto) var(--uscita), border-color var(--gesto) var(--uscita); }
+:is(a.carta, button.carta, a.tessera, button.tessera, a.ag-tessera, button.ag-tessera, .fu-dev:is(a, button)):not([disabled]):hover { transform: translateY(-1px); box-shadow: var(--ombra-su); }
+:is(a.carta, button.carta, a.tessera, button.tessera, a.ag-tessera, button.ag-tessera, .fu-dev:is(a, button)):not([disabled]):active { transform: scale(.98); box-shadow: none; }

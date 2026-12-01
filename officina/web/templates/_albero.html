@@ -3,6 +3,8 @@
 <div class="mappa">
 
     <div class="mappa-testa">
+        <button class="torna-tondo" id="chiudi-albero" type="button" aria-label="Indietro" title="Indietro (Esc)">{{ icona('indietro', 17) }}</button>
+        <span class="torna-titolo"><span class="minuscolo tenue" id="albero-da">Indietro ›</span><b>Albero dei nodi</b></span>
         <span class="segmenti mappa-schede" role="tablist">
             <button id="scheda-cose" type="button" role="tab" aria-selected="true">{{ icona('albero', 14) }} Cose</button>
             <button id="scheda-persone" type="button" role="tab" aria-selected="false">{{ icona('persona', 14) }} Persone</button>
@@ -19,8 +21,7 @@
         <button class="tasto-comando nudo piccolo solo-cose" id="mostra-archiviati" type="button">mostra archiviati</button>
         <button class="tasto-comando nudo piccolo solo-cose" id="rimetti-a-fuoco" type="button">{{ icona('bersaglio', 14) }} Rimetti a fuoco</button>
         <button class="tasto-comando piccolo solo-cose" id="nuovo-nodo" type="button">{{ icona('piu', 14) }} Nuovo nodo <kbd>N</kbd></button>
-        <button class="tasto-comando nudo piccolo" id="chiudi-albero" type="button"
-                title="Richiudi la mappa e torna dov'eri">Chiudi <kbd>Esc</kbd></button>
+        <span class="minuscolo tenue torna-esc"><kbd>Esc</kbd> torna</span>
     </div>
 
     <div class="mappa-corpo" id="mappa-cose">

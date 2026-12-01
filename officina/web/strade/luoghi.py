@@ -16,6 +16,8 @@ from officina.web.strade import base
 
 strada = APIRouter()
 
+PERSONE_DA_MOSTRARE = 12
+
 
 @strada.get("/luoghi", response_class=HTMLResponse)
 def pagina_luoghi(richiesta: Request):
@@ -275,36 +277,84 @@ def api_albero_dei_luoghi():
 @strada.get("/api/luoghi/luogo/{posto_id}")
 def api_luogo(posto_id: int):
     with accesso.aperto().lettura() as connessione:
-        riga = _vivo(connessione, posto_id)
-        numeri = posti.numeri_del_ramo(connessione, posto_id)
-        propri = uno(connessione,
-                     "SELECT count(*) AS q FROM posti_negli_scatti n "
-                     "JOIN scatti s ON s.id = n.scatto_id "
-                     "WHERE s.fuori_archivio = 0 AND n.posto_id = ?", posto_id)
-        figli = [{"id": r["id"], "nome": r["nome"]} for r in tutti(
-            connessione,
-            "SELECT id, nome FROM posti WHERE genitore_id = ? AND stato = 'attivo' "
-            "ORDER BY nome COLLATE NOCASE", posto_id)]
-        catena = [{"id": x, "nome": posti.per_id(connessione, x)["nome"]}
-                  for x in reversed(posti.antenati(connessione, posto_id))]
-        return {
-            "posto_id": posto_id,
-            "nome": riga["nome"],
-            "percorso": posti.percorso_del_padre(connessione, posto_id),
-            "scatti": numeri["scatti"],
-            "propri": propri["q"] if propri else 0,
-            "figli_sotto": len(numeri["ramo"]) - 1,
-            "coordinate": posti.coordinate(connessione, posto_id),
-            "corsia": _corsia(connessione, posto_id),
-            "ultimi": numeri["ultimi"],
-            "dal": numeri["dal"],
-            "al": numeri["al"],
-            "anni": numeri["anni"],
-            "figli": figli,
-            "catena": catena,
-            "stanza": _la_stanza(connessione, posto_id),
-            "unioni": mosse_dei_luoghi.unioni_qui(connessione, posto_id),
-        }
+        return _scheda(connessione, posto_id)
+
+
+@strada.get("/luoghi/{posto_id}", response_class=HTMLResponse)
+def pagina_luogo(richiesta: Request, posto_id: int):
+    from officina.corpi import fascicolo
+    from officina.modello import persone, scatti
+
+    with accesso.aperto().lettura() as connessione:
+        riga = posti.per_id(connessione, posto_id)
+        if riga is None or riga["stato"] != "attivo":
+            return RedirectResponse("/luoghi", status_code=303)
+        scheda = _scheda(connessione, posto_id)
+        filtro = scatti.Filtro(luogo=posto_id)
+        numeri = fascicolo.riassunto_del_filtro(connessione, filtro)
+        conti = scatti.conteggi_delle_persone(connessione, filtro)
+        chi = []
+        for voce in persone.elenco(connessione):
+            if conti.get(voce["id"]):
+                copertina = persone.copertina(connessione, voce["id"])
+                chi.append({"id": voce["id"], "nome": voce["nome"], "volte": conti[voce["id"]],
+                            "volto_id": copertina["id"] if copertina else None})
+        chi.sort(key=lambda voce: (-voce["volte"], voce["id"]))
+        elenco = posti.riepilogo(connessione)
+    figli = [voce for voce in elenco if voce["genitore"] == posto_id]
+
+    def in_galleria(anno=None, persona=None, nodo=None):
+        return vista.indirizzo(scatti.Filtro(
+            luogo=posto_id, persone=[persona] if persona else [],
+            nodi_e=[nodo] if nodo else [],
+            dal=f"{anno}-01-01" if anno else None, al=f"{anno}-12-31" if anno else None))
+
+    return base.pagine.TemplateResponse(richiesta, "luogo.html", {
+        **base.comune(richiesta, "luoghi"),
+        "luogo": scheda,
+        "numeri": numeri,
+        "chi": chi[:PERSONE_DA_MOSTRARE],
+        "figli": figli,
+        "in_galleria": in_galleria,
+        "dati_del_luogo": vista.json_per_la_pagina({
+            "luogo": {k: scheda[k] for k in ("posto_id", "nome", "coordinate", "unioni")}
+            | {"genitore": riga["genitore_id"], "figli": len(scheda["figli"])},
+            "luoghi": [{k: voce[k] for k in ("id", "nome", "percorso", "genitore")} for voce in elenco],
+        }),
+    })
+
+
+def _scheda(connessione, posto_id: int) -> dict:
+    riga = _vivo(connessione, posto_id)
+    numeri = posti.numeri_del_ramo(connessione, posto_id)
+    propri = uno(connessione,
+                 "SELECT count(*) AS q FROM posti_negli_scatti n "
+                 "JOIN scatti s ON s.id = n.scatto_id "
+                 "WHERE s.fuori_archivio = 0 AND n.posto_id = ?", posto_id)
+    figli = [{"id": r["id"], "nome": r["nome"]} for r in tutti(
+        connessione,
+        "SELECT id, nome FROM posti WHERE genitore_id = ? AND stato = 'attivo' "
+        "ORDER BY nome COLLATE NOCASE", posto_id)]
+    catena = [{"id": x, "nome": posti.per_id(connessione, x)["nome"]}
+              for x in reversed(posti.antenati(connessione, posto_id))]
+    return {
+        "posto_id": posto_id,
+        "nome": riga["nome"],
+        "percorso": posti.percorso_del_padre(connessione, posto_id),
+        "scatti": numeri["scatti"],
+        "propri": propri["q"] if propri else 0,
+        "figli_sotto": len(numeri["ramo"]) - 1,
+        "coordinate": posti.coordinate(connessione, posto_id),
+        "corsia": _corsia(connessione, posto_id),
+        "ultimi": numeri["ultimi"],
+        "dal": numeri["dal"],
+        "al": numeri["al"],
+        "anni": numeri["anni"],
+        "figli": figli,
+        "catena": catena,
+        "stanza": _la_stanza(connessione, posto_id),
+        "unioni": mosse_dei_luoghi.unioni_qui(connessione, posto_id),
+    }
 
 
 def _la_stanza(connessione, posto_id: int) -> dict:

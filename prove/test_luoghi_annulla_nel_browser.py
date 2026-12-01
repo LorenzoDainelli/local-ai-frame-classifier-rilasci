@@ -14,20 +14,20 @@ def _dove(archivio, scatto):
 
 
 def _unisci_bagno_in_cucina(pagina, p):
-    pagina.locator(f'.lu-riga[data-id="{p["bagno"]}"]').click()
-    pagina.wait_for_function("() => document.querySelector('#lu-nome').textContent === 'Bagno'")
+    pagina.goto(f"http://prova/luoghi/{p['bagno']}")
+    pagina.wait_for_function("() => document.querySelector('#lg-nome').textContent === 'Bagno'")
     pagina.locator('[data-azione="unisci"]').click()
     pagina.fill("#lu-pannello-campo", "Paese finto › Casa finta › Piano terra › Cucina")
     pagina.locator("#lu-pannello-si").click()
     pagina.wait_for_function("() => document.querySelector('#lu-pannello-si').textContent === 'Sì, unisci'")
     assert "annullare" in pagina.locator("#lu-pannello-testo").inner_text()
-    pagina.locator("#lu-pannello-si").click()
-    pagina.wait_for_function("() => document.querySelector('#lu-nome').textContent === 'Cucina'")
-    assert pagina.locator(f'.lu-riga[data-id="{p["bagno"]}"]').count() == 0
+    with pagina.expect_navigation():
+        pagina.locator("#lu-pannello-si").click()
+    pagina.wait_for_function("() => document.querySelector('#lg-nome').textContent === 'Cucina'")
 
 
 @pytest.mark.parametrize("misura", [(1920, 1080), (1440, 900)])
-def test_unione_annullata_subito_e_dalla_scheda(archivio_pieno, misura):
+def test_unione_annullata_subito_e_dalla_pagina(archivio_pieno, misura):
     p = prepara(archivio_pieno)
     archivio_pieno.connessione.execute(
         "INSERT OR IGNORE INTO posti_negli_scatti (scatto_id, posto_id, messo_il) "
@@ -35,26 +35,23 @@ def test_unione_annullata_subito_e_dalla_scheda(archivio_pieno, misura):
     archivio_pieno.connessione.commit()
     gestore, browser, pagina, errori = apri(archivio_pieno, *misura)
     try:
-        pagina.goto("http://prova/luoghi")
-        pagina.wait_for_selector(f'.lu-riga[data-id="{p["bagno"]}"]')
-
         _unisci_bagno_in_cucina(pagina, p)
         annulla = pagina.locator("#lu-esito [data-annulla]")
         annulla.wait_for()
-        assert pagina.locator("#lu-unioni .lu-unione").count() == 1
-        assert "Bagno" in pagina.locator("#lu-unioni").inner_text()
-        annulla.click()
-        pagina.wait_for_selector(f'.lu-riga[data-id="{p["bagno"]}"]')
+        assert pagina.locator("#lg-unioni .lg-unione").count() == 1
+        assert "Bagno" in pagina.locator("#lg-unioni").inner_text()
+        with pagina.expect_navigation():
+            annulla.click()
+        pagina.wait_for_function("() => document.querySelector('#lg-nome').textContent === 'Bagno'")
         pagina.wait_for_function("() => document.querySelector('#lu-esito').textContent.includes('tornat')")
-        pagina.wait_for_function("() => document.querySelector('#lu-nome').textContent === 'Bagno'")
 
         _unisci_bagno_in_cucina(pagina, p)
-        tasto = pagina.locator("#lu-unioni [data-annulla-unione]")
+        tasto = pagina.locator("#lg-unioni [data-annulla-unione]")
         tasto.click()
         assert tasto.inner_text() == "Sì, annulla l'unione"
-        assert pagina.locator(f'.lu-riga[data-id="{p["bagno"]}"]').count() == 0
-        tasto.click()
-        pagina.wait_for_selector(f'.lu-riga[data-id="{p["bagno"]}"]')
+        with pagina.expect_navigation():
+            tasto.click()
+        pagina.wait_for_function("() => document.querySelector('#lg-nome').textContent === 'Bagno'")
         assert pagina.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         assert not errori, errori
     finally:

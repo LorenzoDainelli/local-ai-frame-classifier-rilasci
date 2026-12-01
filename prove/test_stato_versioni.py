@@ -20,7 +20,7 @@ def cliente(archivio_misurabile):
 
 
 SEGNI = {
-    "A": ('data-linguetta="panoramica"', 'class="st-carte"', "Da sistemare"),
+    "A": ('data-linguetta="albero"', 'class="st-tessere"', 'id="st-nodi-tutti"'),
     "B": ('class="st-b-lettera"', "Per chi vuole i numeri", "Il tuo archivio"),
     "C": ('class="st-c-griglia"', "<dialog", "Tutti i nodi"),
 }

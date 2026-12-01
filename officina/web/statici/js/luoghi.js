@@ -1,23 +1,18 @@
 import { chiedi, leggiDatiIncorporati, manda, mandaModulo, numeroAParole, quandoSiFerma, scattiAParole, siStaScrivendo } from "/statici/js/comune.js";
+import { $, SEPARATORE, avvisa, comeTornato, crea, esitoArrivato, giornoAParole, indiceDeiLuoghi, nomeCompleto, periodoBreve, semplice } from "/statici/js/luoghi_comune.js";
 
-const $ = (id) => document.getElementById(id);
+const vecchio = /^#luogo-(\d+)$/.exec(window.location.hash || "");
+if (vecchio) window.location.replace(`/luoghi/${vecchio[1]}`);
+
 const CHIAVE_VISTA = "officina.luoghi.vista";
 const CHIAVE_ORDINE = "officina.luoghi.ordine";
-const CHIAVE_CHIUSI = "officina.luoghi.chiusi";
-const MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio",
-    "agosto", "settembre", "ottobre", "novembre", "dicembre"];
-const SEPARATORE = " › ";
 
 const iniziali = leggiDatiIncorporati("lu-dati") || {};
 let luoghi = iniziali.luoghi || [];
 let perId = new Map();
-let perPercorso = new Map();
-let scelto = null;
+let luogoScritto = () => undefined;
 let filtro = "tutti";
 let ordine = leggi(CHIAVE_ORDINE, "albero");
-let chiusi = new Set(JSON.parse(leggi(CHIAVE_CHIUSI, "[]")).map(Number));
-let azioneAperta = null;
-let richiestaScheda = null;
 
 function leggi(chiave, predefinito) {
     try { return window.localStorage.getItem(chiave) || predefinito; } catch (errore) { return predefinito; }
@@ -27,70 +22,12 @@ function scrivi(chiave, valore) {
     try { window.localStorage.setItem(chiave, valore); } catch (errore) {  }
 }
 
-function nomeCompleto(voce) {
-    return voce.percorso ? `${voce.percorso}${SEPARATORE}${voce.nome}` : voce.nome;
-}
-
-function semplice(testo) {
-    return String(testo || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLocaleLowerCase("it-IT");
-}
-
-function giornoAParole(giorno, conIlNome = false) {
-    if (!giorno) return "";
-    const [anno, mese, di] = giorno.split("-").map(Number);
-    if (!anno || !mese || !di) return giorno;
-    if (conIlNome) {
-        const data = new Date(anno, mese - 1, di);
-        const nome = data.toLocaleDateString("it-IT", { weekday: "long" });
-        return `${nome} ${di} ${MESI[mese - 1]} ${anno}`;
-    }
-    return `${di} ${MESI[mese - 1]} ${anno}`;
-}
-
-function periodoBreve(voce) {
-    if (!voce.dal) return "";
-    const da = voce.dal.slice(0, 4);
-    const a = voce.al ? voce.al.slice(0, 4) : da;
-    return da === a ? da : `${da} – ${a}`;
-}
-
-function crea(tag, classe, testo) {
-    const elemento = document.createElement(tag);
-    if (classe) elemento.className = classe;
-    if (testo !== undefined && testo !== null) elemento.textContent = testo;
-    return elemento;
-}
-
-function avvisa(testo, male = false, mossa = null) {
-    const esito = $("lu-esito");
-    esito.replaceChildren(crea("span", "", testo));
-    if (mossa) {
-        const tasto = crea("button", "tasto-comando nudo piccolo lu-annulla", "Annulla");
-        tasto.type = "button";
-        tasto.dataset.annulla = String(mossa);
-        esito.append(tasto);
-    }
-    esito.classList.toggle("male", male);
-    esito.hidden = !testo;
-    clearTimeout(avvisa.timer);
-    if (testo) avvisa.timer = setTimeout(() => { esito.hidden = true; }, mossa ? 20000 : (male ? 9000 : 5000));
-}
-
-function comeTornato(esito) {
-    const parti = [esito.rimessi ? `${scattiAParole(esito.rimessi)} ${esito.rimessi === 1 ? "è tornato" : "sono tornati"} com'erano.` : "Annullato."];
-    if (esito.rimasti) {
-        parti.push(`${scattiAParole(esito.rimasti)} nel frattempo ${esito.rimasti === 1 ? "è stato cambiato" : "sono stati cambiati"}: ${esito.rimasti === 1 ? "resta" : "restano"} dove li hai messi.`);
-    }
-    return parti.join(" ");
-}
-
 async function annulla(mossa, tasto) {
     if (tasto) tasto.disabled = true;
     try {
         const esito = await mandaModulo("/api/luoghi/annulla", { mossa });
         avvisa(comeTornato(esito));
-        const torna = esito.genere === "unione" && esito.da_id ? esito.da_id : scelto;
-        await ricarica(torna);
+        await ricarica();
         caricaLeGiornate(false);
     } catch (errore) {
         avvisa(errore.message || "Non sono riuscito ad annullare.", true);
@@ -104,26 +41,7 @@ $("lu-esito").addEventListener("click", (evento) => {
 });
 
 function indicizza() {
-    perId = new Map(luoghi.map((voce) => [voce.id, voce]));
-    perPercorso = new Map();
-    const elenco = $("lu-tutti");
-    elenco.replaceChildren();
-    for (const voce of luoghi) {
-        const completo = nomeCompleto(voce);
-        perPercorso.set(semplice(completo), voce.id);
-        if (!perPercorso.has(semplice(voce.nome))) perPercorso.set(semplice(voce.nome), voce.id);
-        const scelta = document.createElement("option");
-        scelta.value = completo;
-        elenco.append(scelta);
-    }
-}
-
-function luogoScritto(testo) {
-    const pulito = semplice(String(testo || "").trim());
-    if (!pulito) return null;
-    if (perPercorso.has(pulito)) return perPercorso.get(pulito);
-    const simili = luoghi.filter((voce) => semplice(voce.nome) === pulito);
-    return simili.length === 1 ? simili[0].id : undefined;
+    ({ perId, luogoScritto } = indiceDeiLuoghi(luoghi));
 }
 
 function aggiornaIConti(conti) {
@@ -132,17 +50,6 @@ function aggiornaIConti(conti) {
         const valore = conti[elemento.dataset.conto];
         if (valore !== undefined) elemento.textContent = numeroAParole(valore);
     }
-}
-
-function nascostoDaUnPadre(voce) {
-    let padre = voce.genitore;
-    const visti = new Set();
-    while (padre !== null && padre !== undefined && !visti.has(padre)) {
-        if (chiusi.has(padre)) return true;
-        visti.add(padre);
-        padre = perId.get(padre)?.genitore ?? null;
-    }
-    return false;
 }
 
 function passaIlFiltro(voce) {
@@ -157,8 +64,9 @@ function daMostrare() {
     let elenco = luoghi.filter((voce) => passaIlFiltro(voce)
         && parole.every((parola) => semplice(nomeCompleto(voce)).includes(parola)));
     const piatto = cerca || filtro !== "tutti" || ordine !== "albero";
-    if (!piatto) return { elenco: elenco.filter((voce) => !nascostoDaUnPadre(voce)), piatto };
+    if (!piatto) return { elenco: elenco.filter((voce) => voce.genitore === null || voce.genitore === undefined), piatto };
     const confronti = {
+        albero: (a, b) => nomeCompleto(a).localeCompare(nomeCompleto(b), "it"),
         scatti: (a, b) => b.scatti - a.scatti || a.nome.localeCompare(b.nome, "it"),
         nome: (a, b) => a.nome.localeCompare(b.nome, "it") || a.percorso.localeCompare(b.percorso, "it"),
         recenti: (a, b) => (b.al || "").localeCompare(a.al || "") || b.scatti - a.scatti,
@@ -168,60 +76,44 @@ function daMostrare() {
     return { elenco, piatto };
 }
 
-function riga(voce, piatto) {
-    const bottone = crea("div", "lu-riga");
-    bottone.setAttribute("role", "option");
-    bottone.dataset.id = String(voce.id);
-    bottone.setAttribute("aria-selected", voce.id === scelto ? "true" : "false");
-    bottone.style.setProperty("--prof", piatto ? 0 : voce.profondita);
-    const freccia = crea("button", "lu-freccia");
-    freccia.type = "button";
-    if (!piatto && voce.figli) {
-        const chiuso = chiusi.has(voce.id);
-        freccia.setAttribute("aria-label", chiuso ? `Apri ${voce.nome}` : `Chiudi ${voce.nome}`);
-        freccia.setAttribute("aria-expanded", chiuso ? "false" : "true");
-        freccia.dataset.apriChiudi = String(voce.id);
-    } else {
-        freccia.disabled = true;
-        freccia.setAttribute("aria-hidden", "true");
-        freccia.classList.add("vuota");
-    }
-    const copertina = crea("span", "lu-copertina");
+function tessera(voce, piatto) {
+    const scheda = crea("a", "lu-tessera");
+    scheda.href = `/luoghi/${Number(voce.id)}`;
+    scheda.dataset.id = String(voce.id);
+    const foto = crea("span", "lu-tessera-foto");
     if (voce.copertina) {
-        const foto = document.createElement("img");
-        foto.src = `/miniatura/${Number(voce.copertina)}`;
-        foto.alt = "";
-        foto.loading = "lazy";
-        foto.decoding = "async";
-        copertina.append(foto);
-    }
-    const nomi = crea("span", "lu-nomi");
-    nomi.append(crea("b", "", voce.nome));
-    if (piatto && voce.percorso) nomi.append(crea("span", "minuscolo tenue", voce.percorso));
-    else if (voce.figli) nomi.append(crea("span", "minuscolo tenue", `${voce.figli} ${voce.figli === 1 ? "luogo" : "luoghi"} dentro`));
-    const quando = crea("span", "lu-quando minuscolo tenue numeri", periodoBreve(voce));
-    const dove = crea("span", "lu-gps bollino");
-    if (!voce.coordinate) {
-        dove.classList.add("attenzione");
-        dove.title = "Senza coordinate";
-    } else if (voce.coordinate.da === "padre") {
-        dove.title = `Usa le coordinate di ${voce.coordinate.padre}`;
+        const immagine = document.createElement("img");
+        immagine.src = `/miniatura/${Number(voce.copertina)}`;
+        immagine.alt = "";
+        immagine.loading = "lazy";
+        immagine.decoding = "async";
+        foto.append(immagine);
     } else {
-        dove.classList.add("bene");
-        dove.title = "Ha le sue coordinate";
+        foto.append(document.getElementById("lu-segno-luogo").content.cloneNode(true));
     }
-    const quanti = crea("span", "lu-quanti numeri", numeroAParole(voce.scatti));
-    if (!voce.scatti) quanti.classList.add("tenue");
-    bottone.append(freccia, copertina, nomi, quando, dove, quanti);
-    return bottone;
+    const testo = crea("span", "lu-tessera-testo");
+    testo.append(crea("b", "", voce.nome));
+    if (piatto && voce.percorso) testo.append(crea("span", "minuscolo tenue", voce.percorso));
+    else if (voce.figli) testo.append(crea("span", "minuscolo tenue", `${voce.figli} ${voce.figli === 1 ? "luogo" : "luoghi"} dentro`));
+    const conti = crea("span", "lu-tessera-conti minuscolo tenue");
+    conti.append(crea("span", voce.scatti ? "numeri" : "numeri tenue", `${numeroAParole(voce.scatti)} ${voce.scatti === 1 ? "scatto" : "scatti"}`));
+    const quando = periodoBreve(voce);
+    if (quando) conti.append(crea("span", "numeri", quando));
+    if (!voce.coordinate) {
+        const senza = crea("span", "bollino attenzione lu-gps", "senza GPS");
+        senza.title = "Senza coordinate";
+        conti.append(senza);
+    }
+    testo.append(conti);
+    scheda.append(foto, testo);
+    return scheda;
 }
 
 function disegnaLElenco() {
     const { elenco, piatto } = daMostrare();
-    const contenitore = $("lu-elenco");
     const frammento = document.createDocumentFragment();
-    for (const voce of elenco) frammento.append(riga(voce, piatto));
-    contenitore.replaceChildren(frammento);
+    for (const voce of elenco) frammento.append(tessera(voce, piatto));
+    $("lu-elenco").replaceChildren(frammento);
     const vuoto = $("lu-vuoto");
     if (!luoghi.length) {
         vuoto.textContent = "Nessun luogo, ancora. Premi «Nuovo luogo» per cominciare, oppure trasforma un albero che hai già.";
@@ -233,310 +125,7 @@ function disegnaLElenco() {
     vuoto.hidden = elenco.length > 0;
 }
 
-function mostraNellElenco(id) {
-    const elenco = $("lu-elenco");
-    const riga = elenco.querySelector(`.lu-riga[data-id="${id}"]`);
-    if (!riga) return;
-    const sopra = riga.offsetTop;
-    if (sopra < elenco.scrollTop) elenco.scrollTop = sopra - 4;
-    else if (sopra + riga.offsetHeight > elenco.scrollTop + elenco.clientHeight) {
-        elenco.scrollTop = sopra + riga.offsetHeight - elenco.clientHeight + 4;
-    }
-}
-
-function scegli(id, scorri = false) {
-    if (!perId.has(id)) return;
-    scelto = id;
-    for (const elemento of $("lu-elenco").querySelectorAll(".lu-riga")) {
-        elemento.setAttribute("aria-selected", Number(elemento.dataset.id) === id ? "true" : "false");
-    }
-    if (scorri) mostraNellElenco(id);
-    try { history.replaceState(null, "", `#luogo-${id}`); } catch (errore) {  }
-    chiudiLAzione();
-    caricaLaScheda(id);
-}
-
-async function caricaLaScheda(id) {
-    const voce = perId.get(id);
-    $("lu-scheda-vuota").hidden = true;
-    $("lu-scheda-piena").hidden = false;
-    $("lu-nome").textContent = voce.nome;
-    if (richiestaScheda) richiestaScheda.abort();
-    const questa = new AbortController();
-    richiestaScheda = questa;
-    let dati;
-    try {
-        dati = await chiedi(`/api/luoghi/luogo/${id}`, { signal: questa.signal });
-    } catch (errore) {
-        if (errore.name === "AbortError") return;
-        avvisa(errore.message, true);
-        return;
-    }
-    if (richiestaScheda !== questa) return;
-    richiestaScheda = null;
-    disegnaLaScheda(voce, dati);
-}
-
-function disegnaLaScheda(voce, dati) {
-    const catena = $("lu-catena");
-    catena.replaceChildren();
-    for (const antenato of dati.catena || []) {
-        const salto = crea("button", "lu-salto", antenato.nome);
-        salto.type = "button";
-        salto.dataset.vai = String(antenato.id);
-        catena.append(salto, crea("span", "tenue", SEPARATORE.trim()));
-    }
-    if (!(dati.catena || []).length) catena.append(crea("span", "tenue", "In cima all'albero"));
-    $("lu-nome").textContent = dati.nome;
-
-    const mosaico = $("lu-mosaico");
-    mosaico.replaceChildren();
-    for (const foto of (dati.ultimi || []).slice(0, 6)) {
-        const collegamento = document.createElement("a");
-        collegamento.href = `/scatto/${Number(foto.scatto_id)}?luogo=${voce.id}`;
-        const immagine = document.createElement("img");
-        immagine.src = `/miniatura/${Number(foto.file_id)}`;
-        immagine.alt = "";
-        immagine.loading = "lazy";
-        collegamento.append(immagine);
-        mosaico.append(collegamento);
-    }
-    mosaico.hidden = !mosaico.children.length;
-
-    const fatti = $("lu-fatti");
-    fatti.replaceChildren();
-    const fatto = (titolo, valore) => {
-        const gruppo = crea("div", "");
-        gruppo.append(crea("dt", "minuscolo tenue", titolo), crea("dd", "numeri", valore));
-        fatti.append(gruppo);
-    };
-    fatto("Scatti", numeroAParole(dati.scatti));
-    if (dati.figli_sotto) fatto("Messi proprio qui", numeroAParole(dati.propri));
-    fatto("Luoghi dentro", numeroAParole(dati.figli_sotto));
-    if (dati.dal) {
-        fatto(dati.dal === dati.al ? "Ci sei stato" : "La prima volta", giornoAParole(dati.dal));
-        if (dati.al && dati.al !== dati.dal) fatto("L'ultima volta", giornoAParole(dati.al));
-    }
-
-    const anni = $("lu-anni");
-    anni.replaceChildren();
-    const elencoAnni = dati.anni || [];
-    if (elencoAnni.length > 1) {
-        const primo = Number(elencoAnni[0].anno);
-        const ultimo = Number(elencoAnni[elencoAnni.length - 1].anno);
-        const perAnno = new Map(elencoAnni.map((a) => [Number(a.anno), a.quanti]));
-        const massimo = Math.max(...elencoAnni.map((a) => a.quanti));
-        const colonne = crea("div", "lu-anni-barre");
-        for (let anno = primo; anno <= ultimo; anno++) {
-            const quanti = perAnno.get(anno) || 0;
-            const colonna = document.createElement("a");
-            colonna.className = "lu-anno";
-            colonna.href = `/?luogo=${voce.id}&dal=${anno}-01-01&al=${anno}-12-31`;
-            colonna.title = `${anno}: ${scattiAParole(quanti)}`;
-            colonna.setAttribute("aria-label", colonna.title);
-            const barra = crea("span", quanti ? "" : "zero");
-            barra.style.height = `${quanti ? Math.max(8, Math.round((quanti / massimo) * 100)) : 4}%`;
-            colonna.append(barra);
-            colonne.append(colonna);
-        }
-        const larghezza = `min(100%, ${(ultimo - primo + 1) * 30}px)`;
-        colonne.style.width = larghezza;
-        const righello = crea("div", "lu-anni-righello minuscolo tenue numeri");
-        righello.style.width = larghezza;
-        anni.append(colonne, righello);
-        anni.lastChild.append(crea("span", "", String(primo)), crea("span", "", String(ultimo)));
-    }
-    anni.hidden = !anni.children.length;
-
-    const dove = $("lu-dove");
-    dove.replaceChildren();
-    const coordinate = dati.coordinate;
-    const sullaMappa = $("lu-mappa-tempo");
-    if (coordinate) {
-        const testo = `${coordinate.latitudine.toFixed(5)}, ${coordinate.longitudine.toFixed(5)}`;
-        const origine = {
-            foto: `prese dal GPS delle sue foto${coordinate.raggio_metri ? `, in un raggio di ${numeroAParole(Math.round(coordinate.raggio_metri))} m` : ""}`,
-            a_mano: "scritte da te",
-            scatto: "prese da una foto",
-            padre: `quelle di ${coordinate.padre}`,
-        }[coordinate.da] || "";
-        const pallino = crea("span", `bollino ${coordinate.da === "padre" ? "" : "bene"}`, testo);
-        dove.append(pallino, crea("span", "minuscolo tenue", origine));
-        sullaMappa.href = `/tempo?posto=${coordinate.da === "padre" ? "" : voce.id}`;
-        sullaMappa.hidden = coordinate.da === "padre";
-    } else {
-        dove.append(crea("span", "bollino attenzione", "Non so dov'è"),
-            crea("span", "minuscolo tenue", "Dagli le coordinate, o metti qui qualche foto col GPS."));
-        sullaMappa.hidden = true;
-    }
-
-    const figli = $("lu-figli");
-    figli.replaceChildren();
-    if ((dati.figli || []).length) {
-        figli.append(crea("span", "minuscolo tenue", "Dentro:"));
-        for (const figlio of dati.figli) {
-            const salto = crea("button", "lu-salto", figlio.nome);
-            salto.type = "button";
-            salto.dataset.vai = String(figlio.id);
-            figli.append(salto);
-        }
-    }
-    figli.hidden = !figli.children.length;
-
-    const unioni = $("lu-unioni");
-    unioni.replaceChildren();
-    if ((dati.unioni || []).length) {
-        unioni.append(crea("span", "minuscolo tenue", "Unioni fatte qui:"));
-        for (const unione of dati.unioni) {
-            const riga = crea("div", "lu-unione");
-            const quando = unione.fatta_il ? giornoAParole(unione.fatta_il.slice(0, 10)) : "";
-            const testo = crea("span", "lu-unione-testo");
-            testo.append(crea("span", "piccolo", `«${unione.da || "un luogo"}»`),
-                crea("span", "minuscolo tenue", [quando, unione.scatti ? scattiAParole(unione.scatti) : ""].filter(Boolean).join(" · ")));
-            const tasto = crea("button", "tasto-comando nudo piccolo", "Annulla");
-            tasto.type = "button";
-            tasto.dataset.annullaUnione = String(unione.id);
-            tasto.title = `Rimette «${unione.da || "il luogo"}» e i suoi scatti com'erano prima dell'unione`;
-            riga.append(testo, tasto);
-            unioni.append(riga);
-        }
-    }
-    unioni.hidden = !unioni.children.length;
-    $("lu-galleria").href = `/?luogo=${voce.id}`;
-    $("lu-galleria").classList.toggle("disattivo", !dati.scatti);
-}
-
-const AZIONI = {
-    rinomina: {
-        testo: (voce) => `Nuovo nome per «${voce.nome}»`,
-        valore: (voce) => voce.nome,
-        bottone: "Cambia nome",
-        fai: async (voce, scritto) => {
-            await mandaModulo("/api/luoghi/rinomina", { nodo_id: voce.id, nome: scritto });
-            return `Ora si chiama «${scritto.trim()}».`;
-        },
-    },
-    dentro: {
-        testo: (voce) => `Nome del luogo dentro «${voce.nome}»`,
-        segnaposto: "Per esempio Cucina",
-        bottone: "Aggiungi",
-        fai: async (voce, scritto) => {
-            const nuovo = await mandaModulo("/api/luoghi/crea", { nome: scritto, genitore_id: voce.id });
-            return { testo: `Aggiunto «${nuovo.nome}».`, vai: nuovo.nodo_id };
-        },
-    },
-    sposta: {
-        testo: (voce) => `Dove metto «${voce.nome}»? Con tutto quello che c'è dentro.`,
-        segnaposto: "Scrivi il luogo che lo contiene, vuoto = in cima",
-        lista: true,
-        bottone: "Sposta",
-        fai: async (voce, scritto) => {
-            const verso = scritto.trim() ? luogoScritto(scritto) : null;
-            if (verso === undefined) throw new Error("Non trovo questo luogo: sceglilo dall'elenco che compare mentre scrivi.");
-            await mandaModulo("/api/luoghi/sposta", { nodo_id: voce.id, come: verso ? "figlio" : "radice", destinazione: verso || "" });
-            return verso ? `Ora sta dentro «${perId.get(verso).nome}».` : "Ora sta in cima all'albero.";
-        },
-    },
-    unisci: {
-        testo: (voce) => `Con quale luogo unisco «${voce.nome}»? Le sue foto e i luoghi dentro passano a quello, e «${voce.nome}» va nel cestino.`,
-        segnaposto: "Il luogo che resta",
-        lista: true,
-        bottone: "Unisci",
-        conferma: true,
-        fai: async (voce, scritto) => {
-            const verso = luogoScritto(scritto);
-            if (!verso) throw new Error("Non trovo questo luogo: sceglilo dall'elenco che compare mentre scrivi.");
-            const esito = await mandaModulo("/api/luoghi/unisci", { da: voce.id, verso });
-            return { testo: `Fatto: ${scattiAParole(esito.scatti)} ora stanno in «${esito.percorso}».`, vai: verso, mossa: esito.mossa };
-        },
-    },
-    coordinate: {
-        testo: (voce) => `Le coordinate di «${voce.nome}», come le trovi su una mappa`,
-        segnaposto: "43.77, 11.25",
-        valore: (voce) => (voce.coordinate && voce.coordinate.da !== "padre"
-            ? `${voce.coordinate.latitudine.toFixed(6)}, ${voce.coordinate.longitudine.toFixed(6)}` : ""),
-        nota: "Due numeri separati da una virgola: prima la latitudine, poi la longitudine.",
-        bottone: "Salva",
-        fai: async (voce, scritto) => {
-            await mandaModulo("/api/luoghi/coordinate", { nodo_id: voce.id, coordinate: scritto });
-            return "Coordinate salvate.";
-        },
-    },
-    togli: {
-        testo: (voce) => (voce.figli
-            ? `Tolgo «${voce.nome}» e i ${voce.figli === 1 ? "luogo" : "luoghi"} dentro? Gli scatti restano, senza questo luogo.`
-            : `Tolgo «${voce.nome}»? Gli scatti restano, senza questo luogo.`),
-        senzaCampo: true,
-        bottone: "Sì, togli",
-        fai: async (voce) => {
-            await mandaModulo("/api/luoghi/cestina", { nodo_id: voce.id });
-            return { testo: `«${voce.nome}» è nel cestino dell'albero.`, vai: voce.genitore };
-        },
-    },
-};
-
-function apriLAzione(nome) {
-    const voce = perId.get(scelto);
-    const azione = AZIONI[nome];
-    if (!voce || !azione) return;
-    azioneAperta = { nome, confermata: false };
-    const pannello = $("lu-pannello");
-    const campo = $("lu-pannello-campo");
-    $("lu-pannello-testo").textContent = azione.testo(voce);
-    $("lu-pannello-nota").textContent = azione.nota || "";
-    $("lu-pannello-nota").hidden = !azione.nota;
-    $("lu-pannello-si").textContent = azione.bottone;
-    $("lu-pannello-si").classList.toggle("pericolo", nome === "togli");
-    campo.hidden = Boolean(azione.senzaCampo);
-    campo.required = !azione.senzaCampo && nome !== "sposta" && nome !== "coordinate";
-    campo.value = azione.valore ? azione.valore(voce) : "";
-    campo.placeholder = azione.segnaposto || "";
-    campo.setAttribute("aria-label", azione.testo(voce));
-    if (azione.lista) campo.setAttribute("list", "lu-tutti"); else campo.removeAttribute("list");
-    pannello.hidden = false;
-    for (const tasto of document.querySelectorAll("[data-azione]")) {
-        tasto.setAttribute("aria-pressed", tasto.dataset.azione === nome ? "true" : "false");
-    }
-    if (azione.senzaCampo) $("lu-pannello-si").focus();
-    else { campo.focus(); campo.select(); }
-}
-
-function chiudiLAzione() {
-    azioneAperta = null;
-    $("lu-pannello").hidden = true;
-    for (const tasto of document.querySelectorAll("[data-azione]")) tasto.setAttribute("aria-pressed", "false");
-}
-
-async function faiLAzione() {
-    if (!azioneAperta) return;
-    const voce = perId.get(scelto);
-    const azione = AZIONI[azioneAperta.nome];
-    const scritto = $("lu-pannello-campo").value;
-    if (azione.conferma && !azioneAperta.confermata) {
-        const verso = luogoScritto(scritto);
-        if (!verso) { avvisa("Non trovo questo luogo: sceglilo dall'elenco che compare mentre scrivi.", true); return; }
-        azioneAperta.confermata = true;
-        $("lu-pannello-testo").textContent = `Sicuro? «${voce.nome}» si unisce a «${nomeCompleto(perId.get(verso))}». Potrai annullare subito dopo, oppure più avanti dalla scheda di «${perId.get(verso).nome}».`;
-        $("lu-pannello-si").textContent = "Sì, unisci";
-        $("lu-pannello-si").classList.add("pericolo");
-        return;
-    }
-    const tasto = $("lu-pannello-si");
-    tasto.disabled = true;
-    try {
-        const esito = await azione.fai(voce, scritto);
-        const testo = typeof esito === "string" ? esito : esito.testo;
-        chiudiLAzione();
-        avvisa(testo, false, typeof esito === "object" ? esito.mossa : null);
-        await ricarica(typeof esito === "object" && "vai" in esito ? esito.vai : voce.id);
-    } catch (errore) {
-        avvisa(errore.message || "Qualcosa non ha funzionato.", true);
-    } finally {
-        tasto.disabled = false;
-    }
-}
-
-async function ricarica(vai = scelto) {
+async function ricarica() {
     try {
         const dati = await chiedi("/api/luoghi/elenco");
         luoghi = dati.luoghi || [];
@@ -546,93 +135,15 @@ async function ricarica(vai = scelto) {
         return;
     }
     indicizza();
-    if (vai && perId.has(vai)) {
-        let padre = perId.get(vai).genitore;
-        while (padre !== null && padre !== undefined) {
-            chiusi.delete(padre);
-            padre = perId.get(padre)?.genitore ?? null;
-        }
-    }
     disegnaLElenco();
-    if (vai && perId.has(vai)) scegli(vai, true);
-    else {
-        scelto = null;
-        $("lu-scheda-vuota").hidden = false;
-        $("lu-scheda-piena").hidden = true;
-    }
     document.dispatchEvent(new CustomEvent("luoghi-cambiati"));
 }
-
-$("lu-elenco").addEventListener("click", (evento) => {
-    const apri = evento.target.closest("[data-apri-chiudi]");
-    if (apri) {
-        const id = Number(apri.dataset.apriChiudi);
-        if (chiusi.has(id)) chiusi.delete(id); else chiusi.add(id);
-        scrivi(CHIAVE_CHIUSI, JSON.stringify([...chiusi]));
-        disegnaLElenco();
-        return;
-    }
-    const scelta = evento.target.closest(".lu-riga");
-    if (scelta) scegli(Number(scelta.dataset.id));
-});
-
-$("lu-elenco").addEventListener("keydown", (evento) => {
-    if (!["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Enter"].includes(evento.key)) return;
-    const righe = [...$("lu-elenco").querySelectorAll(".lu-riga")];
-    if (!righe.length) return;
-    evento.preventDefault();
-    const adesso = righe.findIndex((elemento) => Number(elemento.dataset.id) === scelto);
-    if (evento.key === "ArrowLeft" || evento.key === "ArrowRight") {
-        if (scelto === null || !perId.get(scelto).figli) return;
-        if (evento.key === "ArrowLeft") chiusi.add(scelto); else chiusi.delete(scelto);
-        scrivi(CHIAVE_CHIUSI, JSON.stringify([...chiusi]));
-        disegnaLElenco();
-        return;
-    }
-    if (evento.key === "Enter") {
-        if (scelto !== null) window.location.href = `/?luogo=${scelto}`;
-        return;
-    }
-    const prossimo = evento.key === "ArrowDown" ? Math.min(righe.length - 1, adesso + 1) : Math.max(0, adesso - 1);
-    scegli(Number(righe[adesso < 0 ? 0 : prossimo].dataset.id), true);
-});
-
-document.addEventListener("click", (evento) => {
-    const vai = evento.target.closest("[data-vai]");
-    if (vai) {
-        const id = Number(vai.dataset.vai);
-        let padre = perId.get(id)?.genitore ?? null;
-        while (padre !== null) { chiusi.delete(padre); padre = perId.get(padre)?.genitore ?? null; }
-        disegnaLElenco();
-        scegli(id, true);
-        return;
-    }
-    const annullaUnione = evento.target.closest("[data-annulla-unione]");
-    if (annullaUnione) {
-        if (annullaUnione.dataset.sicuro !== "1") {
-            annullaUnione.dataset.sicuro = "1";
-            annullaUnione.textContent = "Sì, annulla l'unione";
-            annullaUnione.classList.add("pericolo");
-            return;
-        }
-        annulla(Number(annullaUnione.dataset.annullaUnione), annullaUnione);
-        return;
-    }
-    const azione = evento.target.closest("[data-azione]");
-    if (azione) {
-        if (azioneAperta && azioneAperta.nome === azione.dataset.azione) chiudiLAzione();
-        else apriLAzione(azione.dataset.azione);
-    }
-});
-
-$("lu-pannello").addEventListener("submit", (evento) => { evento.preventDefault(); faiLAzione(); });
-$("lu-pannello").querySelector("[data-chiudi]").addEventListener("click", chiudiLAzione);
 
 $("lu-cerca").addEventListener("input", quandoSiFerma(disegnaLElenco, 80));
 $("lu-cerca").addEventListener("keydown", (evento) => {
     if (evento.key === "Enter") {
-        const primo = $("lu-elenco").querySelector(".lu-riga");
-        if (primo) scegli(Number(primo.dataset.id));
+        const primo = $("lu-elenco").querySelector(".lu-tessera");
+        if (primo) window.location.href = primo.href;
     }
     if (evento.key === "Escape") { $("lu-cerca").value = ""; disegnaLElenco(); }
 });
@@ -657,7 +168,6 @@ $("lu-apri-nuovo").addEventListener("click", () => {
     nuovo.hidden = !nuovo.hidden;
     if (!nuovo.hidden) {
         mostra("lista");
-        nuovo.elements.dentro.value = scelto !== null ? nomeCompleto(perId.get(scelto)) : "";
         nuovo.elements.nome.focus();
     }
 });
@@ -669,21 +179,18 @@ nuovo.addEventListener("submit", async (evento) => {
     try {
         const fatto = await mandaModulo("/api/luoghi/crea", { nome: nuovo.elements.nome.value, genitore_id: dentro || "" });
         nuovo.elements.nome.value = "";
+        nuovo.elements.dentro.value = "";
         nuovo.hidden = true;
         avvisa(`Aggiunto «${fatto.nome}».`);
-        await ricarica(fatto.nodo_id);
+        await ricarica();
     } catch (errore) {
         avvisa(errore.message, true);
     }
 });
 
 document.addEventListener("keydown", (evento) => {
-    if (siStaScrivendo(evento.target) || evento.ctrlKey || evento.metaKey || evento.altKey) {
-        if (evento.key === "Escape" && azioneAperta) chiudiLAzione();
-        return;
-    }
+    if (siStaScrivendo(evento.target) || evento.ctrlKey || evento.metaKey || evento.altKey) return;
     if (evento.key === "/") { evento.preventDefault(); $("lu-cerca").focus(); }
-    if (evento.key === "Escape" && azioneAperta) chiudiLAzione();
 });
 
 const bottoni = [...document.querySelectorAll("[data-vista]")];
@@ -809,7 +316,7 @@ async function sistemaLaGiornata(carta, campi) {
             setTimeout(() => carta.remove(), 220);
             giaGiornate = Math.max(0, giaGiornate - 1);
         }
-        await ricarica(scelto);
+        await ricarica();
         if (!giornate.querySelector(".lu-giornata:not(.fatta)")) caricaLeGiornate(false);
     } catch (errore) {
         avvisa(errore.message, true);
@@ -926,7 +433,7 @@ async function sistemaLInsieme(campi) {
             : `${scattiAParole(esito.messi)} messi in «${esito.percorso || "quel luogo"}».`, false, esito.mossa);
         barra.elements.luogo.value = "";
         barra.hidden = true;
-        await ricarica(scelto);
+        await ricarica();
         await caricaLeGiornate(false);
     } catch (errore) {
         avvisa(errore.message, true);
@@ -961,7 +468,6 @@ if (document.getElementById("pl-albero-tela")) {
 }
 mostra(leggi(CHIAVE_VISTA, "lista") === "albero" ? "albero" : "lista");
 
-const dalLink = /^#luogo-(\d+)$/.exec(window.location.hash || "");
-if (dalLink && perId.has(Number(dalLink[1]))) scegli(Number(dalLink[1]), true);
+esitoArrivato();
 
 caricaLeGiornate(false);

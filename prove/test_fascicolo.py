@@ -172,3 +172,35 @@ def test_la_pagina_della_persona_mostra_il_fascicolo(mondo):
         assert pezzo in testo
     assert testo.count('src="/corpo/') == fascicolo.CORPI_DA_MOSTRARE + 2
     assert "Dove sta più spesso" not in testo
+
+
+def test_la_persona_ha_i_numeri_gli_anni_e_i_nodi_come_il_visore(mondo):
+    from officina.modello import etichette, nodi
+    from officina.web.server import app
+
+    giulia = mondo.chi["Giulia"]["id"]
+    with mondo.archivio.scrittura() as c:
+        vacanze = nodi.crea(c, "Vacanze")
+        mare = nodi.crea(c, "Mare", vacanze)
+        suoi = [r["scatto_id"] for r in c.execute(
+            "SELECT DISTINCT scatto_id FROM volti WHERE persona_id = ? ORDER BY scatto_id", (giulia,))]
+        for scatto_id in suoi[:3]:
+            etichette.metti(c, scatto_id, mare)
+    with mondo.archivio.lettura() as c:
+        numeri = fascicolo.riassunto(c, giulia)
+    assert numeri["quanti"] == 16 and numeri["foto"] == 16 and numeri["video"] == 0
+    assert [anno["anno"] for anno in numeri["anni"]] == [str(a) for a in range(2021, 2029)]
+    assert numeri["anno_piu"]["anno"] == "2021"
+    assert numeri["prima"].endswith("2021") and numeri["ultima"].endswith("2028")
+    assert numeri["nodi"] == [{"id": vacanze, "nome": "Vacanze", "volte": 3}]
+
+    testo = TestClient(app, client=("127.0.0.1", 51000)).get(f"/persone/{giulia}").text
+    for pezzo in ("Negli anni", "Nei nodi", "Vacanze", "anno con più scatti", 'id="ps-indietro"'):
+        assert pezzo in testo, pezzo
+    import html
+    import re
+    from urllib.parse import parse_qs, urlparse
+    collegamenti = [parse_qs(urlparse(html.unescape(h)).query)
+                    for h in re.findall(r'href="(/\?[^"]*)"', testo)]
+    assert {"persona": [str(giulia)], "dal": ["2021-01-01"], "al": ["2021-12-31"]} in collegamenti
+    assert {"persona": [str(giulia)], "nodo": [str(vacanze)]} in collegamenti

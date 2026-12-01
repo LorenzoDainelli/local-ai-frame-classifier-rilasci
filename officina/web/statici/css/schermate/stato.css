@@ -208,3 +208,37 @@ a.st-carta:hover { text-decoration: none; border-color: var(--linea-forte); tran
 .st-semaforo-rosso { --semaforo: var(--male); }
 .st-semaforo-luce { flex: none; width: .85rem; height: .85rem; border-radius: 50%; background: var(--semaforo); box-shadow: 0 0 0 4px color-mix(in srgb, var(--semaforo) 22%, transparent); }
 .st-semaforo-detto { min-width: 0; }
+
+.stato-a { display: grid; gap: 16px; align-content: start; }
+.stato-a h1, .stato-a .sottotitolo { margin: 0; }
+.st-testa { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 10px 16px; }
+.st-testa-testo { display: grid; gap: 4px; min-width: 0; }
+.stato-a .st-semaforo { margin: 0; padding: 0 11px; height: 26px; gap: 7px; border: 0; border-radius: var(--raggio-pillola); background: color-mix(in srgb, var(--semaforo) 15%, transparent); color: var(--semaforo); font-size: 12px; font-weight: 600; }
+.stato-a .st-semaforo-luce { width: 7px; height: 7px; box-shadow: none; }
+.stato-a .st-semaforo-detto .piccolo { display: none; }
+.stato-a .st-semaforo-detto b { font-weight: 600; }
+.st-prossimo-tasti { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.st-avviso { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0; border-color: color-mix(in srgb, var(--attenzione) 45%, var(--linea)); }
+.st-avviso-testo { flex: 1 1 260px; min-width: 0; font-size: 13.5px; color: var(--attenuato); }
+.st-tessere { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.st-tessera { display: grid; gap: 8px; align-content: start; min-width: 0; padding: 14px 16px; border: 0.5px solid var(--linea); color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: border-color var(--gesto) var(--uscita), box-shadow var(--gesto) var(--uscita), transform var(--gesto) var(--uscita); }
+.st-tessera:hover { border-color: var(--linea-forte); }
+.st-tessera[aria-selected="true"] { border-color: var(--accento); box-shadow: 0 0 0 3px var(--alone-lontano); }
+.st-tessera:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--alone); }
+.st-tessera > .ag-bollo { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.st-tessera > .minuscolo { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.st-tessera-cima { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.st-tessera-cima .ag-icona { background: var(--alone); color: var(--accento); }
+.st-tessera-nome { min-width: 0; overflow: hidden; font-size: 14.5px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.st-tessera .st-grande b { font-size: 26px; }
+.st-fascia { display: grid; gap: 14px; align-content: start; padding: 18px 20px; min-width: 0; }
+.st-fascia .st-titoletto h2 { font-size: 19px; }
+.st-tutti > summary { width: fit-content; cursor: pointer; color: var(--attenuato); }
+.st-tutti[open] > summary { margin-bottom: 12px; }
+.st-tutti > .st-serve { margin: 0 0 12px; }
+.st-in-corso { display: grid; gap: 8px; }
+.st-in-corso .st-lavori:not(:empty) + [data-lavori-vuoto] { display: none; }
+.st-finestra .st-compiti { border: 0; background: none; }
+.st-finestra .finestra-dentro { display: grid; gap: 12px; }
+@media (max-width: 1100px) { .st-tessere { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 900px) { .stato-a .st-corsie { grid-template-columns: 1fr; } }

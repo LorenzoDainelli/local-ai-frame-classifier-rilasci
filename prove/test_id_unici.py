@@ -19,8 +19,8 @@ PAGINE = ["/", "/scatto/1", "/officina", "/importazione", "/elenchi", "/sistemar
 GIRI = {
     "a": {},
     "b": {"navigazione": "B", "stato": "B", "lavoro": "B", "impostazioni": "B", "foto": "C",
-          "persone": "C", "doppioni": "B",
-          "miglioramento": "B", "impronte": "C", "qualita": "C", "misura": "B"},
+          "doppioni": "B",
+          "impronte": "C", "qualita": "C", "misura": "B"},
     "c": {"navigazione": "C", "stato": "C", "lavoro": "C", "impostazioni": "C"},
 }
 

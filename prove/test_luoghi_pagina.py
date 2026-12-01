@@ -127,3 +127,32 @@ def test_la_pagina_nuova_e_le_sue_api(archivio_pieno, cliente):
     assert unito["fatto"] and unito["percorso"].endswith("Cucina")
     assert cliente.post("/api/luoghi/unisci",
                         data={"da": p["casa"], "verso": p["cucina"]}).status_code >= 400
+
+
+def test_ogni_luogo_ha_la_sua_pagina(archivio_pieno, cliente):
+    from urllib.parse import parse_qs, urlsplit
+
+    with archivio_pieno.scrittura() as c:
+        p = _casa(c)
+        scatto = _scatti(c, 1)[0]
+        posti.metti(c, scatto, p["cucina"])
+        c.execute("UPDATE scatti SET giorno = '2024-02-03' WHERE id = ?", (scatto,))
+    pagina = cliente.get(f"/luoghi/{p['casa']}").text
+    assert "pagina pagina-luogo" in pagina and "Casa finta" in pagina
+    assert f'href="/luoghi/{p["paese"]}"' in pagina, "la catena porta al luogo sopra"
+    assert 'class="lu-tessera"' in pagina and "Primo piano" in pagina
+    assert 'data-azione="unisci"' in pagina and 'data-azione="dentro"' in pagina
+    assert 'id="lg-dati"' in pagina
+    galleria = [pezzo.split('"', 1)[0] for pezzo in pagina.split('href="/?')[1:]]
+    assert galleria and all(parse_qs(urlsplit("/?" + g.replace("&amp;", "&")).query)["luogo"] == [str(p["casa"])]
+                            for g in galleria)
+    assert cliente.get("/luoghi/999999", follow_redirects=False).headers["location"] == "/luoghi"
+
+
+def test_la_lista_dei_luoghi_ha_le_giornate_in_alto(archivio_pieno, cliente):
+    with archivio_pieno.scrittura() as c:
+        _casa(c)
+    pagina = cliente.get("/luoghi").text
+    assert pagina.index('id="lu-senza"') < pagina.index('id="lu-elenco"')
+    assert "Il prossimo passo" in pagina and 'class="lu-tessere" id="lu-elenco"' in pagina
+    assert 'id="lu-scheda"' not in pagina

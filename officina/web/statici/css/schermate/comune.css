@@ -1144,13 +1144,11 @@ svg.fili { position: absolute; left: 0; top: 0; overflow: visible; pointer-event
 
 .pe-riga { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 16px; }
 
-.pe-c { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 18px; align-items: start; }
 .pe-mazzo { position: sticky; top: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px 18px; }
 
 .pe-mazzo-testa { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 
 @media (max-width: 900px) {
-    .pe-c { grid-template-columns: minmax(0, 1fr); }
     .pe-mazzo { position: static; }
     .pe-invito { grid-template-columns: minmax(0, 1fr); }
     .pe-invito > .tasto-comando { justify-self: start; }
@@ -1819,3 +1817,10 @@ img[data-si-ingrandisce] { cursor: zoom-in; }
 .gp-file { max-height: none; }
 .gp-file li { grid-template-columns: 56px minmax(0, 1fr) auto; }
 .gp-mini { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; background: var(--linea); }
+
+.torna-tondo { flex: none; width: 34px; height: 34px; border-radius: 50%; display: inline-grid; place-items: center; border: 0.5px solid var(--linea-forte); background: var(--carta); color: var(--ink); cursor: pointer; text-decoration: none; transition: background var(--gesto) var(--uscita), border-color var(--gesto) var(--uscita), transform var(--gesto) var(--uscita); }
+.torna-tondo:hover { background: var(--carta-sopra); border-color: var(--accento); }
+.torna-tondo:active { transform: scale(.94); }
+.torna-titolo { display: grid; line-height: 1.15; white-space: nowrap; }
+.torna-titolo > b { font: 400 20px/1.15 var(--serif); }
+.torna-esc { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }

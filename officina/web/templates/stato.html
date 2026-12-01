@@ -1,87 +1,141 @@
 {% extends "base.html" %}
 {% from "_icone.html" import icona %}
+{% from "_spiega.html" import spiega %}
+{% macro a_cosa_serve() %}{% call spiega("A cosa serve") %}
+    <p>Serve a una cosa sola: sapere cosa etichettare adesso perché migliori il più possibile{% if pagella.descrittore %}, con i voti calcolati da <span class="numeri">{{ pagella.descrittore }}</span>{% endif %}.</p>
+    <p>Le stime si rifanno dopo ogni riaddestramento.</p>
+{% endcall %}{% endmacro %}
 {% block titolo %}Stato — Local AI Frame Classifier{% endblock %}
 
 {% block corpo %}
 <div class="corpo">
 <main class="zona-principale">
 <div class="pagina stato stato-a" id="pagina-stato">
-    <h1>Stato</h1>
-    <p class="sottotitolo">Come stanno l'albero, i modelli e l'archivio. Si aggiorna da sola.</p>
+    <div class="st-testa">
+        <div class="st-testa-testo">
+            <h1>Stato</h1>
+            <p class="sottotitolo">Come stanno l'albero, i modelli e l'archivio. Si aggiorna da sola.</p>
+        </div>
+        {% include "_st_semaforo.html" %}
+    </div>
 
-    {% include "_st_semaforo.html" %}
-    {% include "_st_carte.html" %}
+    {% set coda = pagella.coda or [] %}
+    <section class="carta fu-prossimo st-prossimo" id="pagella">
+        <div class="fu-prossimo-testo">
+            {% if coda %}
+            <span class="fu-etichetta">Cosa conviene fare adesso{% if coda|length > 1 %} · 1 di {{ coda|length }}{% endif %}{{ a_cosa_serve() }}</span>
+            <h2>{{ coda[0].testo }}</h2>
+            <p>{{ coda[0].perche }}{% if coda[0].guadagno %} · {{ coda[0].guadagno }}{% endif %}</p>
+            {% elif pagella.motivo_vuota %}
+            <span class="fu-etichetta">Cosa conviene fare adesso{{ a_cosa_serve() }}</span>
+            <h2>Niente da consigliare, per ora</h2>
+            <p>{{ pagella.motivo_vuota }}</p>
+            {% else %}
+            <span class="fu-etichetta">Cosa conviene fare adesso{{ a_cosa_serve() }}</span>
+            <h2>Niente da consigliare, per ora</h2>
+            <p>O l'albero è in salute, o non ci sono ancora abbastanza etichette per capirlo. La tessera dell'albero dice quale delle due.</p>
+            {% endif %}
+        </div>
+        {% if coda %}
+        <div class="st-prossimo-tasti">
+            {% if coda|length > 1 %}<button class="tasto-comando nudo piccolo" type="button" data-apri-finestra="st-consigli">{{ 'L\'altro consiglio' if coda|length == 2 else 'Gli altri ' ~ (coda|length - 1) ~ ' consigli' }}</button>{% endif %}
+            <a class="tasto-comando accento fu-grande" href="{{ coda[0].dove }}">Portami lì {{ icona('freccia', 15) }}</a>
+        </div>
+        {% endif %}
+    </section>
 
+    {% if sistemare %}
+    <div class="avviso st-avviso">
+        <span class="ag-bollo giallo">Da sistemare · {{ sistemare|length }}</span>
+        <span class="st-avviso-testo">{% for cosa in sistemare %}{{ cosa.titolo }}.{{ ' ' if not loop.last }}{% endfor %}</span>
+        <button class="tasto-comando piccolo" type="button" data-apri-finestra="st-sistemare">Vedi</button>
+    </div>
+    {% endif %}
+
+    {% set n = pagella.corsie.nutrire|length %}{% set c = pagella.corsie.crescita|length %}{% set s = pagella.corsie.salute|length %}
     {% set guai_modelli = sistemare|selectattr('dove', 'equalto', 'modelli')|list %}
-    <nav class="st-linguette" role="tablist" aria-label="Le stanze dello stato">
-        <button type="button" role="tab" data-linguetta="panoramica" aria-selected="true">Panoramica</button>
-        <button type="button" role="tab" data-linguetta="albero" aria-selected="false">L'albero</button>
-        <button type="button" role="tab" data-linguetta="modelli" aria-selected="false">Modelli e macchina{% if guai_modelli %} <span class="conto chiama numeri">{{ guai_modelli|length }}<span class="st-detto"> da sistemare</span></span>{% endif %}</button>
-        <button type="button" role="tab" data-linguetta="archivio" aria-selected="false">L'archivio</button>
-        <button type="button" role="tab" data-linguetta="misura" aria-selected="false">Laboratorio di misura</button>
-    </nav>
+    {% set persi = stato_numeri['File non trovati sul disco'] %}
+    <div class="st-tessere" role="tablist" aria-label="Le stanze dello stato">
+        <button class="carta tessera st-tessera" type="button" role="tab" id="st-tab-albero" aria-controls="st-albero" data-linguetta="albero" aria-selected="true">
+            <span class="st-tessera-cima"><span class="ag-icona">{{ icona('albero', 17) }}</span><span class="st-tessera-nome">L'albero</span></span>
+            <span class="st-grande"><b class="numeri">{{ s|numero }}</b> {{ 'nodo' if s == 1 else 'nodi' }} su {{ pagella.righe|length|numero }} ci {{ 'prende' if s == 1 else 'prendono' }}</span>
+            {% include "_st_tre.html" %}
+            <span class="minuscolo tenue">{{ n }} da nutrire · {{ c }} in crescita</span>
+        </button>
+        <button class="carta tessera st-tessera" type="button" role="tab" id="st-tab-modelli" aria-controls="salute" data-linguetta="modelli" aria-selected="false">
+            <span class="st-tessera-cima"><span class="ag-icona">{{ icona('chip', 17) }}</span><span class="st-tessera-nome">Modelli e macchina</span></span>
+            <span class="st-grande"><b class="numeri">{{ modelli|selectattr('in_casa')|list|length }}</b> modelli su {{ modelli|length }}</span>
+            {% if guai_modelli %}<span class="ag-bollo giallo">{{ guai_modelli[0].titolo }}</span>{% else %}<span class="ag-bollo verde">Tutto a posto</span>{% endif %}
+            <span class="minuscolo tenue">{{ macchina_in_breve }}</span>
+        </button>
+        <button class="carta tessera st-tessera" type="button" role="tab" id="st-tab-archivio" aria-controls="st-archivio" data-linguetta="archivio" aria-selected="false">
+            <span class="st-tessera-cima"><span class="ag-icona">{{ icona('disco', 17) }}</span><span class="st-tessera-nome">L'archivio</span></span>
+            <span class="st-grande"><b class="numeri">{{ stato_numeri['Scatti']|numero }}</b> scatti</span>
+            {% if copie %}<span class="ag-bollo verde">Copia del {{ copie[0].quando }}</span>{% else %}<span class="ag-bollo giallo">Nessuna copia, ancora</span>{% endif %}
+            <span class="minuscolo tenue">{{ (persi|numero ~ ' file non trovati sul disco') if persi else 'Tutti i file trovati sul disco' }}</span>
+        </button>
+        <button class="carta tessera st-tessera" type="button" role="tab" id="st-tab-misura" aria-controls="misura" data-linguetta="misura" aria-selected="false">
+            <span class="st-tessera-cima"><span class="ag-icona">{{ icona('bersaglio', 17) }}</span><span class="st-tessera-nome">Laboratorio di misura</span></span>
+            <span class="st-grande"><b class="numeri">{{ scatti_decisi|numero }}</b> scatti decisi</span>
+            {% if ultima_misura %}<span class="ag-bollo">Ultima del {{ ultima_misura.fatta_il|ora_di_qui }}</span>{% else %}<span class="ag-bollo">Mai misurato</span>{% endif %}
+            <span class="minuscolo tenue">Quanto ci prende, misurato davvero</span>
+        </button>
+    </div>
 
-    <section class="st-pannello" data-pannello="panoramica" id="pagella" role="tabpanel">
-        <div class="st-due">
-            <div class="st-sx">
-                <div class="st-titoletto">
-                    <h2>Cosa conviene fare adesso</h2>
-                    <span class="minuscolo tenue">le stime si rifanno dopo ogni riaddestramento</span>
-                </div>
-                <p class="piccolo tenue st-serve">Serve a una cosa sola: sapere cosa etichettare adesso perché migliori il più possibile{% if pagella.descrittore %}, con i voti calcolati da <span class="numeri">{{ pagella.descrittore }}</span>{% endif %}.</p>
-                {% include "_st_compiti.html" %}
-                <div class="st-titoletto">
-                    <h2>Come sta l'albero</h2>
-                    <a class="minuscolo" href="#albero" data-vai-linguetta="albero">tutti i nodi, tutti i numeri {{ icona('avanti', 12) }}</a>
-                </div>
-                {% include "_st_corsie.html" %}
-            </div>
-            <aside class="st-dx">
-                <div class="carta st-lato {{ 'con-guai' if sistemare }}">
-                    <div class="st-titoletto"><h3>Da sistemare</h3>{% if sistemare %}<span class="conto chiama numeri">{{ sistemare|length }}</span>{% endif %}</div>
-                    {% include "_st_sistemare.html" %}
-                </div>
-                <div class="carta st-lato">
-                    <h3>In corso</h3>
-                    {% include "_st_in_corso.html" %}
-                </div>
-                <div class="carta st-lato">
-                    <div class="st-titoletto"><h3>Le ultime copie</h3><a class="minuscolo" href="#archivio" data-vai-linguetta="archivio">tutte</a></div>
-                    {% for copia in copie[:3] %}
-                    <p class="st-riga-copia"><span>{{ copia.quando }}</span><span class="tenue">{{ copia.motivo }}</span></p>
-                    {% else %}
-                    <p class="piccolo tenue">Nessuna copia, ancora: se ne fa una a ogni chiusura.</p>
-                    {% endfor %}
-                </div>
-            </aside>
-        </div>
-    </section>
-
-    <section class="st-pannello" data-pannello="albero" id="st-albero" role="tabpanel" hidden>
+    <section class="carta st-fascia st-pannello" data-pannello="albero" id="st-albero" role="tabpanel" aria-labelledby="st-tab-albero">
         <div class="st-titoletto">
-            <h2>Tutti i nodi, tutti i numeri</h2>
-            <span class="minuscolo tenue numeri">{{ pagella.righe|length|numero }} nodi · dal più affamato</span>
+            <h2>Come sta l'albero</h2>
+            <a class="minuscolo" href="#st-nodi-tutti" data-apri-nodi>dal più affamato · tutti i nodi, tutti i numeri {{ icona('avanti', 12) }}</a>
         </div>
-        <p class="piccolo tenue st-serve">È l'unico posto in cui ci si accorge se le stime della panoramica stanno mentendo:
-            se un giorno la coda manda a lavorare dove non serve, si scopre da qui.</p>
-        {% include "_st_nodi.html" %}
+        {% set quanti_per_corsia = 3 %}
+        {% include "_st_corsie.html" %}
+        <details class="st-tutti" id="st-nodi-tutti">
+            <summary class="piccolo">Tutti i nodi, tutti i numeri <span class="tenue numeri">· {{ pagella.righe|length|numero }} nodi</span></summary>
+            <p class="piccolo tenue st-serve">È l'unico posto in cui ci si accorge se le stime stanno mentendo:
+                se un giorno il consiglio manda a lavorare dove non serve, si scopre da qui.</p>
+            {% include "_st_nodi.html" %}
+        </details>
     </section>
 
-    <section class="st-pannello st-stanze" data-pannello="modelli" id="salute" role="tabpanel" hidden>
+    <section class="st-pannello st-stanze" data-pannello="modelli" id="salute" role="tabpanel" aria-labelledby="st-tab-modelli" hidden>
         {% include "_st_macchina.html" %}
         {% include "_st_modelli.html" %}
         {% include "_st_impronte.html" %}
     </section>
 
-    <section class="st-pannello st-stanze" data-pannello="archivio" id="st-archivio" role="tabpanel" hidden>
+    <section class="st-pannello st-stanze" data-pannello="archivio" id="st-archivio" role="tabpanel" aria-labelledby="st-tab-archivio" hidden>
         {% include "_st_numeri.html" %}
         {% include "_st_copie.html" %}
     </section>
 
-    <section class="st-pannello" data-pannello="misura" id="misura" role="tabpanel" hidden>
+    <section class="st-pannello" data-pannello="misura" id="misura" role="tabpanel" aria-labelledby="st-tab-misura" hidden>
         {% include "_stato_misura.html" %}
     </section>
+
+    <section class="st-in-corso">
+        <span class="minuscolo tenue">In corso</span>
+        {% include "_st_in_corso.html" %}
+    </section>
 </div>
+
+{% if coda|length > 1 %}
+<dialog class="finestra st-finestra" id="st-consigli" aria-label="Cosa conviene fare adesso">
+    <header><h2>Cosa conviene fare adesso</h2><button class="tasto-comando nudo piccolo" type="button" data-chiudi-finestra aria-label="Chiudi">{{ icona('x', 18) }}</button></header>
+    <div class="finestra-dentro">
+        <p class="piccolo tenue">Le stime si rifanno dopo ogni riaddestramento{% if pagella.descrittore %}, con i voti calcolati da <span class="numeri">{{ pagella.descrittore }}</span>{% endif %}.</p>
+        {% include "_st_compiti.html" %}
+    </div>
+</dialog>
+{% endif %}
+
+{% if sistemare %}
+<dialog class="finestra st-finestra" id="st-sistemare" aria-label="Da sistemare">
+    <header><h2>Da sistemare</h2><button class="tasto-comando nudo piccolo" type="button" data-chiudi-finestra aria-label="Chiudi">{{ icona('x', 18) }}</button></header>
+    <div class="finestra-dentro">
+        {% include "_st_sistemare.html" %}
+    </div>
+</dialog>
+{% endif %}
 </main>
 </div>
 {% endblock %}

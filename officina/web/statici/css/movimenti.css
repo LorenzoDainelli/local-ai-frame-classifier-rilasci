@@ -1,7 +1,10 @@
 @view-transition { navigation: auto; }
 ::view-transition-group(foto-aperta) { animation-duration: 520ms; animation-timing-function: cubic-bezier(.2,.9,.3,1.06); z-index: 5; }
 ::view-transition-old(foto-aperta), ::view-transition-new(foto-aperta) { height: 100%; object-fit: cover; }
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--gesto); animation-timing-function: var(--uscita); }
+::view-transition-old(root) { animation: mvPaginaEsce var(--gesto) var(--uscita) both; }
+::view-transition-new(root) { animation: mvPaginaSale var(--passo) var(--uscita) both; }
+@keyframes mvPaginaEsce { to { opacity: 0; } }
+@keyframes mvPaginaSale { from { opacity: 0; transform: translateY(var(--sale)); } }
 .nav-a, .nav-b, .nav-c { view-transition-name: barra; }
 ::view-transition-group(barra) { animation: none; }
 ::view-transition-old(barra) { display: none; }
@@ -288,3 +291,7 @@ body.senza-movimento .im-riga.ora .barretta > span::after, body.senza-movimento 
 .mv-palla-sfida { width: 12px; height: 12px; border-radius: 50%; background: var(--accento); }
 [data-mv^="mv_sfida"] .mv-foto { animation-name: mvSfumaFoto; }
 .scheda.appena-vista { box-shadow: 0 0 0 3px var(--accento); transition: box-shadow .6s; }
+.mv-cuore-anello { position: fixed; z-index: 90; width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--accento); pointer-events: none; }
+.mv-cuore-scintilla { position: fixed; z-index: 90; width: 5px; height: 5px; border-radius: 50%; background: var(--accento); pointer-events: none; }
+.mv-cuore-grande { position: absolute; left: 50%; top: 50%; z-index: 6; width: 96px; height: 96px; color: #FFFFFF; pointer-events: none; filter: drop-shadow(0 4px 18px rgba(0, 0, 0, .35)); }
+.mv-cuore-grande svg { width: 100%; height: 100%; display: block; }

@@ -1,0 +1,17 @@
+{% from "_icone.html" import icona %}
+{% macro tessera(voce, con_percorso) -%}
+{% set da = voce.dal[:4] if voce.dal else '' %}{% set a = voce.al[:4] if voce.al else da %}
+<a class="lu-tessera" href="/luoghi/{{ voce.id }}" data-id="{{ voce.id }}">
+    <span class="lu-tessera-foto">{% if voce.copertina %}<img src="/miniatura/{{ voce.copertina }}" alt="" loading="lazy" decoding="async">{% else %}{{ icona('luoghi', 22) }}{% endif %}</span>
+    <span class="lu-tessera-testo">
+        <b>{{ voce.nome }}</b>
+        {% if con_percorso and voce.percorso %}<span class="minuscolo tenue">{{ voce.percorso }}</span>
+        {% elif voce.figli %}<span class="minuscolo tenue">{{ voce.figli }} {{ 'luogo' if voce.figli == 1 else 'luoghi' }} dentro</span>{% endif %}
+        <span class="lu-tessera-conti minuscolo tenue">
+            <span class="numeri {{ 'tenue' if not voce.scatti }}">{{ voce.scatti|numero }} {{ 'scatto' if voce.scatti == 1 else 'scatti' }}</span>
+            {% if da %}<span class="numeri">{{ da if da == a else da ~ ' – ' ~ a }}</span>{% endif %}
+            {% if not voce.coordinate %}<span class="bollino attenzione lu-gps" title="Senza coordinate">senza GPS</span>{% endif %}
+        </span>
+    </span>
+</a>
+{%- endmacro %}

@@ -799,7 +799,8 @@ function disegnaFoto(verso = 0) {
     statoDelRitocco(scatto);
     sotto.spegni();
     st.zoom = { k: 1, x: 0, y: 0 };
-    scorre.className = "et-scorre" + (verso > 0 ? " entra-d" : verso < 0 ? " entra-s" : "");
+    scorre.getAnimations().forEach((animazione) => animazione.cancel());
+    scorre.className = "et-scorre" + (verso === 2 ? " entra-sotto" : verso > 0 ? " entra-d" : verso < 0 ? " entra-s" : "");
     scorre.innerHTML = "";
 
     const ritocchi = scatto.ritocchi || 0;
@@ -1264,15 +1265,27 @@ async function giraCuore() {
         const risposta = await mandaModulo("/api/cuore", { scatto_id: scatto.id, acceso: scatto.cuore ? 0 : 1 });
         scatto.cuore = risposta.cuore;
         disegnaSegni();
+        window.movimenti?.cuore?.($("b-cuore"), scatto.cuore, $("scena"));
         avviso(scatto.cuore ? "Fra i preferiti" : "Tolto dai preferiti");
     } catch (errore) {
         avviso(errore.message);
     }
 }
 
+let stellaInVolo = false;
+
 async function giraStella() {
     const scatto = st.pezzo && st.pezzo.scatto;
-    if (!scatto) return;
+    if (!scatto || stellaInVolo) return;
+    stellaInVolo = true;
+    try {
+        await giraStellaDi(scatto);
+    } finally {
+        stellaInVolo = false;
+    }
+}
+
+async function giraStellaDi(scatto) {
     const voluto = !scatto.stella;
     const dopo = (st.pezzo.vicini || {}).dopo;
     try {
@@ -1283,8 +1296,22 @@ async function giraStella() {
         avviso(errore.message);
         return;
     }
-    avviso(voluto ? "Messo da parte" : "Rimesso in coda");
-    if (voluto && dopo) vaiA(dopo, 1);
+    if (!voluto || !dopo) {
+        avviso(voluto ? "Messo da parte" : "Rimesso in coda");
+        return;
+    }
+    await window.movimenti?.daParte?.($("scorre"), $("b-stella"));
+    avviso("Messo da parte", async () => {
+        try {
+            await mandaModulo("/api/stella", { scatto_id: scatto.id, acceso: 0 });
+            scatto.stella = false;
+            await vaiA(scatto.id, 0, true);
+            window.movimenti?.daParte?.($("scorre"), $("b-stella"), true);
+        } catch (errore) {
+            avviso(errore.message);
+        }
+    });
+    vaiA(dopo, 2);
 }
 
 let attesaPersone = null;
@@ -1326,7 +1353,7 @@ function intero(si) {
 }
 
 let tempoAvviso = null;
-function avviso(testo) {
+function avviso(testo, annulla = null) {
     let riquadro = document.querySelector(".et-avviso");
     if (!riquadro) {
         riquadro = document.createElement("div");
@@ -1334,9 +1361,25 @@ function avviso(testo) {
         riquadro.setAttribute("role", "status");
         document.body.appendChild(riquadro);
     }
+    riquadro.classList.remove("esce");
     riquadro.textContent = testo;
+    if (annulla) {
+        const tasto = document.createElement("button");
+        tasto.type = "button";
+        tasto.className = "tasto-comando piccolo";
+        tasto.textContent = "Annulla";
+        tasto.addEventListener("click", () => {
+            clearTimeout(tempoAvviso);
+            riquadro.remove();
+            annulla();
+        }, { once: true });
+        riquadro.append(tasto);
+    }
     clearTimeout(tempoAvviso);
-    tempoAvviso = setTimeout(() => riquadro.remove(), 2200);
+    tempoAvviso = setTimeout(() => {
+        riquadro.classList.add("esce");
+        setTimeout(() => riquadro.remove(), 200);
+    }, annulla ? 4200 : 2200);
 }
 
 let tempoSalvato = null;
@@ -1496,6 +1539,7 @@ document.addEventListener("keydown", (evento) => {
         if (st.tutte) { st.tutte = false; $("tutte").hidden = true; }
         else if (st.info) { st.info = false; disegnaInfo(); }
         else if (st.intero) intero(false);
+        else $("et-indietro").click();
         return;
     }
     if (ctrl && tasto === "z") { evento.preventDefault(); annulla(); return; }
