@@ -293,5 +293,5 @@ body.senza-movimento .im-riga.ora .barretta > span::after, body.senza-movimento 
 .scheda.appena-vista { box-shadow: 0 0 0 3px var(--accento); transition: box-shadow .6s; }
 .mv-cuore-anello { position: fixed; z-index: 90; width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--accento); pointer-events: none; }
 .mv-cuore-scintilla { position: fixed; z-index: 90; width: 5px; height: 5px; border-radius: 50%; background: var(--accento); pointer-events: none; }
-.mv-cuore-grande { position: absolute; left: 50%; top: 50%; z-index: 6; width: 96px; height: 96px; color: #FFFFFF; pointer-events: none; filter: drop-shadow(0 4px 18px rgba(0, 0, 0, .35)); }
+.mv-cuore-grande { position: absolute; left: 50%; top: 50%; z-index: 6; width: 96px; height: 96px; color: var(--su-persona); pointer-events: none; filter: drop-shadow(0 4px 18px rgba(0, 0, 0, .35)); }
 .mv-cuore-grande svg { width: 100%; height: 100%; display: block; }
