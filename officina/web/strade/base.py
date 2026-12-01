@@ -19,7 +19,6 @@ from officina.archivio.database import ora_a_parole, uno
 from officina.doppioni import decisioni as doppioni_decisioni
 from officina.modello import etichette, scatti, segnalazioni
 from officina.web import giro, sfoglia
-from officina.web import telefono as telefono_web
 from officina.modello.scatti import Filtro
 from officina.web import in_prova, statici_timbrati, vista
 from officina import istruzioni
@@ -103,8 +102,6 @@ def comune(richiesta: Request, qui: str = "") -> dict:
         "giro_quanti": len(giro.PASSI),
         "giro_tasti": giro.TASTI_DA_RICORDARE,
         "forziere_acceso": forziere.per(archivio.dove).acceso,
-        "travaso": (telefono_web.in_corso.come_va()
-                    if telefono_web.in_corso.lavoro.sta_lavorando else None),
         "da_questo_computer": e_questo_computer(richiesta),
         "comanda": qui_o_dal_portatile(richiesta),
         "sfoglia_nella_pagina": dal_portatile(),

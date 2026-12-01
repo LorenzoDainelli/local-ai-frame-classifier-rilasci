@@ -33,7 +33,7 @@
       data-blocco-dopo="{{ impostazioni.blocco_dopo_minuti }}"{% endif %}>
 {% from "_icone.html" import icona, fotina %}
 {% if sto_provando %}{% include "_prova.html" %}{% endif %}
-<div class="guscio {{ 'guscio-guida' if guida or pieno else 'guscio-' ~ aspetto.navigazione }} {{ 'col-travaso' if travaso }}">
+<div class="guscio {{ 'guscio-guida' if guida or pieno else 'guscio-' ~ aspetto.navigazione }}">
     {% if aspetto.navigazione != 'B' and not guida and not pieno %}{% include "_navigazione.html" %}{% endif %}
     <div class="colonna-app">
         {% if aspetto.navigazione == 'B' and not guida and not pieno %}{% include "_navigazione.html" %}{% endif %}
@@ -73,7 +73,6 @@
 
         {% if dopo_la_chiusura %}{% include "_dopo_la_chiusura.html" %}{% endif %}
         {% if giro_passo %}{% include "_giro.html" %}{% endif %}
-        {% if travaso %}{% include "_travaso.html" %}{% endif %}
 
         <div class="contenuto" id="contenuto">
             <span class="linea-caricamento" id="linea-caricamento" aria-hidden="true"></span>

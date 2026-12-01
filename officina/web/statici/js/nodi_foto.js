@@ -1,38 +1,68 @@
 import { copiaDa, incolla, quandoCambiano, quantiCopiati } from "./appunti_nodi.js";
-import { chiedi, manda, qualcosaSopraLaPagina, siStaScrivendo } from "./comune.js";
+import { chiedi, qualcosaSopraLaPagina, siStaScrivendo } from "./comune.js";
 
-function riga(voce, proposta) {
-    const fila = document.createElement("div");
-    fila.className = "fn-voce" + (proposta ? " proposta" : "");
-    const testo = document.createElement("span");
-    testo.className = "fn-nome";
-    testo.textContent = voce.nome;
-    const via = document.createElement("small");
-    via.textContent = voce.percorso || "in cima all'albero";
-    testo.append(via);
-    const tasto = document.createElement("button");
-    tasto.type = "button";
-    if (proposta) {
-        tasto.className = "bs-tasto fn-tieni";
-        tasto.textContent = "Tieni";
-        tasto.dataset.tieni = voce.nodo_id;
-        tasto.title = `Conferma ${voce.nome}`;
-    } else {
-        tasto.className = "fn-togli";
-        tasto.textContent = "×";
-        tasto.dataset.togli = voce.nodo_id;
-        tasto.title = `Togli ${voce.nome}`;
-        tasto.setAttribute("aria-label", `Togli ${voce.nome}`);
-    }
-    fila.append(testo, tasto);
-    return fila;
+function fatto(tag, classe, testo) {
+    const pezzo = document.createElement(tag);
+    if (classe) pezzo.className = classe;
+    if (testo !== undefined) pezzo.textContent = testo;
+    return pezzo;
 }
 
-function titoletto(testo) {
-    const pezzo = document.createElement("div");
-    pezzo.className = "fn-titoletto";
-    pezzo.textContent = testo;
-    return pezzo;
+function parte(nome, quanti) {
+    const blocco = fatto("section", "fn-parte");
+    const testa = fatto("h3", "fn-parte-nome");
+    testa.append(fatto("i"), document.createTextNode(nome), fatto("span", "", String(quanti)));
+    blocco.append(testa);
+    return blocco;
+}
+
+function voce(percorso, nome, proposta) {
+    const riga = fatto("div", "fn-voce" + (proposta ? " proposta" : ""));
+    if (percorso) riga.append(fatto("small", "", percorso));
+    riga.append(fatto("b", "", nome));
+    return riga;
+}
+
+function vuoto(testo) {
+    return fatto("p", "fn-vuoto", testo);
+}
+
+function disegna(elenco, dati) {
+    const nodi = dati.nodi || [];
+    const persone = dati.persone || [];
+    const luoghi = dati.luoghi || [];
+    elenco.replaceChildren();
+
+    const tipologia = parte("Tipologia", nodi.length);
+    if (nodi.length) {
+        [...nodi].sort((a, b) => (a.origine === "utente" ? 0 : 1) - (b.origine === "utente" ? 0 : 1))
+            .forEach((nodo) => tipologia.append(voce(nodo.percorso, nodo.nome, nodo.origine !== "utente")));
+    } else tipologia.append(vuoto("Nessun nodo."));
+
+    const gente = parte("Persone", persone.length);
+    if (persone.length) {
+        const fila = fatto("div", "fn-persone");
+        persone.forEach((persona) => {
+            const pillola = fatto("span", "fn-persona");
+            if (persona.volto) {
+                const volto = fatto("img");
+                volto.src = `/volto/${persona.volto}?lato=80`;
+                volto.alt = "";
+                volto.loading = "lazy";
+                pillola.append(volto);
+            } else pillola.append(fatto("i"));
+            pillola.append(document.createTextNode(persona.nome));
+            fila.append(pillola);
+        });
+        gente.append(fila);
+    } else gente.append(vuoto(dati.nessuna_persona ? "Nessuna persona in questo scatto." : "Nessuna persona ancora."));
+
+    const posto = parte("Luogo", luoghi.length);
+    if (luoghi.length) luoghi.forEach((luogo) => posto.append(voce(luogo.percorso, luogo.nome, false)));
+    else posto.append(vuoto(dati.non_so ? "Luogo segnato come «non so»." : "Nessun luogo ancora."));
+
+    elenco.append(tipologia, gente, posto);
+    return nodi.length + persone.length + luoghi.length;
 }
 
 export function preparaNodi() {
@@ -44,8 +74,7 @@ export function preparaNodi() {
     const elenco = pannello.querySelector("[data-elenco-nodi]");
     const avviso = pannello.querySelector("[data-avviso-nodi]");
     const quanti = apri.querySelector("[data-quanti-nodi]");
-    const campo = pannello.querySelector("[data-nodo-cerca]");
-    const trovati = pannello.querySelector("[data-nodo-trovati]");
+    const modifica = pannello.querySelector("[data-modifica-nodi]");
     const tastoCopia = pannello.querySelector("[data-copia-nodi]");
     const tastoIncolla = pannello.querySelector("[data-incolla-nodi]");
     const appunti = pannello.querySelector("[data-appunti]");
@@ -53,42 +82,27 @@ export function preparaNodi() {
     const scrivi = (testo) => { avviso.textContent = testo; avviso.hidden = !testo; };
 
     const carica = async () => {
-        let nodi = [];
+        let dati;
         try {
-            nodi = (await chiedi(`/api/scatti/${scatto}/nodi`)).nodi || [];
+            dati = await chiedi(`/api/scatti/${scatto}/nodi`);
         } catch (errore) {
             scrivi(errore.message);
             return;
         }
-        const miei = nodi.filter((voce) => voce.origine === "utente");
-        const proposti = nodi.filter((voce) => voce.origine !== "utente");
-        elenco.innerHTML = "";
-        if (!nodi.length) {
-            const vuoto = document.createElement("p");
-            vuoto.className = "piccolo attenuato";
-            vuoto.textContent = "Questo scatto non ha ancora nodi. Cercane uno qui sopra per aggiungerlo.";
-            elenco.append(vuoto);
-        }
-        if (miei.length) {
-            elenco.append(titoletto("Messi da te"));
-            miei.forEach((voce) => elenco.append(riga(voce, false)));
-        }
-        if (proposti.length) {
-            elenco.append(titoletto("Proposti"));
-            proposti.forEach((voce) => elenco.append(riga(voce, true)));
-        }
-        quanti.textContent = nodi.length ? ` · ${nodi.length}` : "";
-        tastoCopia.disabled = !nodi.length;
+        scrivi("");
+        const tutti = disegna(elenco, dati);
+        quanti.textContent = tutti ? ` · ${tutti}` : "";
+        tastoCopia.disabled = !(dati.nodi || []).length;
     };
 
-    const cambia = async (azione, nodo_id) => {
-        try {
-            await manda("/scatti/in-blocco", { azione, scatti: [scatto], nodo_id });
-            scrivi("");
-        } catch (errore) {
-            scrivi(errore.message);
-        }
-        await carica();
+    let preparata = false;
+    const preparaEtichettatura = () => {
+        if (preparata || !modifica) return;
+        preparata = true;
+        const segno = document.createElement("link");
+        segno.rel = "prefetch";
+        segno.href = modifica.getAttribute("href");
+        document.head.append(segno);
     };
 
     const segna = (aperto) => {
@@ -96,6 +110,7 @@ export function preparaNodi() {
         pannello.hidden = !aperto;
         pagina?.classList.toggle("con-info", aperto || !document.getElementById("ft-info")?.hidden);
         apri.setAttribute("aria-expanded", String(aperto));
+        if (aperto) preparaEtichettatura();
         try { localStorage.setItem("ft.nodi", aperto ? "1" : "0"); } catch (errore) {  }
     };
     document.addEventListener("ft-apre", (evento) => { if (evento.detail !== "nodi" && !pannello.hidden) segna(false); });
@@ -107,57 +122,8 @@ export function preparaNodi() {
         if (siStaScrivendo(evento.target) || qualcosaSopraLaPagina() || document.querySelector("dialog[open]")) return;
         evento.preventDefault();
         segna(pannello.hidden);
-        if (!pannello.hidden) campo.focus();
     });
     apri.dataset.pronto = "1";
-
-    elenco.addEventListener("click", (evento) => {
-        const togli = evento.target.closest("[data-togli]");
-        const tieni = evento.target.closest("[data-tieni]");
-        if (togli) cambia("togli_nodo", Number(togli.dataset.togli));
-        else if (tieni) cambia("nodo", Number(tieni.dataset.tieni));
-    });
-
-    let attesa = null;
-    const mostraTrovati = (voci) => {
-        trovati.innerHTML = "";
-        trovati.hidden = !voci.length;
-        voci.forEach((voce) => {
-            const scelta = document.createElement("div");
-            scelta.className = "trovato";
-            if (voce.percorso) {
-                const via = document.createElement("span");
-                via.className = "cammino";
-                via.textContent = `${voce.percorso} › `;
-                scelta.append(via);
-            }
-            const nome = document.createElement("span");
-            nome.textContent = voce.nome;
-            scelta.append(nome);
-            scelta.addEventListener("click", () => {
-                campo.value = "";
-                trovati.hidden = true;
-                cambia("nodo", voce.nodo_id);
-            });
-            trovati.append(scelta);
-        });
-    };
-    campo.addEventListener("input", () => {
-        if (attesa) clearTimeout(attesa);
-        attesa = setTimeout(async () => {
-            try {
-                const risposta = await chiedi(`/api/nodi?cerca=${encodeURIComponent(campo.value.trim())}`);
-                mostraTrovati(risposta.trovati || []);
-            } catch (errore) {
-                scrivi(errore.message);
-            }
-        }, 90);
-    });
-    campo.addEventListener("focus", () => { if (!campo.value.trim()) campo.dispatchEvent(new Event("input")); });
-    campo.addEventListener("keydown", (evento) => {
-        if (evento.key === "Escape") { trovati.hidden = true; campo.blur(); }
-        if (evento.key === "Enter") trovati.querySelector(".trovato")?.click();
-    });
 
     tastoCopia.addEventListener("click", async () => {
         try { await copiaDa(scatto); scrivi(""); } catch (errore) { scrivi(errore.message); }
@@ -176,6 +142,7 @@ export function preparaNodi() {
         appunti.title = copia ? copia.nodi.map((voce) => voce.nome).join(", ") : "";
         tastoIncolla.disabled = !copia;
     });
+    window.addEventListener("pageshow", (evento) => { if (evento.persisted) carica(); });
 
     let ricordato = false;
     try { ricordato = localStorage.getItem("ft.nodi") === "1"; } catch (errore) {  }

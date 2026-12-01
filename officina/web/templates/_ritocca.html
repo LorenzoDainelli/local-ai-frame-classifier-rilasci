@@ -1,7 +1,7 @@
 {% from "_icone.html" import icona %}
-{% macro tasto_ritocca(file_id, numero='', classe='tasto-comando nudo piccolo', video=False) -%}
+{% macro tasto_ritocca(file_id, numero='', classe='tasto-comando nudo piccolo', video=False, testo='Ritocca', simbolo='quadretti') -%}
 <button class="{{ classe }}" type="button" data-apri-ritocca data-file="{{ file_id }}" data-numero="{{ numero }}" aria-haspopup="dialog"
-        {% if video %}data-video="1" aria-controls="ritocca-video" title="Pixela un volto, una persona o una parte di questo video: l'IA la segue fotogramma per fotogramma"{% else %}aria-controls="ritocca" title="Pixela o togli un volto, una persona o una parte di questa foto"{% endif %}>{{ icona('quadretti', 14) }} Ritocca</button>
+        {% if video %}data-video="1" aria-controls="ritocca-video" title="Pixela un volto, una persona o una parte di questo video: l'IA la segue fotogramma per fotogramma"{% else %}aria-controls="ritocca" title="Pixela o togli un volto, una persona o una parte di questa foto"{% endif %}>{{ icona(simbolo, 14) }} {{ testo }}</button>
 {%- endmacro %}
 
 {% macro finestra_ritocca() %}

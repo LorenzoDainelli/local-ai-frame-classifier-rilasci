@@ -374,8 +374,8 @@ def test_uno_alla_volta(cliente, telefono, archivio_pieno, tmp_path,
     assert "uno alla volta" in risposta.text
 
 
-def test_il_segno_del_travaso_si_vede_da_ogni_pagina(cliente, telefono,
-                                                     monkeypatch):
+def test_il_travaso_non_mette_una_fascia_in_alto_ma_si_segue_da_dispositivi(
+        cliente, telefono, monkeypatch):
     finto = telefono_web.InCorso()
     finto.nome = "iPhone"
     finto.fase = "scrivo"
@@ -384,8 +384,9 @@ def test_il_segno_del_travaso_si_vede_da_ogni_pagina(cliente, telefono,
 
     for dove in ("/", "/officina", "/stato", "/impostazioni"):
         pagina = cliente.get(dove).text
-        assert "Sto preparando il pacchetto per iPhone" in pagina, dove
-        assert "col-travaso" in pagina, dove
+        assert "Sto preparando il pacchetto per iPhone" not in pagina, dove
+        assert "col-travaso" not in pagina, dove
+    assert 'action="/telefono/ferma"' in cliente.get("/fuori").text
 
 
 def test_un_telefono_con_un_travaso_in_corso_non_si_dimentica(

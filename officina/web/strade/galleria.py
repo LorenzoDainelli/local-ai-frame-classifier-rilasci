@@ -9,11 +9,11 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from officina import lingua, registro, ricerca
 from officina.archivio import accesso
-from officina.archivio.database import uno
+from officina.archivio.database import tutti, uno
 from officina.errori import ErroreOfficina
 from officina.importazione import miniature
 from officina.immagini import consegna
-from officina.modello import etichette, nodi, scatti
+from officina.modello import etichette, nodi, persone, posti, scatti
 from officina.web import conteggi
 from officina.web import vista
 
@@ -260,8 +260,25 @@ def nodi_dello_scatto(scatto_id: int):
     with accesso.aperto().lettura() as connessione:
         if uno(connessione, "SELECT id FROM scatti WHERE id = ?", scatto_id) is None:
             raise ErroreOfficina("Questo scatto non c'è più.")
+        tre = posti.stato_delle_tre(connessione, scatto_id)
         return {"nodi": [_voce_nodo(connessione, riga)
-                         for riga in etichette.di_scatto(connessione, scatto_id)]}
+                         for riga in etichette.di_scatto(connessione, scatto_id)],
+                "persone": _persone_dello_scatto(connessione, scatto_id),
+                "luoghi": posti.di_scatto(connessione, scatto_id),
+                "nessuna_persona": tre["nessuna_persona"],
+                "non_so": tre["non_so"]}
+
+
+def _persone_dello_scatto(connessione, scatto_id: int) -> list[dict]:
+    fuori = []
+    for riga in tutti(connessione,
+                      "SELECT n.persona_id, p.nome FROM persone_negli_scatti n "
+                      "JOIN persone p ON p.id = n.persona_id "
+                      "WHERE n.scatto_id = ? AND p.stato = 'attiva' ORDER BY n.id", scatto_id):
+        volto = persone.copertina(connessione, riga["persona_id"])
+        fuori.append({"persona_id": riga["persona_id"], "nome": riga["nome"] or "senza nome",
+                      "volto": volto["id"] if volto else None})
+    return fuori
 
 
 @strada.post("/api/scatti/altri-nodi")

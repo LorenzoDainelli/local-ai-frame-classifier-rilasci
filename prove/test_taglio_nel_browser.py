@@ -61,6 +61,7 @@ def test_si_scelgono_due_pezzi_e_nasce_il_video_tagliato(con_un_video, archivio)
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente)
         pagina.goto(f"http://prova/scatto/{scatto}")
+        pagina.locator("[data-apri-altro]").click()
         pagina.locator("[data-apri-taglia]").click()
         pagina.wait_for_selector("dialog#taglia[open]")
         pagina.wait_for_selector("[data-tg-inizio]:not([disabled])")
@@ -102,6 +103,7 @@ def test_un_video_che_non_c_e_lo_dice_nella_finestra(con_un_video):
         pagina.goto(f"http://prova/scatto/{scatto}")
         bottone = pagina.locator("[data-apri-taglia]")
         if bottone.count():
+            pagina.locator("[data-apri-altro]").click()
             bottone.click()
             pagina.wait_for_function(
                 "() => (document.querySelector('[data-tg-stato]')?.textContent || '')"

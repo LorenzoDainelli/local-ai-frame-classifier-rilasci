@@ -172,8 +172,10 @@ def test_i_contorni_dei_corpi_si_accendono_nella_foto_aperta_senza_errori(naviga
 
     def accendi(pagina) -> None:
         tasto = pagina.locator("[data-mostra-corpi]")
+        pagina.locator("[data-apri-altro]").click()
         tasto.click()
         assert tasto.get_attribute("aria-pressed") == "true"
+        pagina.locator("[data-apri-altro]").click()
         tasto.click()
         assert tasto.get_attribute("aria-pressed") == "false"
 

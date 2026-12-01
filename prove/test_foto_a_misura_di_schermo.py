@@ -121,7 +121,7 @@ def test_un_biscotto_sbagliato_non_cambia_niente(archivio_misurabile):
     cliente.cookies.set("lato_schermo", "tanto")
     pagina = cliente.get(f"/scatto/{scatto_id}").text
     assert f'<img id="lastra-principale" src="/immagine/{file_id}" alt="">' in pagina
-    assert "data-prepara" not in pagina
+    assert "lato=" not in "".join(__import__("re").findall(r'data-prepara="[^"]*"', pagina))
 
 
 def test_nel_browser_la_foto_e_a_misura_le_vicine_si_preparano_e_lo_zoom_porta_l_intera(archivio_misurabile):

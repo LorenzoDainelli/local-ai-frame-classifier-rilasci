@@ -88,18 +88,22 @@ def _lato_dal_biscotto(richiesta: Request) -> int | None:
     return consegna.lato_dello_schermo(int(scritto))
 
 
-def _foto_vicine(connessione, intorno: dict) -> list[int]:
+def _foto_vicine(connessione, intorno: dict, lato: int | None) -> list[str]:
     vicine = []
     for quale in (intorno.get("dopo"), intorno.get("prima")):
         if quale is None:
             continue
         vicino = scatti.per_id(connessione, quale)
-        if vicino is None or vicino["genere"] == "video":
+        if vicino is None:
             continue
         principale = next((f["id"] for f in file_media.di_scatto(connessione, quale)
                            if f["ruolo"] == "principale"), None)
-        if principale is not None:
-            vicine.append(principale)
+        if principale is None:
+            continue
+        if vicino["genere"] == "video":
+            vicine.append(f"/immagine/{principale}")
+        elif lato:
+            vicine.append(f"/immagine/{principale}?lato={lato}&luce=1")
     return vicine
 
 
@@ -133,7 +137,8 @@ def uno_scatto(richiesta: Request, scatto_id: int):
             })
 
         intorno = scatti.vicini(connessione, filtro, scatto_id)
-        da_preparare = _foto_vicine(connessione, intorno)
+        da_preparare = _foto_vicine(connessione, intorno, _lato_dal_biscotto(richiesta))
+        cuore = scatti.ha_cuore(connessione, scatto_id)
 
         messo_da_parte = uno(
             connessione,
@@ -197,6 +202,7 @@ def uno_scatto(richiesta: Request, scatto_id: int):
     return base.pagine.TemplateResponse(richiesta, "scatto.html", {
         **base.comune(richiesta, "scatto"),
         "scatto": scatto,
+        "cuore": cuore,
         "principale": principale,
         "movimento": movimento,
         "file_dello_scatto": elenco_file,

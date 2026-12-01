@@ -110,7 +110,10 @@ def test_la_barra_non_esce_dallo_schermo(preparato):
             browser.close()
 
 
-def test_nella_foto_aperta_il_pannello_dei_nodi_toglie_e_aggiunge(preparato):
+def test_nella_foto_aperta_il_pannello_mostra_i_nodi_e_al_ritorno_li_rilegge(preparato):
+    from officina.archivio import accesso
+    from officina.modello import etichette
+
     cliente, numeri = preparato["cliente"], preparato["scatti"]
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente)
@@ -121,14 +124,17 @@ def test_nella_foto_aperta_il_pannello_dei_nodi_toglie_e_aggiunge(preparato):
         pannello.wait_for(state="visible")
         pannello.locator(".fn-voce", has_text="Spiaggia finta").wait_for()
         assert "Mare finto" in pannello.inner_text()
-        pannello.locator('[aria-label="Togli Spiaggia finta"]').click()
-        pannello.locator(".fn-voce", has_text="Spiaggia finta").wait_for(state="detached")
-        assert _nodi(cliente, numeri[0]) == set()
-        pannello.locator("[data-nodo-cerca]").fill("vecchio fint")
-        pannello.locator(".trovato", has_text="Nodo vecchio finto").click()
-        pannello.locator(".fn-voce", has_text="Nodo vecchio finto").wait_for()
-        assert _nodi(cliente, numeri[0]) == {preparato["vecchio"]}
+        assert pannello.locator(".fn-voce.proposta").count() == 0
         assert "· 1" in pagina.locator("[data-apri-nodi]").inner_text()
+        assert pannello.locator("[data-modifica-nodi]").get_attribute("href") == (
+            f"/officina?scatto={numeri[0]}&da=scatto")
+        archivio = accesso.aperto()
+        with archivio.scrittura() as connessione:
+            etichette.togli(connessione, numeri[0], preparato["spiaggia"])
+            etichette.metti(connessione, numeri[0], preparato["vecchio"])
+        pagina.reload()
+        pannello.locator(".fn-voce", has_text="Nodo vecchio finto").wait_for()
+        assert pannello.locator(".fn-voce", has_text="Spiaggia finta").count() == 0
         pagina.locator("[data-apri-info]").click()
         assert pannello.is_hidden()
         assert not errori, errori

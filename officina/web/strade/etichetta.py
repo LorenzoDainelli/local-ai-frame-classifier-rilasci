@@ -20,7 +20,7 @@ QUIETE_DOPO_LE_RISPOSTE = 20.0
 
 
 @strada.get("/officina", response_class=HTMLResponse)
-def pagina_officina(richiesta: Request, scatto: int | None = None):
+def pagina_officina(richiesta: Request, scatto: int | None = None, da: str = ""):
     archivio = accesso.aperto()
     filtro = _filtro_della_coda(richiesta)
 
@@ -53,6 +53,7 @@ def pagina_officina(richiesta: Request, scatto: int | None = None):
         **base.ambito_della_pagina(archivio, "etichetta"),
         "gruppo_ambito": filtro.gruppo,
         "pieno": True,
+        "torna_scatto": scatto if da == "scatto" and scatto is not None else None,
         "filtro": filtro,
         "quanti": quanti,
         "senza_etichetta": senza_etichetta,

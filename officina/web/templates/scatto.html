@@ -102,14 +102,14 @@
         {% if scatto.genere == 'video' and principale %}
         <video id="lastra-video" {% if si_vede %}src="/originale/{{ principale.id }}"{% else %}data-sorgente="/originale/{{ principale.id }}" hidden{% endif %}
                {% if copia_pronta and not si_riproduce %}data-vero="/originale/{{ principale.id }}?vero=1"{% endif %}
-               poster="/miniatura/{{ principale.id }}" data-copertina="/immagine/{{ principale.id }}" controls playsinline preload="metadata"></video>
+               poster="/miniatura/{{ principale.id }}" data-copertina="/immagine/{{ principale.id }}" controls playsinline autoplay muted preload="auto"></video>
         <img id="lastra-principale" src="/miniatura/{{ principale.id }}" alt="" {% if si_vede %}hidden{% endif %}>
         {% elif lato_schermo %}
         <img id="lastra-principale" src="/immagine/{{ principale.id }}?lato={{ lato_schermo }}&amp;luce=1" data-intera="/immagine/{{ principale.id }}?intera=1" alt="">
         {% else %}
         <img id="lastra-principale" src="/immagine/{{ principale.id }}" alt="">
         {% endif %}
-        {% if lato_schermo %}{% for vicina in da_preparare %}<span hidden data-prepara="/immagine/{{ vicina }}?lato={{ lato_schermo }}&amp;luce=1"></span>{% endfor %}{% endif %}
+        {% for vicina in da_preparare %}<span hidden data-prepara="{{ vicina }}"></span>{% endfor %}
         <div class="dentro-la-lastra ft-non-si-vede" id="foto-non-si-vede" hidden>
             <p class="attenuato piccolo"><b>Questa foto non si riesce a mostrare.</b> Il file è ancora al suo posto: magari il disco non è collegato, oppure il formato ha bisogno di un pezzo che manca.</p>
             <button class="tasto-comando" type="button" id="riprova-la-foto">Riprova</button>
@@ -117,9 +117,6 @@
         {% if dall_archivio == 'trovata' and principale %}
         <span hidden data-dall-archivio="{{ principale.id }}"></span>
         {{ la_foto_persa(true) }}
-        {% endif %}
-        {% if movimento %}
-        <button class="ft-live" type="button" id="accendi-la-live" aria-pressed="false" title="Guarda il movimento. Basta anche passarci sopra col mouse.">◎ LIVE</button>
         {% endif %}
         {% if ritocchi and principale %}
         <span class="ft-ritoccata"><i aria-hidden="true"></i>Ritoccata · {{ ritocchi|numero }}</span>
@@ -289,62 +286,62 @@
 <div class="corpo">
 <main class="zona-principale">
 
-    <div class="striscia-contesto">
-        <a href="{{ ritorno }}" data-torna class="tasto-comando nudo piccolo">{{ icona('indietro', 14) }} Torna alla griglia</a>
-        {% if vicini.posizione %}
-        <span class="piccolo attenuato numeri">{{ vicini.posizione|numero }} di {{ vicini.totale }}</span>
-        {% endif %}
-        <span class="in-fila ft-vicini">
-            <a class="tasto-comando nudo piccolo" href="/?simili={{ scatto.id }}"
-               title="La galleria, filtrata su chi somiglia a questo scatto">Chi gli somiglia</a>
-            {% if vicini.prima %}<a class="tasto-comando nudo piccolo" href="/scatto/{{ vicini.prima }}" title="Freccia a sinistra" data-sfoglia="-1">‹ Precedente</a>{% endif %}
-            {% if vicini.dopo %}<a class="tasto-comando nudo piccolo" href="/scatto/{{ vicini.dopo }}" title="Freccia a destra" data-sfoglia="1">Successivo ›</a>{% endif %}
+    <div class="ft-barra" role="toolbar" aria-label="Cosa fare con questo scatto">
+        <a class="torna-tondo" href="{{ ritorno }}" data-torna aria-label="Indietro a Galleria" title="Indietro a Galleria (Esc)">{{ icona('indietro', 17) }}</a>
+        <span class="torna-titolo"><b>Galleria</b></span>
+        {% if nell_archivio and nell_archivio.perche == 'trovata' and not nell_archivio.persa %}<span class="pillola minuscolo ft-dall-archivio" title="L'originale non c'è più sul disco: questa foto arriva dall'Archivio sicuro.">Dall'Archivio sicuro</span>{% endif %}
+        {% if tagliato_da and tagliato_da.scatto_id %}<a class="pillola minuscolo" href="/scatto/{{ tagliato_da.scatto_id }}" title="Questo video è tagliato da un altro: apri l'originale">Tagliato da un video</a>{% endif %}
+        {% if tagliati %}<span class="pillola minuscolo" title="Da questo video sono stati fatti dei tagli: li trovi in Informazioni">{{ tagliati|length }} {{ 'taglio' if tagliati|length == 1 else 'tagli' }}</span>{% endif %}
+        <span class="ft-barra-spinta"></span>
+        {% if movimento %}<button class="ft-b ft-live" type="button" id="accendi-la-live" aria-pressed="false" title="Guarda il movimento (Spazio). Basta anche passarci sopra col mouse.">◎ LIVE</button>{% endif %}
+        <button class="ft-b ft-cuore" type="button" data-cuore data-scatto="{{ scatto.id }}" aria-pressed="{{ 'true' if cuore else 'false' }}" aria-label="Preferita" title="Preferita">{{ icona('cuore', 16) }}</button>
+        <button class="ft-b" type="button" data-apri-info aria-expanded="false" aria-controls="ft-info" title="Informazioni">{{ icona('info', 15) }} Info</button>
+        <button class="ft-b" type="button" data-apri-nodi aria-expanded="false" aria-controls="ft-nodi" title="I nodi di questo scatto (N)">{{ icona('albero', 15) }} Nodi<span data-quanti-nodi></span></button>
+        <button class="ft-b" type="button" data-apri-nota aria-controls="ft-info" title="La tua nota">{{ icona('nota', 15) }} Nota{% if scatto.nota %} ·{% endif %}</button>
+        <span class="ft-altro">
+            <button class="ft-b" type="button" data-apri-altro aria-expanded="false" aria-haspopup="true" aria-controls="ft-menu-altro" title="Altro">{{ icona('puntini', 15) }} Altro</button>
+            <span class="carta ft-menu" id="ft-menu-altro" data-menu-altro hidden>
+                {% if corpi_visti %}<button class="tasto-comando nudo piccolo" type="button" data-mostra-corpi aria-pressed="false" title="Mostra il contorno e i punti del corpo di ogni persona">{{ icona('persona', 14) }} Corpi · {{ corpi_visti|length }}</button>{% endif %}
+                {% if in3d %}<button class="tasto-comando nudo piccolo" type="button" data-apri-3d aria-haspopup="dialog" aria-controls="in3d" title="Guarda le persone e il luogo di questa foto in 3D">{{ icona('cubo', 14) }} In 3D</button>{% endif %}
+                {% if si_taglia %}<button class="tasto-comando nudo piccolo" type="button" data-apri-taglia data-scatto="{{ scatto.id }}" aria-haspopup="dialog" aria-controls="taglia" title="Tieni solo i pezzi che vuoi: il video tagliato diventa uno scatto nuovo, l'originale resta com'è">{{ icona('forbici', 14) }} Taglia</button>{% endif %}
+                <a class="tasto-comando nudo piccolo" href="/?simili={{ scatto.id }}" title="La galleria, filtrata su chi somiglia a questo scatto">{{ icona('cerca', 14) }} Chi gli somiglia</a>
+                {{ lo_stato_del_miglioramento() }}
+                {{ fuori_archivio() }}
+            </span>
         </span>
+        {% if principale and not non_si_apre %}<span class="ft-barra-div" aria-hidden="true"></span>{{ tasto_ritocca(principale.id, ('scatto ' ~ (vicini.posizione|numero) ~ ' di ' ~ vicini.totale) if vicini.posizione else '', classe='tasto-comando ft-modifica', video=scatto.genere == 'video', testo='Modifica', simbolo='modifica') }}{% endif %}
     </div>
+    <p class="piccolo attenuato ft-esito" id="esito-migliora" hidden></p>
 
     <div class="pagina pagina-foto foto-{{ versione|lower }}" data-foto-aperta>
         <div class="ft-palco">
             <div class="ft-sinistra">
-                {{ il_visore() }}
-                {{ la_striscia() }}
-                <div class="ft-tasti" role="toolbar" aria-label="Cosa fare con questa foto">
-                    <button class="tasto-comando piccolo" type="button" data-apri-info aria-expanded="false" aria-controls="ft-info">{{ icona('info', 14) }} Informazioni</button>
-                    {% if nell_archivio and nell_archivio.perche == 'trovata' and not nell_archivio.persa %}<span class="pillola minuscolo ft-dall-archivio" title="L'originale non c'è più sul disco: questa foto arriva dall'Archivio sicuro.">Dall'Archivio sicuro</span>{% endif %}
-                    <button class="tasto-comando nudo piccolo" type="button" data-apri-nodi aria-expanded="false" aria-controls="ft-nodi" title="Vedi e cambia i nodi di questo scatto (N)">{{ icona('albero', 14) }} Nodi<span data-quanti-nodi></span></button>
-                    <button class="tasto-comando nudo piccolo" type="button" data-apri-nota aria-controls="ft-info">{{ icona('nota', 14) }} Nota{% if scatto.nota %} ·{% endif %}</button>
-                    {% if corpi_visti %}<button class="tasto-comando nudo piccolo" type="button" data-mostra-corpi aria-pressed="false" title="Mostra il contorno e i punti del corpo di ogni persona">{{ icona('persona', 14) }} Corpi · {{ corpi_visti|length }}</button>{% endif %}
-                    {% if in3d %}<button class="tasto-comando nudo piccolo" type="button" data-apri-3d aria-haspopup="dialog" aria-controls="in3d" title="Guarda le persone e il luogo di questa foto in 3D">{{ icona('cubo', 14) }} In 3D</button>{% endif %}
-                    {% if si_taglia %}<button class="tasto-comando nudo piccolo" type="button" data-apri-taglia data-scatto="{{ scatto.id }}" aria-haspopup="dialog" aria-controls="taglia" title="Tieni solo i pezzi che vuoi: il video tagliato diventa uno scatto nuovo, l'originale resta com'è">{{ icona('forbici', 14) }} Taglia</button>{% endif %}
-                    {% if tagliato_da and tagliato_da.scatto_id %}<a class="pillola minuscolo" href="/scatto/{{ tagliato_da.scatto_id }}" title="Questo video è tagliato da un altro: apri l'originale">Tagliato da un video</a>{% endif %}
-                    {% if tagliati %}<span class="pillola minuscolo" title="Da questo video sono stati fatti dei tagli: li trovi in Informazioni">{{ tagliati|length }} {{ 'taglio' if tagliati|length == 1 else 'tagli' }}</span>{% endif %}
-                    {% if principale and not non_si_apre %}{{ tasto_ritocca(principale.id, ('scatto ' ~ (vicini.posizione|numero) ~ ' di ' ~ vicini.totale) if vicini.posizione else '', video=scatto.genere == 'video') }}{% endif %}
-                    <span class="ft-tasti-destra in-fila">
-                        {{ lo_stato_del_miglioramento() }}
-                        {{ fuori_archivio() }}
-                    </span>
+                <div class="ft-con-frecce">
+                    {{ il_visore() }}
+                    {% if vicini.prima %}<a class="ft-freccia ft-freccia-prima" href="/scatto/{{ vicini.prima }}" data-sfoglia="-1" aria-label="Precedente" title="Precedente (freccia a sinistra)">{{ icona('indietro', 20) }}</a>{% endif %}
+                    {% if vicini.dopo %}<a class="ft-freccia ft-freccia-dopo" href="/scatto/{{ vicini.dopo }}" data-sfoglia="1" aria-label="Successivo" title="Successivo (freccia a destra)">{{ icona('avanti', 20) }}</a>{% endif %}
                 </div>
-                <p class="piccolo attenuato" id="esito-migliora" hidden></p>
+                {{ la_striscia() }}
             </div>
             <aside class="carta ft-scheda" id="ft-info" hidden>
                 <div class="ft-scheda-testa">
                     <h2 class="ft-quando">{{ quando }}</h2>
                     <button class="tasto-comando nudo piccolo" type="button" data-chiudi-info aria-label="Chiudi le informazioni">{{ icona('x', 14) }}</button>
                 </div>
+                {% if vicini.posizione %}<p class="piccolo tenue numeri ft-posizione">{{ vicini.posizione|numero }} di {{ vicini.totale }}</p>{% endif %}
                 {{ i_dati() }}
                 {% if ritocchi and principale %}<section class="rc-elenco" data-ritocchi data-file="{{ principale.id }}" aria-label="Ritocchi" hidden></section>{% endif %}
                 {{ la_nota(True) }}
             </aside>
             <aside class="carta ft-scheda ft-nodi" id="ft-nodi" data-scatto="{{ scatto.id }}" aria-label="Nodi di questo scatto" hidden>
                 <div class="ft-scheda-testa">
-                    <h2 class="ft-quando">Nodi di questo scatto</h2>
-                    <button class="tasto-comando nudo piccolo" type="button" data-chiudi-nodi aria-label="Chiudi i nodi">{{ icona('x', 14) }}</button>
+                    <h2 class="ft-quando">Nodi</h2>
+                    <span class="in-fila">
+                        <a class="tasto-comando piccolo fn-modifica" href="/officina?scatto={{ scatto.id }}&amp;da=scatto" data-modifica-nodi title="Apri Etichettatura su questo scatto">Modifica nodi</a>
+                        <button class="tasto-comando nudo piccolo" type="button" data-chiudi-nodi aria-label="Chiudi i nodi">{{ icona('x', 14) }}</button>
+                    </span>
                 </div>
-                <span class="scegli-nodo">
-                    <input class="campo bs-campo fn-cerca" type="text" data-nodo-cerca autocomplete="off"
-                           spellcheck="false" placeholder="Aggiungi un nodo…" aria-label="Aggiungi un nodo">
-                    <div class="trovati" data-nodo-trovati hidden></div>
-                </span>
-                <div class="fn-elenco" data-elenco-nodi aria-live="polite"></div>
+                <div class="fn-parti" data-elenco-nodi aria-live="polite"></div>
                 <p class="piccolo fn-avviso" data-avviso-nodi hidden></p>
                 <div class="fn-piede">
                     <button class="bs-tasto" type="button" data-copia-nodi>{{ icona('copia', 16) }}Copia nodi</button>
@@ -390,7 +387,7 @@
                     ? `/originale/${fileDi(elemento)}?sotto=1` : `/immagine/${tasto.dataset.file}?sotto=1`,
                 fotogramma: (elemento, istante) => `/fotogramma/${fileDi(elemento)}?istante=${istante}&sotto=1`,
                 attivo: () => Boolean(live() || visibile(filmato()) || visibile(lastra())),
-                spazio: () => !("video" in tasto.dataset),
+                spazio: () => !("video" in tasto.dataset) && !tasto.dataset.movimento,
             });
             const dove = document.querySelector("[data-ritocchi]");
             if (dove) leggiRitocchi(dove.dataset.file)
@@ -722,6 +719,84 @@
         via = true;
         await window.movimenti.fuoriArchivio(document.getElementById("lastra-principale"));
         modulo.submit();
+    });
+})();
+
+(function () {
+    const cuore = document.querySelector("[data-cuore]");
+    if (!cuore) return;
+    cuore.addEventListener("click", async function () {
+        const acceso = cuore.getAttribute("aria-pressed") !== "true";
+        cuore.setAttribute("aria-pressed", acceso ? "true" : "false");
+        cuore.disabled = true;
+        try {
+            const dati = new FormData();
+            dati.append("scatto_id", cuore.dataset.scatto);
+            dati.append("acceso", acceso ? "1" : "0");
+            const risposta = await fetch("/api/cuore", { method: "POST", body: dati });
+            if (!risposta.ok) throw new Error(String(risposta.status));
+            const esito = await risposta.json();
+            cuore.setAttribute("aria-pressed", esito.cuore ? "true" : "false");
+        } catch (errore) {
+            cuore.setAttribute("aria-pressed", acceso ? "false" : "true");
+        } finally {
+            cuore.disabled = false;
+        }
+    });
+})();
+
+(function () {
+    const tasto = document.querySelector("[data-apri-altro]");
+    const menu = document.querySelector("[data-menu-altro]");
+    if (!tasto || !menu) return;
+    const segna = (aperto) => {
+        menu.hidden = !aperto;
+        tasto.setAttribute("aria-expanded", aperto ? "true" : "false");
+    };
+    tasto.addEventListener("click", function (evento) {
+        evento.stopPropagation();
+        segna(menu.hidden);
+    });
+    menu.addEventListener("click", function (evento) {
+        if (evento.target.closest("button, a")) segna(false);
+    });
+    document.addEventListener("click", function (evento) {
+        if (!menu.hidden && !menu.contains(evento.target)) segna(false);
+    });
+    document.addEventListener("keydown", function (evento) {
+        if (evento.key === "Escape" && !menu.hidden) {
+            evento.preventDefault();
+            evento.stopImmediatePropagation();
+            segna(false);
+            tasto.focus();
+        }
+    }, true);
+})();
+
+(function () {
+    const filmato = document.getElementById("lastra-video");
+    const live = document.getElementById("accendi-la-live");
+    if (!filmato && !live) return;
+    const libero = (evento) => {
+        const dove = evento.target;
+        if (evento.ctrlKey || evento.metaKey || evento.altKey) return false;
+        if (dove.closest && dove.closest("input, textarea, select, [contenteditable], dialog")) return false;
+        if (dove === filmato) return false;
+        return !document.querySelector("dialog[open]");
+    };
+    document.addEventListener("keydown", function (evento) {
+        if (evento.key !== " " || !libero(evento)) return;
+        evento.preventDefault();
+        if (evento.repeat) return;
+        if (filmato && !filmato.hidden) {
+            if (filmato.paused || filmato.ended) filmato.play().catch(function () {});
+            else filmato.pause();
+        } else if (live && !live.classList.contains("non-si-vede")) {
+            live.click();
+        }
+    });
+    document.addEventListener("keyup", function (evento) {
+        if (evento.key === " " && libero(evento)) evento.preventDefault();
     });
 })();
 
