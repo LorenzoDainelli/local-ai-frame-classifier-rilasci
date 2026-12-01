@@ -545,6 +545,10 @@ def _fotogramma_in_cache(percorso: Path, impronta: str, numero: int,
     from officina.immagini import fotogrammi as estrattore
 
     misura = consegna.lato_per_guardare(lato)
+    if numero == 0 and not istante and misura == consegna.LATO_PER_GUARDARE:
+        tenuta = miniature.copertina_grande(accesso.aperto(), impronta, percorso)
+        if tenuta is not None:
+            return tenuta
     chiave = f"fotogramma#{impronta}#{numero}#{istante or 0}#{misura}#finestra"
     si_tiene = not isinstance(percorso, DallArchivio)
     pronto = consegna.gia_pronte.prendi(chiave) if si_tiene else None

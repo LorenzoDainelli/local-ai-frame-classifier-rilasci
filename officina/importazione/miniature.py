@@ -58,8 +58,32 @@ def fai(archivio: Archivio, impronta: str, percorso: Path, genere: str,
     return nome
 
 
+def nome_copertina_grande(archivio: Archivio, impronta: str) -> str:
+    coda, _ = formato_in_cache()
+    return archivio.nome_miniatura(f"{impronta}:{RICETTA_DEI_VIDEO}:primo",
+                                   consegna.LATO_PER_GUARDARE, coda)
+
+
+def copertina_grande(archivio: Archivio, impronta: str,
+                     percorso: Path) -> tuple[bytes, str] | None:
+    if archivio.cache_delle_miniature()[0] == CHIUSA:
+        return None
+    nome = nome_copertina_grande(archivio, impronta)
+    dati = archivio.leggi_miniatura(nome)
+    if dati:
+        return dati, "image/avif" if nome.endswith(".avif") else "image/jpeg"
+    immagine = fotogrammi.uno(percorso, 0, None, consegna.LATO_PER_GUARDARE,
+                              colori_video.FINESTRA)
+    if immagine is None:
+        return None
+    fatta = consegna.da_immagine(immagine)
+    archivio.scrivi_miniatura(nome, fatta[0])
+    return fatta
+
+
 def per_file(archivio: Archivio, riga: sqlite3.Row, lato: int = 640, *,
-             anche_dall_archivio: bool = False) -> str | None:
+             anche_dall_archivio: bool = False,
+             con_la_copertina: bool = False) -> str | None:
     if archivio.cache_delle_miniature()[0] == CHIUSA:
         return None
     with archivio.lettura() as connessione:
@@ -78,6 +102,13 @@ def per_file(archivio: Archivio, riga: sqlite3.Row, lato: int = 640, *,
         colore = colore_di(dati) if dati else None
         with archivio.scrittura() as connessione:
             file_media.imposta_miniatura(connessione, riga["id"], nome, colore)
+    if con_la_copertina and riga["genere"] == "video":
+        impronta = migliorata or (percorso.blake2b if isinstance(percorso, DallArchivio)
+                                  else riga["impronta"])
+        try:
+            copertina_grande(archivio, impronta, percorso)
+        except FileNonLeggibile:
+            registro.avviso("miniature.copertina_non_fatta")
     return nome
 
 

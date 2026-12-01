@@ -105,7 +105,8 @@ def _fai(archivio, scatto_id: int, pezzi) -> int:
     if riga is not None:
         try:
             miniature.per_file(archivio, riga,
-                               int(archivio.impostazione("miniatura_lato") or 640))
+                               int(archivio.impostazione("miniatura_lato") or 640),
+                               con_la_copertina=True)
         except Exception as errore:                     # noqa: BLE001
             registro.avviso("taglio.miniatura_non_fatta", **registro.dove_si_e_rotto(errore))
     if fatto.lasciate:

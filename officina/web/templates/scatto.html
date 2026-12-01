@@ -102,8 +102,8 @@
         {% if scatto.genere == 'video' and principale %}
         <video id="lastra-video" {% if si_vede %}src="/originale/{{ principale.id }}"{% else %}data-sorgente="/originale/{{ principale.id }}" hidden{% endif %}
                {% if copia_pronta and not si_riproduce %}data-vero="/originale/{{ principale.id }}?vero=1"{% endif %}
-               poster="/immagine/{{ principale.id }}" controls playsinline preload="metadata"></video>
-        <img id="lastra-principale" src="/immagine/{{ principale.id }}" alt="" {% if si_vede %}hidden{% endif %}>
+               poster="/miniatura/{{ principale.id }}" data-copertina="/immagine/{{ principale.id }}" controls playsinline preload="metadata"></video>
+        <img id="lastra-principale" src="/miniatura/{{ principale.id }}" alt="" {% if si_vede %}hidden{% endif %}>
         {% elif lato_schermo %}
         <img id="lastra-principale" src="/immagine/{{ principale.id }}?lato={{ lato_schermo }}&amp;luce=1" data-intera="/immagine/{{ principale.id }}?intera=1" alt="">
         {% else %}
@@ -524,6 +524,19 @@
         if (stato.perche !== "si_apre") window.location.reload();
     };
     setInterval(guarda, 1500);
+})();
+
+(function () {
+    const video = document.getElementById("lastra-video");
+    if (!video || !video.dataset.copertina) return;
+    const ferma = document.getElementById("lastra-principale");
+    const grande = new Image();
+    grande.decoding = "async";
+    grande.addEventListener("load", () => {
+        video.poster = grande.src;
+        if (ferma) ferma.src = grande.src;
+    }, { once: true });
+    grande.src = video.dataset.copertina;
 })();
 
 (function () {

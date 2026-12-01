@@ -364,7 +364,8 @@ class Motore:
             riga_file = file_media.per_id(connessione, file_id)
         try:
             miniature.per_file(self.archivio, riga_file,
-                               int(self.archivio.impostazione("miniatura_lato") or 640))
+                               int(self.archivio.impostazione("miniatura_lato") or 640),
+                               con_la_copertina=True)
         except Exception as errore:                     # noqa: BLE001
             registro.avviso("importazione.miniatura_non_fatta",
                             **registro.dove_si_e_rotto(errore))
