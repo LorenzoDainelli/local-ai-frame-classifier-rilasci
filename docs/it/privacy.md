@@ -56,8 +56,8 @@ Né il lavoro né i pacchetti passano mai in rete. Il pacchetto per il telefono
 
 ## L'accesso dalla rete di casa
 
-La finestra parla con un piccolo server che gira dentro il programma e che,
-di suo, risponde **solo al tuo computer**. Da **Impostazioni** puoi lasciare
-che anche altri dispositivi della rete di casa vedano l'archivio; anche così
-risponde solo a quelli che approvi uno per uno. È spento finché non lo
-accendi tu.
+La finestra parla con un piccolo server che gira dentro il programma e che
+risponde **solo al tuo computer**: nessun altro dispositivo della rete di casa
+può aprire l'archivio dal browser. L'unico altro computer che lo vede è il
+portatile collegato col programma, con il collegamento cifrato che approvi
+dal fisso.
