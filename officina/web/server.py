@@ -1,31 +1,30 @@
 from __future__ import annotations
 
 import ipaddress
-import secrets
 import sqlite3
 from html import escape
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, FastAPI, Form, HTTPException, Request
+from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as ErroreDellaStrada
 
 from officina import VERSIONE, forziere, registro
 from officina.archivio import accesso
 from officina.errori import ErroreOfficina
-from officina.modello import dispositivi
 from officina.web import blocco, origine
 from officina.web import in_prova, statici_timbrati
 
-from officina.web.strade import (albero, aspetto, base, benvenuto, chiavi, copia_esterna,
+from officina.web.strade import (albero, aspetto, banco_prove, base, benvenuto, chiavi,
+                                 copia_esterna,
                                  doppioni,
                                  etichetta, galleria, generale, impostazioni, importazione, in3d, intelligenza, lavoro,
                                  luoghi, miglioramento, misura, modelli, persone, ritocco,
                                  ritocco_pagina, ritocco_video, scatto, schermo,
                                  senza_data, sincronia, sistemare, stato, taglio, telefono,
-                                 tempo, gara120, gara_pelle, prova_veloce, stampa)
+                                 tempo, gara120, gara_pelle, gara_motori, prova_veloce,
+                                 stampa)
 from officina.web.strade import sagome as sagome_strade
 
 app = FastAPI(title="Local AI Frame Classifier", version=VERSIONE, openapi_url=None,
@@ -48,24 +47,6 @@ SOLO_DALLA_FINESTRA = (
     "dall'icona sul desktop: un browser aperto a mano qui non può entrare.")
 
 NON_RISPONDE_DA_QUI = "Questo programma non risponde da qui."
-
-SOLO_CIFRATO = (
-    "Dalla rete di casa il programma risponde solo all'indirizzo cifrato, quello che "
-    "comincia con https://. Lo trovi nelle impostazioni, sul computer dove gira.")
-
-NON_APPROVATO = (
-    "Questo dispositivo non è ancora approvato. Approvalo dalle impostazioni del "
-    "programma, sul computer dove gira il programma.")
-
-RIFIUTATO = (
-    "Il computer dove gira il programma ha rifiutato questo dispositivo. Se è un "
-    "errore, dalle impostazioni sul computer premi «dimentica» e riprova da qui.")
-
-TROPPI_IN_ATTESA = (
-    "Ci sono già troppi dispositivi che aspettano di essere approvati. Sul computer "
-    "dove gira il programma rifiuta o dimentica quelli che non conosci, poi riprova.")
-
-STRADA_DELL_ATTESA = "/dispositivo/attesa"
 
 COLORI = (":root{--fondo:#262624;--testo:#F5F4EE;--tenue:rgba(245,244,238,.65);"
           "--riga:rgba(245,244,238,.14);--accento:#D97757}"
@@ -162,43 +143,6 @@ def _con_le_intestazioni_di_sicurezza(richiesta: Request, risposta) -> None:
         intestazioni["cache-control"] = "no-store"
 
 
-def _chi_e_il_dispositivo(archivio, indirizzo: str, segreto: str | None):
-    riga = dispositivi.bussa(archivio, indirizzo)
-    if riga is None:
-        return "troppi", None
-    if riga["stato"] == "rifiutato":
-        return "rifiutato", riga
-    with archivio.lettura() as connessione:
-        if dispositivi.e_lui(connessione, riga, segreto):
-            return "dentro", riga
-    return "fuori", riga
-
-
-async def _dalla_rete(richiesta: Request, prosegui, archivio, da_fuori: str, e_di_casa: bool):
-    if not archivio.impostazione("accesso_dalla_rete") or not e_di_casa:
-        registro.avviso("web.rifiutata")
-        return _no(richiesta, NON_RISPONDE_DA_QUI)
-    if richiesta.url.scheme != "https":
-        registro.avviso("web.rete_senza_cifratura")
-        return _no(richiesta, SOLO_CIFRATO)
-    chi, riga = await run_in_threadpool(_chi_e_il_dispositivo, archivio, da_fuori,
-                                        richiesta.cookies.get(dispositivi.BISCOTTO))
-    if chi == "dentro":
-        return None
-    registro.avviso("web.dispositivo_non_approvato")
-    if chi == "troppi":
-        return _no(richiesta, TROPPI_IN_ATTESA)
-    if chi == "rifiutato":
-        return _no(richiesta, RIFIUTATO)
-    if richiesta.url.path.startswith(STRADA_DELL_ATTESA):
-        richiesta.state.dispositivo = dict(riga)
-        return await prosegui(richiesta)
-    if (richiesta.method == "GET"
-            and "text/html" in (richiesta.headers.get("accept") or "")):
-        return RedirectResponse(STRADA_DELL_ATTESA, status_code=303)
-    return _no(richiesta, NON_APPROVATO)
-
-
 async def _chi_puo_entrare(richiesta: Request, prosegui):
     no = origine.perche_no(richiesta.method, richiesta.headers)
     if no is not None:
@@ -207,14 +151,15 @@ async def _chi_puo_entrare(richiesta: Request, prosegui):
 
     da_fuori = richiesta.client.host if richiesta.client else "?"
     try:
-        indirizzo = ipaddress.ip_address(da_fuori)
-        e_locale = indirizzo.is_loopback
-        e_di_casa = indirizzo.is_private
+        e_locale = ipaddress.ip_address(da_fuori).is_loopback
     except ValueError:
-        e_locale = e_di_casa = False
+        e_locale = False
+    if not e_locale:
+        registro.avviso("web.rifiutata")
+        return _no(richiesta, NON_RISPONDE_DA_QUI)
 
     percorso = richiesta.url.path
-    if e_locale and not base.dal_portatile():
+    if not base.dal_portatile():
         if percorso == origine.STRADA_PER_ENTRARE:
             return await prosegui(richiesta)
         if not origine.e_la_finestra(richiesta.cookies.get(origine.BISCOTTO_DELLA_FINESTRA)):
@@ -223,12 +168,7 @@ async def _chi_puo_entrare(richiesta: Request, prosegui):
 
     archivio = accesso.aperto()
 
-    if not e_locale:
-        respinta = await _dalla_rete(richiesta, prosegui, archivio, da_fuori, e_di_casa)
-        if respinta is not None:
-            return respinta
-
-    if (e_locale and not base.dal_portatile() and richiesta.method == "GET"
+    if (not base.dal_portatile() and richiesta.method == "GET"
             and not percorso.startswith("/schermo/")
             and "text/html" in (richiesta.headers.get("accept") or "")
             and base.la_porta().collegato() is not None):
@@ -324,113 +264,12 @@ def entra_dalla_finestra(richiesta: Request, t: str = "", vai: str = "/"):
     return risposta
 
 
-def _pagina_dell_attesa(codice: str | None, indirizzo: str) -> str:
-    if codice is None:
-        return _pagina("Troppe richieste aperte",
-                       "<p>Ci sono già troppi dispositivi che aspettano. Riprova tra "
-                       "qualche minuto.</p>")
-    a_gruppi = f"{codice[:3]} {codice[3:]}"
-    return _pagina(
-        "Questo dispositivo aspetta il permesso",
-        "<p>Sul computer dove gira il programma apri Impostazioni, alla voce "
-        f"Sicurezza: trova il dispositivo <b>{escape(indirizzo)}</b> e scrivi questo "
-        "codice.</p>"
-        f"<div class=\"codice\" id=\"codice\">{escape(a_gruppi)}</div>"
-        "<p>La pagina si apre da sola appena lo approvi. Il codice vale dieci minuti: "
-        "se scade, questa pagina ne mostra uno nuovo.</p>"
-        "<script>"
-        "async function guarda(){"
-        "try{const r=await fetch(\"/dispositivo/attesa/stato\","
-        "{cache:\"no-store\",credentials:\"same-origin\"});"
-        "const d=await r.json();"
-        "if(d.vai){location.replace(d.vai);return}"
-        "if(d.scaduta){location.reload();return}"
-        "}catch(e){}"
-        "setTimeout(guarda,2000)}"
-        "setTimeout(guarda,2000);"
-        "</script>")
-
-
-@entrate.get(STRADA_DELL_ATTESA, response_class=HTMLResponse)
-def dispositivo_in_attesa(richiesta: Request):
-    riga = getattr(richiesta.state, "dispositivo", None)
-    if riga is None:
-        return RedirectResponse("/", status_code=303)
-    aperta = dispositivi.apri_un_attesa(riga["id"], riga["indirizzo"],
-                                        richiesta.cookies.get(dispositivi.BISCOTTO_DELL_ATTESA))
-    if aperta is None:
-        return HTMLResponse(_pagina_dell_attesa(None, riga["indirizzo"]), status_code=429)
-    chiave, attesa = aperta
-    risposta = HTMLResponse(_pagina_dell_attesa(attesa.codice, riga["indirizzo"]))
-    risposta.set_cookie(dispositivi.BISCOTTO_DELL_ATTESA, chiave,
-                        max_age=int(dispositivi.DURATA_DELL_ATTESA), path=STRADA_DELL_ATTESA,
-                        secure=True, httponly=True, samesite="strict")
-    return risposta
-
-
-@entrate.get(STRADA_DELL_ATTESA + "/stato")
-def come_va_l_attesa(richiesta: Request):
-    riga = getattr(richiesta.state, "dispositivo", None)
-    if riga is None:
-        return {"vai": "/"}
-    chiave = richiesta.cookies.get(dispositivi.BISCOTTO_DELL_ATTESA)
-    attesa = dispositivi.ritira_se_approvata(chiave, riga["indirizzo"])
-    if attesa is None or attesa.dispositivo_id != riga["id"]:
-        if dispositivi.l_attesa(chiave, riga["indirizzo"]) is None:
-            return {"scaduta": True}
-        return {"approvato": False}
-    segreto = secrets.token_urlsafe(32)
-    with accesso.aperto().scrittura() as connessione:
-        fatto = dispositivi.abbina(connessione, riga["id"], riga["indirizzo"], segreto)
-    if not fatto:
-        return {"scaduta": True}
-    registro.evento("web.dispositivo_abbinato")
-    risposta = JSONResponse({"vai": "/"})
-    risposta.set_cookie(dispositivi.BISCOTTO, segreto, max_age=dispositivi.DURATA_DEL_BISCOTTO,
-                        path="/", secure=True, httponly=True, samesite="strict")
-    risposta.delete_cookie(dispositivi.BISCOTTO_DELL_ATTESA, path=STRADA_DELL_ATTESA,
-                           secure=True, httponly=True, samesite="strict")
-    return risposta
-
-
-@entrate.post("/impostazioni/dispositivo/{dispositivo_id}/codice",
-              dependencies=[Depends(base.solo_da_questo_computer)])
-def approva_col_codice(dispositivo_id: int, codice: str = Form("")):
-    if not dispositivi.approva_col_codice(dispositivo_id, codice):
-        registro.avviso("web.codice_del_dispositivo_sbagliato")
-        return RedirectResponse(f"/impostazioni?codice_sbagliato={dispositivo_id}#c6",
-                                status_code=303)
-    registro.evento("web.dispositivo_approvato")
-    return RedirectResponse(f"/impostazioni?approvato={dispositivo_id}#c6", status_code=303)
-
-
-def rete_di_casa() -> dict:
-    rete = origine.la_rete()
-    with accesso.aperto().lettura() as connessione:
-        gia = dispositivi.abbinati(connessione)
-    dati = {"aperta": rete is not None, "indirizzi": [], "impronta": "",
-            "porta": rete["porta"] if rete else None,
-            "abbinati": gia, "attese": dispositivi.attese_aperte(),
-            "da_ritirare": dispositivi.approvate_da_ritirare()}
-    if rete is not None:
-        from officina.schermo import rete as rete_del_computer
-
-        dati["indirizzi"] = [f"https://{indirizzo}:{rete['porta']}"
-                             for indirizzo in rete_del_computer.indirizzi_di_casa()]
-        impronta = rete["impronta"].upper()
-        dati["impronta"] = ":".join(impronta[i:i + 2] for i in range(0, len(impronta), 2))
-    return dati
-
-
-base.pagine.env.globals["rete_di_casa"] = rete_di_casa
-
-
 ZONE = (importazione, galleria, scatto, etichetta, sistemare, doppioni, albero, persone,
         luoghi, stato, lavoro, aspetto, misura, schermo, impostazioni, modelli,
         intelligenza, generale, senza_data, telefono, miglioramento, sincronia, benvenuto, in3d,
         tempo, copia_esterna, ritocco, ritocco_video, ritocco_pagina, gara120,
-        gara_pelle, prova_veloce, stampa, chiavi, taglio,
-        sagome_strade)
+        gara_pelle, prova_veloce, stampa, gara_motori, chiavi, taglio,
+        sagome_strade, banco_prove)
 
 app.include_router(entrate)
 for zona in ZONE:

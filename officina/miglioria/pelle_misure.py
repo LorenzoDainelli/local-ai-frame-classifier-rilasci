@@ -6,8 +6,9 @@ import numpy as np
 
 from officina.miglioria import gara120_voti
 
-BANDA = 1.0
-GUANCE = (0.2, 0.35, 0.8, 0.85)
+OTTAVE = (0.5, 1.0, 2.0)
+GUANCE = ((0.10, 0.42, 0.35, 0.68), (0.65, 0.42, 0.90, 0.68))
+BORDO = 2
 OCCHIO_SINISTRO = 0
 OCCHIO_DESTRO = 1
 BOCCA = (3, 4)
@@ -30,14 +31,18 @@ def _luce(pixel: np.ndarray) -> np.ndarray:
     return pixel[..., 0] * 0.299 + pixel[..., 1] * 0.587 + pixel[..., 2] * 0.114
 
 
-def _dettaglio(luce: np.ndarray) -> np.ndarray:
+def _sfoca(luce: np.ndarray, sigma: float) -> np.ndarray:
     import cv2
 
-    return luce - cv2.GaussianBlur(luce, (0, 0), sigmaX=BANDA, sigmaY=BANDA,
-                                   borderType=cv2.BORDER_REFLECT)
+    return cv2.GaussianBlur(luce, (0, 0), sigmaX=sigma, sigmaY=sigma,
+                            borderType=cv2.BORDER_REFLECT)
 
 
-def _taglio(pixel: np.ndarray, riquadro, parte=GUANCE) -> np.ndarray:
+def _ottava(luce: np.ndarray, sigma: float) -> np.ndarray:
+    return _sfoca(luce, sigma) - _sfoca(luce, 2.0 * sigma)
+
+
+def _taglio(pixel: np.ndarray, riquadro, parte) -> np.ndarray:
     alta, larga = pixel.shape[:2]
     x0, y0, x1, y1 = riquadro
     w, h = x1 - x0, y1 - y0
@@ -45,7 +50,7 @@ def _taglio(pixel: np.ndarray, riquadro, parte=GUANCE) -> np.ndarray:
     b = max(0, int(round(y0 + h * parte[1])))
     c = min(larga, int(round(x0 + w * parte[2])))
     d = min(alta, int(round(y0 + h * parte[3])))
-    if c - a < 4 or d - b < 4:
+    if c - a < 2 * BORDO + 4 or d - b < 2 * BORDO + 4:
         raise ValueError("zona troppo piccola")
     return pixel[b:d, a:c]
 
@@ -57,24 +62,37 @@ def _uguali(fatta, vera) -> tuple[np.ndarray, np.ndarray]:
     return fatta, vera
 
 
-def grana(pixel, riquadro) -> float:
-    zona = _dettaglio(_luce(_taglio(np.asarray(pixel), riquadro)))
-    return float(np.sqrt((zona[2:-2, 2:-2] ** 2).mean()))
+def _guance(banda: np.ndarray, riquadro) -> np.ndarray:
+    pezzi = []
+    for parte in GUANCE:
+        pezzo = _taglio(banda, riquadro, parte)
+        pezzi.append(pezzo[BORDO:-BORDO, BORDO:-BORDO].ravel())
+    return np.concatenate(pezzi)
+
+
+def grana(pixel, riquadro, sigma: float = OTTAVE[0]) -> float:
+    zona = _guance(_ottava(_luce(np.asarray(pixel)), sigma), riquadro)
+    return float(np.sqrt((zona ** 2).mean()))
+
+
+def _somiglia(quanto_fatta: float, quanto_vera: float) -> float:
+    if quanto_vera <= 1e-6:
+        return 1.0 if quanto_fatta <= 1e-6 else 0.0
+    rapporto = max(quanto_fatta, 1e-6) / quanto_vera
+    return min(rapporto, 1.0 / rapporto)
 
 
 def pelle(fatta, vera, riquadro) -> float:
     fatta, vera = _uguali(fatta, vera)
-    quanto_fatta, quanto_vera = grana(fatta, riquadro), grana(vera, riquadro)
-    if quanto_vera <= 1e-6:
-        return TETTO if quanto_fatta <= 1e-6 else 0.0
-    rapporto = max(quanto_fatta, 1e-6) / quanto_vera
-    return round(TETTO * min(rapporto, 1.0 / rapporto), 3)
+    somiglianze = [_somiglia(grana(fatta, riquadro, sigma), grana(vera, riquadro, sigma))
+                   for sigma in OTTAVE]
+    return round(TETTO * sum(somiglianze) / len(somiglianze), 3)
 
 
-def pelle_giusta(fatta, vera, riquadro) -> float:
+def pelle_giusta(fatta, vera, riquadro, scala: float = 2.0) -> float:
     fatta, vera = _uguali(fatta, vera)
-    x = _dettaglio(_luce(_taglio(fatta, riquadro)))[2:-2, 2:-2].ravel()
-    y = _dettaglio(_luce(_taglio(vera, riquadro)))[2:-2, 2:-2].ravel()
+    x = _guance(_ottava(_luce(fatta), scala / 2.0), riquadro)
+    y = _guance(_ottava(_luce(vera), scala / 2.0), riquadro)
     x, y = x - x.mean(), y - y.mean()
     sotto = math.sqrt(float((x * x).sum()) * float((y * y).sum()))
     if sotto <= 1e-9:
@@ -138,9 +156,9 @@ def zone_occhi_bocca(fatta, vera, punti_veri) -> float:
 
 
 def voti(fatta, vera, riquadro, punti_fatti, punti_veri,
-         impronta_fatta, impronta_vera) -> dict:
+         impronta_fatta, impronta_vera, scala: float = 2.0) -> dict:
     return {"pelle": pelle(fatta, vera, riquadro),
-            "pelle_giusta": pelle_giusta(fatta, vera, riquadro),
+            "pelle_giusta": pelle_giusta(fatta, vera, riquadro, scala),
             "stessa_persona": stessa_persona(impronta_fatta, impronta_vera),
             "occhi_e_bocca": occhi_e_bocca(punti_fatti, punti_veri),
             "zone_occhi_bocca": zone_occhi_bocca(fatta, vera, punti_veri)}

@@ -184,7 +184,11 @@ def guarda(archivio, quanti: int = QUANTI) -> dict:
             "in_tutto": len(senza), "scatti": voci, "testo": testo}
 
 
-def togli_dal_programma(archivio, scatto_id: int) -> dict:
+TAGLI_DA_DECIDERE = ("Questo video ha {quanti} {parola}. I tagli sono video completi da soli: "
+                     "togli anche loro o li tieni?")
+
+
+def togli_dal_programma(archivio, scatto_id: int, anche_i_tagli: bool | None = None) -> dict:
     from officina.impronte import giusto
     from officina.modello import tolti
 
@@ -197,15 +201,23 @@ def togli_dal_programma(archivio, scatto_id: int) -> dict:
                 "Nel frattempo questo scatto ha avuto l'impronta: si è sistemato da solo, "
                 "non serve toglierlo.")
         motivo = tolti.perche_no(connessione, scatto_id)
+        tagli = tolti.tagli_di(connessione, [scatto_id])
     if motivo:
         raise tolti.NonSiToglie(motivo)
+    if tagli and anche_i_tagli is None:
+        raise tolti.HaTagli(TAGLI_DA_DECIDERE.format(
+            quanti=len(tagli), parola="taglio" if len(tagli) == 1 else "tagli"))
     esito = prova(archivio, scatto_id, max(scheda(nome).lato for nome in nomi))
     if esito["esito"] == "si_apre":
         raise tolti.NonSiToglie("Riprovando, adesso si apre: non lo tolgo.")
     with archivio.scrittura() as connessione:
+        tagli = tolti.tagli_di(connessione, [scatto_id])
+        rimasti = []
+        if anche_i_tagli:
+            rimasti = tolti.togli_i_tagli(connessione, tagli)["rimasti"]
         fatto = tolti.togli(connessione, scatto_id)
     giusto.togli(archivio, scatto_id)
-    return fatto
+    return {**fatto, "tagli_rimasti": len(rimasti)}
 
 
 def tre_inquadrature_accese(archivio) -> str:

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% from "_spiega.html" import spiega %}
+{% from "_icone.html" import icona %}
+{% block titolo %}Tagli — Local AI Frame Classifier{% endblock %}
+
+{% block corpo %}
+<div class="corpo">
+<main class="zona-principale">
+<div class="pagina tt-pagina" id="tt-pagina">
+
+    <div class="tt-testa">
+        <a class="ps-torna" href="/ritocco">{{ icona('indietro', 14) }} Ritocco</a>
+        <h1 class="titolo-pagina">Ritocco &rsaquo; Tagli{% call spiega("Cosa si fa qui") %}
+            <p>Qui ci sono tutti i video che hai tagliato, divisi per il video da cui vengono.</p>
+            <p><b>Unisci</b> mette in fila i tagli scelti, nell'ordine in cui li scegli, in un
+            video nuovo. Si fa senza perdite: i fotogrammi sono gli stessi, non si ricomprime niente.
+            Per questo si uniscono solo video fatti allo stesso modo; quelli che non si possono
+            unire si spengono e ti dicono perché.</p>
+            <p>I tagli e gli originali restano come sono.</p>
+        {% endcall %}</h1>
+        <p class="sottotitolo">Scegli i tagli da unire, anche da video diversi.</p>
+    </div>
+
+    {% if not gruppi %}
+    <p class="piccolo tenue">Non hai ancora tagliato nessun video. Si taglia dallo scatto di un video, con &laquo;Taglia&raquo;.</p>
+    {% endif %}
+
+    {% for gruppo in gruppi %}
+    <section class="tt-gruppo" data-gruppo>
+        <h2>{{ gruppo.nome }}
+            <small>{% if gruppo.durata %}{{ gruppo.durata }} &middot; {% endif %}tagliato il {{ gruppo.tagliato_il }}
+                &middot; {% set parti = [] %}{% if gruppo.conti.pezzo %}{% set _ = parti.append(gruppo.conti.pezzo ~ (' pezzo' if gruppo.conti.pezzo == 1 else ' pezzi')) %}{% endif %}{% if gruppo.conti.unico %}{% set _ = parti.append('unico' if gruppo.conti.unico == 1 else gruppo.conti.unico ~ ' unici') %}{% endif %}{% if gruppo.conti.unione %}{% set _ = parti.append(('unione' if gruppo.conti.unione == 1 else gruppo.conti.unione ~ ' unioni')) %}{% endif %}{{ parti|join(' + ') }}
+                {% if gruppo.scatto %}&middot; <a href="/taglio/{{ gruppo.scatto }}">Riapri nell'editor</a>{% endif %}</small></h2>
+        <div class="tt-mattonelle">
+            {% for taglio in gruppo.tagli %}
+            <button type="button" class="tt-mattonella" data-scatto="{{ taglio.scatto }}" aria-pressed="false">
+                {% if taglio.file_id %}<img src="/miniatura/{{ taglio.file_id }}" alt="" loading="lazy" decoding="async">{% else %}<span class="tt-vuota"></span>{% endif %}
+                <span class="tt-spunta" aria-hidden="true"></span>
+                {% if taglio.durata %}<span class="tt-durata numeri">{{ taglio.durata }}</span>{% endif %}
+                <span class="tt-dida"><b>{% if taglio.numero %}({{ taglio.numero }}){% endif %}{{ ' unico' if taglio.genere == 'unico' }}{{ ' unione' if taglio.genere == 'unione' }}</b><small>{{ taglio.dida }}</small></span>
+            </button>
+            {% endfor %}
+        </div>
+    </section>
+    {% endfor %}
+
+    {% if gruppi %}
+    <div class="tt-barra" role="region" aria-label="Unisci">
+        <span id="tt-presi">Scegli due o più tagli.</span>
+        <span class="tt-va" id="tt-va"></span>
+        <span class="tt-spinta"></span>
+        <button class="tasto-comando" type="button" id="tt-editor" disabled title="Guardi i tagli in fila e togli quello che non serve: il video nasce solo quando salvi">Apri nell'editor</button>
+        <button class="tasto-comando accento" type="button" id="tt-unisci" disabled>Unisci</button>
+    </div>
+    <p class="avviso" id="tt-avviso" role="alert" hidden></p>
+    {% endif %}
+</div>
+</main>
+</div>
+{% endblock %}
+
+{% block coda %}
+<script type="module" src="{{ statico('/statici/js/ritocco_tagli.js') }}"></script>
+{% endblock %}

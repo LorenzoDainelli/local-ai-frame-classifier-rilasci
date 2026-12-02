@@ -3,7 +3,6 @@
 {% from "_icone.html" import icona %}
 {% from "_ritocca.html" import tasto_ritocca, finestra_ritocca %}
 {% from "_ritocca_video.html" import finestra_ritocca_video %}
-{% from "_taglia.html" import finestra_taglia %}
 {% block titolo %}Scatto — Local AI Frame Classifier{% endblock %}
 
 {% macro la_finestra_3d() %}
@@ -185,7 +184,7 @@
     <p class="piccolo tenue">
         La striscia dei fotogrammi compare quando sono state calcolate le
         impronte: i momenti sono quelli, non se ne inventano altri. Si calcolano
-        dalla pagina <a href="/stato#misura">Misura</a>.
+        da <a href="/intelligenza">Intelligenza artificiale</a>.
     </p>
     {% endif %}
 </div>
@@ -202,9 +201,15 @@
 <a class="pillola" href="/miglioramento">in coda per il miglioramento</a>
 {% endif %}
 {% elif si_puo_migliorare %}
+{% if tagliati %}
+<button class="tasto-comando piccolo" type="button" id="migliora-scatto"
+        data-scatto="{{ scatto.id }}" data-interi
+        title="Di solito di un video con tagli si migliorano solo i tagli: così si migliora anche il video intero">Migliora anche l'originale intero</button>
+{% else %}
 <button class="tasto-comando piccolo" type="button" id="migliora-scatto"
         data-scatto="{{ scatto.id }}"
         title="Porta questa foto o questo video alla misura scelta, qui sul computer">Migliora</button>
+{% endif %}
 {% endif %}
 {% endmacro %}
 
@@ -246,14 +251,18 @@
         </div>
         {% endfor %}
     </dd>
-    {% if tagliato_da %}
+    {% if tagliato_da and tagliato_da.genere == 'unione' %}
+    <dt>Unito</dt>
+    <dd class="in-fila"><span class="tenue piccolo">Da {{ tagliato_da.fonti|length }} video, in quest'ordine:</span>
+        {% for fonte in tagliato_da.fonti %}{% if fonte.c_e %}<a href="/scatto/{{ fonte.scatto }}">{{ fonte.nome }}</a>{% else %}<span class="tenue">{{ fonte.nome }} (non c'è più)</span>{% endif %}{% endfor %}</dd>
+    {% elif tagliato_da %}
     <dt>Tagliato</dt>
     <dd>{% if tagliato_da.scatto_id %}<a href="/scatto/{{ tagliato_da.scatto_id }}">Da questo video</a>{% else %}Da un video che non c'è più{% endif %}
         <span class="tenue piccolo">· {{ tagliato_da.pezzi|length }} {{ 'pezzo' if tagliato_da.pezzi|length == 1 else 'pezzi' }}</span></dd>
     {% endif %}
     {% if tagliati %}
     <dt>Tagli</dt>
-    <dd class="in-fila">{% for altro in tagliati %}<a href="/scatto/{{ altro }}">Taglio {{ loop.index }}</a>{% endfor %}</dd>
+    <dd class="in-fila">{% for altro in tagliati %}<a href="/scatto/{{ altro.scatto }}">{{ '(%d)' % altro.numero if altro.numero else 'Taglio %d' % loop.index }}{{ ' unico' if altro.genere == 'unico' }}{{ ' unione' if altro.genere == 'unione' }}</a>{% endfor %}</dd>
     {% endif %}
     {% if percorsi_in_piu %}
     <dt>Doppioni</dt>
@@ -290,7 +299,7 @@
         <a class="torna-tondo" href="{{ ritorno }}" data-torna aria-label="Indietro a Galleria" title="Indietro a Galleria (Esc)">{{ icona('indietro', 17) }}</a>
         <span class="torna-titolo"><b>Galleria</b></span>
         {% if nell_archivio and nell_archivio.perche == 'trovata' and not nell_archivio.persa %}<span class="pillola minuscolo ft-dall-archivio" title="L'originale non c'è più sul disco: questa foto arriva dall'Archivio sicuro.">Dall'Archivio sicuro</span>{% endif %}
-        {% if tagliato_da and tagliato_da.scatto_id %}<a class="pillola minuscolo" href="/scatto/{{ tagliato_da.scatto_id }}" title="Questo video è tagliato da un altro: apri l'originale">Tagliato da un video</a>{% endif %}
+        {% if tagliato_da and tagliato_da.scatto_id %}<a class="pillola minuscolo" href="/scatto/{{ tagliato_da.scatto_id }}" title="{{ 'Questo video unisce dei tagli: apri l\'originale del primo' if tagliato_da.genere == 'unione' else 'Questo video è tagliato da un altro: apri l\'originale' }}">{{ 'Unione di tagli' if tagliato_da.genere == 'unione' else 'Tagliato da un video' }}</a>{% endif %}
         {% if tagliati %}<span class="pillola minuscolo" title="Da questo video sono stati fatti dei tagli: li trovi in Informazioni">{{ tagliati|length }} {{ 'taglio' if tagliati|length == 1 else 'tagli' }}</span>{% endif %}
         <span class="ft-barra-spinta"></span>
         {% if movimento %}<button class="ft-b ft-live" type="button" id="accendi-la-live" aria-pressed="false" title="Guarda il movimento (Spazio). Basta anche passarci sopra col mouse.">◎ LIVE</button>{% endif %}
@@ -303,7 +312,7 @@
             <span class="carta ft-menu" id="ft-menu-altro" data-menu-altro hidden>
                 {% if corpi_visti %}<button class="tasto-comando nudo piccolo" type="button" data-mostra-corpi aria-pressed="false" title="Mostra il contorno e i punti del corpo di ogni persona">{{ icona('persona', 14) }} Corpi · {{ corpi_visti|length }}</button>{% endif %}
                 {% if in3d %}<button class="tasto-comando nudo piccolo" type="button" data-apri-3d aria-haspopup="dialog" aria-controls="in3d" title="Guarda le persone e il luogo di questa foto in 3D">{{ icona('cubo', 14) }} In 3D</button>{% endif %}
-                {% if si_taglia %}<button class="tasto-comando nudo piccolo" type="button" data-apri-taglia data-scatto="{{ scatto.id }}" aria-haspopup="dialog" aria-controls="taglia" title="Tieni solo i pezzi che vuoi: il video tagliato diventa uno scatto nuovo, l'originale resta com'è">{{ icona('forbici', 14) }} Taglia</button>{% endif %}
+                {% if si_taglia %}<a class="tasto-comando nudo piccolo" href="/taglio/{{ scatto.id }}" data-apri-taglia title="Tieni solo i pezzi che vuoi: i tagli diventano scatti nuovi accanto all'originale, che resta com'è">{{ icona('forbici', 14) }} Taglia</a>{% endif %}
                 <a class="tasto-comando nudo piccolo" href="/?simili={{ scatto.id }}" title="La galleria, filtrata su chi somiglia a questo scatto">{{ icona('cerca', 14) }} Chi gli somiglia</a>
                 {{ lo_stato_del_miglioramento() }}
                 {{ fuori_archivio() }}
@@ -353,13 +362,11 @@
     </div>
     {% if in3d %}{{ la_finestra_3d() }}{% endif %}
     {% if principale and not non_si_apre %}{{ finestra_ritocca() }}{{ finestra_ritocca_video() }}{% endif %}
-    {% if si_taglia %}{{ finestra_taglia(scatto.id) }}{% endif %}
 </main>
 </div>
 {% endblock %}
 
 {% block coda %}
-{% if si_taglia %}<script type="module" src="{{ statico('/statici/js/taglia.js') }}"></script>{% endif %}
 <script type="module">
     import { preparaCorpi } from "/statici/js/corpi.js";
     import { mettiInCoda, scriviEsito } from "/statici/js/migliora.js";
@@ -403,7 +410,8 @@
             const dove = document.getElementById("esito-migliora");
             migliora.disabled = true;
             try {
-                const esito = await mettiInCoda({ scatti: [Number(migliora.dataset.scatto)] });
+                const esito = await mettiInCoda({ scatti: [Number(migliora.dataset.scatto)],
+                    interi: migliora.hasAttribute("data-interi") });
                 scriviEsito(dove, esito);
                 if (esito.messi) {
                     window.movimenti?.inCoda?.([document.getElementById("lastra-principale")].filter(Boolean));

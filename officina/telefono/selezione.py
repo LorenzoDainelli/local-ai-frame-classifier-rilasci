@@ -14,6 +14,11 @@ DATABASE_PER_SCATTO = 1000
 
 IA_DEL_TELEFONO = ("volti", "corpi", "scritte")
 
+SCELTE_DEI_TAGLI = ("solo_tagli", "entrambi", "solo_originale")
+TAGLI_A_PAROLE = {"solo_tagli": "dei video tagliati solo i tagli",
+                  "entrambi": "dei video tagliati i tagli e l'originale",
+                  "solo_originale": "dei video tagliati solo l'originale"}
+
 
 def ia_in_casa(cartella_modelli) -> tuple[str, ...]:
     from officina import parole
@@ -86,6 +91,12 @@ class Selezione:
     senza_data: bool = True
     non_etichettate: bool = True
     scatti_tolti: list[int] = field(default_factory=list)
+    tagli: str = ""
+    tagli_per_scatto: dict[str, str] = field(default_factory=dict)
+
+    def tagli_di(self, originale: int) -> str | None:
+        scelta = self.tagli_per_scatto.get(str(originale)) or self.tagli
+        return scelta if scelta in SCELTE_DEI_TAGLI else None
 
     def a_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False, sort_keys=True)
@@ -101,7 +112,14 @@ class Selezione:
         if not isinstance(dati, dict):
             return cls()
         conosciuti = set(cls.__dataclass_fields__)
-        return cls(**{c: v for c, v in dati.items() if c in conosciuti})
+        fatta = cls(**{c: v for c, v in dati.items() if c in conosciuti})
+        if fatta.tagli not in SCELTE_DEI_TAGLI:
+            fatta.tagli = ""
+        if not isinstance(fatta.tagli_per_scatto, dict):
+            fatta.tagli_per_scatto = {}
+        fatta.tagli_per_scatto = {str(k): v for k, v in fatta.tagli_per_scatto.items()
+                             if str(k).isdecimal() and v in SCELTE_DEI_TAGLI}
+        return fatta
 
     @property
     def e_tutto(self) -> bool:
@@ -112,7 +130,8 @@ class Selezione:
 
     def a_parole(self) -> str:
         if self.e_tutto:
-            return "tutto l'archivio"
+            return ", ".join(["tutto l'archivio"] + ([TAGLI_A_PAROLE[self.tagli]]
+                                                     if self.tagli else []))
         pezzi = []
         if self.nodi:
             pezzi.append(conta(len(self.nodi), "ramo dell'albero",
@@ -138,6 +157,8 @@ class Selezione:
         if self.scatti_tolti:
             pezzi.append("tranne " + conta(len(self.scatti_tolti), "scatto tolto a mano",
                                            "scatti tolti a mano"))
+        if self.tagli:
+            pezzi.append(TAGLI_A_PAROLE[self.tagli])
         return ", ".join(pezzi) if pezzi else "tutto l'archivio"
 
 
@@ -166,6 +187,7 @@ def condizioni(connessione, scelta: Selezione, ia: tuple[str, ...] = (),
                          if pronti else ([], []))
     pezzi = [
         "s.fuori_archivio = 0",
+        "s.evidenziato = 0",
         "s.sembra_schermata = 0",
         *pronto,
     ]
@@ -206,7 +228,56 @@ def condizioni(connessione, scelta: Selezione, ia: tuple[str, ...] = (),
         pezzi.append("s.id NOT IN (SELECT value FROM json_each(?))")
         parametri.append(json.dumps(sorted(set(scelta.scatti_tolti))))
 
-    return " AND ".join(pezzi), parametri
+    dove = " AND ".join(pezzi)
+    legami = _legami(connessione)
+    if legami:
+        dentro = {r["id"] for r in tutti(connessione, f"SELECT s.id FROM scatti s WHERE {dove}",
+                                         *parametri)}
+        fuori = _fuori_per_i_tagli(scelta, legami, dentro)
+        if fuori:
+            dove += " AND s.id NOT IN (SELECT value FROM json_each(?))"
+            parametri.append(json.dumps(sorted(fuori)))
+    return dove, parametri
+
+
+def _legami(connessione) -> list[tuple[int, int]]:
+    from officina.modello import tolti
+
+    return tolti.legami_dei_tagli(connessione)
+
+
+def _fuori_per_i_tagli(scelta: Selezione, legami: list[tuple[int, int]],
+                       dentro: set[int]) -> set[int]:
+    tagli_fuori = {taglio for taglio, originale in legami
+                   if scelta.tagli_di(originale) == "solo_originale"}
+    con_un_taglio = {originale for taglio, originale in legami
+                     if taglio in dentro and taglio not in tagli_fuori}
+    originali_fuori = {originale for originale in con_un_taglio
+                       if scelta.tagli_di(originale) == "solo_tagli"}
+    return (tagli_fuori | originali_fuori) & dentro
+
+
+def da_decidere(connessione, scelta: Selezione, ia: tuple[str, ...] = ()) -> list[dict]:
+    legami = _legami(connessione)
+    if not legami:
+        return []
+    dove, parametri = condizioni(connessione, scelta, ia)
+    dentro = {r["id"] for r in tutti(connessione, f"SELECT s.id FROM scatti s WHERE {dove}",
+                                     *parametri)}
+    quanti: dict[int, int] = {}
+    for taglio, originale in legami:
+        if taglio in dentro and originale in dentro and scelta.tagli_di(originale) is None:
+            quanti[originale] = quanti.get(originale, 0) + 1
+    if not quanti:
+        return []
+    nomi = {r["scatto_id"]: r["nome"] for r in tutti(
+        connessione,
+        "SELECT f.scatto_id, (SELECT p.nome FROM percorsi p WHERE p.file_id = f.id "
+        "ORDER BY p.presente DESC, p.id LIMIT 1) AS nome FROM file_media f "
+        "WHERE f.ruolo = 'principale' AND f.scatto_id IN (SELECT value FROM json_each(?))",
+        json.dumps(sorted(quanti)))}
+    return [{"id": originale, "nome": nomi.get(originale) or "", "tagli": n}
+            for originale, n in sorted(quanti.items(), key=lambda v: (nomi.get(v[0]) or "", v[0]))]
 
 
 def numeri(connessione, scelta: Selezione,
@@ -326,7 +397,9 @@ def perche_fuori(connessione, scelta: Selezione,
     con_data = Selezione(**{**scelta.__dict__, "senza_data": True})
     passi: list[tuple[str, str, list]] = [
         ("", "s.fuori_archivio = 0", []),
-        ("schermate", "s.fuori_archivio = 0 AND s.sembra_schermata = 0", []),
+        ("messi da parte", "s.fuori_archivio = 0 AND s.evidenziato = 0", []),
+        ("schermate",
+         "s.fuori_archivio = 0 AND s.evidenziato = 0 AND s.sembra_schermata = 0", []),
         ("fuori dalla tua scelta (periodo, rami, persone)",
          *condizioni(connessione, con_data, pronti=False)),
         ("senza data", *condizioni(connessione, scelta, pronti=False)),

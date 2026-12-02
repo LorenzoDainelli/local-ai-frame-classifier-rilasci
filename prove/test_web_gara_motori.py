@@ -1,0 +1,189 @@
+from __future__ import annotations
+
+import io
+from pathlib import Path
+
+import pytest
+
+PIL = pytest.importorskip("PIL")
+from PIL import Image
+
+from officina.miglioria import gara_motori
+from officina.miglioria import gara_motori_stanza as gs
+
+
+def _jpeg(larghezza, altezza, colore=(200, 30, 30)):
+    fuori = io.BytesIO()
+    Image.new("RGB", (larghezza, altezza), colore).save(fuori, "JPEG")
+    return fuori.getvalue()
+
+
+def _cliente(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from officina.web.server import app
+    from officina.web.strade import gara_motori as strada
+
+    monkeypatch.setattr(strada, "_gara", None)
+    return TestClient(app, client=("127.0.0.1", 51000)), strada
+
+
+def _fai_le_versioni(gara, uno, misura):
+    for numero, base in enumerate(gs.BASI):
+        posto = gs.file_fatto(gara.cartella_di({"id": uno["id"]}), base, gs.NIENTE)
+        posto.parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", misura, (numero * 40, 90, 200)).save(posto)
+
+
+def test_pagina_e_caricamento(archivio, monkeypatch):
+    cliente, strada = _cliente(monkeypatch)
+    pagina = cliente.get("/gara-motori")
+    assert pagina.status_code == 200
+    assert "Gara dei motori" in pagina.text and "Poi voti alla cieca" in pagina.text
+    risposta = cliente.post("/api/gara-motori/aggiungi",
+                            files=[("foto", ("a.jpg", _jpeg(600, 400), "image/jpeg")),
+                                   ("foto", ("b.jpg", b"niente", "image/jpeg"))])
+    assert risposta.status_code == 200
+    assert risposta.json()["aggiunte"] == 1 and len(risposta.json()["sbagliate"]) == 1
+    stato = cliente.get("/api/gara-motori").json()
+    uno = stato["foto"][0]
+    assert uno["arrivo"] and uno["da_fare"] == {"intera": 5, "volto": 15}
+    assert stato["voto"] == {"domande": 0, "votate": 0}
+    vista = cliente.get(f"/api/gara-motori/{uno['id']}/intera/originale.jpg")
+    assert vista.status_code == 200 and vista.headers["content-type"] == "image/jpeg"
+    assert cliente.get(f"/api/gara-motori/{uno['id']}/intera/A.jpg").status_code == 404
+    assert cliente.get(f"/api/gara-motori/{uno['id']}/storta/originale.jpg").status_code == 404
+    assert cliente.get(f"/api/gara-motori/{uno['id']}/intera/Z.jpg").status_code == 404
+    assert cliente.get("/api/gara-motori/999/intera/originale.jpg").status_code == 404
+    assert cliente.get("/api/gara-motori/domande").json() == {"domande": []}
+    assert cliente.get("/api/gara-motori/conto").json()["finita"] is False
+    assert cliente.post(f"/api/gara-motori/{uno['id']}/togli").status_code == 200
+    assert cliente.get("/api/gara-motori").json()["foto"] == []
+    assert cliente.post("/api/gara-motori/svuota").status_code == 200
+    strada.la_gara(archivio).ferma()
+
+
+def test_senza_motori_non_parte(archivio, monkeypatch):
+    cliente, strada = _cliente(monkeypatch)
+    risposta = cliente.post("/api/gara-motori/avvia")
+    assert risposta.status_code == 409
+    assert risposta.json()["messaggio"] == gara_motori.SENZA_MOTORI
+    assert cliente.post("/api/gara-motori/ferma").status_code == 200
+    strada.la_gara(archivio).ferma()
+
+
+def test_voto_alla_cieca_e_classifica(archivio, monkeypatch):
+    cliente, strada = _cliente(monkeypatch)
+    cliente.post("/api/gara-motori/aggiungi",
+                 files=[("foto", ("a.jpg", _jpeg(600, 400), "image/jpeg"))])
+    gara = strada.la_gara(archivio)
+    uno = gara.come_va()["foto"][0]
+    _fai_le_versioni(gara, uno, tuple(uno["arrivo"]))
+    domande = cliente.get("/api/gara-motori/domande").json()["domande"]
+    assert len(domande) == 1
+    domanda = domande[0]
+    assert domanda["domanda"] == "intera" and domanda["lettere"] == list("ABCDE")
+    assert domanda["votata"] is None
+    assert "7b" not in str(domande) and "kandinsky" not in str(domande)
+    assert cliente.get("/api/gara-motori/conto").json()["classifiche"] is None
+    vista = cliente.get(f"/api/gara-motori/{uno['id']}/intera/C.jpg")
+    assert vista.status_code == 200 and vista.headers["content-type"] == "image/jpeg"
+    for corpo in ({"domanda": "intera", "lettera": "Z"}, {"domanda": "storta", "lettera": "A"},
+                  {"domanda": "volto", "lettera": "A"}, {"domanda": 3, "lettera": None}):
+        assert cliente.post(f"/api/gara-motori/{uno['id']}/vota", json=corpo).status_code == 409
+    assert cliente.post(f"/api/gara-motori/{uno['id']}/vota", content="non json",
+                        headers={"content-type": "application/json"}).status_code == 409
+    risposta = cliente.post(f"/api/gara-motori/{uno['id']}/vota",
+                            json={"domanda": "intera", "lettera": "B"})
+    assert risposta.status_code == 200 and risposta.json() == {"domande": 1, "votate": 1}
+    conto = cliente.get("/api/gara-motori/conto").json()
+    assert conto["finita"] is True
+    scelto = gara.voto()["lettere"][f"{uno['id']}|intera"]["B"]
+    assert conto["classifiche"]["intera"][0] == [scelto, 1]
+    assert cliente.post("/api/gara-motori/svuota").status_code == 200
+    gara.ferma()
+
+
+def test_il_miglioramento_porta_alla_gara_dal_banco_prove():
+    cartella = Path(__file__).resolve().parents[1] / "officina/web/templates"
+    assert 'href="/banco-prove#gare"' in (cartella / "miglioramento.html").read_text(encoding="utf-8")
+    assert 'href="/gara-motori"' in (cartella / "banco-prove.html").read_text(encoding="utf-8")
+
+
+def test_pagina_nel_browser(archivio, monkeypatch):
+    sync_api = pytest.importorskip("playwright.sync_api")
+    cliente, strada = _cliente(monkeypatch)
+    cliente.post("/api/gara-motori/aggiungi",
+                 files=[("foto", ("a.jpg", _jpeg(600, 400), "image/jpeg"))])
+    gara = strada.la_gara(archivio)
+    uno = gara.come_va()["foto"][0]
+    _fai_le_versioni(gara, uno, tuple(uno["arrivo"]))
+    errori = []
+
+    def passa(rotta):
+        richiesta = rotta.request
+        risposta = cliente.request(richiesta.method,
+                                   richiesta.url.replace("http://prova", ""),
+                                   content=richiesta.post_data_buffer,
+                                   headers={k: v.replace("http://prova", "http://testserver")
+                                            for k, v in richiesta.headers.items()
+                                            if k != "host"})
+        rotta.fulfill(status=risposta.status_code, body=risposta.content,
+                      headers={k: v for k, v in risposta.headers.items()
+                               if k.lower() not in ("content-length",
+                                                    "content-encoding")})
+
+    with sync_api.sync_playwright() as p:
+        pronto = Path("/opt/pw-browsers/chromium")
+        try:
+            browser = p.chromium.launch(
+                executable_path=str(pronto) if pronto.exists() else None)
+        except sync_api.Error as guasto:
+            pytest.skip(f"niente browser: {guasto}")
+        pagina = browser.new_page(viewport={"width": 1440, "height": 900})
+        pagina.on("pageerror", lambda e: errori.append(str(e)))
+        pagina.route("http://prova/**", passa)
+        pagina.goto("http://prova/gara-motori", wait_until="load")
+        pagina.locator(".gm-lettera img").nth(4).wait_for(state="attached", timeout=10000)
+        assert pagina.locator("#gm-contatore").inner_text() == "domanda 1 di 1"
+        assert pagina.locator("#gm-domanda").inner_text() == "Foto intera: quale è la migliore?"
+        assert pagina.locator(".gm-lettera").count() == 5
+        assert "7B" not in pagina.locator("#gm-voto").inner_text()
+        assert not pagina.locator("#gm-classifiche").is_visible()
+        assert "foto intera: 5 di 5" in pagina.locator("#gm-elenco").inner_text()
+        pagina.click("#gm-svuota")
+        assert pagina.locator("#gm-sicuro").is_visible()
+        pagina.click("#gm-svuota-no")
+        assert not pagina.locator("#gm-sicuro").is_visible()
+        pagina.locator(".gm-lettera img").first.click(position={"x": 200, "y": 100})
+        assert pagina.locator("#gm-guarda").is_visible()
+        pagina.wait_for_function(
+            "() => document.getElementById('gm-grande').naturalWidth > 0")
+        larga = pagina.evaluate("() => document.getElementById('gm-grande').naturalWidth")
+        assert larga == uno["arrivo"][0]
+        assert round(pagina.locator("#gm-grande").bounding_box()["width"]) == larga
+        assert pagina.locator("#gm-guarda-lettera").inner_text() == "A"
+        prima = pagina.evaluate("() => document.getElementById('gm-vetro').scrollLeft")
+        assert prima > 0
+        pagina.keyboard.press("ArrowRight")
+        pagina.wait_for_function(
+            "() => document.getElementById('gm-guarda-lettera').textContent === 'B'")
+        pagina.wait_for_timeout(300)
+        assert pagina.evaluate("() => document.getElementById('gm-vetro').scrollLeft") == prima
+        pagina.keyboard.press("ArrowLeft")
+        pagina.keyboard.press("ArrowLeft")
+        pagina.wait_for_function(
+            "() => document.getElementById('gm-guarda-lettera').textContent === 'Originale'")
+        assert not pagina.locator("#gm-guarda-scelgo").is_visible()
+        pagina.keyboard.press("Escape")
+        assert not pagina.locator("#gm-guarda").is_visible()
+        pagina.locator(".gm-lettera button").nth(2).click()
+        pagina.locator("#gm-classifiche").wait_for(state="visible", timeout=10000)
+        testo = pagina.locator("#gm-classifica-intera").inner_text()
+        assert "1 voto" in testo
+        assert all(nome in testo for nome in ("SeedVR2 7B", "SeedVR2 3B", "Ibrido 7B+3B",
+                                              "LucidFlux", "Kandinsky"))
+        assert "+" not in testo.replace("7B+3B", "")
+        browser.close()
+    gara.ferma()
+    assert errori == []

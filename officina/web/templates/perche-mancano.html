@@ -66,6 +66,12 @@
                         <button class="tasto-comando piccolo pericolo" type="button" data-pm-via-si>Sì, toglilo</button>
                         <button class="tasto-comando nudo piccolo" type="button" data-pm-via-no>No</button>
                     </span>
+                    <span class="pm-via-conferma" data-pm-via-tagli hidden>
+                        <span class="dc-perche" data-pm-via-tagli-detto></span>
+                        <button class="tasto-comando piccolo pericolo" type="button" data-pm-via-tagli-scelta="tieni">Togli solo lui</button>
+                        <button class="tasto-comando piccolo pericolo" type="button" data-pm-via-tagli-scelta="togli">Togli anche i tagli</button>
+                        <button class="tasto-comando nudo piccolo" type="button" data-pm-via-tagli-no>Lascia stare</button>
+                    </span>
                     <span class="dc-perche" data-pm-via-detto role="status"></span>
                 </span>
                 {% endif %}

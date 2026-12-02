@@ -48,7 +48,7 @@
             {% else %}
             <p class="piccolo tenue">
                 Non hai ancora nessun mucchio. Si creano in
-                <a href="/stato#misura" data-torna>Stato &rsaquo; Laboratorio di misura</a>.
+                <a href="/banco-prove#misura" data-torna>Banco prove &rsaquo; Laboratorio di misura</a>.
             </p>
             {% endfor %}
 
@@ -66,7 +66,7 @@
         </div>
 
         <nav class="bn-vie minuscolo" aria-label="Altre pagine">
-            <a href="/stato#misura">{{ icona('indietro', 12) }} Torna alla misura</a>
+            <a href="/banco-prove#misura">{{ icona('indietro', 12) }} Torna alla misura</a>
             {% if scatto %}<a href="/?simili={{ scatto.id }}">Chi gli somiglia</a>{% endif %}
             <a href="/">Galleria</a>
         </nav>
@@ -129,7 +129,7 @@
         } else if (tasto === "ArrowLeft") {
             evento.preventDefault(); vai(posizione - 1);
         } else if (tasto === "Escape") {
-            location.href = "/stato#misura";
+            location.href = "/banco-prove#misura";
         }
     });
 })();

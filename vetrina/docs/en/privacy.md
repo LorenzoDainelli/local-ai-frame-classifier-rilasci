@@ -56,8 +56,8 @@ encrypted file by file.
 
 ## Access from your home network
 
-The window talks to a small server running inside the program, which by
-default answers **only to your own computer**. In **Impostazioni** (Settings)
-you can let other devices on your home network see the library too; even then
-it answers only to the devices you approve one by one. It is off unless you
-turn it on.
+The window talks to a small server running inside the program, which answers
+**only to your own computer**: no other device on your home network can open
+the library from a browser. The only other computer that sees it is the
+laptop linked through the program, over the encrypted link you approve on the
+desktop.

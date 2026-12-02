@@ -50,6 +50,7 @@ class Esito:
     tetto: str | dict = misura.PREDEFINITO
     fps120: bool = False
     generi_grandi: set = field(default_factory=set)
+    interi_coi_tagli: int = 0
 
     def _misura_dei_grandi(self) -> str:
         if len(self.generi_grandi) == 1:
@@ -60,6 +61,11 @@ class Esito:
         pezzi = []
         if self.messi:
             pezzi.append(f"{self.messi} in coda")
+        if self.interi_coi_tagli:
+            pezzi.append("1 video intero resta fuori: si migliorano i suoi tagli, l'intero "
+                         "solo dalla sua pagina" if self.interi_coi_tagli == 1 else
+                         f"{self.interi_coi_tagli} video interi restano fuori: si migliorano "
+                         "i loro tagli, gli interi solo dalla loro pagina")
         if self.dall_archivio:
             pezzi.append(f"{self.dall_archivio} dall'Archivio sicuro")
         if self.gia_grandi:
@@ -146,11 +152,36 @@ def ritoccati_da_chiedere(connessione: sqlite3.Connection, scatti) -> int:
     return conta
 
 
+def coi_tagli(connessione: sqlite3.Connection, scatti) -> dict[int, list[int]]:
+    from officina.modello import tolti
+
+    voluti = {int(s) for s in scatti}
+    trovati: dict[int, list[int]] = {}
+    for taglio, originale in tolti.legami_dei_tagli(connessione):
+        if originale in voluti:
+            trovati.setdefault(originale, []).append(taglio)
+    return {originale: sorted(set(tagli)) for originale, tagli in trovati.items()}
+
+
+def _coi_loro_tagli(connessione: sqlite3.Connection, scelti: list[int], esito: Esito,
+                    anche_gli_interi: bool) -> list[int]:
+    tagli = coi_tagli(connessione, scelti)
+    fuori: list[int] = []
+    for scatto_id in scelti:
+        fuori.extend(tagli.get(scatto_id, []))
+        if scatto_id not in tagli or anche_gli_interi:
+            fuori.append(scatto_id)
+        else:
+            esito.interi_coi_tagli += 1
+    return list(dict.fromkeys(fuori))
+
+
 def metti(connessione: sqlite3.Connection, scatti: list[int],
           ritoccati: bool | None = None, *, chiedi_l_archivio: bool = False,
-          fps120: bool = False) -> Esito:
+          fps120: bool = False, anche_gli_interi: bool = False) -> Esito:
     esito = Esito(tetto=misura.letti(connessione), fps120=bool(fps120))
     scelti = list(dict.fromkeys(int(s) for s in scatti))
+    scelti = _coi_loro_tagli(connessione, scelti, esito, anche_gli_interi)
     if ritoccati is None:
         esito.ritoccati = ritoccati_da_chiedere(connessione, scelti)
         if esito.ritoccati:
@@ -161,7 +192,7 @@ def metti(connessione: sqlite3.Connection, scatti: list[int],
         if chiedi_l_archivio and esito.chiusi:
             connessione.execute("ROLLBACK TO metti_in_coda")
             return Esito(chiusi=esito.chiusi, scatti_chiusi=esito.scatti_chiusi, fermo=True,
-                         altri=esito.messi)
+                         altri=esito.messi, interi_coi_tagli=esito.interi_coi_tagli)
     finally:
         connessione.execute("RELEASE metti_in_coda")
     return esito

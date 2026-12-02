@@ -11,7 +11,6 @@ from fastapi.testclient import TestClient
 from officina.archivio import migrazioni
 from officina.archivio.database import tutti, uno
 from officina.importazione import pagina, scansione, storico
-from officina.modello import dispositivi
 from officina.web.strade import comune, importazione
 
 ADESSO = datetime(2026, 3, 20, 12, 0, tzinfo=timezone.utc)
@@ -30,17 +29,8 @@ def cliente(archivio, monkeypatch):
 
 
 @pytest.fixture
-def remoto(archivio, cliente):
-    from officina.web import server
-
-    archivio.imposta("accesso_dalla_rete", True)
-    fuori = TestClient(server.app, client=("192.168.1.40", 51000))
-    fuori.get("/")
-    with archivio.scrittura() as connessione:
-        macchina = dispositivi.elenco(connessione)[0]
-        dispositivi.decidi(connessione, macchina["id"], "approvato", "tablet")
-    assert fuori.get("/").status_code == 200
-    return fuori
+def remoto(archivio, cliente, portatile):
+    return portatile
 
 
 def _aggiungi(cliente, dove: Path, *nomi: str) -> list[int]:
@@ -427,24 +417,30 @@ def test_rimetti_la_riporta_nell_elenco_illuminata(cliente, archivio, tmp_path):
     assert "ag-tessera nuova" not in _pagina(cliente)
 
 
-def test_rimetti_e_apri_solo_da_questo_computer(cliente, remoto, archivio, tmp_path,
-                                                monkeypatch):
+def test_apri_solo_da_questo_computer_rimetti_anche_dal_portatile(cliente, remoto, archivio,
+                                                                  tmp_path, monkeypatch):
+    from officina.web import server
+
     aperte = []
     monkeypatch.setattr(pagina, "apri_in_esplora", aperte.append)
     uno_id, due_id = _aggiungi(cliente, tmp_path, "Uno", "Due")
     cliente.post(f"/importazione/cartella/{due_id}/togli")
-    assert remoto.post(f"/importazione/cartella/{due_id}/rimetti",
-                       follow_redirects=False).status_code == 403
+    estraneo = TestClient(server.app, client=("192.168.1.40", 51000))
+    for dove in (f"/importazione/cartella/{due_id}/rimetti", f"/importazione/cartella/{uno_id}/apri"):
+        assert estraneo.post(dove, follow_redirects=False).status_code == 403
     assert remoto.post(f"/importazione/cartella/{uno_id}/apri",
                        follow_redirects=False).status_code == 403
     assert _riga(archivio, due_id)[0] == 0 and aperte == []
     testo = _pagina(remoto, f"/importazione?tolta={due_id}")
-    assert "/rimetti" not in testo and "/apri" not in testo
+    assert "/apri" not in testo
+    assert testo.count(f'action="/importazione/cartella/{due_id}/rimetti"') == 2
     assert "data-avviso-tolta" in testo and f'data-apri-finestra="togli-{uno_id}"' in testo
-    assert "Le cartelle si aggiungono dal computer dove gira il programma." in testo
     vicino = _pagina(cliente, f"/importazione?tolta={due_id}")
     assert vicino.count(f'action="/importazione/cartella/{due_id}/rimetti"') == 2
     assert vicino.count(f'action="/importazione/cartella/{uno_id}/apri"') == 1
+    assert remoto.post(f"/importazione/cartella/{due_id}/rimetti",
+                       follow_redirects=False).status_code == 303
+    assert _riga(archivio, due_id)[0] == 1
 
 
 def test_apri_in_esplora(cliente, archivio, tmp_path, monkeypatch):

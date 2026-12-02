@@ -25,6 +25,21 @@ LATO_PER_CERCARE = 1280
 SICUREZZA_MINIMA = 0.60
 
 
+def ingrandimento(matrice) -> float:
+    import numpy as np
+
+    return float(abs(np.linalg.det(np.asarray(matrice, np.float64)[:, :2])) ** 0.5)
+
+
+def senza_scalini(rifatto, scala: float):
+    import cv2
+
+    sigma = (scala - 1.0) / 2.0
+    if sigma <= 0:
+        return rifatto
+    return cv2.GaussianBlur(rifatto, (0, 0), sigma)
+
+
 class MancaCodeFormer(ErroreOfficina):
     codice = "motore_mancante"
 
@@ -39,7 +54,7 @@ class Volto:
 class CodeFormer:
 
     nome = NOME
-    versione = f"0.1.0-w{FEDELTA}"
+    versione = f"0.2.0-w{FEDELTA}"
 
     def __init__(self, cartella_modelli: str | None = None, fedelta: float = FEDELTA,
                  **_opzioni) -> None:
@@ -58,7 +73,7 @@ class CodeFormer:
         self._trova = None
         self.fedelta = float(fedelta)
         if self.fedelta != FEDELTA:
-            self.versione = f"0.1.0-w{self.fedelta:g}"
+            self.versione = f"0.2.0-w{self.fedelta:g}"
 
     def _accendi(self):
         if self._reti is not None:
@@ -151,10 +166,14 @@ class CodeFormer:
         matrice, ritaglio = self.ritaglia(quadro, punti)
         if matrice is None:
             return tela
+        scala = ingrandimento(matrice)
+        if scala < 1.0:
+            return tela
         rifatto = (rifai or self._rifai)(ritaglio)
         inversa = cv2.invertAffineTransform(matrice)
         altezza, larghezza = quadro.shape[:2]
-        rimesso = cv2.warpAffine(rifatto, inversa, (larghezza, altezza)).astype(np.float32)
+        rimesso = cv2.warpAffine(senza_scalini(rifatto, scala), inversa,
+                                 (larghezza, altezza)).astype(np.float32)
         maschera = cv2.warpAffine(np.ones((LATO, LATO), np.float32), inversa,
                                   (larghezza, altezza))
         maschera = cv2.erode(maschera, np.ones((2, 2), np.uint8))

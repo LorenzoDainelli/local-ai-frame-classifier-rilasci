@@ -81,6 +81,7 @@ class Tratti(pezzi.Pezzi):
         self.codec = codec
         self.opzioni = dict(opzioni)
         self.ritmo = Fraction(ritmo)
+        self.chiavi: frozenset[int] = frozenset()
         super().__init__(dove, firma)
 
     def elenco(self) -> list[tuple[int, int, Path]]:
@@ -110,8 +111,12 @@ class Tratti(pezzi.Pezzi):
         nome = f"{int(inizio):08d}-{len(quadri):05d}{FINE}"
         provvisorio = self.dove / f"{nome}{pezzi.IN_CORSO}"
         altezza, larghezza = np.asarray(quadri[0]).shape[:2]
+        inizio = int(inizio)
+        chiavi = frozenset(numero - inizio for numero in self.chiavi
+                           if inizio <= numero < inizio + len(quadri))
         video.scrivi_tratto(provvisorio, quadri, larghezza - larghezza % 2,
-                            altezza - altezza % 2, self.ritmo, self.codec, self.opzioni)
+                            altezza - altezza % 2, self.ritmo, self.codec, self.opzioni,
+                            chiavi=chiavi, colori=getattr(self, "colori", None))
         os.replace(provvisorio, self.dove / nome)
 
     def rileggi(self) -> Iterator:

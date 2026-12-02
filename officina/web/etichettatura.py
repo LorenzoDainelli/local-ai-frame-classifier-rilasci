@@ -12,7 +12,7 @@ from officina.modello import etichette as magazzino
 from officina.modello import (file_media, fotocamere, indizi_persone, nodi, nomi, parti,
                               scatti)
 from officina.archivio.database import tutti
-from officina.ritocco import elenco as elenco_ritocchi
+from officina.ritocco import elenco as elenco_ritocchi, tagli
 
 TASTI = "123456789 0".replace(" ", "")
 
@@ -109,6 +109,7 @@ def stato_dello_scatto(connessione: sqlite3.Connection, bottega, scatto_id: int,
         "vicini": intorno,
         "descrittore": bottega.descrittore,
         "senza_proposte": _perche_niente_proposte(connessione, bottega),
+        "taglio_da_rivedere": tagli.da_rivedere(connessione, scatto_id),
     }
 
 

@@ -282,6 +282,7 @@ body.et-intero .et-scena:hover .et-bottoni { opacity: 1; }
 .et-parte .et-pillole { min-width: 0; }
 .et-pillola.et-scappa { border: 1px dashed var(--linea-forte); color: var(--tenue); }
 .et-pillola.et-scappa.et-mio { border-style: solid; color: var(--su-accento); }
+.et-dal-taglio { grid-column: 1 / -1; margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--attenuato); }
 .et-manca { margin: 0; }
 .et-manca.finito { color: var(--bene); }
 .et-tela[hidden], .et-gente[hidden] { display: none !important; }

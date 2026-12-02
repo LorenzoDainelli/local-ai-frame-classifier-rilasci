@@ -1,0 +1,92 @@
+name: Dissolvenza vista da Apple
+
+on:
+  push:
+    branches: [claude/local-ai-frame-classifier-plan-4now5w]
+    paths:
+      - "officina/ritocco/dissolvenza.py"
+      - "officina/ritocco/descrizioni.py"
+      - "officina/ritocco/taglio.py"
+      - "strumenti/collaudo_dissolvenza.py"
+      - "strumenti/collaudo_dissolvenza.swift"
+      - "strumenti/quanti_pezzi.py"
+      - ".github/workflows/dissolvenza.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dissolvenza-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  spazio:
+    name: Quanti pezzi sui Mac
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      quanti: ${{ steps.conta.outputs.quanti }}
+      pezzi: ${{ steps.conta.outputs.pezzi }}
+    env:
+      PYTHONPATH: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+      - name: Le librerie
+        run: |
+          grep -iE "^(numpy|pillow)==" requirements.txt | cut -d" " -f1 > dissolvenza-librerie.txt
+          grep -iE "^av==" requirements-modelli.txt | cut -d" " -f1 >> dissolvenza-librerie.txt
+          python -m pip install -r dissolvenza-librerie.txt
+      - id: conta
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python strumenti/quanti_pezzi.py --mac --casi "$(python strumenti/collaudo_dissolvenza.py --elenco --cartella . --programma . --uscita .)"
+
+  apple:
+    name: Dissolvenza vista da macOS, pezzo ${{ matrix.pezzo }} di ${{ needs.spazio.outputs.quanti }}
+    needs: spazio
+    runs-on: macos-15
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        pezzo: ${{ fromJSON(needs.spazio.outputs.pezzi) }}
+    env:
+      PYTHONPATH: ${{ github.workspace }}
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+      - name: Le librerie
+        run: |
+          grep -iE "^(numpy|pillow)==" requirements.txt | cut -d" " -f1 > dissolvenza-librerie.txt
+          grep -iE "^av==" requirements-modelli.txt | cut -d" " -f1 >> dissolvenza-librerie.txt
+          cat dissolvenza-librerie.txt
+          python -m pip install -r dissolvenza-librerie.txt
+          python -c "import av; print(av.__version__, sorted(c for c in av.codecs_available if c in ('libx265', 'libx264', 'aac', 'hevc', 'h264')))"
+      - name: Il programma che guarda come macOS
+        run: |
+          sw_vers
+          swiftc -O strumenti/collaudo_dissolvenza.swift -o "$RUNNER_TEMP/collaudo_dissolvenza"
+      - name: Il collaudo
+        run: python strumenti/collaudo_dissolvenza.py --pezzo ${{ matrix.pezzo }} --quanti ${{ needs.spazio.outputs.quanti }} --cartella "$RUNNER_TEMP/dissolvenza" --programma "$RUNNER_TEMP/collaudo_dissolvenza" --uscita dissolvenza-${{ matrix.pezzo }}.json
+      - name: Cosa ha detto
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dissolvenza-${{ matrix.pezzo }}
+          path: dissolvenza-${{ matrix.pezzo }}.json
+          if-no-files-found: ignore
+          retention-days: 3

@@ -22,6 +22,11 @@ def _numero(testo: str) -> int | None:
     return int(testo) if testo.isdecimal() else None
 
 
+def _quanti_tagli(archivio) -> int:
+    with archivio.lettura() as connessione:
+        return connessione.execute("SELECT count(*) FROM tagli").fetchone()[0]
+
+
 @strada.get("/ritocco", response_class=HTMLResponse)
 def pagina_ritocco(richiesta: Request):
     archivio = accesso.aperto()
@@ -30,6 +35,7 @@ def pagina_ritocco(richiesta: Request):
     return base.pagine.TemplateResponse(richiesta, "ritocco.html", {
         **base.comune(richiesta, "ritocco"),
         **pagina,
+        "quanti_tagli": _quanti_tagli(archivio),
         "dati": vista.json_per_la_pagina({
             "sta_lavorando": pagina["lavoro"]["sta_lavorando"],
             "conti": pagina["conti"],

@@ -122,6 +122,8 @@ def _si_puo_togliere_da_solo(connessione, scatto_id: int) -> bool:
         return False
     if tolti.perche_no(connessione, scatto_id) is not None:
         return False
+    if tolti.tagli_di(connessione, [scatto_id]):
+        return False
     riga = uno(connessione, "SELECT impronta FROM file_media WHERE scatto_id = ?", scatto_id)
     return bool(riga and riga["impronta"]
                 and not tolti.rimesso_a_mano(connessione, riga["impronta"]))

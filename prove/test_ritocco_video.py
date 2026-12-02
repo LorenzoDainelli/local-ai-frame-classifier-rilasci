@@ -371,7 +371,7 @@ def test_la_gara_dei_video_non_pronta_non_si_vede_e_non_parte(apri, importato):
     dopo = cliente.post("/api/gara-video/avvia", json={}).json()
     assert dopo["sta_lavorando"] is False and not dopo["guasto"]
     assert cliente.post("/api/gara-video/ferma", json={}).status_code == 200
-    pagina = cliente.get("/impostazioni")
+    pagina = cliente.get("/banco-prove")
     assert pagina.status_code == 200
     assert "data-gara-video" not in pagina.text
     assert "Non ci sono video di prova" not in pagina.text
@@ -382,4 +382,5 @@ def test_la_gara_dei_video_pronta_si_vede(apri, importato, monkeypatch):
 
     cliente = apri()
     monkeypatch.setattr(gara_video.Gara, "pronta", lambda self: True)
-    assert "data-gara-video-avvia" in cliente.get("/impostazioni").text
+    assert "data-gara-video-avvia" in cliente.get("/banco-prove").text
+    assert "data-gara-video" not in cliente.get("/impostazioni").text

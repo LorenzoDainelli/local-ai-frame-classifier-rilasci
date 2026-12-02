@@ -237,13 +237,17 @@ def cambia_gruppo_della_cartella(cartella_id: int, gruppo: str = Form(""),
 
 
 @strada.post("/importazione/cartella/{cartella_id}/annulla")
-def annulla_la_cartella(cartella_id: int, dove_torno: str = Form("")):
+def annulla_la_cartella(cartella_id: int, dove_torno: str = Form(""), tagli: str = Form("")):
     from officina.importazione import annulla
 
     if motore_attuale().stato().stato == "in_corso":
         raise ErroreOfficina("Aspetta che finisca l'importazione, poi annulla la cartella.")
     with accesso.aperto().scrittura() as connessione:
-        annulla.annulla(connessione, cartella_id)
+        if tagli not in ("togli", "tieni") and annulla.tagli_che_restano(connessione).get(
+                cartella_id):
+            raise ErroreOfficina("In questa cartella ci sono video con dei tagli che stanno "
+                                 "altrove: scegli se togliere anche loro.")
+        annulla.annulla(connessione, cartella_id, anche_i_tagli=tagli == "togli")
     return RedirectResponse(base.torna_a(dove_torno, "/importazione"), status_code=303)
 
 

@@ -1,0 +1,355 @@
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+SETTE = "7b"
+TRE = "3b"
+IBRIDO = "ibrido"
+LUCIDFLUX = "lucidflux"
+KANDINSKY = "kandinsky"
+BASI = (SETTE, TRE, IBRIDO, LUCIDFLUX, KANDINSKY)
+NIENTE = "niente"
+FACEME = "faceme"
+CODEFORMER = "codeformer"
+VOLTI = (NIENTE, FACEME, CODEFORMER)
+MEZZO_LUCIDFLUX = "lucidflux-mezzo"
+FACCE = "facce.json"
+GUASTI = "guasti.json"
+RIQUADRO = "volto.json"
+LARGO_DEL_VOLTO = 1.8
+PRIMA_DI_KANDINSKY = (LUCIDFLUX, SETTE, TRE)
+SOLO_KANDINSKY = (KANDINSKY,)
+
+
+def nome_di(base: str, volti: str) -> str:
+    return f"{base}+{volti}"
+
+
+def file_base(cartella: Path, base: str) -> Path:
+    return Path(cartella) / f"{base}.png"
+
+
+def file_fatto(cartella: Path, base: str, volti: str) -> Path:
+    return Path(cartella) / f"{nome_di(base, volti)}.png"
+
+
+def file_volto(cartella: Path, base: str | None, volti: str | None) -> Path:
+    nome = "originale" if base is None else nome_di(base, volti)
+    return Path(cartella) / "volto" / f"{nome}.png"
+
+
+def _salva(immagine, verso: Path) -> None:
+    verso.parent.mkdir(parents=True, exist_ok=True)
+    provvisorio = verso.with_name(verso.name + ".parziale")
+    immagine.save(provvisorio, "PNG", compress_level=1)
+    os.replace(provvisorio, verso)
+
+
+def _scrivi_json(dati, verso: Path) -> None:
+    verso.parent.mkdir(parents=True, exist_ok=True)
+    provvisorio = verso.with_name(verso.name + ".parziale")
+    provvisorio.write_text(json.dumps(dati), encoding="utf-8")
+    os.replace(provvisorio, verso)
+
+
+def leggi_json(posto: Path, vuoto):
+    try:
+        dati = json.loads(Path(posto).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return vuoto
+    return dati if isinstance(dati, type(vuoto)) else vuoto
+
+
+def _guasto(cartella: Path, chi: str, errore: BaseException) -> None:
+    from officina.descrittori import torcia
+
+    guasti = leggi_json(Path(cartella) / GUASTI, {})
+    if torcia.memoria_finita(errore):
+        guasti[chi] = "memoria_scheda_finita"
+    else:
+        guasti[chi] = getattr(errore, "codice", None) or type(errore).__name__
+    _scrivi_json(guasti, Path(cartella) / GUASTI)
+
+
+def _apri(posto: Path):
+    from officina.miglioria import metadati
+
+    return metadati.apri(Path(posto)).immagine.convert("RGB")
+
+
+def _misura(uno: dict) -> tuple[int, int]:
+    return int(uno["larghezza"]), int(uno["altezza"])
+
+
+def _a_misura(grande, uno: dict):
+    from PIL import Image
+
+    misura = _misura(uno)
+    if grande.size != misura:
+        grande = grande.resize(misura, Image.Resampling.LANCZOS)
+    return grande.convert("RGB")
+
+
+def _prima_di_lucidflux(uno: dict) -> tuple[int, int]:
+    from officina.miglioria import misura
+
+    originale = _apri(Path(uno["originale"]))
+    return misura.di_lucidflux(*originale.size, uno.get("tetto"))
+
+
+def _motore(nome: str, opzioni: dict):
+    from officina.miglioria import motori, seedvr2
+
+    if nome == SETTE:
+        return motori.apri(motori.FOTO, motori.SEEDVR2, **opzioni)
+    if nome == TRE:
+        return motori.apri(motori.FOTO, motori.SEEDVR2, dit=seedvr2.DIT_3B, **opzioni)
+    if nome == LUCIDFLUX:
+        return motori.apri(motori.FOTO, motori.LUCIDFLUX, **opzioni)
+    from officina.miglioria import kandinsky
+
+    return kandinsky.Kandinsky(**opzioni)
+
+
+def _da_fare(nome: str, uno: dict) -> list[tuple[Path, Path, tuple[int, int]]]:
+    cartella = Path(uno["cartella"])
+    if nome == LUCIDFLUX:
+        mezzo = file_base(cartella, MEZZO_LUCIDFLUX)
+        if mezzo.is_file() or file_base(cartella, LUCIDFLUX).is_file():
+            return []
+        return [(Path(uno["originale"]), mezzo, _prima_di_lucidflux(uno))]
+    lavori = []
+    if not file_base(cartella, nome).is_file():
+        lavori.append((Path(uno["originale"]), file_base(cartella, nome), _misura(uno)))
+    mezzo = file_base(cartella, MEZZO_LUCIDFLUX)
+    if nome == SETTE and mezzo.is_file() and not file_base(cartella, LUCIDFLUX).is_file():
+        lavori.append((mezzo, file_base(cartella, LUCIDFLUX), _misura(uno)))
+    return lavori
+
+
+def _fine_di_lucidflux(uno: dict) -> None:
+    cartella = Path(uno["cartella"])
+    mezzo = file_base(cartella, MEZZO_LUCIDFLUX)
+    if not mezzo.is_file() or file_base(cartella, LUCIDFLUX).is_file():
+        return
+    from PIL import Image
+
+    with Image.open(mezzo) as aperta:
+        if aperta.size == _misura(uno):
+            _salva(aperta.convert("RGB"), file_base(cartella, LUCIDFLUX))
+
+
+def gli_ingranditori(lavoro: dict, al_passo, freno=None, motore_di=None) -> None:
+    from officina.miglioria import metadati, motori
+
+    foto = lavoro["foto"]
+    opzioni = dict(lavoro.get("opzioni") or {})
+    nomi = [n for n in lavoro.get("motori", PRIMA_DI_KANDINSKY) if n in BASI]
+    totale = max(1, len(nomi) * len(foto))
+    fatti = 0
+    al_passo(fatti, totale)
+    for nome in nomi:
+        if nome == SETTE:
+            for uno in foto:
+                _fine_di_lucidflux(uno)
+        motore = None
+        try:
+            for uno in foto:
+                for sorgente, verso, misura in _da_fare(nome, uno):
+                    if nome in leggi_json(Path(uno["cartella"]) / GUASTI, {}):
+                        continue
+                    try:
+                        if motore is None:
+                            motore = (motore_di or _motore)(nome, opzioni)
+                        immagine = metadati.apri(sorgente).immagine
+                        partito = time.monotonic()
+                        grande = motore.foto(immagine, *misura)
+                        if freno is not None:
+                            freno.riposa(time.monotonic() - partito)
+                        _salva(_a_misura(grande, {"larghezza": misura[0],
+                                                  "altezza": misura[1]}), verso)
+                    except Exception as errore:                  # noqa: BLE001
+                        _guasto(Path(uno["cartella"]), nome, errore)
+                        if motore is not None:
+                            try:
+                                motore.spegni()
+                            finally:
+                                motore = None
+                fatti += 1
+                al_passo(fatti, totale)
+        finally:
+            if motore is not None:
+                motore.spegni()
+            motori.spegni_tutti()
+
+
+def _le_facce(uno: dict, rilevatore) -> list:
+    cartella = Path(uno["cartella"])
+    posto = cartella / FACCE
+    if posto.is_file():
+        return [tuple(f) for f in leggi_json(posto, [])]
+    facce = [] if rilevatore is None else [
+        tuple(float(v) for v in f.riquadro) for f in rilevatore.guarda(_apri(uno["originale"]))]
+    _scrivi_json([list(f) for f in facce], posto)
+    return facce
+
+
+def riquadro_del_volto(facce: list, larghezza: int, altezza: int) -> tuple[int, int, int, int] | None:
+    if not facce:
+        return None
+    x, y, w, h = max(facce, key=lambda f: f[2] * larghezza * f[3] * altezza)
+    centro_x, centro_y = (x + w / 2) * larghezza, (y + h / 2) * altezza
+    lato = min(max(w * larghezza, h * altezza) * LARGO_DEL_VOLTO, larghezza, altezza)
+    sinistra = round(min(max(0.0, centro_x - lato / 2), larghezza - lato))
+    sopra = round(min(max(0.0, centro_y - lato / 2), altezza - lato))
+    lato = round(lato)
+    return sinistra, sopra, sinistra + lato, sopra + lato
+
+
+def _ibrido(uno: dict, facce: list) -> None:
+    import numpy as np
+    from PIL import Image
+
+    from officina.miglioria import ibrido
+
+    cartella = Path(uno["cartella"])
+    verso = file_base(cartella, IBRIDO)
+    sette, tre = file_base(cartella, SETTE), file_base(cartella, TRE)
+    if verso.is_file() or not (sette.is_file() and tre.is_file()):
+        return
+    with Image.open(sette) as a, Image.open(tre) as b:
+        unita, _ = ibrido.unisci(np.asarray(a.convert("RGB")), np.asarray(b.convert("RGB")),
+                                 facce)
+    _salva(Image.fromarray(unita), verso)
+
+
+def _con_i_volti(uno: dict, volti: str, motore, facce: list) -> None:
+    import numpy as np
+    from PIL import Image
+
+    from officina.miglioria import finitura
+
+    cartella = Path(uno["cartella"])
+    originale = np.asarray(_apri(uno["originale"]))
+    for base in BASI:
+        sorgente, verso = file_base(cartella, base), file_fatto(cartella, base, volti)
+        if verso.is_file() or not sorgente.is_file():
+            continue
+        with Image.open(sorgente) as aperta:
+            fatta = aperta.convert("RGB")
+        if motore is not None:
+            persone = (uno.get("persone") or []) if volti == FACEME else []
+            fatta = motore.sistema(fatta, persone).convert("RGB")
+        rifinita, _ = finitura.rifinisci(originale, np.asarray(fatta), facce)
+        _salva(Image.fromarray(np.asarray(rifinita)), verso)
+
+
+def _ritagli(uno: dict, facce: list) -> None:
+    from PIL import Image
+
+    cartella = Path(uno["cartella"])
+    larghezza, altezza = _misura(uno)
+    riquadro = riquadro_del_volto(facce, larghezza, altezza)
+    _scrivi_json(list(riquadro) if riquadro else None, cartella / RIQUADRO)
+    if riquadro is None:
+        return
+    verso = file_volto(cartella, None, None)
+    if not verso.is_file():
+        grande = _a_misura(_apri(uno["originale"]), uno)
+        _salva(grande.crop(riquadro), verso)
+    for base in BASI:
+        for volti in VOLTI:
+            sorgente = file_fatto(cartella, base, volti)
+            verso = file_volto(cartella, base, volti)
+            if verso.is_file() or not sorgente.is_file():
+                continue
+            with Image.open(sorgente) as aperta:
+                _salva(aperta.convert("RGB").crop(riquadro), verso)
+
+
+def i_volti(lavoro: dict, al_passo, rilevatore_di=None, volti_di=None) -> None:
+    from officina.errori import ErroreOfficina
+    from officina.miglioria import motori
+
+    foto = lavoro["foto"]
+    opzioni = dict(lavoro.get("opzioni") or {})
+    totale = max(1, len(foto) * (2 + len(VOLTI)))
+    fatti = 0
+    al_passo(fatti, totale)
+    rilevatore = None
+    try:
+        rilevatore = (rilevatore_di or _il_rilevatore)(opzioni.get("cartella_modelli", ""))
+    except ErroreOfficina:
+        rilevatore = None
+    facce = {}
+    try:
+        for uno in foto:
+            facce[uno["id"]] = _le_facce(uno, rilevatore)
+            _ibrido(uno, facce[uno["id"]])
+            fatti += 1
+            al_passo(fatti, totale)
+    finally:
+        if rilevatore is not None:
+            rilevatore.spegni()
+    for volti in VOLTI:
+        motore = None
+        try:
+            if volti != NIENTE:
+                nome = motori.FACEME if volti == FACEME else motori.CODEFORMER
+                motore = (volti_di or (lambda n: motori.apri(motori.VOLTI, n, **opzioni)))(nome)
+            for uno in foto:
+                try:
+                    _con_i_volti(uno, volti, motore, facce[uno["id"]])
+                except Exception as errore:                      # noqa: BLE001
+                    _guasto(Path(uno["cartella"]), volti, errore)
+                fatti += 1
+                al_passo(fatti, totale)
+        except ErroreOfficina as errore:
+            for uno in foto:
+                _guasto(Path(uno["cartella"]), volti, errore)
+            fatti += len(foto)
+        finally:
+            if motore is not None:
+                motore.spegni()
+    for uno in foto:
+        _ritagli(uno, facce[uno["id"]])
+        fatti += 1
+        al_passo(fatti, totale)
+
+
+def _il_rilevatore(cartella_modelli: str):
+    from officina.volti import insight
+
+    rilevatore = insight.Rilevatore(Path(cartella_modelli))
+    rilevatore.accendi()
+    return rilevatore
+
+
+def corri(lavoro: dict, al_passo, freno=None) -> dict:
+    if lavoro.get("fase") == "volti":
+        i_volti(lavoro, al_passo)
+    else:
+        gli_ingranditori(lavoro, al_passo, freno)
+    return {"fatte": len(lavoro["foto"])}
+
+
+def main() -> int:
+    from officina.miglioria import stanza
+
+    manda = stanza.manda_su(stanza._canale())
+    try:
+        lavoro = json.loads(sys.stdin.readline() or "{}")
+    except ValueError:
+        manda({"guasto": "lavoro_illeggibile"})
+        return 2
+    from officina.miglioria import stampa_stanza
+
+    return stampa_stanza.un_lavoro(lavoro, manda, corri)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

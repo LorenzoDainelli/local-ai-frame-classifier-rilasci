@@ -33,7 +33,6 @@ from prove.test_sicuro_copia import _dati
 from prove.test_sicuro_servizio import ATTESA, LEGGERO, PAROLA, Casa, _con_le_foto, _finche
 
 costo_leggero = servizio_di_prova.costo_leggero
-porta_finta = accessi.porta_finta
 portatile = accessi.portatile
 
 PILLOLA = 'class="pillola minuscolo ft-dall-archivio"'

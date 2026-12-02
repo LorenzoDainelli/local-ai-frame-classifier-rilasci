@@ -133,7 +133,7 @@
                'lo scatto nuovo' if ultima.quanti_scatti == 1
                else 'i ' ~ ultima.quanti_scatti|numero ~ ' scatti nuovi' }}</a>
         {% endif %}
-        {% if ultima.nuovi_scatti %}<a class="tasto-comando" href="/stato#misura">Vai alla misura</a>{% endif %}
+        {% if ultima.nuovi_scatti %}<a class="tasto-comando" href="/banco-prove#misura">Vai alla misura</a>{% endif %}
         {{ conta("Conta e importa", "nudo") }}
     </div>
     {% endif %}

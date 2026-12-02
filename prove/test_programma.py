@@ -725,7 +725,7 @@ def test_lo_spegnimento_segna_le_fasi_e_toglie_il_segno(archivio, monkeypatch):
     programma._spento = False
     programma.installatore = SimpleNamespace(ferma=lambda aspetta: None)
     programma._esci_dal_fisso = lambda: None
-    programma.servitore = programma.servitore_di_rete = None
+    programma.servitore = None
     programma.sicuro = SimpleNamespace(chiudi=lambda: None)
     programma.spegni()
     assert viste[:2] == ["lavori", "sicuro"] and viste[-1] == "database"

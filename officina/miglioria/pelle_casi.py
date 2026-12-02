@@ -18,9 +18,15 @@ RUMORE = "rumore"
 COMPRESSO = "compresso"
 SFOCATO = "sfocato"
 MOSSO = "mosso"
-ROVINE = (BUIO, RUMORE, COMPRESSO, SFOCATO, MOSSO)
+LISCIATO = "lisciato"
+ROVINE = (BUIO, RUMORE, COMPRESSO, SFOCATO, MOSSO, LISCIATO)
+ORDINE = (SFOCATO, MOSSO, BUIO, RUMORE, LISCIATO, COMPRESSO)
 DOPPIE = ((SFOCATO, COMPRESSO), (MOSSO, COMPRESSO), (BUIO, COMPRESSO),
-          (RUMORE, COMPRESSO), (SFOCATO, RUMORE), (MOSSO, BUIO))
+          (RUMORE, COMPRESSO), (SFOCATO, RUMORE), (MOSSO, BUIO), (LISCIATO, COMPRESSO))
+CATENE = ((BUIO, RUMORE, LISCIATO, COMPRESSO), (MOSSO, RUMORE, COMPRESSO),
+          (SFOCATO, RUMORE, LISCIATO), (SFOCATO, LISCIATO, COMPRESSO),
+          (MOSSO, BUIO, RUMORE), (BUIO, RUMORE, COMPRESSO))
+VOLTE = (2, 3, 4)
 INGRANDIMENTO = 2
 MARGINE = 0.6
 QUALITA_FACILE = 90
@@ -28,6 +34,11 @@ QUALITA_BASSA = 30
 GRANA = 12.0
 SFOCATURA = 1.3
 STRISCIA = 9
+LISCIA_COLORE = 30.0
+LISCIA_SPAZIO = 3.0
+NITIDO_SIGMA = 1.5
+NITIDO_QUANTO = 0.6
+NITIDO_SOGLIA = 8.0
 
 
 @dataclass(frozen=True)
@@ -36,6 +47,7 @@ class Caso:
     lato: int
     gruppo: str
     rovine: tuple[str, ...]
+    volte: int = INGRANDIMENTO
 
     @property
     def chiave(self) -> str:
@@ -55,10 +67,11 @@ def casi_di(nome: str) -> list[Caso]:
         if gruppo == FACILE:
             rovine: tuple[str, ...] = ()
         elif gruppo == DIFFICILE:
-            rovine = (ROVINE[seme(nome, lato, "una") % len(ROVINE)],)
-        else:
             rovine = DOPPIE[seme(nome, lato, "due") % len(DOPPIE)]
-        fuori.append(Caso(nome, lato, gruppo, rovine))
+        else:
+            rovine = CATENE[seme(nome, lato, "catena") % len(CATENE)]
+        volte = VOLTE[(seme(nome, "volte") + posto) % len(VOLTE)]
+        fuori.append(Caso(nome, lato, gruppo, rovine, volte))
     return fuori
 
 
@@ -87,7 +100,7 @@ def ritaglio(larga: int, alta: int, volto, divisore: int = INGRANDIMENTO):
 
 def vera_di(originale: np.ndarray, caso: Caso) -> np.ndarray:
     alta, larga = originale.shape[:2]
-    lungo = min(max(alta, larga), caso.lato * INGRANDIMENTO)
+    lungo = min(max(alta, larga), caso.lato * caso.volte)
     scala = lungo / max(alta, larga)
     return _ridimensiona(originale, max(2, round(larga * scala)),
                          max(2, round(alta * scala)))
@@ -122,6 +135,16 @@ def mosso(pixel: np.ndarray, numero_seme: int) -> np.ndarray:
     return cv2.filter2D(pixel, -1, nucleo, borderType=cv2.BORDER_REFLECT)
 
 
+def lisciato(pixel: np.ndarray) -> np.ndarray:
+    import cv2
+
+    liscia = cv2.bilateralFilter(pixel, 0, LISCIA_COLORE, LISCIA_SPAZIO)
+    liscia = liscia.astype(np.float64)
+    dettaglio = liscia - cv2.GaussianBlur(liscia, (0, 0), NITIDO_SIGMA)
+    nitida = liscia + NITIDO_QUANTO * dettaglio * (np.abs(dettaglio) > NITIDO_SOGLIA)
+    return np.clip(np.rint(nitida), 0, 255).astype(np.uint8)
+
+
 def rumore(pixel: np.ndarray, numero_seme: int) -> np.ndarray:
     caso = np.random.default_rng(numero_seme)
     sporco = pixel.astype(np.float64) + caso.normal(0, GRANA, pixel.shape)
@@ -130,7 +153,7 @@ def rumore(pixel: np.ndarray, numero_seme: int) -> np.ndarray:
 
 def rovina(pixel: np.ndarray, caso: Caso) -> np.ndarray:
     fatto = pixel
-    for nome in caso.rovine:
+    for nome in sorted(caso.rovine, key=ORDINE.index):
         numero = seme(caso.chiave, nome)
         if nome == BUIO:
             fatto = gara120_rovina.buio(fatto, numero)
@@ -140,6 +163,8 @@ def rovina(pixel: np.ndarray, caso: Caso) -> np.ndarray:
             fatto = sfocato(fatto)
         elif nome == MOSSO:
             fatto = mosso(fatto, numero)
+        elif nome == LISCIATO:
+            fatto = lisciato(fatto)
         elif nome == COMPRESSO:
             fatto = jpeg(fatto, QUALITA_BASSA)
         else:
@@ -158,13 +183,14 @@ def vera_scura(vera: np.ndarray, caso: Caso) -> np.ndarray:
 def prepara(originale: np.ndarray, volto, caso: Caso) -> dict:
     vera_intera = vera_di(np.asarray(originale)[..., :3], caso)
     alta, larga = vera_intera.shape[:2]
-    a, b, c, d = ritaglio(larga, alta, volto)
+    a, b, c, d = ritaglio(larga, alta, volto, caso.volte)
     vera = np.ascontiguousarray(vera_intera[b:d, a:c])
-    piccola = _ridimensiona(vera, (c - a) // INGRANDIMENTO, (d - b) // INGRANDIMENTO)
+    piccola = _ridimensiona(vera, (c - a) // caso.volte, (d - b) // caso.volte)
     x, y, lv, av = volto
     riquadro = (x * larga - a, y * alta - b, (x + lv) * larga - a, (y + av) * alta - b)
     return {"entrata": rovina(piccola, caso), "vera": vera_scura(vera, caso),
             "riquadro": tuple(round(v, 2) for v in riquadro)}
 
 
-__all__ = ["Caso", "GRUPPI", "LATI", "ROVINE", "casi_di", "piano", "prepara", "rovina"]
+__all__ = ["CATENE", "DOPPIE", "GRUPPI", "LATI", "ROVINE", "VOLTE", "Caso", "casi_di",
+           "piano", "prepara", "rovina"]

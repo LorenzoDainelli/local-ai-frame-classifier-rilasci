@@ -1,0 +1,131 @@
+.tg-pagina { --tg-palco: #161615; --tg-vetro: rgba(20, 20, 19, .62); --tg-su-foto: #FFFFFF; --tg-pista: 74px; display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.tg-pagina [hidden] { display: none !important; }
+.tg-principale { display: flex; flex-direction: column; min-height: 0; height: 100%; overflow: hidden !important; padding: 0 !important; position: relative; }
+
+.tg-barra { display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--linea); flex-wrap: wrap; background: var(--fondo); }
+.tg-barra .torna-tondo { margin-right: 6px; }
+.tg-barra .torna-titolo { align-self: center; }
+.tg-chi { margin-left: 8px; }
+.tg-spinta { flex: 1; }
+.tg-b { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--attenuato); font: 500 13px var(--sans); padding: 6px 10px; border-radius: 9px; cursor: pointer; white-space: nowrap; }
+.tg-b:hover:not(:disabled) { background: var(--superficie-alta); color: var(--ink); }
+.tg-b:disabled { opacity: .45; cursor: default; }
+.tg-b[aria-pressed="true"] { background: var(--superficie-alta); color: var(--ink); box-shadow: inset 0 0 0 1px var(--linea-forte); }
+.tg-div { width: 1px; height: 20px; background: var(--linea); margin: 0 4px; }
+
+.tg-editor { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr) auto; }
+.tg-palco { position: relative; background: var(--tg-palco); display: grid; place-items: center; overflow: hidden; min-height: 240px; }
+.tg-palco video { display: block; max-width: 100%; max-height: 100%; width: 100%; height: 100%; object-fit: contain; }
+.tg-palco .tg-ombra { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+.tg-cartello { position: absolute; top: 10px; left: 10px; display: flex; gap: 6px; z-index: 1; }
+.tg-cartello span { background: var(--tg-vetro); color: var(--tg-su-foto); font: 500 12px var(--sans); padding: 4px 10px; border-radius: var(--raggio-pillola); backdrop-filter: blur(8px); }
+.tg-cartello .tg-pezzo-qui { background: var(--accento); color: var(--su-accento); }
+.tg-tempo { position: absolute; right: 12px; top: 10px; background: var(--tg-vetro); color: var(--tg-su-foto); font: 600 13px var(--mono); padding: 4px 10px; border-radius: 8px; z-index: 1; }
+.tg-stato { position: absolute; inset: auto 12px 64px; margin: 0; text-align: center; color: var(--tg-su-foto); }
+.tg-trasporto { position: absolute; left: 50%; bottom: 12px; translate: -50% 0; display: flex; gap: 4px; align-items: center; background: var(--tg-vetro); color: var(--tg-su-foto); border-radius: 12px; padding: 6px 8px; backdrop-filter: blur(10px); z-index: 1; }
+.tg-trasporto button { border: 0; background: transparent; color: inherit; font: 600 13px var(--sans); cursor: pointer; padding: 5px 9px; border-radius: 8px; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.tg-trasporto button:hover:not(:disabled) { background: rgba(255, 255, 255, .14); }
+.tg-trasporto button:disabled { opacity: .45; cursor: default; }
+.tg-trasporto kbd { font: 600 11px var(--mono); border: 1px solid rgba(255, 255, 255, .4); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; color: inherit; background: transparent; }
+.tg-vel { font: 600 12px var(--mono); min-width: 38px; text-align: center; }
+.tg-sep { width: 1px; height: 18px; background: rgba(255, 255, 255, .25); }
+
+.tg-pezzi { grid-row: 1 / 3; grid-column: 2; border-left: 1px solid var(--linea); background: var(--superficie); display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.tg-pezzi-testa { padding: 14px 16px 10px; border-bottom: 1px solid var(--linea); display: grid; gap: 2px; }
+.tg-pezzi-testa b { font-family: var(--serif); font-size: 17px; font-weight: 400; }
+.tg-elenco { padding: 10px 12px; display: grid; gap: 8px; align-content: start; overflow: auto; flex: 1; min-height: 0; }
+.tg-pz { display: grid; grid-template-columns: 26px 1fr auto; gap: 2px 10px; align-items: center; padding: 9px 10px; border-radius: 10px; background: var(--superficie-alta); border: 1px solid transparent; cursor: pointer; }
+.tg-pz:hover { border-color: var(--linea-forte); }
+.tg-pz.scelto { border-color: var(--accento); background: color-mix(in srgb, var(--accento) 9%, var(--superficie)); }
+.tg-pz .tg-n { grid-row: 1 / 3; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--accento); color: var(--su-accento); font: 600 12px var(--mono); }
+.tg-pz .tg-q { font: 500 12.5px var(--mono); font-variant-numeric: tabular-nums; }
+.tg-pz small { font-size: 11.5px; color: var(--tenue); overflow-wrap: anywhere; }
+.tg-pz .tg-via { grid-row: 1 / 3; border: 0; background: transparent; color: var(--tenue); font-size: 16px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+.tg-pz .tg-via:hover { background: var(--linea); color: var(--ink); }
+.tg-pz .tg-gia { grid-column: 2 / 4; font-size: 11px; color: var(--bene); }
+.tg-giunta { display: grid; justify-items: center; gap: 3px; padding: 1px 0; position: relative; }
+.tg-giunta::before { content: ""; position: absolute; left: 22px; top: -8px; bottom: -8px; border-left: 1px dashed var(--linea-forte); }
+.tg-mini { display: inline-flex; background: var(--superficie-alta); border-radius: 999px; padding: 2px; gap: 2px; position: relative; }
+.tg-mini button { border: 0; background: transparent; color: var(--tenue); font: 500 11.5px var(--sans); padding: 3px 10px; border-radius: 999px; cursor: pointer; }
+.tg-mini button[aria-pressed="true"] { background: var(--superficie); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+.tg-mini button.tg-sfuma[aria-pressed="true"] { color: var(--accento); }
+.tg-costo { font-size: 11px; color: var(--tenue); position: relative; text-align: center; }
+.tg-costo.tg-corto { color: var(--accento); }
+.tg-ultimo { margin: 0 12px 10px; padding: 10px 12px; border-radius: 10px; background: var(--superficie-alta); font-size: 12.5px; display: grid; gap: 6px; }
+.tg-ultimo .tg-comandi { display: flex; gap: 6px; flex-wrap: wrap; }
+.tg-ultimo .tg-avviso { color: var(--male); }
+.tg-pezzi-piede { border-top: 1px solid var(--linea); padding: 12px 16px 14px; display: grid; gap: 8px; font-size: 13px; }
+.tg-riga { display: flex; justify-content: space-between; gap: 8px; }
+.tg-riga b { font: 600 13px var(--mono); }
+.tg-salva { border: 0; background: var(--accento); color: var(--su-accento); font: 600 14px var(--sans); padding: 10px 14px; border-radius: 10px; cursor: pointer; }
+.tg-salva:disabled { opacity: .45; cursor: default; }
+.tg-sicuro { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; color: var(--bene); }
+.tg-errore { margin: 0; color: var(--male); }
+.tg-errore.tg-fatto { color: var(--bene); }
+
+.tg-linea { grid-column: 1; border-top: 1px solid var(--linea); background: var(--laterale); padding: 8px 0 10px; display: grid; gap: 6px; user-select: none; -webkit-user-select: none; min-width: 0; }
+.tg-linea-testa { display: flex; align-items: center; gap: 10px; padding: 0 12px; font-size: 12px; color: var(--tenue); flex-wrap: wrap; }
+.tg-zoom { display: inline-flex; align-items: center; gap: 6px; }
+.tg-zoom input { width: 110px; accent-color: var(--accento); }
+.tg-panoramica { margin: 0 12px; height: 14px; border-radius: 4px; background: var(--pozzo); position: relative; cursor: pointer; }
+.tg-panoramica .tg-vista { position: absolute; top: 0; bottom: 0; border: 1.5px solid var(--accento); border-radius: 4px; background: color-mix(in srgb, var(--accento) 14%, transparent); }
+.tg-panoramica .tg-p { position: absolute; top: 3px; bottom: 3px; background: var(--accento); border-radius: 2px; opacity: .7; }
+.tg-panoramica .tg-t { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ink); }
+.tg-piste { position: relative; margin: 0 12px; display: grid; grid-template-columns: var(--tg-pista) minmax(0, 1fr); row-gap: 3px; }
+.tg-etic { font: 600 10.5px var(--sans); letter-spacing: .05em; text-transform: uppercase; color: var(--tenue); display: flex; align-items: center; }
+.tg-pista { position: relative; overflow: hidden; border-radius: 5px; background: var(--pozzo); }
+.tg-righello { height: 20px; background: transparent; border-radius: 0; }
+.tg-righello span { position: absolute; top: 0; font: 500 10.5px var(--mono); color: var(--tenue); padding-left: 3px; border-left: 1px solid var(--linea-forte); height: 100%; white-space: nowrap; }
+.tg-fotogrammi { height: 54px; }
+.tg-fotogrammi img { position: absolute; top: 0; height: 100%; object-fit: cover; border-right: 1px solid rgba(0, 0, 0, .25); background: var(--superficie-alta); }
+.tg-suono { height: 34px; }
+.tg-suono svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tg-suono path { fill: color-mix(in srgb, var(--accento) 55%, var(--tenue)); opacity: .8; }
+.tg-suono .tg-muto { position: absolute; left: 6px; top: 9px; font-size: 11px; color: var(--tenue); }
+.tg-chiavi { height: 12px; background: transparent; }
+.tg-chiavi b { position: absolute; top: 2px; width: 1px; height: 8px; background: var(--linea-forte); }
+.tg-chiavi.lontano::after { content: "Ingrandisci per vedere i punti di taglio"; position: absolute; left: 6px; top: -1px; font-size: 10.5px; color: var(--tenue); white-space: nowrap; }
+.tg-segni { height: 18px; }
+.tg-segni b { position: absolute; top: 4px; width: 10px; height: 10px; border-radius: 50%; translate: -5px 0; border: 1.5px solid var(--superficie); background: var(--accento); }
+.tg-sopra { position: absolute; top: 0; bottom: 0; left: var(--tg-pista); right: 0; pointer-events: none; overflow: hidden; }
+.tg-fetta { position: absolute; top: 20px; bottom: 0; background: color-mix(in srgb, var(--accento) 22%, transparent); border-left: 2px solid var(--accento); border-right: 2px solid var(--accento); }
+.tg-fetta.scelta { background: color-mix(in srgb, var(--accento) 34%, transparent); }
+.tg-fetta em { position: absolute; top: 2px; left: 4px; font: 600 10.5px var(--mono); font-style: normal; color: var(--su-accento); background: var(--accento); border-radius: 4px; padding: 0 5px; }
+.tg-fetta.aperta { border-right-style: dashed; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--accento) 18%, transparent) 0 6px, transparent 6px 12px); }
+.tg-testina { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink); translate: -1px 0; }
+.tg-testina::before { content: ""; position: absolute; top: 0; left: -5px; border: 6px solid transparent; border-top: 8px solid var(--ink); }
+.tg-prendi { position: absolute; top: 0; bottom: 0; left: var(--tg-pista); right: 0; cursor: text; touch-action: none; }
+
+.tg-velo { position: absolute; inset: 0; background: rgba(20, 20, 19, .42); display: grid; place-items: center; padding: 16px; z-index: 20; }
+.tg-dialogo { width: min(560px, 100%); max-height: 100%; overflow: auto; background: var(--superficie); border-radius: 16px; box-shadow: var(--ombra); padding: 20px 22px; display: grid; gap: 14px; }
+.tg-dialogo h3 { margin: 0; font: 400 19px var(--serif); }
+.tg-dialogo p { margin: 0; }
+.tg-scelte { display: grid; gap: 8px; }
+.tg-scelta { display: grid; grid-template-columns: 20px 1fr; gap: 2px 10px; padding: 11px 12px; border: 1px solid var(--linea); border-radius: 12px; cursor: pointer; }
+.tg-scelta:has(input:checked) { border-color: var(--accento); background: color-mix(in srgb, var(--accento) 7%, var(--superficie)); }
+.tg-scelta input { grid-row: 1 / 3; accent-color: var(--accento); margin-top: 3px; }
+.tg-scelta b { font-size: 14px; }
+.tg-scelta small { color: var(--tenue); font-size: 12.5px; }
+.tg-nomi, .tg-cambiato { font: 500 12.5px var(--mono); background: var(--superficie-alta); border-radius: 10px; padding: 10px 12px; display: grid; gap: 3px; overflow-wrap: anywhere; }
+.tg-nomi .tg-orig, .tg-nomi .tg-gia-c { color: var(--tenue); }
+.tg-note { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.tg-piede-dialogo { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.tt-pagina { display: grid; gap: 22px; align-content: start; }
+.tt-testa { display: grid; gap: 6px; }
+.tt-gruppo { display: grid; gap: 10px; }
+.tt-gruppo h2 { margin: 0; font: 600 16px var(--serif); display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.tt-gruppo h2 small { font: 400 12.5px var(--sans); color: var(--tenue); }
+.tt-mattonelle { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 10px; }
+.tt-mattonella { position: relative; display: grid; padding: 0; text-align: left; border-radius: 10px; overflow: hidden; background: var(--superficie); border: 1px solid var(--linea); color: var(--ink); cursor: pointer; font: inherit; }
+.tt-mattonella img, .tt-mattonella .tt-vuota { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: var(--superficie-alta); }
+.tt-dida { padding: 6px 9px 8px; display: grid; font-size: 12px; }
+.tt-dida b { font: 600 12px var(--mono); }
+.tt-dida small { color: var(--tenue); }
+.tt-durata { position: absolute; right: 6px; top: 6px; background: var(--tg-vetro, rgba(20, 20, 19, .62)); color: var(--tg-su-foto, #FFFFFF); font: 600 11px var(--mono); padding: 1px 6px; border-radius: 6px; }
+.tt-spunta { position: absolute; left: 6px; top: 6px; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #FFFFFF; background: rgba(0, 0, 0, .25); display: grid; place-items: center; color: #FFFFFF; font: 600 11px var(--mono); }
+.tt-mattonella[aria-pressed="true"] { border-color: var(--accento); box-shadow: 0 0 0 2px var(--accento); }
+.tt-mattonella[aria-pressed="true"] .tt-spunta { background: var(--accento); border-color: var(--accento); color: var(--su-accento); }
+.tt-mattonella.non-va { opacity: .45; cursor: not-allowed; }
+.tt-barra { position: sticky; bottom: 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: var(--superficie); border: 1px solid var(--linea); border-radius: 12px; padding: 10px 14px; box-shadow: var(--ombra); font-size: 13px; z-index: 2; }
+.tt-va { color: var(--bene); }
+.tt-spinta { flex: 1; }

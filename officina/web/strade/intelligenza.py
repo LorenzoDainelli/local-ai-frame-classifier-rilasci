@@ -683,16 +683,17 @@ def api_togli_il_file_giusto(scatto_id: int):
 
 
 @strada.post("/api/perche-mancano/{scatto_id}/togli-dal-programma")
-def api_togli_dal_programma(scatto_id: int):
+def api_togli_dal_programma(scatto_id: int, tagli: str = Form("")):
     from officina.impronte import perche
     from officina.modello import tolti
 
+    scelta = {"togli": True, "tieni": False}.get(tagli)
     try:
-        fatto = perche.togli_dal_programma(accesso.aperto(), scatto_id)
+        fatto = perche.togli_dal_programma(accesso.aperto(), scatto_id, scelta)
     except tolti.NonSiToglie as errore:
         return JSONResponse({"messaggio": errore.messaggio, "codice": errore.codice},
                             status_code=409)
-    return {"tolto": True, "nome": fatto["nome"]}
+    return {"tolto": True, "nome": fatto["nome"], "tagli_rimasti": fatto["tagli_rimasti"]}
 
 
 @strada.post("/api/tolti-dal-programma/{tolto_id}/rimetti")

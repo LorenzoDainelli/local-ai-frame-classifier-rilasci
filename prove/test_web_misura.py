@@ -20,7 +20,7 @@ def cliente_da_fuori(archivio_misurabile):
     return TestClient(app, client=("203.0.113.7", 51000))
 
 
-PAGINE = ["/stato", "/misura/banco", "/misura/banco?da=3", "/api/impronte"]
+PAGINE = ["/stato", "/banco-prove", "/misura/banco", "/misura/banco?da=3", "/api/impronte"]
 
 
 @pytest.mark.parametrize("indirizzo", PAGINE)
@@ -37,7 +37,7 @@ def test_da_fuori_non_risponde(cliente_da_fuori, indirizzo):
 def test_le_pagine_non_chiedono_niente_a_internet(cliente):
     import re
 
-    for indirizzo in ("/stato", "/misura/banco"):
+    for indirizzo in ("/stato", "/banco-prove", "/misura/banco"):
         testo = cliente.get(indirizzo).text
         assert not re.search(r'(src|href)=["\']https?://', testo)
 
@@ -87,7 +87,7 @@ def test_il_rapporto_nel_browser_e_pulito(cliente, archivio_misurabile):
     assert cliente.post("/misura/esegui", follow_redirects=False).status_code == 303
     assert comune.lavoro_misura.aspetta_che_finisca(120), "la misura va in sottofondo e finisce"
     assert not comune.lavoro_misura.guasto
-    pagina = cliente.get("/stato").text
+    pagina = cliente.get("/banco-prove").text
     assert "Felpa di Dublino" in pagina, "la pagina deve mostrarti i tuoi mucchi"
 
     dentro = re.search(r'<pre class="rapporto-misura"[^>]*>(.*?)</pre>', pagina, re.S)
@@ -110,7 +110,7 @@ def test_nodi_chiamati_come_le_parole_del_rapporto_non_lo_fermano(
     assert cliente.post("/misura/esegui", follow_redirects=False).status_code == 303
     assert comune.lavoro_misura.aspetta_che_finisca(120)
     assert not comune.lavoro_misura.guasto
-    pagina = cliente.get("/stato").text
+    pagina = cliente.get("/banco-prove").text
     assert "non doveva uscire" not in pagina
     assert re.search(r'<pre class="rapporto-misura"', pagina)
 
@@ -134,7 +134,7 @@ def test_un_rapporto_sporco_si_ferma_senza_dire_cosa_c_era(
     assert cliente.post("/misura/esegui", follow_redirects=False).status_code == 303
     assert comune.lavoro_misura.aspetta_che_finisca(120)
     assert "non doveva uscire" in str(comune.lavoro_misura.guasto)
-    pagina = cliente.get("/stato").text
+    pagina = cliente.get("/banco-prove").text
     assert "Felpa di Dublino" not in pagina
 
 
@@ -217,7 +217,7 @@ def test_il_banco_sparge_il_campione(archivio_misurabile):
 
 
 def test_il_banco_dice_quanto_manca_per_un_voto(cliente, archivio_misurabile):
-    pagina = cliente.get("/stato").text
+    pagina = cliente.get("/banco-prove").text
     assert "gruppi «sì»" in pagina
     assert "Basta per un voto" in pagina or "Mancano " in pagina
 
@@ -242,3 +242,15 @@ def test_il_periodo_dice_in_quali_mesi_ci_sono_foto(cliente):
     mesi = cliente.get("/api/periodo").json()["mesi"]
     assert all(len(mese) == 7 and mese[4] == "-" for mese in mesi)
     assert all(quanti > 0 for quanti in mesi.values())
+
+
+def test_lo_stato_manda_al_laboratorio_nel_banco_prove(cliente):
+    stato = cliente.get("/stato").text
+    assert 'href="/banco-prove#misura"' in stato
+    assert 'id="lm-confronto"' not in stato
+    banco = cliente.get("/banco-prove").text
+    assert 'id="lm-confronto"' in banco and 'id="misura"' in banco
+    risposta = cliente.post("/misura/nodo", data={"nome": "mucchio_del_banco"},
+                            follow_redirects=False)
+    assert risposta.status_code == 303
+    assert risposta.headers["location"] == "/banco-prove#misura"

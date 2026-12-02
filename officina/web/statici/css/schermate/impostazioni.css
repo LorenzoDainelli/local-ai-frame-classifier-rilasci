@@ -166,3 +166,8 @@ a.imp-una:hover { text-decoration: none; border-color: var(--linea-forte); }
 }
 .imp-a .scheda-righe .riga { grid-template-columns: minmax(0, 1fr) fit-content(50%); gap: 6px 24px; }
 .imp-a .scheda-righe .riga > .in-fila { flex-wrap: wrap; justify-content: flex-end; }
+
+.banco-prove { display: grid; gap: var(--s6); max-width: 1040px; }
+.banco-prove > section { display: grid; gap: var(--s3); }
+.banco-prove > section > h2, .banco-prove > section > .sd { margin: 0; }
+.banco-prove .lm-parte { margin-bottom: 0; }

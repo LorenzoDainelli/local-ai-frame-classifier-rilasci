@@ -574,3 +574,17 @@ def test_la_cartella_vuota_del_pacchetto_sparisce(cliente, telefono, archivio_pi
     assert (attesa / "visore.json").is_file()
     cliente.post(f"/telefono/{telefono}/dimentica", follow_redirects=False)
     assert not attesa.exists() and not attesa.parent.exists()
+
+
+def test_le_misure_dei_video_si_leggono_e_si_copiano(cliente, archivio_pieno, telefono):
+    vuota = cliente.get(f"/fuori?quale={telefono}").text
+    assert "Misure dei video · 0" in vuota and 'id="fu-misure-copia"' not in vuota
+    with archivio_pieno.scrittura() as connessione:
+        connessione.execute(
+            "INSERT INTO misure_visore (telefono_id, aperto_il, misura, tornato_il) "
+            "VALUES (?, '2026-12-01T18:00:00', 'HDR · 6 fermate, 4,0 s', ?)",
+            (telefono, adesso()))
+    pagina = cliente.get(f"/fuori?quale={telefono}").text
+    dentro = pagina.split('id="pannello-misure"')[1].split('id="pannello-copie"')[0]
+    assert "2026-12-01T18:00:00 · HDR · 6 fermate, 4,0 s" in dentro
+    assert 'id="fu-misure-copia"' in dentro

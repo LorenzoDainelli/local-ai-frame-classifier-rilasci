@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import bisect
+import contextlib
+import math
 import os
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -11,6 +14,7 @@ FORMATI = {".mov": "mov", ".mp4": "mp4", ".m4v": "mp4", ".3gp": "3gp",
            ".mkv": "matroska", ".webm": "webm"}
 PARZIALE = ".parziale"
 PIU_CORTO = 0.05
+TEMPO_MASSIMO = 2**31 - 1
 
 NON_SI_TAGLIA = ("Questo formato di video non lo so tagliare senza perdere qualità: "
                  "il video resta com'è.")
@@ -19,6 +23,8 @@ SENZA_DECODIFICATORE = ("Per tagliare i video serve il pacchetto dei modelli, ch
 SENZA_PEZZI = "Scegli almeno un pezzo del video da tenere."
 TUTTO = "I pezzi scelti sono tutto il video: non c'è niente da tagliare."
 SENZA_IMMAGINI = "Non trovo le immagini dentro questo video: il video resta com'è."
+DESCRIZIONI = ("Non riesco a ricopiare com'è fatto il video originale (colori, Dolby Vision, "
+               "suono): non salvo il taglio.")
 
 
 class TaglioFermato(ErroreOfficina):
@@ -29,6 +35,8 @@ class TaglioFermato(ErroreOfficina):
 class Chiavi:
     durata: float
     chiavi: list[float]
+    passo: float = 0.0
+    aperte: dict[float, float] = field(default_factory=dict)
 
 
 @dataclass
@@ -43,6 +51,15 @@ def _av():
     if not fotogrammi.c_e_il_decodificatore():
         raise TaglioFermato(SENZA_DECODIFICATORE)
     return fotogrammi.decodificatore()
+
+
+@contextlib.contextmanager
+def apri(sorgente):
+    from officina.sicuro.dall_archivio import attento, per_av
+
+    av = _av()
+    with attento(sorgente), per_av(sorgente) as letto, av.open(letto) as contenitore:
+        yield contenitore
 
 
 def si_puo_tagliare(riga) -> bool:
@@ -84,12 +101,18 @@ def _durata(contenitore, traccia, ultimo: float) -> float:
 
 
 def chiavi(percorso: Path) -> Chiavi:
-    av = _av()
     formato_di(percorso)
-    with av.open(str(percorso)) as contenitore:
+    return mappa_di(percorso)
+
+
+def mappa_di(percorso) -> Chiavi:
+    with apri(percorso) as contenitore:
         traccia = _immagini(contenitore)
         base, zero = traccia.time_base, _inizio(traccia)
         trovate, ultimo = [], 0.0
+        tempi: list[int] = []
+        davanti: set[int] = set()
+        chiave = None
         for pacchetto in contenitore.demux(traccia):
             tempo = pacchetto.pts if pacchetto.pts is not None else pacchetto.dts
             if tempo is None:
@@ -97,17 +120,45 @@ def chiavi(percorso: Path) -> Chiavi:
             secondi = float((tempo - zero) * base)
             fine = secondi + float((pacchetto.duration or 0) * base)
             ultimo = max(ultimo, fine)
+            tempi.append(tempo)
             if pacchetto.is_keyframe:
                 trovate.append(round(secondi, 6))
+                chiave = tempo
+            elif chiave is not None and tempo < chiave:
+                davanti.add(chiave)
         durata = _durata(contenitore, traccia, ultimo)
-    trovate = sorted(set(t for t in trovate if t >= 0))
+        ritmo = traccia.average_rate or traccia.guessed_rate
+        passo = float(1 / ritmo) if ritmo else 0.0
+    trovate = sorted({t for t in trovate if t >= 0})
     if not trovate or trovate[0] > 0:
         trovate.insert(0, 0.0)
-    return Chiavi(round(durata, 6), trovate)
+    ordinati = sorted(set(tempi))
+    aperte = {}
+    for chiave in davanti:
+        posto = bisect.bisect_right(ordinati, chiave)
+        if posto < len(ordinati):
+            aperte[round(float((chiave - zero) * base), 6)] = \
+                round(float((ordinati[posto] - zero) * base), 6)
+    return Chiavi(round(durata, 6), trovate, round(passo, 6), aperte)
 
 
-def _vicina(valore: float, punti: list[float]) -> float:
-    return min(punti, key=lambda p: (abs(p - valore), p))
+def con_le_chiavi_aperte(pezzi, mappa: Chiavi) -> list[tuple[float, float]]:
+    fuori = []
+    for da, a in pezzi:
+        chiave = next((k for k in mappa.aperte if abs(k - a) <= SCARTO), None)
+        fuori.append((da, mappa.aperte[chiave]) if chiave is not None else (da, a))
+    return fuori
+
+
+SCARTO = 1e-6
+
+
+def _prima(valore: float, punti: list[float]) -> float:
+    return max((p for p in punti if p <= valore + SCARTO), default=punti[0])
+
+
+def _dopo(valore: float, punti: list[float]) -> float:
+    return min((p for p in punti if p >= valore - SCARTO), default=punti[-1])
 
 
 def sistema(pezzi, mappa: Chiavi) -> list[tuple[float, float]]:
@@ -117,8 +168,8 @@ def sistema(pezzi, mappa: Chiavi) -> list[tuple[float, float]]:
         da, a = float(da), float(a)
         if a < da:
             da, a = a, da
-        inizio = _vicina(da, [p for p in punti if p < mappa.durata] or [0.0])
-        fine = _vicina(a, punti)
+        inizio = _prima(da, [p for p in punti if p < mappa.durata] or [0.0])
+        fine = _dopo(a, punti)
         if fine - inizio >= PIU_CORTO:
             giusti.append((inizio, fine))
     giusti.sort()
@@ -154,48 +205,73 @@ def taglia(sorgente: Path, pezzi, uscita: Path, mappa: Chiavi | None = None) -> 
     formato = formato_di(sorgente)
     mappa = mappa or chiavi(sorgente)
     pezzi = sistema(pezzi, mappa)
-    try:
-        lasciate = _scrivi(sorgente, formato, pezzi, uscita, tutte=True)
-    except TaglioFermato:
-        raise
-    except Exception:                                   # noqa: BLE001
-        lasciate = _scrivi(sorgente, formato, pezzi, uscita, tutte=False)
+    lasciate = _scrivi_tutto([(sorgente, pezzi)], formato, uscita, None)
     return Fatto(pezzi, lasciate)
 
 
-def _scrivi(sorgente: Path, formato: str, pezzi, uscita: Path, tutte: bool) -> list[str]:
-    av = _av()
-    spostamenti = _spostamenti(pezzi)
-    parziale = uscita.with_name(uscita.name + PARZIALE)
-    lasciate: list[str] = []
+def unisci(fonti: list[tuple[Path, list[tuple[float, float]]]], tracce: list[dict[int, int]],
+           uscita: Path) -> list[str]:
+    formato = formato_di(fonti[0][0])
+    return _scrivi_tutto(fonti, formato, uscita, tracce)
+
+
+def _scrivi_tutto(fonti, formato: str, uscita: Path, tracce) -> list[str]:
+    try:
+        return _scrivi(fonti, formato, uscita, tracce, tutte=True)
+    except TaglioFermato:
+        raise
+    except Exception:                                   # noqa: BLE001
+        return _scrivi(fonti, formato, uscita, tracce, tutte=False)
+
+
+def opzioni_del_contenitore(formato: str, sorgenti) -> dict[str, str]:
     opzioni = {"strict": "unofficial"}
     if formato in ("mov", "mp4", "3gp"):
         opzioni["movflags"] = "use_metadata_tags"
-    try:
-        with av.open(str(sorgente)) as dentro, \
-                av.open(str(parziale), "w", format=formato, options=opzioni) as fuori:
-            immagini = _immagini(dentro)
-            for chiave, valore in dentro.metadata.items():
-                fuori.metadata[chiave] = valore
-            copiate = {}
+        opzioni["movie_timescale"] = str(tempo_del_film(sorgenti))
+    return opzioni
+
+
+def tempo_del_film(sorgenti) -> int:
+    valori = {1000}
+    for sorgente in dict.fromkeys(sorgenti):
+        with apri(sorgente) as dentro:
             for traccia in dentro.streams:
-                if not tutte and traccia.type not in ("video", "audio"):
-                    lasciate.append(traccia.type)
-                    continue
-                try:
-                    nuova = fuori.add_stream_from_template(traccia)
-                except Exception:                           # noqa: BLE001
-                    lasciate.append(traccia.type)
-                    continue
-                for chiave, valore in traccia.metadata.items():
-                    nuova.metadata[chiave] = valore
-                nuova.disposition = traccia.disposition.value
-                if traccia.codec_tag:
-                    nuova.codec_tag = traccia.codec_tag
-                copiate[traccia.index] = nuova
-            if immagini.index not in copiate:
-                raise TaglioFermato(NON_SI_TAGLIA)
-            _copia(dentro, fuori, copiate, immagini, pezzi, spostamenti)
+                if traccia.time_base:
+                    valori.add(traccia.time_base.denominator)
+                if traccia.type == "audio" and traccia.codec_context.sample_rate:
+                    valori.add(traccia.codec_context.sample_rate)
+    insieme = math.lcm(*valori)
+    return insieme if insieme <= TEMPO_MASSIMO else max(valori)
+
+
+def _scrivi(fonti, formato: str, uscita: Path, tracce, tutte: bool) -> list[str]:
+    av = _av()
+    parziale = uscita.with_name(uscita.name + PARZIALE)
+    lasciate: list[str] = []
+    opzioni = opzioni_del_contenitore(formato, [sorgente for sorgente, _ in fonti])
+    try:
+        with av.open(str(parziale), "w", format=formato, options=opzioni) as fuori:
+            uscite: dict[int, object] = {}
+            ultimi: dict[int, int] = {}
+            fini: dict[int, Fraction] = {}
+            fatto = 0.0
+            for numero, (sorgente, pezzi) in enumerate(fonti):
+                pezzi = con_le_chiavi_aperte(pezzi, mappa_di(sorgente))
+                with apri(sorgente) as dentro:
+                    immagini = _immagini(dentro)
+                    if numero == 0:
+                        _prepara(dentro, fuori, uscite, lasciate, tracce, tutte)
+                        if immagini.index not in uscite:
+                            raise TaglioFermato(NON_SI_TAGLIA)
+                    abbinate = tracce[numero] if tracce else {i: i for i in uscite}
+                    copiate = {sua: uscite[mia] for mia, sua in abbinate.items() if mia in uscite}
+                    if immagini.index not in copiate:
+                        raise TaglioFermato(NON_SI_TAGLIA)
+                    spostamenti = [fatto + s for s in _spostamenti(pezzi)]
+                    _copia(dentro, copiate, immagini, pezzi, spostamenti, ultimi, fini, fuori)
+                    fatto += sum(a - da for da, a in pezzi)
+        rimetti_le_descrizioni(parziale, fonti[0][0], formato, uscite)
         os.replace(parziale, uscita)
     except BaseException:
         if parziale.exists():
@@ -204,10 +280,46 @@ def _scrivi(sorgente: Path, formato: str, pezzi, uscita: Path, tutte: bool) -> l
     return lasciate
 
 
-def _copia(dentro, fuori, copiate: dict, immagini, pezzi, spostamenti) -> None:
+def rimetti_le_descrizioni(parziale: Path, sorgente: Path, formato: str, uscite: dict) -> None:
+    from officina.ritocco import descrizioni
+
+    if formato not in ("mov", "mp4", "3gp"):
+        return
+    try:
+        descrizioni.rimetti_le_voci(parziale, sorgente,
+                                    [(nuova.index, sua) for sua, nuova in uscite.items()])
+        descrizioni.metti_i_gruppi_sync(parziale)
+    except (OSError, ValueError) as errore:
+        raise TaglioFermato(DESCRIZIONI) from errore
+
+
+def _prepara(dentro, fuori, uscite: dict, lasciate: list[str], tracce, tutte: bool) -> None:
+    for chiave, valore in dentro.metadata.items():
+        fuori.metadata[chiave] = valore
+    tenute = set(tracce[0]) if tracce else None
+    for traccia in dentro.streams:
+        if (tenute is not None and traccia.index not in tenute) or (
+                not tutte and traccia.type not in ("video", "audio")):
+            lasciate.append(traccia.type)
+            continue
+        try:
+            nuova = fuori.add_stream_from_template(traccia)
+        except Exception:                               # noqa: BLE001
+            lasciate.append(traccia.type)
+            continue
+        for chiave, valore in traccia.metadata.items():
+            nuova.metadata[chiave] = valore
+        nuova.disposition = traccia.disposition.value
+        if traccia.codec_tag:
+            nuova.codec_tag = traccia.codec_tag
+        uscite[traccia.index] = nuova
+
+
+def _copia(dentro, copiate: dict, immagini, pezzi, spostamenti, ultimi: dict, fini: dict,
+           fuori) -> None:
     gop: int | None = None
     chiave_pts: int | None = None
-    ultimi: dict[int, int] = {}
+    correnti: dict[int, tuple[int, Fraction]] = {}
     tracce = [t for t in dentro.streams if t.index in copiate]
     for pacchetto in dentro.demux(tracce):
         if pacchetto.dts is None and pacchetto.pts is None:
@@ -216,28 +328,119 @@ def _copia(dentro, fuori, copiate: dict, immagini, pezzi, spostamenti) -> None:
         base, zero = traccia.time_base, _inizio(traccia)
         tempo = pacchetto.pts if pacchetto.pts is not None else pacchetto.dts
         secondi = float((tempo - zero) * base)
+        nuova = copiate[traccia.index]
+        aggiunta = Fraction(0)
         if traccia.index == immagini.index:
             if pacchetto.is_keyframe:
                 gop = _nel_pezzo(secondi + 1e-6, pezzi)
                 chiave_pts = tempo
-            elif chiave_pts is None or tempo < chiave_pts:
+            elif chiave_pts is None:
+                continue
+            elif tempo < chiave_pts and _nel_pezzo(secondi + 1e-6, pezzi) != gop:
+                continue
+            elif gop is not None and secondi >= pezzi[gop][1] - SCARTO:
                 continue
             numero = gop
+        elif traccia.type == "audio":
+            scelta = _pezzo_del_suono(Fraction(tempo - zero) * base, _durata_del_pacchetto(pacchetto, traccia),
+                                      pezzi, spostamenti, fini.get(nuova.index),
+                                      correnti.get(nuova.index))
+            if scelta is None:
+                continue
+            numero, aggiunta = scelta
+            correnti[nuova.index] = scelta
         else:
             numero = _nel_pezzo(secondi, pezzi)
+            if numero is None and secondi < 0 and pezzi[0][0] <= SCARTO \
+                    and spostamenti[0] <= SCARTO:
+                numero = 0
         if numero is None:
             continue
-        di_quanto = int(round(Fraction(spostamenti[numero]).limit_denominator(1_000_000)
-                              / base))
+        di_quanto = int(round((Fraction(spostamenti[numero]).limit_denominator(1_000_000)
+                               + aggiunta) / base))
         if pacchetto.pts is not None:
             pacchetto.pts += di_quanto
         if pacchetto.dts is not None:
             pacchetto.dts += di_quanto
-            prima = ultimi.get(traccia.index)
+            prima = ultimi.get(nuova.index)
             if prima is not None and pacchetto.dts <= prima:
                 pacchetto.dts = prima + 1
                 if pacchetto.pts is not None and pacchetto.pts < pacchetto.dts:
                     pacchetto.pts = pacchetto.dts
-            ultimi[traccia.index] = pacchetto.dts
-        pacchetto.stream = copiate[traccia.index]
+            ultimi[nuova.index] = pacchetto.dts
+        if traccia.type == "audio":
+            inizio = pacchetto.pts if pacchetto.pts is not None else pacchetto.dts
+            durata = _durata_del_pacchetto(pacchetto, traccia)
+            fini[nuova.index] = inizio * base + (durata or 0)
+        pacchetto.stream = nuova
         fuori.mux(pacchetto)
+
+
+def _durata_del_pacchetto(pacchetto, traccia) -> Fraction | None:
+    if pacchetto.duration:
+        return Fraction(pacchetto.duration) * traccia.time_base
+    contesto = traccia.codec_context
+    if getattr(contesto, "frame_size", 0) and contesto.sample_rate:
+        return Fraction(contesto.frame_size, contesto.sample_rate)
+    return None
+
+
+def _pezzo_del_suono(secondi: Fraction, durata: Fraction | None, pezzi, spostamenti,
+                     fine: Fraction | None,
+                     corrente: tuple[int, Fraction] | None) -> tuple[int, Fraction] | None:
+    if corrente is not None:
+        numero, aggiunta = corrente
+        if pezzi[numero][0] - SCARTO - (durata or 0) <= secondi \
+                and secondi + aggiunta < pezzi[numero][1]:
+            return corrente
+    if fine is None or durata is None:
+        numero = _nel_pezzo(float(secondi), pezzi)
+        if numero is None and secondi < 0 and pezzi[0][0] <= SCARTO \
+                and spostamenti[0] <= SCARTO:
+            numero = 0
+        if numero is None or (corrente is not None and numero < corrente[0]):
+            return None
+        return numero, Fraction(0)
+    dal = corrente[0] + 1 if corrente is not None else 0
+    for numero in range(dal, len(pezzi)):
+        da, a = pezzi[numero]
+        if secondi >= a or secondi + durata / 2 < da:
+            continue
+        posto = secondi + Fraction(spostamenti[numero]).limit_denominator(1_000_000)
+        if posto < fine - durata / 2:
+            return None
+        scarto = fine - posto
+        return numero, scarto if abs(scarto) <= durata / 2 else Fraction(0)
+    return None
+
+
+def onda(percorso: Path, quante: int) -> list[float]:
+    formato_di(percorso)
+    quante = max(1, int(quante))
+    picchi = [0.0] * quante
+    with apri(percorso) as contenitore:
+        if not contenitore.streams.audio:
+            return []
+        traccia = contenitore.streams.audio[0]
+        immagini = _immagini(contenitore)
+        durata = _durata(contenitore, immagini, 0.0)
+        if durata <= 0:
+            return []
+        base, zero = traccia.time_base, _inizio(traccia)
+        for quadro in contenitore.decode(traccia):
+            if quadro.pts is None:
+                continue
+            valori = quadro.to_ndarray()
+            if not valori.size:
+                continue
+            if valori.dtype.kind in "iu":
+                meta = 1 << (8 * valori.itemsize - 1)
+                if valori.dtype.kind == "u":
+                    valori = valori.astype("int64") - meta
+                ampiezza = float(abs(valori).max()) / float(meta)
+            else:
+                ampiezza = float(abs(valori).max())
+            secondi = float((quadro.pts - zero) * base)
+            posto = min(quante - 1, max(0, int(secondi / durata * quante)))
+            picchi[posto] = max(picchi[posto], min(1.0, ampiezza))
+    return [round(p, 3) for p in picchi]

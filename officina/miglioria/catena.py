@@ -6,9 +6,10 @@ import time
 from pathlib import Path
 from typing import Callable, Iterable, Iterator
 
+from officina import registro
 from officina.errori import ErroreOfficina
-from officina.miglioria import (centoventi, date, fluido, heif_scatole, metadati, mezzi,
-                                misura, motori, pezzi, profonda, veloce, video)
+from officina.miglioria import (centoventi, date, finitura, fluido, heif_scatole, metadati,
+                                mezzi, misura, motori, pezzi, profonda, veloce, video)
 from officina.sicuro.dall_archivio import DallArchivio
 
 GIA_GRANDE = "gia_grande"
@@ -236,6 +237,9 @@ def foto(lavoro: dict, al_passo=None, freno=None) -> dict:
             _riposa(freno, time.monotonic() - partito)
         finally:
             motore_volti.spegni()
+    grande, alta, rifinita = _rifinisci(lavoro, aperta, grande, alta)
+    if rifinita:
+        usati.append({"nome": finitura.NOME, "versione": finitura.VERSIONE})
     _passo(al_passo, passi - 1, passi)
 
     sedici = None
@@ -249,6 +253,38 @@ def foto(lavoro: dict, al_passo=None, freno=None) -> dict:
     _passo(al_passo, passi, passi)
     return {"larghezza": nuova_larghezza, "altezza": nuova_altezza,
             "motori": usati, **misura_del_motore}
+
+
+def _facce_di(lavoro: dict, immagine) -> list:
+    from officina.volti import insight, rilevatore
+
+    cartella = lavoro.get("opzioni", {}).get("cartella_modelli")
+    if not cartella or not rilevatore.ci_sono_i_modelli(Path(cartella)):
+        return []
+    occhio = insight.Rilevatore(Path(cartella))
+    try:
+        return [faccia.riquadro for faccia in occhio.guarda(immagine.convert("RGB"))]
+    finally:
+        occhio.spegni()
+
+
+def _rifinisci(lavoro: dict, aperta, grande, alta):
+    import numpy as np
+
+    try:
+        facce = _facce_di(lavoro, aperta.immagine)
+        if alta is not None:
+            nuova, fatta = finitura.rifinisci(aperta.profonda.pixel, alta, facce)
+            return (profonda.immagine(nuova), nuova, True) if fatta else (grande, alta, False)
+        nuova, fatta = finitura.rifinisci(np.asarray(aperta.immagine.convert("RGB")),
+                                          np.asarray(grande.convert("RGB")), facce)
+        if not fatta:
+            return grande, alta, False
+        from PIL import Image
+        return Image.fromarray(nuova, "RGB"), alta, True
+    except Exception as errore:                          # noqa: BLE001
+        registro.avviso("miglioria.finitura_saltata", motivo=registro.tipo_di(errore))
+        return grande, alta, False
 
 
 def filmato(lavoro: dict, al_passo=None, freno=None, racconta=None) -> dict:
@@ -271,7 +307,8 @@ def filmato(lavoro: dict, al_passo=None, freno=None, racconta=None) -> dict:
         larghezza, altezza = misura.di_arrivo(piano.larghezza, piano.altezza, pari=True,
                                               tetto=quale)
         insieme = verso is None and veloce.acceso(lavoro, veloce.SCRITTURA)
-        scrittore = _Scrittore(originale, uscita, larghezza, altezza) if insieme else None
+        scrittore = (_Scrittore(originale, uscita, larghezza, altezza, piano.profondo)
+                     if insieme else None)
         try:
             fatti, usati, stanno = _ingrandisci(
                 originale, piano, lavoro, larghezza, altezza, freno, al_passo, racconta,
@@ -284,7 +321,7 @@ def filmato(lavoro: dict, al_passo=None, freno=None, racconta=None) -> dict:
         if scrittore is not None and scrittore.partito:
             scrittore.aspetta()
         else:
-            _lavora(originale, uscita, larghezza, altezza, fatti.rileggi())
+            _lavora(originale, uscita, larghezza, altezza, fatti.rileggi(), piano.profondo)
         piu = {}
         if lavoro.get("fps120"):
             usati.append({"nome": centoventi.NOME, "da": str(centoventi.ritmo(piano.fps)),
@@ -315,20 +352,22 @@ def solo_la_scheda(lavoro: dict, al_passo=None, freno=None, racconta=None) -> Pa
 
 
 def _lavora(originale, uscita: Path, larghezza: int, altezza: int,
-            migliorati: Iterator) -> None:
+            migliorati: Iterator, profondo: bool = False) -> None:
     def rifatti(quadri: Iterable) -> Iterator:
         for _quadro, fatto in zip(quadri, migliorati, strict=True):
             yield fatto
 
-    video.lavora(originale, uscita, larghezza, altezza, rifatti)
+    video.lavora(originale, uscita, larghezza, altezza, rifatti, profondo=profondo)
 
 
 class _Scrittore:
 
-    def __init__(self, originale, uscita: Path, larghezza: int, altezza: int) -> None:
+    def __init__(self, originale, uscita: Path, larghezza: int, altezza: int,
+                 profondo: bool = False) -> None:
         self.originale = originale
         self.uscita = uscita
         self.misura = (larghezza, altezza)
+        self.profondo = profondo
         self.segnale = veloce.Segnale()
         self.partito = False
         self._filo: threading.Thread | None = None
@@ -343,7 +382,7 @@ class _Scrittore:
 
     def _scrivi(self, fatti: pezzi.Pezzi) -> None:
         try:
-            _lavora(self.originale, self.uscita, *self.misura, fatti.segui())
+            _lavora(self.originale, self.uscita, *self.misura, fatti.segui(), self.profondo)
         except BaseException as errore:
             self._errore = errore
 
@@ -370,7 +409,7 @@ def _ingrandisci(originale, piano, lavoro: dict, larghezza: int, altezza: int, f
     try:
         precarica(motore, lavoro)
         fatti = pezzi.Pezzi(pezzi.cartella(Path(lavoro["uscita"])),
-                            _firma(originale, motore, larghezza, altezza))
+                            _firma(originale, motore, larghezza, altezza, piano.profondo))
         if al_via is not None:
             al_via(fatti)
         if not fatti.finito:
@@ -399,11 +438,14 @@ def _a_centoventi(originale, piano, lavoro: dict, fatti, verso, uscita: Path, fr
             {"sorgente": sorgente, "fluido": motore.firma(), "verso": str(verso),
              "codec": codec, "opzioni": opzioni},
             codec, opzioni, verso)
+        tratti.chiavi = video.quadri_chiave(video.istanti_chiave(originale), verso)
+        tratti.colori = piano.colori
         entrati = fatti.fatti() if fatti is not None else piano.fotogrammi
 
         def apri(da: int) -> Iterator:
-            quadri = fatti.rileggi() if fatti is not None else video.dritti(originale)
-            return itertools.islice(quadri, int(da), None)
+            quadri = (fatti.rileggi() if fatti is not None
+                      else video.dritti(originale, colori=piano.colori))
+            return itertools.islice(_a_otto(quadri), int(da), None)
 
         frenato = Frenato(freno)
         fluido.fai(motore, apri, piano.fps, verso, tratti, entrati, al_passo,
@@ -421,14 +463,25 @@ def _a_centoventi(originale, piano, lavoro: dict, fatti, verso, uscita: Path, fr
                     "motore": nome, **({"foglio": foglio} if foglio else {})}}, stanno
 
 
-def _firma(originale, motore, larghezza: int, altezza: int) -> dict:
+def _a_otto(quadri: Iterable) -> Iterator:
+    import numpy as np
+
+    for quadro in quadri:
+        yield profonda.a_otto(quadro) if quadro.dtype == np.uint16 else quadro
+
+
+def _firma(originale, motore, larghezza: int, altezza: int,
+           profondo: bool = False) -> dict:
     stato = originale.stat()
     proprie = getattr(motore, "firma", None)
     nome = originale.blake2b if isinstance(originale, DallArchivio) else str(originale)
-    return {"originale": nome, "byte": stato.st_size, "larghezza": larghezza,
-            "altezza": altezza,
-            "motore": proprie() if callable(proprie) else
-            {"nome": motore.nome, "versione": motore.versione}}
+    firma = {"originale": nome, "byte": stato.st_size, "larghezza": larghezza,
+             "altezza": altezza,
+             "motore": proprie() if callable(proprie) else
+             {"nome": motore.nome, "versione": motore.versione}}
+    if profondo:
+        firma["profondo"] = True
+    return firma
 
 
 def _fai_i_pezzi(originale: Path, piano, motore, fatti: pezzi.Pezzi, larghezza: int,
@@ -459,7 +512,8 @@ def _fai_i_pezzi(originale: Path, piano, motore, fatti: pezzi.Pezzi, larghezza: 
         if racconta is not None and tempi:
             racconta({"tempi": tempi[-1], "fatti": inizio[0], "totale": totale})
 
-    usciti = motore.video(video.dritti(originale), larghezza, altezza, salta=gia,
+    quadri = video.dritti(originale, piano.profondo, piano.colori)
+    usciti = motore.video(quadri, larghezza, altezza, salta=gia,
                           al_pezzo=al_pezzo)
     try:
         for quadro in _col_freno(usciti, frenato):

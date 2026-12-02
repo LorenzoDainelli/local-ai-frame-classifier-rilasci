@@ -119,6 +119,30 @@
         <input class="campo" type="password" name="ancora" placeholder="Scrivila di nuovo" required autocomplete="new-password" aria-label="Scrivila di nuovo">
     </div>
     {% endif %}
+    {% set da_decidere = conto.tagli_da_decidere or [] %}
+    {% if da_decidere %}
+    {% set quanti_tagli = da_decidere|sum(attribute='tagli') %}
+    <fieldset class="fu-tagli" data-fu-tagli>
+        <legend>{{ da_decidere|length }} {{ "video ha" if da_decidere|length == 1 else "video hanno" }} dei tagli ({{ quanti_tagli }} in tutto). Cosa mando sul telefono?</legend>
+        <label class="fu-tagli-scelta"><input type="radio" name="tagli" value="solo_tagli" required> <span><b>Solo i tagli</b><span class="piccolo tenue">L'originale resta qui: sul telefono vanno solo i pezzi.</span></span></label>
+        <label class="fu-tagli-scelta"><input type="radio" name="tagli" value="entrambi" required> <span><b>Tagli e originale</b><span class="piccolo tenue">Vanno tutti e due.</span></span></label>
+        <label class="fu-tagli-scelta"><input type="radio" name="tagli" value="solo_originale" required> <span><b>Solo l'originale</b><span class="piccolo tenue">I tagli restano qui.</span></span></label>
+        <label class="fu-tagli-scelta"><input type="radio" name="tagli" value="video" required data-fu-tagli-video> <span><b>Scegli video per video</b></span></label>
+        <ul class="fu-tagli-elenco" data-fu-tagli-elenco hidden>
+            {% for video in da_decidere %}
+            <li>
+                <span class="nome-di-file">{{ video.nome or "Video senza nome" }}</span> <span class="piccolo tenue">{{ video.tagli }} {{ "taglio" if video.tagli == 1 else "tagli" }}</span>
+                <span class="fu-tagli-tre" role="radiogroup" aria-label="{{ video.nome }}">
+                    <label><input type="radio" name="tagli_{{ video.id }}" value="solo_tagli" disabled> Solo i tagli</label>
+                    <label><input type="radio" name="tagli_{{ video.id }}" value="entrambi" disabled> Tutti e due</label>
+                    <label><input type="radio" name="tagli_{{ video.id }}" value="solo_originale" disabled> Solo l'originale</label>
+                </span>
+            </li>
+            {% endfor %}
+        </ul>
+        <p class="minuscolo tenue">Lo chiedo una volta sola: vale anche per i prossimi pacchetti. Si cambia da «Cosa ci va».</p>
+    </fieldset>
+    {% endif %}
     <div class="fu-tasti">
         <button class="tasto-comando {{ '' if telefono.sistema == 'ios' else 'accento' }} fu-grande" type="submit" id="tasto-parti" data-sistema="{{ telefono.sistema }}" {{ 'disabled' if in_corso.sta_lavorando }}>{{ "Solo prepara" if telefono.sistema == 'ios' else conto.tasto }}</button>
         {% if telefono.sistema == 'ios' %}
@@ -194,6 +218,11 @@
     </form>
     <p class="minuscolo tenue"><span id="scelta-a-parole">{{ conto.scelta_a_parole|capitalize }}</span>. Le schermate restano sempre fuori.</p>
     <p class="minuscolo tenue" id="restano-fuori">{{ conto.fuori }}</p>
+    {% if scelta.tagli or scelta.tagli_per_scatto %}
+    <form method="post" action="/telefono/{{ telefono.id }}/tagli/di-nuovo" class="fu-tagli-di-nuovo">
+        <button class="tasto-comando nudo piccolo" type="submit">Video con tagli: chiedimi di nuovo cosa mandare</button>
+    </form>
+    {% endif %}
 </section>
 {% endmacro %}
 
@@ -289,6 +318,16 @@
 {% endif %}
 {% endmacro %}
 
+{% macro le_misure() %}
+{% if misure and misure.quante %}
+<p class="piccolo attenuato">Come sono andati gli ultimi video aperti sul Visore: solo numeri, niente nomi né foto. Copiali e incollali a Claude.</p>
+<pre class="fu-misure minuscolo numeri" id="fu-misure-testo">{{ misure.testo }}</pre>
+<button class="tasto-comando piccolo" type="button" id="fu-misure-copia">Copia</button>
+{% else %}
+<p class="piccolo tenue">Ancora niente. Quando apri un video sul Visore, il telefono segna se si è fermato e quanto, e lo riporta qui alla prossima copia.</p>
+{% endif %}
+{% endmacro %}
+
 {% macro le_copie() %}
 {% if travasi %}
 <div class="fu-tabella">
@@ -322,10 +361,12 @@
 <div class="fu-schede" role="tablist" aria-label="La storia del telefono">
     <button class="fu-scheda" type="button" role="tab" id="scheda-tornato" aria-controls="pannello-tornato" aria-selected="true">Cosa ha riportato · {{ tornato.cuori|numero }}</button>
     <button class="fu-scheda" type="button" role="tab" id="scheda-diario" aria-controls="pannello-diario" aria-selected="false">Il diario · {{ diario.quante_in_tutto|numero }}</button>
+    <button class="fu-scheda" type="button" role="tab" id="scheda-misure" aria-controls="pannello-misure" aria-selected="false">Misure dei video · {{ (misure.quante if misure else 0)|numero }}</button>
     <button class="fu-scheda" type="button" role="tab" id="scheda-copie" aria-controls="pannello-copie" aria-selected="false">Le copie di prima · {{ travasi|length }}</button>
 </div>
 <div class="fu-pannello" role="tabpanel" id="pannello-tornato" aria-labelledby="scheda-tornato">{{ il_tornato() }}</div>
 <div class="fu-pannello" role="tabpanel" id="pannello-diario" aria-labelledby="scheda-diario" hidden>{{ il_diario() }}</div>
+<div class="fu-pannello" role="tabpanel" id="pannello-misure" aria-labelledby="scheda-misure" hidden>{{ le_misure() }}</div>
 <div class="fu-pannello" role="tabpanel" id="pannello-copie" aria-labelledby="scheda-copie" hidden>{{ le_copie() }}</div>
 {% endmacro %}
 

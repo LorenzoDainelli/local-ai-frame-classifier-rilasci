@@ -14,11 +14,8 @@ def da_questa_macchina(archivio_pieno):
 
 
 @pytest.fixture
-def dallo_zenbook(archivio_pieno):
-    from officina.web.server import app
-
-    archivio_pieno.imposta("accesso_dalla_rete", 1)
-    return TestClient(app, client=("192.168.1.42", 51000))
+def dallo_zenbook(archivio_pieno, portatile):
+    return portatile
 
 
 def test_da_fuori_la_finestra_non_si_apre(dallo_zenbook, monkeypatch):
@@ -31,9 +28,10 @@ def test_da_fuori_la_finestra_non_si_apre(dallo_zenbook, monkeypatch):
     assert "computer" in risposta.text
 
 
-def test_il_tasto_non_compare_a_chi_non_puo_premerlo(dallo_zenbook):
+def test_dal_portatile_il_tasto_apre_le_cartelle_nella_pagina(dallo_zenbook):
     pagina = dallo_zenbook.get("/importazione").text
-    assert "data-sfoglia" not in pagina
+    assert pagina.count("data-sfoglia ") == pagina.count("data-sfoglia hidden data-esplora")
+    assert "data-sfoglia hidden data-esplora" in pagina
 
 
 def test_da_questa_macchina_il_tasto_c_e(da_questa_macchina, monkeypatch):

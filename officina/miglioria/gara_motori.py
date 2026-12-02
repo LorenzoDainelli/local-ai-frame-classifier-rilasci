@@ -1,0 +1,375 @@
+from __future__ import annotations
+
+import hashlib
+import os
+import random
+import shutil
+import time
+from pathlib import Path
+from typing import Callable
+
+from officina.errori import ErroreOfficina
+from officina.miglioria import gara_motori_stanza as gs
+from officina.miglioria import stampa
+
+COSA = "gara_motori"
+CARTELLA = "gara-motori"
+MODULO = "officina.miglioria.gara_motori_stanza"
+ORIGINALI = "originali"
+FATTE = "fatte"
+VISTE = "viste"
+STATO = "stato.json"
+VOTO = "voto.json"
+INTERA = "intera"
+VOLTO = "volto"
+DOMANDE = (INTERA, VOLTO)
+LETTERE = tuple("ABCDEFGHIJKLMNO")
+QUALITA_VISTA = 95
+MASSIMO = 15
+SENZA_MOTORI = ("Per la gara dei motori servono SeedVR2 e LucidFlux pronti: preparali "
+                "nelle Impostazioni del miglioramento. Il 3B e Kandinsky si scaricano da soli.")
+GIRI = ({"motori": list(gs.PRIMA_DI_KANDINSKY)}, {"motori": list(gs.SOLO_KANDINSKY)},
+        {"fase": "volti"})
+
+
+def concorrenti(domanda: str) -> list[str]:
+    if domanda == INTERA:
+        return [gs.nome_di(base, gs.NIENTE) for base in gs.BASI]
+    return [gs.nome_di(base, volti) for base in gs.BASI for volti in gs.VOLTI]
+
+
+def lettere_di(chiave: str, presenti: list[str]) -> dict[str, str]:
+    giro = sorted(presenti)
+    random.Random(int(hashlib.sha256(chiave.encode()).hexdigest()[:12], 16)).shuffle(giro)
+    return dict(zip(LETTERE, giro, strict=False))
+
+
+def chiave_di(foto_id: int, domanda: str) -> str:
+    return f"{int(foto_id)}|{domanda}"
+
+
+class GaraMotori(stampa.Stampa):
+
+    def __init__(self, archivio, cartella: Path | None = None,
+                 lancia: Callable[[dict, Callable], dict] | None = None, turno=None,
+                 pronta: Callable[[], bool] | None = None, sosta=None):
+        super().__init__(archivio, Path(cartella or Path(archivio.dove.modelli) / CARTELLA),
+                         lancia, turno, pronta or self._motori_pronti, sosta)
+        from officina.web.lavori import Lavoro
+
+        self.lavoro = Lavoro(COSA, scheda=True)
+
+    def _motori_pronti(self) -> bool:
+        from officina.miglioria import lucidflux_pesi, preparazione
+
+        modelli = Path(self.archivio.dove.modelli)
+        return bool(preparazione.e_pronto(modelli) and lucidflux_pesi.e_in_casa(modelli))
+
+    def _scarica_i_mancanti(self) -> None:
+        from officina.miglioria import kandinsky_pesi, seedvr2
+
+        modelli = Path(self.archivio.dove.modelli)
+        if not seedvr2.e_in_casa_3b(modelli):
+            self.lavoro.di("scarico SeedVR2 3B, circa 7 GB, una volta sola")
+            seedvr2.scarica_il_3b(modelli, al_passo=self.lavoro.di)
+        if not kandinsky_pesi.e_in_casa(modelli):
+            self.lavoro.di("scarico Kandinsky, circa 4 GB, una volta sola")
+            kandinsky_pesi.scarica(modelli, al_passo=self.lavoro.di)
+
+    def _lancia_la_stanza(self, lavoro: dict, al_passo: Callable[[int, int], None]) -> dict:
+        from officina.miglioria.lavoro import lancia_la_stanza
+
+        return lancia_la_stanza(lavoro, al_passo, self._ricorda, MODULO)
+
+    def _stato(self) -> dict:
+        dati = gs.leggi_json(self.cartella / STATO, {})
+        foto = [uno for uno in dati.get("foto") or [] if isinstance(uno, dict)]
+        return {"foto": foto, "prossimo": int(dati.get("prossimo") or 1)}
+
+    def cartella_di(self, uno: dict) -> Path:
+        return self.cartella / FATTE / str(int(uno["id"]))
+
+    def _tetto(self) -> str:
+        from officina.miglioria import misura
+
+        return misura.dall_archivio(self.archivio)
+
+    def _persone(self, posto: Path) -> tuple[list, bool]:
+        from officina.archivio.database import uno as una_riga
+        from officina.importazione import impronta
+        from officina.miglioria import persone
+
+        sua = impronta.del_file(posto)
+        try:
+            with self.archivio.lettura() as connessione:
+                riga = una_riga(connessione, "SELECT id FROM file_media WHERE impronta = ?",
+                                sua)
+                if riga is None:
+                    return [], False
+                return persone.nella_foto(connessione, int(riga["id"])), True
+        except ErroreOfficina:
+            return [], False
+
+    def aggiungi(self, nome: str, contenuto) -> dict:
+        from officina.miglioria import metadati, misura
+
+        with self._serratura:
+            stato = self._stato()
+            if len(stato["foto"]) >= MASSIMO:
+                raise ErroreOfficina(f"La gara tiene al massimo {MASSIMO} foto.",
+                                     codice="gara_motori_piena")
+            numero = stato["prossimo"]
+            pulito = stampa.nome_pulito(nome)
+            file = f"{numero}-{pulito}"
+            dove = self.cartella / ORIGINALI / file
+            dove.parent.mkdir(parents=True, exist_ok=True)
+            provvisorio = dove.with_name(dove.name + ".in-corso")
+            with open(provvisorio, "wb") as fuori:
+                shutil.copyfileobj(contenuto, fuori, 2 ** 20)
+            try:
+                aperta = metadati.apri(provvisorio)
+            except Exception as guasto:
+                provvisorio.unlink(missing_ok=True)
+                raise ErroreOfficina(f"«{pulito}» non si apre come foto.",
+                                     codice="gara_motori_non_foto") from guasto
+            os.replace(provvisorio, dove)
+            larghezza, altezza = aperta.immagine.size
+            tetto = self._tetto()
+            arrivo = (None if misura.e_gia_grande(larghezza, altezza, tetto)
+                      else misura.di_arrivo(larghezza, altezza, tetto=tetto))
+            chi, nell_archivio = self._persone(dove)
+            uno = {"id": numero, "nome": pulito, "file": file,
+                   "larghezza": larghezza, "altezza": altezza, "tetto": tetto,
+                   "arrivo": list(arrivo) if arrivo else None, "persone": chi,
+                   "nell_archivio": nell_archivio}
+            stato["foto"].append(uno)
+            stato["prossimo"] = numero + 1
+            self._salva(stato)
+            return self._per_la_pagina(uno)
+
+    def togli(self, foto_id: int) -> None:
+        if self.lavoro.sta_lavorando:
+            raise ErroreOfficina("Aspetta che il lavoro finisca o fermalo.",
+                                 codice="gara_motori_al_lavoro")
+        with self._serratura:
+            stato = self._stato()
+            restano = []
+            for uno in stato["foto"]:
+                if int(uno["id"]) == int(foto_id):
+                    (self.cartella / ORIGINALI / uno["file"]).unlink(missing_ok=True)
+                    shutil.rmtree(self.cartella_di(uno), ignore_errors=True)
+                    shutil.rmtree(self.cartella / VISTE / str(int(uno["id"])),
+                                  ignore_errors=True)
+                else:
+                    restano.append(uno)
+            stato["foto"] = restano
+            self._salva(stato)
+            voto = self.voto()
+            for domanda in DOMANDE:
+                chiave = chiave_di(foto_id, domanda)
+                voto["lettere"].pop(chiave, None)
+                voto["voti"].pop(chiave, None)
+            self._salva_il_voto(voto)
+
+    def svuota(self) -> None:
+        if self.lavoro.sta_lavorando:
+            raise ErroreOfficina("Aspetta che il lavoro finisca o fermalo.",
+                                 codice="gara_motori_al_lavoro")
+        with self._serratura:
+            shutil.rmtree(self.cartella, ignore_errors=True)
+
+    def _fatte_di(self, uno: dict) -> dict:
+        return {domanda: [nome for nome in concorrenti(domanda)
+                          if self._file_della(uno, domanda, nome).is_file()]
+                for domanda in DOMANDE}
+
+    def _file_della(self, uno: dict, domanda: str, nome: str) -> Path:
+        base, volti = nome.split("+")
+        if domanda == INTERA:
+            return gs.file_fatto(self.cartella_di(uno), base, volti)
+        return gs.file_volto(self.cartella_di(uno), base, volti)
+
+    def _per_la_pagina(self, uno: dict) -> dict:
+        fatte = self._fatte_di(uno)
+        guasti = gs.leggi_json(self.cartella_di(uno) / gs.GUASTI, {})
+        return {"id": uno["id"], "nome": uno["nome"], "arrivo": uno.get("arrivo"),
+                "larghezza": uno["larghezza"], "altezza": uno["altezza"],
+                "nell_archivio": bool(uno.get("nell_archivio")),
+                "con_riferimenti": any(p.get("riferimenti") for p in uno.get("persone") or []),
+                "fatte": {domanda: len(nomi) for domanda, nomi in fatte.items()},
+                "da_fare": {domanda: len(concorrenti(domanda)) for domanda in DOMANDE},
+                "senza_volto": gs.leggi_json(self.cartella_di(uno) / gs.RIQUADRO, [0]) is None,
+                "non_riusciti": sorted(guasti)}
+
+    def come_va(self) -> dict:
+        stato = self.lavoro.come_va()
+        stato["foto"] = [self._per_la_pagina(uno) for uno in self._stato()["foto"]]
+        stato["pronta"] = bool(self._pronta())
+        stato["voto"] = self.a_che_punto()
+        return stato
+
+    def voto(self) -> dict:
+        dati = gs.leggi_json(self.cartella / VOTO, {})
+        return {"lettere": dict(dati.get("lettere") or {}), "voti": dict(dati.get("voti") or {})}
+
+    def _salva_il_voto(self, dati: dict) -> None:
+        self.cartella.mkdir(parents=True, exist_ok=True)
+        stampa._scrivi_json(self.cartella / VOTO, dati)
+
+    def _pronte(self) -> list[tuple[dict, str, list[str]]]:
+        pronte = []
+        for uno in self._stato()["foto"]:
+            fatte = self._fatte_di(uno)
+            for domanda in DOMANDE:
+                if len(fatte[domanda]) >= 2:
+                    pronte.append((uno, domanda, fatte[domanda]))
+        return pronte
+
+    def _lettere(self) -> dict:
+        with self._serratura:
+            voto = self.voto()
+            cambiato = False
+            for uno, domanda, nomi in self._pronte():
+                chiave = chiave_di(uno["id"], domanda)
+                if chiave not in voto["lettere"] and not self.lavoro.sta_lavorando:
+                    voto["lettere"][chiave] = lettere_di(chiave, nomi)
+                    cambiato = True
+            if cambiato:
+                self._salva_il_voto(voto)
+            return voto
+
+    def a_che_punto(self) -> dict:
+        voto = self._lettere()
+        return {"domande": len(voto["lettere"]), "votate": len(voto["voti"])}
+
+    def domande(self) -> list[dict]:
+        voto = self._lettere()
+        nomi = {int(uno["id"]): uno["nome"] for uno in self._stato()["foto"]}
+        elenco = []
+        for chiave, lettere in voto["lettere"].items():
+            foto_id, domanda = chiave.split("|")
+            elenco.append({"foto_id": int(foto_id), "nome": nomi.get(int(foto_id), ""),
+                           "domanda": domanda, "lettere": sorted(lettere),
+                           "votata": voto["voti"].get(chiave)})
+        elenco.sort(key=lambda d: (d["foto_id"], DOMANDE.index(d["domanda"])))
+        return elenco
+
+    def vota(self, foto_id: int, domanda: str, lettera: str) -> dict:
+        with self._serratura:
+            voto = self.voto()
+            chiave = chiave_di(foto_id, domanda)
+            if lettera not in voto["lettere"].get(chiave, {}):
+                raise ErroreOfficina("Questa lettera non c'è.", codice="gara_motori_lettera")
+            voto["voti"][chiave] = lettera
+            self._salva_il_voto(voto)
+            return {"domande": len(voto["lettere"]), "votate": len(voto["voti"])}
+
+    def _una(self, foto_id: int) -> dict | None:
+        return next((uno for uno in self._stato()["foto"]
+                     if int(uno["id"]) == int(foto_id)), None)
+
+    def immagine(self, foto_id: int, domanda: str, lettera: str) -> Path | None:
+        uno = self._una(foto_id)
+        if uno is None or domanda not in DOMANDE:
+            return None
+        if lettera == "originale":
+            sorgente = (self.cartella / ORIGINALI / uno["file"] if domanda == INTERA
+                        else gs.file_volto(self.cartella_di(uno), None, None))
+        else:
+            nome = self.voto()["lettere"].get(chiave_di(foto_id, domanda), {}).get(lettera)
+            if nome is None:
+                return None
+            sorgente = self._file_della(uno, domanda, nome)
+        if not sorgente.is_file():
+            return None
+        verso = self.cartella / VISTE / str(int(uno["id"])) / f"{domanda}-{lettera}.jpg"
+        if not verso.is_file() or verso.stat().st_mtime < sorgente.stat().st_mtime:
+            self._vista(uno, sorgente, verso)
+        return verso
+
+    def _vista(self, uno: dict, sorgente: Path, verso: Path) -> None:
+        from PIL import Image
+
+        from officina.miglioria import metadati
+
+        icc = metadati.apri(self.cartella / ORIGINALI / uno["file"]).metadati.icc
+        with Image.open(sorgente) as aperta:
+            immagine = stampa.in_srgb(aperta.convert("RGB"), icc)
+        verso.parent.mkdir(parents=True, exist_ok=True)
+        provvisorio = verso.with_name(verso.name + ".nuovo")
+        immagine.save(provvisorio, "JPEG", quality=QUALITA_VISTA, subsampling=0)
+        os.replace(provvisorio, verso)
+
+    def conto(self) -> dict:
+        voto = self.voto()
+        punti = {domanda: {nome: 0 for nome in concorrenti(domanda)} for domanda in DOMANDE}
+        for chiave, lettera in voto["voti"].items():
+            domanda = chiave.split("|")[1]
+            nome = voto["lettere"].get(chiave, {}).get(lettera)
+            if nome in punti.get(domanda, {}):
+                punti[domanda][nome] += 1
+        finita = bool(voto["lettere"]) and len(voto["voti"]) == len(voto["lettere"])
+        return {"finita": finita, "votate": len(voto["voti"]),
+                "domande": len(voto["lettere"]),
+                "classifiche": {domanda: sorted(([nome, quanti] for nome, quanti in
+                                                 punti[domanda].items()),
+                                                key=lambda c: (-c[1], c[0]))
+                                for domanda in DOMANDE} if finita else None}
+
+    def _corri(self, sosta) -> None:
+        stato = self._stato()
+        foto = []
+        for uno in stato["foto"]:
+            if not uno.get("arrivo"):
+                continue
+            cartella = self.cartella_di(uno)
+            cartella.mkdir(parents=True, exist_ok=True)
+            (cartella / gs.GUASTI).unlink(missing_ok=True)
+            foto.append({"id": uno["id"], "cartella": str(cartella),
+                         "originale": str(self.cartella / ORIGINALI / uno["file"]),
+                         "larghezza": uno["arrivo"][0], "altezza": uno["arrivo"][1],
+                         "tetto": uno.get("tetto"), "persone": uno.get("persone") or []})
+        if not foto:
+            self.lavoro.di("niente da fare: aggiungi delle foto")
+            return
+        self._scarica_i_mancanti()
+        self.lavoro.di("metto in pausa gli altri lavori dell'IA")
+        sosta.subito()
+        self._prendi_la_scheda()
+        from officina.miglioria.lavoro import a_parole, percorsi_della_stanza
+
+        base = {"foto": foto,
+                "intensita": int(self.archivio.impostazione("intensita_scheda") or 100),
+                "opzioni": {"cartella_modelli": str(self.archivio.dove.modelli)},
+                "percorsi": percorsi_della_stanza()}
+        partito = time.monotonic()
+        detti = ("SeedVR2 7B, il 3B e LucidFlux su tutte le foto",
+                 "Kandinsky su tutte le foto, nel suo spazio a parte",
+                 "i volti con FaceMe e CodeFormer, la pelle e i ritagli")
+        self.lavoro.fasi(**{f"giro{numero}": 1 for numero in range(len(GIRI))})
+        for numero, (giro, detto) in enumerate(zip(GIRI, detti, strict=True)):
+            self.lavoro.fase(f"giro{numero}")
+            self.lavoro.di(detto)
+            esito = self._lancia({**base, **giro}, self._al_passo)
+            if self._fermati.is_set():
+                raise stampa.Fermata()
+            if "guasto" in esito:
+                spiegato = str(esito.get("spiegazione") or "") or a_parole(str(esito["guasto"]))
+                self.lavoro.di(f"questo giro si è fermato: {spiegato or esito['guasto']}")
+        ore = (time.monotonic() - partito) / 3600
+        self.lavoro.di(f"finito in {ore:.1f} ore: ora puoi votare")
+
+    def _al_passo(self, fatti: int, totale: int) -> None:
+        if not self._fermati.is_set():
+            self.lavoro.a_che_punto_a_pezzi(fatti, totale)
+
+    def parti(self) -> bool:
+        if self.lavoro.sta_lavorando:
+            return False
+        if not self._pronta():
+            raise ErroreOfficina(SENZA_MOTORI, codice="gara_motori_senza_motori")
+        self._fermati.clear()
+        return self.lavoro.parti(self._gira, nome=COSA)
+
+
+__all__ = ["COSA", "DOMANDE", "INTERA", "VOLTO", "GaraMotori", "concorrenti", "lettere_di"]

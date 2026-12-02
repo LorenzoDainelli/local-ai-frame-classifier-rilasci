@@ -56,14 +56,15 @@ def mesi(connessione: sqlite3.Connection) -> list[dict]:
         connessione,
         "SELECT substr(giorno, 1, 7) AS mese, count(*) AS quanti, "
         "count(latitudine) AS col_luogo FROM scatti "
-        "WHERE fuori_archivio = 0 AND giorno IS NOT NULL "
+        "WHERE fuori_archivio = 0 AND evidenziato = 0 AND giorno IS NOT NULL "
         "AND giorno GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-*' "
         "GROUP BY mese ORDER BY mese")])
 
 
 def quanti_senza_data(connessione: sqlite3.Connection) -> int:
     return valore(connessione,
-                  "SELECT count(*) FROM scatti WHERE fuori_archivio = 0 AND giorno IS NULL",
+                  "SELECT count(*) FROM scatti WHERE fuori_archivio = 0 AND evidenziato = 0 "
+                  "AND giorno IS NULL",
                   predefinito=0)
 
 
@@ -83,6 +84,7 @@ def _raggruppa(connessione: sqlite3.Connection, dal: str | None, al: str | None)
     cursore.row_factory = None
     posizioni = cursore.execute(
         "SELECT latitudine, longitudine FROM scatti WHERE fuori_archivio = 0 "
+        "AND evidenziato = 0 "
         "AND latitudine BETWEEN -90 AND 90 AND longitudine BETWEEN -180 AND 180 "
         "AND (? IS NULL OR giorno >= ?) AND (? IS NULL OR giorno <= ?)",
         (dal, dal, al, al)).fetchall()

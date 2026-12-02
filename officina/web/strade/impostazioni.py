@@ -12,7 +12,7 @@ from officina.errori import ErroreOfficina
 from officina.impostazioni import (PAROLE_AMMESSE, PREDEFINITE, SOLO_QUESTA_MACCHINA,
                                    questa_macchina, valore_ammesso)
 from officina.apprendimento import proposte
-from officina.modello import dispositivi, fotografie, nodi, persone
+from officina.modello import fotografie, nodi, persone
 from officina.web import blocco
 from officina.web import telefono as telefono_web
 from officina.web import vista
@@ -27,7 +27,7 @@ solo_qui = [Depends(base.solo_da_questo_computer)]
 qui_o_portatile = [Depends(base.solo_qui_o_dal_portatile)]
 
 IMPOSTAZIONI_DEL_COMPUTER = frozenset({
-    "accesso_dalla_rete", "porta_del_portatile", "blocco_dopo_minuti"})
+    "porta_del_portatile", "blocco_dopo_minuti"})
 
 IMPOSTAZIONI_ANCHE_DAL_PORTATILE = frozenset({"cartella_raccolta"})
 
@@ -50,7 +50,6 @@ def impostazioni(richiesta: Request):
     archivio = accesso.aperto()
     spazio_usato = base.dati_dello_spazio(archivio)
     with archivio.lettura() as connessione:
-        elenco_dispositivi = dispositivi.elenco(connessione)
         istantanee = fotografie.elenco(connessione, quante=10)
         archiviati = [
             {"nodo_id": riga["id"], "nome": riga["nome"],
@@ -87,7 +86,6 @@ def impostazioni(richiesta: Request):
         "scorciatoie": SCORCIATOIE,
         "quante_miniature": spazio_usato.get("quante", 0),
         "peso_miniature": spazio_usato.get("miniature", "le sto contando"),
-        "dispositivi": elenco_dispositivi,
         "porta_aperta": base.la_porta().aperta,
         "portatili": schermo.i_portatili(),
         "portatile_collegato": base.la_porta().collegato(),
@@ -108,14 +106,7 @@ def impostazioni(richiesta: Request):
         "motore_120_gara": centoventi.dalla_gara(archivio),
         "nomi_120": fluido.NOMI,
         "versione_programma": _versione_del_programma(),
-        "gara_video_pronta": _gara_video_pronta(archivio),
     })
-
-
-def _gara_video_pronta(archivio) -> bool:
-    from officina.web import coda_ritocco
-
-    return coda_ritocco.la_gara(archivio).pronta()
 
 
 def _versione_del_programma() -> str:
@@ -187,17 +178,6 @@ def riporta_i_valori():
     return RedirectResponse("/impostazioni?rimesse=1", status_code=303)
 
 
-@strada.post("/impostazioni/dispositivo/{dispositivo_id}", dependencies=solo_qui)
-def decidi_dispositivo(dispositivo_id: int, stato: str = Form(...),
-                       nome: str = Form("")):
-    with accesso.aperto().scrittura() as connessione:
-        if stato == "dimentica":
-            dispositivi.dimentica(connessione, dispositivo_id)
-        else:
-            dispositivi.decidi(connessione, dispositivo_id, stato, nome)
-    return RedirectResponse("/impostazioni", status_code=303)
-
-
 def _numero(valore, predefinito: int, minimo: int, massimo: int) -> int:
     try:
         numero = int(valore)
@@ -217,8 +197,6 @@ async def salva_impostazioni(richiesta: Request):
     archivio.imposta("griglia_mosaico", "griglia_mosaico" in modulo)
     archivio.imposta("movimento", "movimento" in modulo)
     archivio.imposta("miniatura_lato", _numero(modulo.get("miniatura_lato"), 640, 128, 2048))
-    if base.e_questo_computer(richiesta):
-        archivio.imposta("accesso_dalla_rete", "accesso_dalla_rete" in modulo)
     return RedirectResponse("/impostazioni", status_code=303)
 
 
@@ -463,7 +441,7 @@ SCORCIATOIE = [
                                      "(regola 562)"),
         ("L", "accende la live photo accanto allo scatto (regola 192)"),
         ("C", "cuore: lo mette fra i preferiti (regola 424)"),
-        ("M", "lo mette da parte: esce dalla coda e va negli evidenziati"),
+        ("M", "lo mette da parte: esce da Galleria, coda e iPhone"),
         ("/", "va al campo dove si cerca o si crea un nodo"),
         ("A", "apre l'albero, e Esc riporta all'etichettatura"),
         ("Ctrl+Z", "annulla l'ultima etichetta"),

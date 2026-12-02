@@ -145,3 +145,63 @@ def test_se_non_si_legge_non_ferma_il_controllo(monkeypatch):
 
     monkeypatch.setattr(fedelta.lettura, "intestazione", rotta)
     assert fedelta.cosa_perde(Path("a.heic"), Path("b.heic")) == []
+
+
+def test_i_volti_si_abbinano_anche_se_l_originale_e_piccolo(tmp_path):
+    prima = _quadro(tmp_path, "a.png")
+    dopo = tmp_path / "b.png"
+    Image.open(prima).resize((1600, 1200), Image.Resampling.LANCZOS).save(dopo)
+    sinistra = (0.05, 0.3, 0.2, 0.3)
+    destra = (0.7, 0.3, 0.2, 0.3)
+    occhio = _Occhio([[_Faccia(sinistra, [1.0, 0.0]), _Faccia(destra, [0.0, 1.0])],
+                      [_Faccia(sinistra, [1.0, 0.0]), _Faccia(destra, [0.0, 1.0])]])
+    esito = fedelta.controlla("immagine", prima, dopo, occhio)
+    assert esito["volti"]["somiglianza"] == 1.0
+    assert fedelta.VOLTO_CAMBIATO not in esito["motivi"]
+
+
+def _pelle(tmp_path, nome):
+    import numpy as np
+    from PIL import ImageFilter
+
+    caso = np.random.default_rng(7)
+    grana = Image.fromarray(np.clip(140 + caso.normal(0, 18, (300, 400)), 0, 255)
+                            .astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2))
+    percorso = tmp_path / nome
+    Image.merge("RGB", (grana, grana, grana)).save(percorso)
+    return percorso
+
+
+VOLTO = (0.25, 0.15, 0.5, 0.7)
+
+
+def test_la_grana_della_pelle_tenuta_non_si_sconsiglia(tmp_path):
+    prima = _pelle(tmp_path, "a.png")
+    dopo = tmp_path / "b.png"
+    Image.open(prima).resize((800, 600), Image.Resampling.LANCZOS).save(dopo)
+    occhio = _Occhio([[_Faccia(VOLTO, [1.0, 0.0])], [_Faccia(VOLTO, [1.0, 0.0])]])
+    esito = fedelta.controlla("immagine", prima, dopo, occhio)
+    assert esito["pelle"] > 0.9
+    assert fedelta.PELLE_LISCIA not in esito["motivi"]
+
+
+def test_la_pelle_di_plastica_si_sconsiglia(tmp_path):
+    from PIL import ImageFilter
+
+    prima = _pelle(tmp_path, "a.png")
+    dopo = tmp_path / "b.png"
+    (Image.open(prima).resize((800, 600), Image.Resampling.LANCZOS)
+     .filter(ImageFilter.GaussianBlur(6)).save(dopo))
+    occhio = _Occhio([[_Faccia(VOLTO, [1.0, 0.0])], [_Faccia(VOLTO, [1.0, 0.0])]])
+    esito = fedelta.controlla("immagine", prima, dopo, occhio)
+    assert esito["pelle"] < fedelta.GRANA_TENUTA_MINIMA
+    assert fedelta.PELLE_LISCIA in esito["motivi"]
+    assert fedelta.PAROLE[fedelta.PELLE_LISCIA] in fedelta.in_parole(json.dumps(esito))["motivi"]
+
+
+def test_un_volto_troppo_piccolo_non_si_misura(tmp_path):
+    prima = _pelle(tmp_path, "a.png")
+    occhio = _Occhio([[_Faccia((0.5, 0.5, 0.05, 0.05), [1.0, 0.0])],
+                      [_Faccia((0.5, 0.5, 0.05, 0.05), [1.0, 0.0])]])
+    esito = fedelta.controlla("immagine", prima, prima, occhio)
+    assert esito["pelle"] is None

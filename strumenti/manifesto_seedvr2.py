@@ -22,6 +22,18 @@ PESI = [
      "byte_circa": 501_000_000},
 ]
 
+FACOLTATIVI = {
+    "3b": {
+        "file": ("configs_3b/main.yaml",),
+        "pesi": [
+            {"nome": "seedvr2_ema_3b_fp16.safetensors",
+             "repo": "numz/SeedVR2_comfyUI",
+             "sha256": "2fd0e03a3dad24e07086750360727ca437de4ecd456f769856e960ae93e2b304",
+             "byte_circa": 6_800_000_000},
+        ],
+    },
+}
+
 
 def _sha(file: Path) -> str:
     return hashlib.sha256(file.read_bytes()).hexdigest()
@@ -41,6 +53,9 @@ def main(clone: str) -> int:
         "licenza": "Apache-2.0",
         "file": {nome: _sha(casa / nome) for nome in scelti},
         "pesi": PESI,
+        "facoltativi": {nome: {"file": {f: _sha(casa / f) for f in voluto["file"]},
+                               "pesi": voluto["pesi"]}
+                        for nome, voluto in FACOLTATIVI.items()},
     }
     ARRIVO.write_text(json.dumps(manifesto, indent=1) + "\n", encoding="utf-8")
     print(f"{len(scelti)} file, commit {commit[:7]}")

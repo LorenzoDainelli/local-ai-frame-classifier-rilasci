@@ -68,6 +68,55 @@ def tolti_di_prima(archivio, telefono_id: int) -> list[int]:
     return scelta_di(telefono).scatti_tolti if telefono is not None else []
 
 
+def tagli_di_prima(archivio, telefono_id: int) -> tuple[str, dict[str, str]]:
+    with archivio.lettura() as connessione:
+        telefono = telefoni.per_id(connessione, telefono_id)
+    if telefono is None:
+        return "", {}
+    scelta = scelta_di(telefono)
+    return scelta.tagli, scelta.tagli_per_scatto
+
+
+TAGLI_DA_SCEGLIERE = ("Alcuni video hanno dei tagli: scegli cosa mandare sul telefono "
+                      "(solo i tagli, tagli e originale, o solo l'originale). Non ho preparato "
+                      "niente.")
+
+
+def decidi_i_tagli(archivio, telefono_id: int, campi: dict[str, str]) -> None:
+    ia = selezione.ia_in_casa(archivio.dove.modelli)
+    with archivio.scrittura() as connessione:
+        telefono = telefoni.per_id(connessione, telefono_id)
+        if telefono is None:
+            raise ErroreOfficina("Questo telefono non c'è più.")
+        scelta = scelta_di(telefono)
+        mancano = selezione.da_decidere(connessione, scelta, ia)
+        if not mancano:
+            return
+        comune = campi.get("tagli", "")
+        if comune in selezione.SCELTE_DEI_TAGLI:
+            scelta.tagli = comune
+        elif comune == "video":
+            for video in mancano:
+                quale = campi.get(f"tagli_{video['id']}", "")
+                if quale not in selezione.SCELTE_DEI_TAGLI:
+                    raise ErroreOfficina(TAGLI_DA_SCEGLIERE)
+                scelta.tagli_per_scatto[str(video["id"])] = quale
+        else:
+            raise ErroreOfficina(TAGLI_DA_SCEGLIERE)
+        telefoni.salva_selezione(connessione, telefono_id, scelta.a_json())
+    registro.evento("visore.tagli_decisi", come=registro.Parola(comune), quanti=len(mancano))
+
+
+def dimentica_i_tagli(archivio, telefono_id: int) -> None:
+    with archivio.scrittura() as connessione:
+        telefono = telefoni.per_id(connessione, telefono_id)
+        if telefono is None:
+            raise ErroreOfficina("Questo telefono non c'è più.")
+        scelta = scelta_di(telefono)
+        scelta.tagli, scelta.tagli_per_scatto = "", {}
+        telefoni.salva_selezione(connessione, telefono_id, scelta.a_json())
+
+
 def salva_i_tolti(archivio, telefono_id: int, elenco: list) -> None:
     tolti = sorted({int(x) for x in elenco
                     if (isinstance(x, int) and not isinstance(x, bool) and x > 0)
@@ -319,6 +368,7 @@ def conto(archivio, telefono_id: int) -> dict:
         totale, fuori = selezione.perche_fuori(connessione, scelta, ia)
         se_ne_vanno = quante_se_ne_vanno(connessione, telefono_id, scelta, ia)
         identificativo = telefoni.identificativo_se_c_e(connessione)
+        tagli_da_decidere = selezione.da_decidere(connessione, scelta, ia)
         detti = avvisi(connessione, telefono, stima, se_ne_vanno,
                        archivio.parola_del_forziere, identificativo)
 
@@ -339,6 +389,7 @@ def conto(archivio, telefono_id: int) -> dict:
         "peso_byte": stima.peso,
         "spazio_byte": telefono["spazio"] or 0,
         "avvisi": detti,
+        "tagli_da_decidere": tagli_da_decidere,
     }
 
 
@@ -860,6 +911,17 @@ def diario(connessione, telefono_id: int,
         "foto_in_tutto": (riga["foto"] if riga else 0) or 0,
         "dal": _quando_a_parole(riga["dal"] if riga else ""),
     }
+
+
+QUANTE_MISURE = 300
+
+
+def misure_dei_video(connessione, telefono_id: int, quante: int = QUANTE_MISURE) -> dict:
+    righe = tutti(connessione,
+                  "SELECT aperto_il, misura FROM misure_visore WHERE telefono_id = ? "
+                  "ORDER BY aperto_il DESC LIMIT ?", telefono_id, quante)
+    return {"quante": len(righe),
+            "testo": "\n".join(f"{r['aperto_il']} · {r['misura']}" for r in righe)}
 
 
 def travasi_passati(connessione, telefono_id: int,

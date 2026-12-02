@@ -33,7 +33,8 @@ OGNI_QUANTO_GUARDO = 1.0
 RIPOSO_MASSIMO = 90.0
 TENUTE_AL_MASSIMO = 8
 GUARDO_AL_MASSIMO = 3600.0
-MINIATURA = re.compile(r"/miniatura/\d+", re.ASCII)
+MINIATURA = re.compile(r"/miniatura/\d+|/volto/\d+(?:\?lato=\d+)?", re.ASCII)
+NON_CAMBIANO_NIENTE = frozenset({"/api/sei-qui"})
 MINIATURE_AL_MASSIMO = 64 * 1024 * 1024
 MINIATURA_AL_MASSIMO = 2 * 1024 * 1024
 MINIATURA_DURA = 600.0
@@ -795,7 +796,8 @@ class Ponte:
             else:
                 gestore.send_error(503, "Il fisso si sta aggiornando.")
             return
-        if gestore.command not in ("GET", "HEAD"):
+        if (gestore.command not in ("GET", "HEAD")
+                and gestore.path not in NON_CAMBIANO_NIENTE):
             self._dimentica_le_miniature()
         miniatura = gestore.command == "GET" and MINIATURA.fullmatch(gestore.path) is not None
         if miniatura:

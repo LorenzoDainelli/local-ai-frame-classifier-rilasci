@@ -51,7 +51,7 @@ def test_la_pagina_e_lo_stato_senza_niente(cliente):
     assert cliente.post("/api/gara-120/voto/0", json={"lettera": "A"}).status_code == 404
     assert cliente.post("/api/gara-120/ferma", json={}).status_code == 200
     assert cliente.post("/api/gara-120/cancella", json={}).json()["tolti"] == 0
-    assert 'href="/gara-120"' in cliente.get("/impostazioni").text
+    assert 'href="/gara-120"' in cliente.get("/banco-prove").text
 
 
 def test_il_voto_e_cieco_e_il_vero_arriva_dopo(cliente):

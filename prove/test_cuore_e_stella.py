@@ -75,19 +75,43 @@ def test_il_filtro_dei_preferiti_li_somma(archivio_pieno):
         assert scatti.conta(connessione, scatti.Filtro(col_cuore=True)) == 1
 
 
-def test_la_stella_toglie_dalla_coda_ma_non_dalla_galleria(archivio_pieno):
+def _dove_si_vede(connessione, scatto_id: int) -> dict:
+    from officina.archivio.database import tutti
+    from officina.telefono import selezione
+
+    dove, parametri = selezione.condizioni(connessione, selezione.Selezione(), pronti=False)
+    per_il_telefono = {r["id"] for r in tutti(
+        connessione, f"SELECT s.id FROM scatti s WHERE {dove}", *parametri)}
+    return {
+        "galleria": scatto_id in scatti.soli_numeri(connessione, scatti.Filtro()),
+        "coda": scatto_id in scatti.soli_numeri(
+            connessione, scatti.Filtro(senza_etichetta=True)),
+        "messi_da_parte": scatto_id in scatti.soli_numeri(
+            connessione, scatti.Filtro(evidenziati=True)),
+        "telefono": scatto_id in per_il_telefono,
+    }
+
+
+def test_la_stella_mette_da_parte_fuori_da_galleria_coda_e_telefono(archivio_pieno):
     scatto_id = un_scatto(archivio_pieno)
+    with archivio_pieno.lettura() as connessione:
+        prima = _dove_si_vede(connessione, scatto_id)
+        totale_prima = scatti.conta(connessione, scatti.Filtro())
+    assert prima["galleria"] and prima["telefono"] and not prima["messi_da_parte"]
+
     with archivio_pieno.scrittura() as connessione:
         scatti.metti_stella(connessione, scatto_id)
-
     with archivio_pieno.lettura() as connessione:
-        nella_galleria = [s["id"] for s in
-                          scatti.pagina(connessione, scatti.Filtro(), 0, 1000)]
-        nella_coda = [s["id"] for s in scatti.pagina(
-            connessione, scatti.Filtro(senza_evidenziati=True), 0, 1000)]
+        dopo = _dove_si_vede(connessione, scatto_id)
+        totale_dopo = scatti.conta(connessione, scatti.Filtro())
+    assert dopo == {"galleria": False, "coda": False, "messi_da_parte": True,
+                    "telefono": False}
+    assert totale_dopo == totale_prima - 1
 
-    assert scatto_id in nella_galleria
-    assert scatto_id not in nella_coda
+    with archivio_pieno.scrittura() as connessione:
+        scatti.metti_stella(connessione, scatto_id, False)
+    with archivio_pieno.lettura() as connessione:
+        assert _dove_si_vede(connessione, scatto_id) == prima
 
 
 def test_la_stella_non_decide_niente_al_posto_tuo(archivio_pieno):

@@ -511,10 +511,12 @@ def _uno_col_decodificatore(percorso: Path, numero: int, istante_ms: int | None,
             if istante_ms:
                 base = float(traccia.time_base or 1)
                 contenitore.seek(int(istante_ms / 1000 / base), stream=traccia)
+                ultimo = None
                 for quadro in contenitore.decode(traccia):
                     if quadro.pts is None or quadro.pts * base * 1000 >= istante_ms - 0.5:
                         return _quadro_a_immagine(quadro, lato, traccia, resa)
-                return None
+                    ultimo = quadro
+                return None if ultimo is None else _quadro_a_immagine(ultimo, lato, traccia, resa)
             for indice, quadro in enumerate(contenitore.decode(traccia)):
                 if indice >= numero:
                     return _quadro_a_immagine(quadro, lato, traccia, resa)

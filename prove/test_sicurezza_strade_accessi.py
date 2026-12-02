@@ -3,11 +3,12 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from officina.modello import dispositivi, telefoni
+from officina.modello import telefoni
 from officina.schermo import porta as porta_mod
 
 QUESTO_COMPUTER = "Questa scelta si fa dal computer dove gira il programma."
 DISPOSITIVO = "192.168.1.40"
+NON_DA_QUI = "Questo programma non risponde da qui."
 
 
 def _cliente(indirizzo: str) -> TestClient:
@@ -22,27 +23,8 @@ def locale(archivio_pieno):
 
 
 @pytest.fixture
-def remoto(archivio_pieno):
-    archivio_pieno.imposta("accesso_dalla_rete", True)
-    _cliente(DISPOSITIVO).get("/")
-    with archivio_pieno.scrittura() as connessione:
-        macchina = dispositivi.elenco(connessione)[0]
-        dispositivi.decidi(connessione, macchina["id"], "approvato", "tablet")
-    cliente = _cliente(DISPOSITIVO)
-    assert cliente.get("/").status_code == 200
-    return cliente
-
-
-@pytest.fixture
-def porta_finta(tmp_path, monkeypatch):
-    monkeypatch.setenv("OFFICINA_CASA_PROGRAMMA", str(tmp_path / "casa"))
-    nuova = porta_mod.Porta()
-    monkeypatch.setattr(nuova, "_accendi_il_servitore", lambda: None)
-    monkeypatch.setattr(nuova, "_accendi_l_ascolto", lambda: None)
-    vecchia, porta_mod.porta = porta_mod.porta, nuova
-    yield nuova
-    nuova.chiudi()
-    porta_mod.porta = vecchia
+def estraneo(archivio_pieno):
+    return _cliente(DISPOSITIVO)
 
 
 class _Portatile:
@@ -68,8 +50,6 @@ def portatile(porta_finta, archivio_pieno):
 
 
 SOLO_DAL_FISSO = [
-    ("post", "/impostazioni/dispositivo/1", {"stato": "approvato"}),
-    ("post", "/api/impostazione", {"chiave": "accesso_dalla_rete", "valore": "1"}),
     ("post", "/api/impostazione", {"chiave": "porta_del_portatile", "valore": "1"}),
     ("post", "/api/impostazione", {"chiave": "blocco_dopo_minuti", "valore": "0"}),
     ("post", "/forziere/accendi", {"password": "a" * 12, "ancora": "a" * 12, "su_carta": "1"}),
@@ -85,7 +65,7 @@ SOLO_DAL_FISSO = [
 ANCHE_DAL_PORTATILE = [
     ("post", "/impostazioni/azzera-addestramento", {}),
     ("post", "/impostazioni/riporta-i-valori", {}),
-    ("post", "/impostazioni", {"accesso_dalla_rete": "on"}),
+    ("post", "/impostazioni", {"movimento": "on"}),
     ("post", "/api/impostazione", {"chiave": "cartella_raccolta", "valore": "/tmp/fuori"}),
     ("post", "/importazione/cartella", {"percorso": "/tmp/una-cartella-finta"}),
     ("post", "/raccolta/conta", {"dove": "/tmp/una-cartella-finta"}),
@@ -109,10 +89,10 @@ def _chiama(cliente, metodo, dove, dati):
 
 
 @pytest.mark.parametrize("metodo,dove,dati", DA_FARE_SOLO_QUI)
-def test_un_dispositivo_approvato_non_comanda_il_programma(remoto, metodo, dove, dati):
-    risposta = _chiama(remoto, metodo, dove, dati)
+def test_un_altro_computer_di_casa_non_comanda_il_programma(estraneo, metodo, dove, dati):
+    risposta = _chiama(estraneo, metodo, dove, dati)
     assert risposta.status_code == 403, (dove, risposta.text[:200])
-    assert risposta.json()["messaggio"] == QUESTO_COMPUTER
+    assert risposta.json()["messaggio"] == NON_DA_QUI
 
 
 DAL_FISSO_O_DAL_PORTATILE = [
@@ -124,11 +104,11 @@ DAL_FISSO_O_DAL_PORTATILE = [
 
 
 @pytest.mark.parametrize("metodo,dove,dati", DAL_FISSO_O_DAL_PORTATILE)
-def test_le_cartelle_del_fisso_non_si_sfogliano_da_un_altro_dispositivo(remoto, metodo, dove,
-                                                                         dati):
-    risposta = _chiama(remoto, metodo, dove, dati)
+def test_le_cartelle_del_fisso_non_si_sfogliano_da_un_altro_computer(estraneo, metodo, dove,
+                                                                       dati):
+    risposta = _chiama(estraneo, metodo, dove, dati)
     assert risposta.status_code == 403, (dove, risposta.text[:200])
-    assert risposta.json()["messaggio"] == QUESTO_COMPUTER
+    assert risposta.json()["messaggio"] == NON_DA_QUI
 
 
 @pytest.mark.parametrize("metodo,dove,dati", DAL_FISSO_O_DAL_PORTATILE[:2])
@@ -155,11 +135,11 @@ def test_il_portatile_non_tocca_la_sicurezza_del_fisso(portatile, metodo, dove, 
     assert "messaggio" in risposta.json()
 
 
-def test_le_pagine_del_portatile_dicono_a_voce_che_si_fa_dal_computer(remoto):
-    for dove in ("/schermo/porta", "/schermo/coperta"):
-        risposta = remoto.get(dove, headers={"accept": "text/html"}, follow_redirects=False)
+def test_le_pagine_rifiutate_dicono_a_voce_che_da_qui_non_si_entra(estraneo):
+    for dove in ("/", "/schermo/porta", "/schermo/coperta"):
+        risposta = estraneo.get(dove, headers={"accept": "text/html"}, follow_redirects=False)
         assert risposta.status_code == 403
-        assert QUESTO_COMPUTER in risposta.text
+        assert NON_DA_QUI in risposta.text
         assert "<html" in risposta.text
 
 
@@ -168,34 +148,45 @@ def _quante_cartelle(archivio) -> int:
         return connessione.execute("SELECT count(*) AS q FROM cartelle_sorgente").fetchone()["q"]
 
 
-def test_un_dispositivo_che_non_puo_non_cambia_niente(remoto, archivio_pieno):
-    assert _cliente("192.168.1.41").get("/").status_code == 403
-    with archivio_pieno.lettura() as connessione:
-        altro = next(d for d in dispositivi.elenco(connessione)
-                     if d["indirizzo"] == "192.168.1.41")
+def test_un_altro_computer_di_casa_non_cambia_niente(archivio_pieno):
     cartelle_prima = _quante_cartelle(archivio_pieno)
-    for dove, dati in ((f"/impostazioni/dispositivo/{altro['id']}", {"stato": "approvato"}),
-                       ("/api/impostazione", {"chiave": "blocco_dopo_minuti", "valore": "5"}),
-                       ("/importazione/cartella", {"percorso": "/tmp/una-cartella-finta"})):
-        assert remoto.post(dove, data=dati, follow_redirects=False).status_code == 403
-    with archivio_pieno.lettura() as connessione:
-        stato = next(d for d in dispositivi.elenco(connessione)
-                     if d["indirizzo"] == "192.168.1.41")["stato"]
-    assert stato == "in_attesa"
+    for indirizzo in ("192.168.1.41", "10.0.0.7", "8.8.8.8", "::ffff:192.168.1.41", "fe80::1"):
+        cliente = _cliente(indirizzo)
+        assert cliente.get("/").status_code == 403
+        for dove, dati in (("/api/impostazione", {"chiave": "blocco_dopo_minuti", "valore": "5"}),
+                           ("/importazione/cartella", {"percorso": "/tmp/una-cartella-finta"}),
+                           ("/dispositivo/attesa", {})):
+            assert cliente.post(dove, data=dati, follow_redirects=False).status_code == 403
     assert _quante_cartelle(archivio_pieno) == cartelle_prima
     assert archivio_pieno.impostazione("blocco_dopo_minuti") == 0
-    assert archivio_pieno.impostazione("accesso_dalla_rete") is True
-    assert _cliente("192.168.1.41").get("/").status_code == 403
 
 
-def test_chi_non_e_il_computer_non_sa_se_un_percorso_esiste(remoto, tmp_path):
+def test_da_fuori_non_vale_neanche_la_chiave_della_finestra(archivio_pieno):
+    from officina.web import origine
+    from officina.web.server import app
+
+    biscotto = {origine.BISCOTTO_DELLA_FINESTRA: origine.chiave_della_finestra()}
+    for base_url in ("http://testserver", "https://testserver"):
+        cliente = TestClient(app, base_url=base_url, client=(DISPOSITIVO, 51000), cookies=biscotto)
+        risposta = cliente.get("/", headers={"accept": "application/json"})
+        assert risposta.status_code == 403
+        assert risposta.json()["messaggio"] == NON_DA_QUI
+
+
+def test_non_c_e_piu_la_strada_per_chiedere_di_entrare(locale):
+    for dove in ("/dispositivo/attesa", "/impostazioni/dispositivo/1"):
+        assert locale.post(dove, follow_redirects=False).status_code in (404, 405)
+        assert locale.get(dove, follow_redirects=False).status_code in (404, 405)
+
+
+def test_chi_non_e_il_computer_non_sa_se_un_percorso_esiste(estraneo, tmp_path):
     esiste = tmp_path / "c-e"
     esiste.mkdir()
     file = tmp_path / "un-file.txt"
     file.write_text("x")
     detti = set()
     for percorso in (esiste, file, tmp_path / "non-c-e"):
-        risposta = remoto.post("/importazione/cartella", data={"percorso": str(percorso)},
+        risposta = estraneo.post("/importazione/cartella", data={"percorso": str(percorso)},
                                headers={"accept": "application/json"}, follow_redirects=False)
         assert risposta.status_code == 403
         detti.add(risposta.text)
@@ -222,17 +213,16 @@ def test_il_computer_stesso_comanda_ancora(locale, archivio_pieno, tmp_path):
     assert locale.get("/api/schermo").status_code == 200
 
 
-def test_le_scelte_di_tutti_i_giorni_restano_aperte_al_dispositivo_approvato(remoto,
-                                                                             archivio_pieno):
-    assert remoto.post("/api/impostazione",
+def test_le_scelte_di_tutti_i_giorni_restano_aperte_al_portatile(portatile, archivio_pieno):
+    assert portatile.post("/api/impostazione",
                        data={"chiave": "griglia_mosaico", "valore": ""}).status_code == 200
     assert archivio_pieno.impostazione("griglia_mosaico") is False
-    assert remoto.get("/").status_code == 200
-    assert remoto.get("/impostazioni").status_code == 200
-    assert remoto.get("/importazione").status_code == 200
-    assert remoto.get("/fuori").status_code == 200
-    assert remoto.get("/api/importazione").status_code == 200
-    assert remoto.post("/api/aspetto", data={"chiave": "tema", "valore": "scuro"}
+    assert portatile.get("/").status_code == 200
+    assert portatile.get("/impostazioni").status_code == 200
+    assert portatile.get("/importazione").status_code == 200
+    assert portatile.get("/fuori").status_code == 200
+    assert portatile.get("/api/importazione").status_code == 200
+    assert portatile.post("/api/aspetto", data={"chiave": "tema", "valore": "scuro"}
                        ).status_code == 200
 
 
@@ -270,42 +260,18 @@ def _pagine(cliente, dove):
     return cliente.get(dove, headers={"accept": "text/html"}).text
 
 
-def test_il_dispositivo_approvato_non_vede_i_tasti_che_non_puo_premere(remoto, archivio_pieno):
-    with archivio_pieno.scrittura() as connessione:
-        numero = telefoni.crea(connessione, "Pippo", "android")
-    pagina = _pagine(remoto, "/impostazioni")
-    for traccia in ("/impostazioni/dispositivo/", "/forziere/accendi",
-                    "/impostazioni/azzera-addestramento", "/impostazioni/riporta-i-valori",
-                    'data-chiave="accesso_dalla_rete"', 'data-chiave="blocco_dopo_minuti"'):
-        assert traccia not in pagina, traccia
-    assert QUESTO_COMPUTER in pagina
-
-    for dove, tracce in ((f"/fuori?quale={numero}",
-                          (f"/telefono/{numero}/dove", f"/telefono/{numero}/parti")),
-                         ("/fuori?dove=computer", ("/sincronia/dove", "/sincronia/costruisci")),
-                         ("/fuori?dove=portatile", ("/schermo/apri",))):
-        fuori = _pagine(remoto, dove)
-        for traccia in tracce:
-            assert traccia not in fuori, (dove, traccia)
-        assert QUESTO_COMPUTER in fuori, dove
-
-    importazione = _pagine(remoto, "/importazione")
-    assert 'action="/raccolta/conta"' not in importazione
-    assert 'action="/importazione/cartella"' not in importazione
-    assert "/rimetti" not in importazione and "data-sfoglia" not in importazione
-    assert "Le cartelle si aggiungono dal computer dove gira il programma." in importazione
-
-
 def test_il_computer_stesso_vede_tutti_i_tasti(locale, archivio_pieno, tmp_path):
     with archivio_pieno.scrittura() as connessione:
         numero = telefoni.crea(connessione, "Pippo", "android")
-        dispositivi.registra_contatto(connessione, "192.168.1.99")
     locale.post(f"/telefono/{numero}/dove", data={"cartella": str(tmp_path)})
     pagina = _pagine(locale, "/impostazioni")
-    for traccia in ("/impostazioni/dispositivo/", "/forziere/accendi",
+    for traccia in ("/forziere/accendi",
                     "/impostazioni/azzera-addestramento", "/impostazioni/riporta-i-valori",
-                    'data-chiave="accesso_dalla_rete"', 'data-chiave="blocco_dopo_minuti"'):
+                    'data-chiave="blocco_dopo_minuti"'):
         assert traccia in pagina, traccia
+    for traccia in ("/impostazioni/dispositivo/", "accesso_dalla_rete",
+                    "Accesso dagli altri computer di casa"):
+        assert traccia not in pagina, traccia
 
     for dove, tracce in ((f"/fuori?quale={numero}",
                           (f"/telefono/{numero}/dove", f"/telefono/{numero}/parti")),
@@ -361,11 +327,16 @@ def test_il_portatile_sceglie_dove_vanno_le_raccolte(portatile, archivio_pieno):
     assert archivio_pieno.impostazione("cartella_raccolta") == "D:\\raccolta"
 
 
-def test_dal_portatile_le_impostazioni_non_aprono_la_rete(portatile, archivio_pieno):
-    archivio_pieno.imposta("accesso_dalla_rete", False)
-    portatile.post("/impostazioni", data={"accesso_dalla_rete": "on", "movimento": "on"})
-    assert archivio_pieno.impostazione("accesso_dalla_rete") is False
+def test_le_impostazioni_non_aprono_la_rete_neanche_a_chiederlo(portatile, locale,
+                                                                 archivio_pieno):
+    for cliente in (portatile, locale):
+        cliente.post("/impostazioni", data={"accesso_dalla_rete": "on", "movimento": "on"})
     assert archivio_pieno.impostazione("movimento") is True
+    with archivio_pieno.lettura() as connessione:
+        riga = connessione.execute(
+            "SELECT count(*) AS q FROM impostazioni WHERE chiave = 'accesso_dalla_rete'").fetchone()
+    assert riga["q"] == 0
+    assert _cliente(DISPOSITIVO).get("/").status_code == 403
 
 
 def test_il_portatile_non_vede_i_tasti_del_fisso(portatile):
@@ -429,13 +400,13 @@ def test_una_cartella_normale_dei_pacchetti_passa(locale, archivio_pieno, tmp_pa
 
 PAGINE = ("/", "/impostazioni", "/importazione", "/fuori", "/fuori?dove=computer",
           "/fuori?dove=portatile", "/benvenuto", "/benvenuto/chiave", "/benvenuto/cartella",
-          "/benvenuto/pronto", "/persone", "/stato")
+          "/benvenuto/pronto", "/persone", "/stato", "/banco-prove")
 
 
 @pytest.mark.parametrize("dove", PAGINE)
-def test_le_pagine_si_aprono_da_tutti_e_due_i_lati(locale, remoto, dove):
+def test_le_pagine_si_aprono_da_tutti_e_due_i_lati(locale, portatile, dove):
     assert locale.get(dove, headers={"accept": "text/html"}).status_code == 200
-    assert remoto.get(dove, headers={"accept": "text/html"}).status_code == 200
+    assert portatile.get(dove, headers={"accept": "text/html"}).status_code == 200
 
 
 @pytest.mark.parametrize("nome", ["persona.html", "blocco.html", "fuori.html", "_portatile.html",

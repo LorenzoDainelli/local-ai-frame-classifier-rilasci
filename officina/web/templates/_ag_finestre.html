@@ -36,10 +36,21 @@
         {% if conto.restano %}
         <p class="piccolo attenuato"><span class="numeri">{{ conto.restano|numero }}</span> scatti restano, perché sono anche in un'altra cartella: tolgo solo il legame con questa.</p>
         {% endif %}
+        {% if conto.tagli %}
+        <p>Ci sono video con <b class="numeri">{{ conto.tagli|numero }}</b> {{ "taglio" if conto.tagli == 1 else "tagli" }} in un'altra cartella. I tagli sono video completi: togli anche loro o li tieni?</p>
+        {% if conto.tagli_bloccati %}
+        <p class="piccolo attenuato"><span class="numeri">{{ conto.tagli_bloccati|numero }}</span> {{ "resta" if conto.tagli_bloccati == 1 else "restano" }} comunque: in uso per ritocco, miglioramento o pacchetto del telefono.</p>
+        {% endif %}
+        {% endif %}
         <p class="piccolo attenuato">I file sul disco non si toccano. Non si può tornare indietro.</p>
         <form method="post" action="/importazione/cartella/{{ conto.cartella_id }}/annulla" class="ag-tasti-fine">
             <button class="tasto-comando" type="button" data-chiudi-finestra autofocus>Lascia stare</button>
+            {% if conto.tagli %}
+            <button class="tasto-comando pericolo" type="submit" name="tagli" value="tieni">Annulla, tieni i tagli</button>
+            <button class="tasto-comando pericolo" type="submit" name="tagli" value="togli">Annulla con i tagli</button>
+            {% else %}
             <button class="tasto-comando pericolo" type="submit">Annulla importazione</button>
+            {% endif %}
         </form>
     </div>
 </dialog>

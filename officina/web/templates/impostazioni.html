@@ -361,7 +361,8 @@
                     ~ (", cioè <b>" ~ nomi_120[motore_120_gara] ~ "</b>." if motore_120_gara
                        else ". La gara non ha ancora un vincitore: finché non c'è, i
                        video si migliorano senza 120 FPS.")
-                    ~ " Se la gara finisce con «decidiamo insieme», qui scegli tu.") %}
+                    ~ " Se la gara finisce con «decidiamo insieme», qui scegli tu."
+                    ~ " <a href=\"/banco-prove#gare\">Perché</a>") %}
                 {{ scelte("miglioria_120_motore", impostazioni.miglioria_120_motore,
                           [("", "come dice la gara"),
                            ("gimm", "GIMM-VFI"),
@@ -369,91 +370,13 @@
                            ("fusione", "Fusione")]) }}
                 {% endcall %}
 
-                {% if gara_video_pronta %}
-                <div class="riga" data-gara-video>
+                <div class="riga" data-al-banco-prove>
                     <div class="lato">
-                        <div class="nome">La gara dei video per «Togli»</div>
-                        <p class="ds">Prova i modelli su video pubblici: <b>i tuoi non entrano mai</b>.{% call spiega("Come funziona") %}
-                            <p>Dura circa quattro-sei notti e occupa una cinquantina di GB solo
-                            finché dura. Si ferma con «Ferma» e riprende da dove era. Alla fine
-                            restano i primi due.</p>{% endcall %}</p>
-                        <p class="ds" data-gara-video-stato></p>
-                        <div data-gara-video-avanza hidden></div>
+                        <div class="nome">Gare e prove dei modelli</div>
+                        <p class="ds">Le gare dei video per «Togli», dei 120 FPS, della pelle e dei motori, la prova di velocità, la sfida alla cieca e il laboratorio di misura: stanno tutte nel Banco prove. Qui restano solo le scelte.</p>
                     </div>
                     <div class="in-fila">
-                        <button class="tasto-comando" type="button" data-gara-video-avvia>Avvia la gara</button>
-                        <button class="tasto-comando nudo" type="button" data-gara-video-ferma hidden>Ferma</button>
-                    </div>
-                </div>
-                {% endif %}
-
-                <div class="riga" data-gara-120>
-                    <div class="lato">
-                        <div class="nome">La gara dei 120 FPS</div>
-                        <p class="ds">GIMM-VFI-F-P, LDF-VFI e la Fusione sui casi più difficili di video pubblici girati veloci: <b>i tuoi video non entrano mai</b>. Occupa circa 23 GB solo finché dura.</p>
-                    </div>
-                    <div class="in-fila">
-                        <a class="tasto-comando" href="/gara-120">Apri la gara</a>
-                    </div>
-                </div>
-
-                <div class="riga" data-gara-pelle>
-                    <div class="lato">
-                        <div class="nome">La gara della pelle</div>
-                        <p class="ds">Ritratti pubblici, mai le tue foto.{% call spiega("Come funziona") %}
-                            <p>Cinque modi di ingrandire i volti, con quattro finiture, su 61 ritratti pubblici di Wikimedia Commons, poi il tuo voto alla cieca: <b>le tue foto non entrano mai</b>.</p>
-                            <p>Occupa circa 17 GB (i pesi di SeedVR2 sharp e i ritratti).</p>
-                        {% endcall %}</p>
-                    </div>
-                    <div class="in-fila">
-                        <a class="tasto-comando" href="/gara-pelle">Apri la gara</a>
-                    </div>
-                </div>
-
-                <div class="riga" data-prova-veloce>
-                    <div class="lato">
-                        <div class="nome">Miglioramento più veloce</div>
-                        <p class="ds">Si accende solo quello che nella prova di velocità esce identico bit per bit: <b>le tue foto e i tuoi video non entrano mai</b>.{% call spiega("Come funziona") %}
-                            <p>La prova fa gli stessi video e le stesse foto pubbliche (casi
-                            difficili di SNU-FILM) col modo vecchio e col modo nuovo, tre volte
-                            ciascuno, e li confronta byte per byte. Ogni idea si accende solo
-                            se la sua parte esce identica.</p>
-                            <p>Mentre la scheda ingrandisce, il processore comprime il video
-                            finito invece di aspettare la fine. Il risultato è lo stesso, bit per
-                            bit: cambia solo quando lo fa. Se la RAM libera è poca, aspetta.</p>
-                            <p>Foto con LucidFlux: invece di ricaricarlo per ogni foto, lo
-                            carica una volta e fa il suo passaggio su fino a 25 foto di fila;
-                            poi SeedVR2 le finisce tutte. Il passaggio di mezzo si mette da
-                            parte in PNG, che non perde nulla, e si ricontrolla pixel per pixel
-                            prima di usarlo: se non torna, quella foto si rifà come prima.</p>
-                            <p>Precarico: mentre la scheda calcola un pezzo del modello, il pezzo
-                            dopo viaggia già dalla RAM (o dal disco) alla scheda. I calcoli sono
-                            gli stessi, cambia solo quando arrivano i pesi. Per fargli posto si
-                            tiene un pezzo in meno nella scheda, e uno in meno nella RAM se i
-                            pesi stanno anche sul disco. Se manca memoria, il precarico si toglie
-                            da solo prima di ogni altra cosa.</p>
-                            <p>Volti: CodeFormer e FaceMe, finita una foto, restano in RAM
-                            invece di spegnersi, e alla foto dopo tornano sulla scheda senza
-                            ricaricarli dal disco. Se la RAM serve ad altro si spengono davvero.
-                            La prova li guarda su 6 foto pubbliche difficili di WIDER FACE
-                            (sfocate, coperte, di lato, al buio, piccole).</p>
-                            <p>Impronte: le foto si aprono e si ritagliano 4 alla volta invece
-                            di una; i calcoli sulla scheda restano in fila come prima. Video e
-                            file dall'Archivio sicuro restano uno alla volta.</p>
-                            <p>Lavori dietro: finito un file, la scheda passa subito al file
-                            dopo; la copia da guardare, l'impronta e il «da rivedere» li finisce
-                            il processore intanto. Si fa solo se restano almeno 50 GB liberi (o
-                            un decimo del disco, se è di più) e 3 GB di RAM; se no si fa come
-                            prima. I file con l'originale solo nell'Archivio sicuro restano come
-                            prima. «Ferma» lascia finire quello che è dietro.</p>{% endcall %}</p>
-                        <p class="ds" data-prova-veloce-stato></p>
-                        <div data-prova-veloce-avanza hidden></div>
-                    </div>
-                    <div class="in-fila">
-                        <button class="commuta" type="button" role="switch" aria-checked="false"
-                                aria-label="Miglioramento più veloce" data-prova-veloce-idea hidden><i></i></button>
-                        <button class="tasto-comando" type="button" data-prova-veloce-avvia>Avvia la prova</button>
-                        <button class="tasto-comando nudo" type="button" data-prova-veloce-ferma hidden>Ferma</button>
+                        <a class="tasto-comando" href="/banco-prove">Apri il Banco prove</a>
                     </div>
                 </div>
             </div>
@@ -698,107 +621,6 @@
 
         <section id="c6">
             <h2>Sicurezza</h2>
-            {% if da_questo_computer %}
-            <div class="riquadro scheda-righe">
-                {% call riga("Accesso dagli altri computer di casa",
-                             "accesso_dalla_rete", True,
-                    "Spento di base. Acceso, apri l'officina dal
-                     browser dello ZenBook — <b>e solo dalla rete di casa, mai da
-                     internet</b>, e solo dai dispositivi che approvi qui sotto.") %}
-                {{ interruttore("accesso_dalla_rete", impostazioni.accesso_dalla_rete) }}
-                {% endcall %}
-            </div>
-            {% else %}
-            <p class="piccolo tenue">Questa scelta si fa dal computer dove gira il programma.</p>
-            {% endif %}
-
-            {% set rete = rete_di_casa() %}
-            {% if da_questo_computer and rete.aperta %}
-            <div class="riquadro scheda-righe" id="rete-cifrata">
-                <div class="riga stretta">
-                    <div class="lato" style="display:grid;gap:var(--s2)">
-                        <span class="piccolo">Dagli altri dispositivi di casa apri
-                            {% for indirizzo in rete.indirizzi %}<b class="numeri">{{ indirizzo }}</b>{% if not loop.last %}
-                            oppure {% endif %}{% else %}l'indirizzo di rete di questo computer,
-                            con <b>https://</b> davanti e <b>:{{ rete.porta }}</b> in fondo{% endfor %}.</span>
-                        <span class="minuscolo tenue">La prima volta il browser avvisa che la
-                            connessione non è privata o che il certificato non è verificato:
-                            succede perché il certificato l'ha fatto questo computer, non
-                            un'azienda. Prima di proseguire apri i dettagli del certificato e
-                            controlla che l'impronta SHA-256 sia questa:</span>
-                        <span class="numeri minuscolo" id="impronta-della-rete"
-                              style="overflow-wrap:anywhere">{{ rete.impronta }}</span>
-                        <span class="minuscolo tenue">Se è diversa non proseguire: vuol dire
-                            che fra il dispositivo e questo computer c'è qualcun altro.</span>
-                    </div>
-                </div>
-            </div>
-            {% elif da_questo_computer and impostazioni.accesso_dalla_rete %}
-            <p class="piccolo tenue">L'accesso dalla rete di casa si apre quando
-                riavvii il programma.</p>
-            {% endif %}
-
-            {% if dispositivi %}
-            <p class="sd" style="margin:var(--s6) 0 var(--s3)">
-                Dispositivi che hanno bussato <span class="tenue"></span></p>
-            {% if da_questo_computer %}
-            <p class="piccolo tenue">Per approvarne uno, aprilo dal dispositivo: sullo
-                schermo vede un codice di sei cifre. Scrivilo qui, accanto al suo
-                indirizzo, e il dispositivo entra da solo.</p>
-            {% endif %}
-            <div class="riquadro scheda-righe">
-                {% for dispositivo in dispositivi %}
-                {% set abbinato = dispositivo.stato == "approvato" and dispositivo.id in rete.abbinati %}
-                <div class="riga stretta">
-                    <div class="lato">
-                        <span class="numeri piccolo">{{ dispositivo.indirizzo }}{% if dispositivo.nome %}
-                            <span class="tenue">— {{ dispositivo.nome }}</span>{% endif %}</span>
-                        <span class="minuscolo tenue">{% if dispositivo.stato == "rifiutato" %}rifiutato{%
-                            elif abbinato %}approvato{%
-                            elif dispositivo.id in rete.da_ritirare %}approvato: entra da solo
-                            appena il dispositivo se ne accorge, di solito in due secondi{%
-                            elif dispositivo.stato == "approvato" %}da riapprovare una volta: da
-                            questa versione ogni dispositivo riceve una chiave sua, e serve il
-                            codice che vede sullo schermo{%
-                            elif rete.attese.get(dispositivo.id) %}aspetta: scrivi il codice che
-                            vede sullo schermo{%
-                            else %}aspetta: aprilo dal dispositivo per vedere il codice{% endif %}
-                            · {{ dispositivo.contatti }} {{ "volta" if dispositivo.contatti == 1 else "volte" }}</span>
-                        {% if request.query_params.get("codice_sbagliato") == dispositivo.id|string %}
-                        <span class="minuscolo">Il codice non è quello che mostra il
-                            dispositivo, oppure è scaduto. Ricarica la pagina sul dispositivo
-                            e riprova con quello nuovo.</span>
-                        {% endif %}
-                    </div>
-                    {% if da_questo_computer %}
-                    <div class="in-fila">
-                        {% if not abbinato and dispositivo.stato != "rifiutato"
-                              and dispositivo.id not in rete.da_ritirare %}
-                        <form method="post" class="in-fila"
-                              action="/impostazioni/dispositivo/{{ dispositivo.id }}/codice">
-                            <input class="campo numeri" style="width:96px" type="text"
-                                   name="codice" inputmode="numeric" autocomplete="off"
-                                   maxlength="7" placeholder="codice" required
-                                   aria-label="Il codice che vede {{ dispositivo.indirizzo }}">
-                            <button class="tasto-comando nudo" type="submit">approva</button>
-                        </form>
-                        {% endif %}
-                        <form method="post" class="in-fila"
-                              action="/impostazioni/dispositivo/{{ dispositivo.id }}">
-                            {% if dispositivo.stato != "rifiutato" %}
-                            <button class="tasto-comando nudo" name="stato" value="rifiutato"
-                                    type="submit">rifiuta</button>
-                            {% endif %}
-                            <button class="tasto-comando nudo" name="stato" value="dimentica"
-                                    type="submit">dimentica</button>
-                        </form>
-                    </div>
-                    {% endif %}
-                </div>
-                {% endfor %}
-            </div>
-            {% endif %}
-
             <p class="sd" style="margin:var(--s6) 0 var(--s3)">
                 Il forziere <span class="tenue"></span></p>
 
@@ -1027,7 +849,5 @@
 <script type="module" src="{{ statico('/statici/js/impostazioni.js') }}"></script>
 <script type="module" src="{{ statico('/statici/js/copia_esterna.js') }}"></script>
 <script type="module" src="{{ statico('/statici/js/impostazioni_versioni.js') }}"></script>
-<script type="module" src="{{ statico('/statici/js/gara_video.js') }}"></script>
-<script type="module" src="{{ statico('/statici/js/prova_veloce.js') }}"></script>
 <script type="module" src="{{ statico('/statici/js/schermo_hdr.js') }}"></script>
 {% endblock %}

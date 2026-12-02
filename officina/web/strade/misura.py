@@ -218,7 +218,7 @@ def crea_nodo_di_prova(nome: str = Form(...), ramo_id: str = Form("")):
     with accesso.aperto().scrittura() as connessione:
         genitore = int(ramo_id) if ramo_id.strip().isdecimal() else None
         nodi.crea(connessione, nome.strip(), genitore)
-    return RedirectResponse("/stato#misura", status_code=303)
+    return RedirectResponse("/banco-prove#misura", status_code=303)
 
 
 @strada.post("/misura/ramo")
@@ -226,7 +226,7 @@ def crea_ramo_esclusivo(nome: str = Form(...)):
     with accesso.aperto().scrittura() as connessione:
         nuovo = nodi.crea(connessione, nome.strip(), None)
         connessione.execute("UPDATE nodi SET scegline_uno = 1 WHERE id = ?", (nuovo,))
-    return RedirectResponse("/stato#misura", status_code=303)
+    return RedirectResponse("/banco-prove#misura", status_code=303)
 
 
 QUANTI_AL_BANCO = 300
@@ -445,14 +445,14 @@ def usa_il_migliore():
     vincente = _vincente_di(dict(ultima) if ultima else None)
     if vincente in griglia.MODI:
         archivio.imposta("griglia_come_si_somma", vincente)
-    return RedirectResponse("/stato#misura", status_code=303)
+    return RedirectResponse("/banco-prove#misura", status_code=303)
 
 
 @strada.post("/misura/esegui")
 def esegui_misura():
     archivio = accesso.aperto()
     comune.lavoro_misura.parti(lambda: _misura_in_sottofondo(archivio), "misura")
-    return RedirectResponse("/stato#misura", status_code=303)
+    return RedirectResponse("/banco-prove#misura", status_code=303)
 
 
 def _misura_in_sottofondo(archivio) -> None:

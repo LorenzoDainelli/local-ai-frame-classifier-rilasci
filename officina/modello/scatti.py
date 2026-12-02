@@ -148,14 +148,13 @@ def _condizioni(connessione: sqlite3.Connection, filtro: Filtro) -> tuple[str, l
             "s.id IN (SELECT id FROM scatti WHERE cuore = 1"
             " UNION SELECT scatto_id FROM cuori"
             " WHERE tolto_il IS NULL AND scatto_id IS NOT NULL)")
-    if filtro.evidenziati:
-        pezzi.append("s.evidenziato = 1")
-    if filtro.senza_evidenziati:
-        pezzi.append("s.evidenziato = 0")
+    pezzi.append("s.evidenziato = 1" if filtro.evidenziati else "s.evidenziato = 0")
     if filtro.senza_etichetta:
         pezzi.append(
-            "NOT EXISTS (SELECT 1 FROM etichette e JOIN nodi n ON n.id = e.nodo_id "
-            "WHERE e.scatto_id = s.id AND e.stato = 'si' AND n.stato = 'attivo')"
+            "(NOT EXISTS (SELECT 1 FROM etichette e JOIN nodi n ON n.id = e.nodo_id "
+            "WHERE e.scatto_id = s.id AND e.stato = 'si' AND n.stato = 'attivo') "
+            "OR EXISTS (SELECT 1 FROM tagli t WHERE t.scatto_id = s.id "
+            "AND t.rivisto_il IS NULL))"
         )
 
     for persona_id in filtro.persone:

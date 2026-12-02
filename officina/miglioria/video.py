@@ -17,9 +17,186 @@ H264 = "libx264"
 HEVC = "libx265"
 
 OPZIONI = {
-    H264: {"crf": "14", "preset": "slow"},
-    HEVC: {"crf": "16", "preset": "medium", "x265-params": "log-level=error"},
+    H264: {"crf": "14", "preset": "slow", "tune": "grain"},
+    HEVC: {"crf": "16", "preset": "medium", "tune": "grain", "x265-params": "log-level=error"},
 }
+
+OTTO = "yuv420p"
+DIECI = "yuv420p10le"
+NON_DETTO = 2
+LIMITATA = 1
+BT709 = 1
+BT601 = 6
+BT2020 = 9
+PESI = {1: (0.2126, 0.0722), 4: (0.30, 0.11), 5: (0.299, 0.114), 6: (0.299, 0.114),
+        7: (0.212, 0.087), 9: (0.2627, 0.0593), 10: (0.2627, 0.0593)}
+SEDICI = 65535.0
+
+CHIAVE_VERA = {"forced-idr": "1"}
+
+
+@dataclass(frozen=True)
+class Colori:
+
+    primari: int = BT709
+    trasferimento: int = BT709
+    matrice: int = BT709
+    gamma: int = LIMITATA
+
+
+def _detto(valore) -> int | None:
+    try:
+        numero = int(valore)
+    except (TypeError, ValueError):
+        return None
+    return None if numero in (0, NON_DETTO) else numero
+
+
+def colori_di(contesto, fotogramma, altezza: int) -> Colori:
+    alta = altezza >= 720
+    matrice = (_detto(getattr(fotogramma, "colorspace", None))
+               or _detto(getattr(contesto, "colorspace", None)))
+    if matrice not in PESI:
+        matrice = BT709 if alta else BT601
+    primari = _detto(getattr(contesto, "color_primaries", None)) or (
+        BT2020 if matrice == BT2020 else BT709 if alta else BT601)
+    trasferimento = _detto(getattr(contesto, "color_trc", None)) or (
+        BT709 if alta or matrice == BT2020 else BT601)
+    gamma = (_detto(getattr(fotogramma, "color_range", None))
+             or _detto(getattr(contesto, "color_range", None)) or LIMITATA)
+    return Colori(primari, trasferimento, matrice, gamma)
+
+
+def _bit(fotogramma) -> int:
+    try:
+        return max(int(c.bits) for c in fotogramma.format.components)
+    except (AttributeError, TypeError, ValueError):
+        return 8
+
+
+def _piano(piano, dtype):
+    import numpy as np
+
+    larghi = piano.line_size // np.dtype(dtype).itemsize
+    return np.frombuffer(memoryview(piano), dtype).reshape(piano.height, larghi)[
+        :, :piano.width]
+
+
+def _scale(bit: int, gamma: int) -> tuple[float, float, float]:
+    passo = float(2 ** (bit - 8))
+    if gamma == LIMITATA:
+        return 16.0 * passo, 219.0 * passo, 224.0 * passo
+    massimo = float(2 ** bit - 1)
+    return 0.0, massimo, massimo
+
+
+def _cromo_intera(cromo, larghezza: int, altezza: int):
+    import cv2
+    import numpy as np
+
+    alta, larga = cromo.shape
+    if (larga, alta) == (larghezza, altezza):
+        return cromo
+    x = np.arange(larghezza, dtype=np.float32) * (larga / larghezza)
+    y = (np.arange(altezza, dtype=np.float32) + 0.5) * (alta / altezza) - 0.5
+    mappa_x, mappa_y = np.meshgrid(x, y)
+    return cv2.remap(cromo, mappa_x, mappa_y, cv2.INTER_LINEAR,
+                     borderMode=cv2.BORDER_REPLICATE)
+
+
+def _e_yuv(fotogramma) -> bool:
+    nome = str(getattr(fotogramma.format, "name", ""))
+    return nome.startswith("yuv") and len(fotogramma.planes) >= 3
+
+
+def _yuv_in_rgb(fotogramma, colori: Colori, profondo: bool):
+    import numpy as np
+
+    bit = _bit(fotogramma)
+    tipo = np.uint16 if bit > 8 else np.uint8
+    piani = [_piano(p, tipo).astype(np.float32) for p in fotogramma.planes[:3]]
+    altezza, larghezza = piani[0].shape
+    basso, luce, cromo = _scale(bit, colori.gamma)
+    mezzo = float(2 ** (bit - 1))
+    y = (piani[0] - basso) / luce
+    cb = (_cromo_intera(piani[1], larghezza, altezza) - mezzo) / cromo
+    cr = (_cromo_intera(piani[2], larghezza, altezza) - mezzo) / cromo
+    kr, kb = PESI.get(colori.matrice, PESI[BT709])
+    rosso = y + 2.0 * (1.0 - kr) * cr
+    blu = y + 2.0 * (1.0 - kb) * cb
+    verde = (y - kr * rosso - kb * blu) / (1.0 - kr - kb)
+    rgb = np.clip(np.stack((rosso, verde, blu), axis=-1), 0.0, 1.0)
+    if profondo:
+        return np.floor(rgb * SEDICI + 0.5).astype(np.uint16)
+    return np.floor(rgb * 255.0 + 0.5).astype(np.uint8)
+
+
+def _rgb_in_yuv(av, quadro, colori: Colori, formato: str):
+    import cv2
+    import numpy as np
+
+    rgb = quadro.astype(np.float32) / (SEDICI if quadro.dtype == np.uint16 else 255.0)
+    kr, kb = PESI.get(colori.matrice, PESI[BT709])
+    y = kr * rgb[..., 0] + (1.0 - kr - kb) * rgb[..., 1] + kb * rgb[..., 2]
+    cb = (rgb[..., 2] - y) / (2.0 * (1.0 - kb))
+    cr = (rgb[..., 0] - y) / (2.0 * (1.0 - kr))
+    altezza, larghezza = y.shape
+    nuovo = av.VideoFrame(larghezza, altezza, formato)
+    bit = _bit(nuovo)
+    basso, luce, cromo = _scale(bit, colori.gamma)
+    massimo = float(2 ** bit - 1)
+    mezzo = float(2 ** (bit - 1))
+    nucleo = np.array([[0.25, 0.5, 0.25]], np.float32)
+    for indice, (valori, scala, zero) in enumerate(((y, luce, basso), (cb, cromo, mezzo),
+                                                    (cr, cromo, mezzo))):
+        piano = nuovo.planes[indice]
+        if indice:
+            valori = cv2.filter2D(valori, -1, nucleo, borderType=cv2.BORDER_REPLICATE)
+            alte = valori[:piano.height * 2]
+            if alte.shape[0] % 2:
+                alte = np.concatenate((alte, alte[-1:]), axis=0)
+            valori = (alte[0::2] + alte[1::2])[:, 0::2][:piano.height, :piano.width] * 0.5
+        livelli = np.floor(np.clip(valori * scala + zero, 0.0, massimo) + 0.5)
+        tipo = np.uint16 if bit > 8 else np.uint8
+        tela = np.zeros((piano.height, piano.line_size // np.dtype(tipo).itemsize), tipo)
+        tela[:, :piano.width] = livelli.astype(tipo)
+        piano.update(tela.tobytes())
+    return nuovo
+
+
+def in_rgb(fotogramma, colori: Colori, profondo: bool = False):
+    if _e_yuv(fotogramma):
+        return _yuv_in_rgb(fotogramma, colori, profondo)
+    quadro = fotogramma.to_ndarray(format="rgb24")
+    if profondo:
+        import numpy as np
+
+        return quadro.astype(np.uint16) * 257
+    return quadro
+
+
+def da_rgb(av, quadro, larghezza: int, altezza: int, colori: Colori, formato: str):
+    if quadro.shape[1::-1] != (larghezza, altezza):
+        import numpy as np
+
+        from officina.miglioria import profonda
+
+        dtype = quadro.dtype
+        quadro = profonda.ingrandisci(quadro, larghezza, altezza)
+        quadro = (profonda.a_sedici(quadro) if dtype == np.uint16
+                  else np.floor(quadro + 0.5).clip(0, 255).astype(np.uint8))
+    nuovo = _rgb_in_yuv(av, quadro, colori, formato)
+    nuovo.colorspace = colori.matrice
+    nuovo.color_range = colori.gamma
+    return nuovo
+
+
+def segna_i_colori(traccia, colori: Colori) -> None:
+    contesto = traccia.codec_context
+    contesto.color_primaries = colori.primari
+    contesto.color_trc = colori.trasferimento
+    contesto.colorspace = colori.matrice
+    contesto.color_range = colori.gamma
 
 
 @dataclass
@@ -33,6 +210,8 @@ class Piano:
     durata_ms: int
     con_suono: bool
     fps: Fraction | None = None
+    profondo: bool = False
+    colori: Colori = Colori()
 
 
 def _rotazione(stream) -> int:
@@ -53,13 +232,17 @@ def guarda(percorso) -> Piano:
     with per_av(percorso) as sorgente, av.open(sorgente) as dentro:
         entrata = dentro.streams.video[0]
         rotazione = 0
+        primo = None
         for fotogramma in dentro.decode(entrata):
             rotazione = int(getattr(fotogramma, "rotation", 0) or 0) % 360
             larghezza, altezza = fotogramma.width, fotogramma.height
+            primo = fotogramma
             break
         else:
             larghezza = entrata.codec_context.width
             altezza = entrata.codec_context.height
+        colori = colori_di(entrata.codec_context, primo, min(larghezza, altezza))
+        profondo = primo is not None and _bit(primo) > 8
         if rotazione in (90, 270):
             larghezza, altezza = altezza, larghezza
         durata = 0
@@ -74,7 +257,7 @@ def guarda(percorso) -> Piano:
                      larghezza=larghezza, altezza=altezza, rotazione=rotazione,
                      fotogrammi=quanti, durata_ms=durata,
                      con_suono=bool(dentro.streams.audio),
-                     fps=_fps(entrata))
+                     fps=_fps(entrata), profondo=profondo, colori=colori)
 
 
 def _fps(entrata) -> Fraction | None:
@@ -95,10 +278,14 @@ def suffisso_di_arrivo(originale: Path) -> str:
     return SUFFISSO_NUOVO
 
 
-def codec_di_arrivo(codec_originale: str) -> str:
-    if codec_originale.casefold() in ("hevc", "h265"):
+def codec_di_arrivo(codec_originale: str, profondo: bool = False) -> str:
+    if profondo or codec_originale.casefold() in ("hevc", "h265"):
         return HEVC
     return H264
+
+
+def formato_di_arrivo(profondo: bool) -> str:
+    return DIECI if profondo else OTTO
 
 
 def contenitore(suffisso: str) -> str:
@@ -127,7 +314,7 @@ def _dritto(quadro, rotazione: int):
     return quadro
 
 
-def dritti(originale) -> Iterator:
+def dritti(originale, profondo: bool = False, colori: Colori | None = None) -> Iterator:
     from officina.immagini import fotogrammi
 
     av = fotogrammi.decodificatore()
@@ -136,18 +323,25 @@ def dritti(originale) -> Iterator:
         entrata.thread_type = "AUTO"
         for pacchetto in dentro.demux(entrata):
             for fotogramma in pacchetto.decode():
+                if colori is None:
+                    colori = colori_di(entrata.codec_context, fotogramma,
+                                       min(fotogramma.width, fotogramma.height))
                 rotazione = int(getattr(fotogramma, "rotation", 0) or 0) % 360
-                yield _dritto(fotogramma.to_ndarray(format="rgb24"), rotazione)
+                yield _dritto(in_rgb(fotogramma, colori, profondo), rotazione)
 
 
 def lavora(originale, verso: Path, larghezza: int, altezza: int,
            trasforma: Callable[[Iterable], Iterator],
-           al_passo: Callable[[int, int], None] | None = None) -> Piano:
+           al_passo: Callable[[int, int], None] | None = None,
+           profondo: bool = False) -> Piano:
     from officina.immagini import fotogrammi
 
     av = fotogrammi.decodificatore()
     piano = guarda(originale)
-    arrivo = codec_di_arrivo(piano.codec)
+    profondo = profondo and piano.profondo
+    colori = piano.colori
+    arrivo = codec_di_arrivo(piano.codec, profondo)
+    formato_pixel = formato_di_arrivo(profondo)
     formato = contenitore(suffisso_di_arrivo(originale))
     verso.parent.mkdir(parents=True, exist_ok=True)
 
@@ -162,9 +356,10 @@ def lavora(originale, verso: Path, larghezza: int, altezza: int,
         uscita = fuori.add_stream(arrivo, rate=entrata.average_rate or 30)
         uscita.width = larghezza
         uscita.height = altezza
-        uscita.pix_fmt = "yuv420p"
+        uscita.pix_fmt = formato_pixel
+        segna_i_colori(uscita, colori)
         uscita.time_base = entrata.time_base or Fraction(1, 600)
-        uscita.options = dict(OPZIONI[arrivo])
+        uscita.options = {**OPZIONI[arrivo], **CHIAVE_VERA}
         if arrivo == HEVC and formato in ("mov", "mp4"):
             uscita.codec_tag = "hvc1"
         for chiave in ("language", "handler_name"):
@@ -191,18 +386,19 @@ def lavora(originale, verso: Path, larghezza: int, altezza: int,
                     fuori.mux(pacchetto)
                     continue
                 for fotogramma in pacchetto.decode():
-                    tempi.append((fotogramma.pts, fotogramma.time_base))
+                    tempi.append((fotogramma.pts, fotogramma.time_base,
+                                  bool(fotogramma.key_frame)))
                     rotazione = int(getattr(fotogramma, "rotation", 0) or 0) % 360
-                    yield _dritto(fotogramma.to_ndarray(format="rgb24"), rotazione)
+                    yield _dritto(in_rgb(fotogramma, colori, profondo), rotazione)
 
         for quadro in trasforma(quadri()):
-            pts, base = tempi.popleft() if tempi else (None, None)
-            nuovo = av.VideoFrame.from_ndarray(quadro, format="rgb24")
-            if (nuovo.width, nuovo.height) != (larghezza, altezza):
-                nuovo = nuovo.reformat(width=larghezza, height=altezza)
+            pts, base, chiave = tempi.popleft() if tempi else (None, None, False)
+            nuovo = da_rgb(av, quadro, larghezza, altezza, colori, formato_pixel)
             if pts is not None:
                 nuovo.pts = pts
                 nuovo.time_base = base
+            if chiave:
+                nuovo.pict_type = av.video.frame.PictureType.I
             for fatto in uscita.encode(nuovo):
                 fuori.mux(fatto)
             fatti[0] += 1
@@ -215,25 +411,28 @@ def lavora(originale, verso: Path, larghezza: int, altezza: int,
 
 
 def scrivi_tratto(verso: Path, quadri: list, larghezza: int, altezza: int,
-                  ritmo: Fraction, codec: str, opzioni: dict | None = None) -> None:
+                  ritmo: Fraction, codec: str, opzioni: dict | None = None,
+                  chiavi=frozenset(), colori: Colori | None = None) -> None:
     from officina.immagini import fotogrammi
 
     av = fotogrammi.decodificatore()
     ritmo = Fraction(ritmo)
     base = Fraction(1) / ritmo
+    colori = colori or Colori()
     with av.open(str(verso), "w", format="mp4") as fuori:
         traccia = fuori.add_stream(codec, rate=ritmo)
-        traccia.width, traccia.height, traccia.pix_fmt = larghezza, altezza, "yuv420p"
+        traccia.width, traccia.height, traccia.pix_fmt = larghezza, altezza, OTTO
+        segna_i_colori(traccia, colori)
         traccia.time_base = base
-        traccia.options = dict(OPZIONI[codec] if opzioni is None else opzioni)
+        traccia.options = {**(OPZIONI[codec] if opzioni is None else opzioni), **CHIAVE_VERA}
         if codec == HEVC:
             traccia.codec_tag = "hvc1"
         for numero, quadro in enumerate(quadri):
-            nuovo = av.VideoFrame.from_ndarray(quadro, format="rgb24")
-            if (nuovo.width, nuovo.height) != (larghezza, altezza):
-                nuovo = nuovo.reformat(width=larghezza, height=altezza)
+            nuovo = da_rgb(av, quadro, larghezza, altezza, colori, OTTO)
             nuovo.pts = numero
             nuovo.time_base = base
+            if numero in chiavi:
+                nuovo.pict_type = av.video.frame.PictureType.I
             for pacchetto in traccia.encode(nuovo):
                 fuori.mux(pacchetto)
         for pacchetto in traccia.encode():
@@ -250,6 +449,25 @@ def _inizio(originale) -> Fraction:
                 return Fraction(fotogramma.pts) * Fraction(fotogramma.time_base)
             break
     return Fraction(0)
+
+
+def istanti_chiave(originale) -> list[Fraction]:
+    from officina.immagini import fotogrammi
+
+    av = fotogrammi.decodificatore()
+    inizio = _inizio(originale)
+    trovati = set()
+    with per_av(originale) as sorgente, av.open(sorgente) as dentro:
+        entrata = dentro.streams.video[0]
+        base = Fraction(entrata.time_base)
+        for pacchetto in dentro.demux(entrata):
+            if pacchetto.is_keyframe and pacchetto.pts is not None:
+                trovati.add(Fraction(pacchetto.pts) * base - inizio)
+    return sorted(istante for istante in trovati if istante >= 0)
+
+
+def quadri_chiave(istanti, ritmo: Fraction) -> frozenset[int]:
+    return frozenset(int(round(Fraction(istante) * Fraction(ritmo))) for istante in istanti)
 
 
 class _Suoni:

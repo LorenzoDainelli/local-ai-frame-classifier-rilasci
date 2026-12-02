@@ -45,6 +45,7 @@ FOGLI_DELLE_SCHERMATE = (
     "misura",
     "stato",
     "etichetta",
+    "taglio",
     "impostazioni",
     "albero",
     "persone",
@@ -138,6 +139,7 @@ _DOVE_STA = {
     "stato": "archivio",
     "banco": "archivio",
     "impostazioni": "impostazioni",
+    "banco-prove": "impostazioni",
     "telefono": "collegamenti",
     "sincronia": "collegamenti",
     "fuori": "collegamenti",
@@ -167,7 +169,8 @@ def _conta_la_barra(connessione) -> dict:
     messi_da_parte = segnalazioni.quante(connessione, segnalazioni.NON_SI_APRE)
 
     return {
-        "totale": quanti("SELECT count(*) AS q FROM scatti WHERE fuori_archivio = 0"),
+        "totale": quanti("SELECT count(*) AS q FROM scatti "
+                          "WHERE fuori_archivio = 0 AND evidenziato = 0"),
         "persone": quanti("SELECT count(*) AS q FROM persone WHERE stato = 'attiva'"),
         "luoghi": quanti("SELECT count(*) AS q FROM posti WHERE stato = 'attivo'"),
         "senza_etichetta": etichette.quanti_senza_etichetta(connessione),
@@ -266,7 +269,8 @@ DOVE_SI_PUO_TORNARE = (
     "/benvenuto", "/benvenuto/chiave", "/benvenuto/modelli", "/benvenuto/cartella",
     "/benvenuto/lavoro", "/benvenuto/pronto",
     "/impostazioni", "/impostazioni#c6", "/impostazioni#tasti",
-    "/persone", "/stato", "/stato#salute", "/stato#misura",
+    "/persone", "/stato", "/stato#salute", "/stato#misura", "/banco-prove",
+    "/banco-prove#misura",
     "/sistemare", "/sistemare#doppioni", "/intelligenza", "/miglioramento", "/ritocco",
     "/lavoro",
 )

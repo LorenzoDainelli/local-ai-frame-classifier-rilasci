@@ -183,11 +183,13 @@ def _conta_senza_etichetta(connessione: sqlite3.Connection) -> int:
         connessione,
         """
         SELECT count(*) AS quanti FROM scatti s
-        WHERE s.fuori_archivio = 0
-          AND NOT EXISTS (
+        WHERE s.fuori_archivio = 0 AND s.evidenziato = 0
+          AND (NOT EXISTS (
               SELECT 1 FROM etichette e JOIN nodi n ON n.id = e.nodo_id
               WHERE e.scatto_id = s.id AND e.stato = 'si' AND n.stato = 'attivo'
-          )
+          ) OR EXISTS (
+              SELECT 1 FROM tagli t WHERE t.scatto_id = s.id AND t.rivisto_il IS NULL
+          ))
         """,
     )
     return riga["quanti"] if riga else 0

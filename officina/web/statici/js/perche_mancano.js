@@ -113,30 +113,54 @@ for (const via of document.querySelectorAll("[data-pm-via]")) {
         chiedi.hidden = false;
         chiedi.focus();
     });
-    si.addEventListener("click", async () => {
-        si.disabled = true;
-        no.disabled = true;
+    const tagli = via.querySelector("[data-pm-via-tagli]");
+    const scelte = [...via.querySelectorAll("[data-pm-via-tagli-scelta]")];
+    const lascia = via.querySelector("[data-pm-via-tagli-no]");
+    const pulsanti = [si, no, ...scelte, lascia];
+    lascia.addEventListener("click", () => {
+        tagli.hidden = true;
+        chiedi.hidden = false;
+        parla.textContent = "";
+        chiedi.focus();
+    });
+    const togli = async (scelta) => {
+        pulsanti.forEach((pulsante) => { pulsante.disabled = true; });
         parla.textContent = "Riprovo ad aprirlo e, se è ancora rotto, lo tolgo…";
+        const corpo = new FormData();
+        if (scelta) corpo.append("tagli", scelta);
         try {
-            await rispostaDi(await fetch(`/api/perche-mancano/${scatto}/togli-dal-programma`, { method: "POST", headers: { Accept: "application/json" } }));
+            const fatto = await rispostaDi(await fetch(`/api/perche-mancano/${scatto}/togli-dal-programma`, { method: "POST", body: corpo, headers: { Accept: "application/json" } }));
             conferma.hidden = true;
+            tagli.hidden = true;
             const riga = via.closest("li");
             riga.querySelectorAll("form, a, [data-pm-giusto]").forEach((pezzo) => { pezzo.hidden = true; });
             riga.classList.add("pm-tolto");
-            parla.textContent = "Tolto dal programma. Il file sul disco è rimasto dov'era.";
+            const restati = fatto && fatto.tagli_rimasti
+                ? ` ${fatto.tagli_rimasti === 1 ? "Un taglio è rimasto" : `${fatto.tagli_rimasti} tagli sono rimasti`}, perché ha un lavoro.`
+                : "";
+            parla.textContent = `Tolto dal programma. Il file sul disco è rimasto dov'era.${restati}`;
             aggiornaSalva();
         } catch (errore) {
-            parla.textContent = errore.message;
             conferma.hidden = true;
-            if (errore.codice === "gia_sistemato") {
-                const riga = via.closest("li");
-                riga.querySelectorAll("form, [data-pm-giusto], [data-pm-inizio]").forEach((pezzo) => { pezzo.hidden = true; });
-                riga.classList.add("pm-sistemato");
+            if (errore.codice === "ha_tagli") {
+                parla.textContent = "";
+                via.querySelector("[data-pm-via-tagli-detto]").textContent = errore.message;
+                tagli.hidden = false;
+                lascia.focus();
             } else {
-                chiedi.hidden = false;
+                parla.textContent = errore.message;
+                tagli.hidden = true;
+                if (errore.codice === "gia_sistemato") {
+                    const riga = via.closest("li");
+                    riga.querySelectorAll("form, [data-pm-giusto], [data-pm-inizio]").forEach((pezzo) => { pezzo.hidden = true; });
+                    riga.classList.add("pm-sistemato");
+                } else {
+                    chiedi.hidden = false;
+                }
             }
         }
-        si.disabled = false;
-        no.disabled = false;
-    });
+        pulsanti.forEach((pulsante) => { pulsante.disabled = false; });
+    };
+    si.addEventListener("click", () => togli(""));
+    for (const scelta of scelte) scelta.addEventListener("click", () => togli(scelta.dataset.pmViaTagliScelta));
 }

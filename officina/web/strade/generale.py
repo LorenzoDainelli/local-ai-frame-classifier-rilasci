@@ -49,7 +49,7 @@ _DOVE_SI_GUARDA = {
     "i corpi": "/intelligenza", "chi è senza volto": "/intelligenza", "l'intelligenza artificiale": "/intelligenza",
     "i doppioni": "/doppioni", "il travaso": "/telefono", "la sincronizzazione": "/sincronia",
     "le scritte nelle foto": "/intelligenza", "le facce insegnate": "/persone",
-    "le foto raccolte in un posto solo": "/importazione", "la misura": "/stato#misura", "la copia del video": "/miglioramento",
+    "le foto raccolte in un posto solo": "/importazione", "la misura": "/banco-prove#misura", "la copia del video": "/miglioramento",
     "il controllo degli scatti": "/miglioramento#qualita", "ritocchi": "/ritocco",
 }
 

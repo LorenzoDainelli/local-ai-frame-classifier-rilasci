@@ -160,7 +160,7 @@ def uno_scatto(richiesta: Request, scatto_id: int):
         ritocchi = elenco_ritocchi.quanti_fatti(
             connessione, principale["id"] if principale else None)
         tagliato_da = tagli.da_dove(connessione, scatto_id)
-        tagliati = tagli.tagliati_da(connessione, scatto_id)
+        tagliati = tagli.vivi(connessione, scatto_id)
 
         volti_visti = []
         if scatto["genere"] != "video" and principale is not None:

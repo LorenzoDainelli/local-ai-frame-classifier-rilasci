@@ -10,6 +10,7 @@ from officina.corpi import chi_e
 from officina.errori import ErroreOfficina
 from officina.modello import etichette, nodi, persone, scatti
 from officina.modello import posti as posti_mod
+from officina.ritocco import tagli
 from officina.web import etichettatura, lavori, sosta, vista
 
 from officina.web.strade import albero, base, comune
@@ -155,6 +156,7 @@ def api_etichetta(scatto_id: int = Form(...), nodo_id: int = Form(...),
             etichette.togli(connessione, scatto_id, nodo_id)
         else:
             etichette.metti(connessione, scatto_id, nodo_id, stato, "utente")
+        tagli.segna_rivisto(connessione, scatto_id)
     return _le_tre(scatto_id)
 
 
@@ -170,6 +172,8 @@ def api_etichette_incolla(scatto_id: int = Form(...), nodi: str = Form(""),
         raise ErroreOfficina("Non c'è niente da incollare.")
     messe = 0
     with accesso.aperto().scrittura() as connessione:
+        if scelti:
+            tagli.segna_rivisto(connessione, scatto_id)
         if scelti and modo == "sostituisci":
             for voce in etichette.di_scatto(connessione, scatto_id):
                 if voce["nodo_id"] not in scelti:

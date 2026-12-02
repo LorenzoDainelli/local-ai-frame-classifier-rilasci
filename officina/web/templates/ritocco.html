@@ -78,6 +78,7 @@
             {% endcall %}</h1>
             <p class="sottotitolo">Pixela video e foto live, qui sul computer. <b>Niente cambia</b> finché non dici di sì.</p>
         </div>
+        <a class="tasto-comando" href="/ritocco/tagli" title="I video tagliati: riaprili o uniscili">{{ icona('forbici', 15) }} Tagli{% if quanti_tagli %} <span class="tenue numeri">{{ quanti_tagli|numero }}</span>{% endif %}</a>
     </div>
 
     {% if lavoro.guasto %}

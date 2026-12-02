@@ -119,7 +119,6 @@ PREDEFINITE: dict[str, object] = {
     "miniatura_lato": 640,
     "fotogrammi_per_video": 40,
 
-    "accesso_dalla_rete": False,
     "porta_del_portatile": False,
 
     "blocco_dopo_minuti": 0,
@@ -143,7 +142,6 @@ PREDEFINITE: dict[str, object] = {
 
 SOLO_QUESTA_MACCHINA = {
     "intensita_scheda",
-    "accesso_dalla_rete",
     "porta_del_portatile",
     "movimento",
     "durata_gesto_ms",

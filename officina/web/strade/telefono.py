@@ -124,6 +124,7 @@ def _il_telefono(archivio, quale: int | None) -> dict:
                 "travasi": telefono_web.travasi_passati(connessione, scelto["id"]),
                 "tornato": telefono_web.quello_che_e_tornato(connessione, scelto["id"]),
                 "diario": telefono_web.diario(connessione, scelto["id"]),
+                "misure": telefono_web.misure_dei_video(connessione, scelto["id"]),
                 "a_meta": telefoni.travaso_lasciato_a_meta(connessione, scelto["id"]),
             }
 
@@ -214,10 +215,17 @@ async def telefono_selezione(richiesta: Request, telefono_id: int):
     archivio = accesso.aperto()
     if "scatti_tolti" not in campi:
         scelta.scatti_tolti = telefono_web.tolti_di_prima(archivio, telefono_id)
+    scelta.tagli, scelta.tagli_per_scatto = telefono_web.tagli_di_prima(archivio, telefono_id)
     telefono_web.salva_la_scelta(archivio, telefono_id, scelta)
 
     if richiesta.headers.get("accept", "").startswith("application/json"):
         return JSONResponse(telefono_web.conto(archivio, telefono_id))
+    return RedirectResponse(da_fuori(richiesta, _al_telefono(telefono_id)), status_code=303)
+
+
+@strada.post("/telefono/{telefono_id}/tagli/di-nuovo")
+def telefono_tagli_di_nuovo(richiesta: Request, telefono_id: int):
+    telefono_web.dimentica_i_tagli(accesso.aperto(), telefono_id)
     return RedirectResponse(da_fuori(richiesta, _al_telefono(telefono_id)), status_code=303)
 
 
@@ -289,10 +297,19 @@ def telefono_dove(richiesta: Request, telefono_id: int, cartella: str = Form("")
 
 
 @strada.post("/telefono/{telefono_id}/parti")
-def telefono_parti(richiesta: Request, telefono_id: int, password: str = Form(""),
-                   ancora: str = Form(""), cavo: str = Form("")):
+async def telefono_parti(richiesta: Request, telefono_id: int):
+    modulo = await richiesta.form()
+    return _parti(richiesta, telefono_id, str(modulo.get("password") or ""),
+                  str(modulo.get("ancora") or ""), str(modulo.get("cavo") or ""),
+                  {chiave: str(modulo.get(chiave) or "") for chiave in modulo.keys()
+                   if chiave == "tagli" or chiave.startswith("tagli_")})
+
+
+def _parti(richiesta: Request, telefono_id: int, password: str, ancora: str, cavo: str,
+           tagli: dict[str, str]):
     base.solo_qui_o_dal_portatile(richiesta)
     archivio = accesso.aperto()
+    telefono_web.decidi_i_tagli(archivio, telefono_id, tagli)
     parola = archivio.parola_del_forziere
     if not parola:
         if password != ancora:

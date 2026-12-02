@@ -67,12 +67,14 @@ def test_le_chiavi_sono_dove_comincia_ogni_gruppo(tmp_path):
     assert mappa.durata == pytest.approx(QUANTI / AL_SECONDO, abs=0.15)
 
 
-def test_i_pezzi_si_spostano_sulle_chiavi_e_si_uniscono():
+def test_i_pezzi_si_allargano_sulle_chiavi_e_si_uniscono():
     mappa = taglio.Chiavi(6.0, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
-    assert taglio.sistema([(4.6, 5.8), (0.2, 1.4)], mappa) == [(0.0, 1.0), (5.0, 6.0)]
-    assert taglio.sistema([(1.1, 3.2), (2.9, 4.1)], mappa) == [(1.0, 4.0)]
+    assert taglio.sistema([(4.6, 5.8), (0.2, 1.4)], mappa) == [(0.0, 2.0), (4.0, 6.0)]
+    assert taglio.sistema([(1.1, 3.2), (2.9, 4.1)], mappa) == [(1.0, 5.0)]
+    assert taglio.sistema([(2.0, 3.0)], mappa) == [(2.0, 3.0)]
+    assert taglio.sistema([(1.1, 1.2)], mappa) == [(1.0, 2.0)]
     with pytest.raises(taglio.TaglioFermato, match="almeno un pezzo"):
-        taglio.sistema([(1.1, 1.2)], mappa)
+        taglio.sistema([(1.0, 1.0)], mappa)
     with pytest.raises(taglio.TaglioFermato, match="tutto il video"):
         taglio.sistema([(0.1, 5.9)], mappa)
 
@@ -81,15 +83,15 @@ def test_i_pezzi_tenuti_sono_identici_all_originale(tmp_path):
     video = _video(tmp_path / "v.mp4")
     uscita = tmp_path / "t.mp4"
     fatto = taglio.taglia(video, [(1.1, 2.2), (4.0, 6.0)], uscita)
-    assert fatto.pezzi == [(1.0, 2.0), (4.0, pytest.approx(QUANTI / AL_SECONDO, abs=0.15))]
+    assert fatto.pezzi == [(1.0, 3.0), (4.0, pytest.approx(QUANTI / AL_SECONDO, abs=0.15))]
     prima, dopo = _quadri(video), _quadri(uscita)
-    assert dopo == prima[10:20] + prima[40:60]
+    assert dopo == prima[10:30] + prima[40:60]
     import av
 
     with av.open(str(uscita)) as dentro:
         assert len(dentro.streams.audio) == 1
         assert dentro.metadata.get("comment") == "prova del taglio"
-        assert dentro.duration / 1_000_000 == pytest.approx(3.0, abs=0.15)
+        assert dentro.duration / 1_000_000 == pytest.approx(4.0, abs=0.15)
     assert not uscita.with_name(uscita.name + taglio.PARZIALE).exists()
 
 
@@ -133,10 +135,12 @@ def test_il_taglio_diventa_uno_scatto_nuovo_accanto_all_originale(archivio, tmp_
 
     mappa = tagli.mappa(archivio, originale["id"])
     assert mappa["chiavi"][:3] == [0.0, 1.0, 2.0]
-    nuovo = tagli.fai(archivio, originale["id"], [(1, 2), (4, 5)])
+    esito = tagli.fai(archivio, originale["id"], [(1, 2), (4, 5)], "unico")
+    nuovo = esito["scatto"]
+    assert esito["nomi"] == ["IMG_0001 (1).MP4"]
 
     assert _impronta(video) == prima
-    tagliato = cartella / "IMG_0001-taglio-1.MP4"
+    tagliato = cartella / "IMG_0001 (1).MP4"
     assert tagliato.is_file()
     with archivio.lettura() as connessione:
         scatto = uno(connessione, "SELECT * FROM scatti WHERE id = ?", nuovo)
@@ -155,15 +159,17 @@ def test_il_taglio_diventa_uno_scatto_nuovo_accanto_all_originale(archivio, tmp_
                                             nuovo)]
         assert nodi == [mio]
         assert tagli.da_dove(connessione, nuovo) == {"scatto_id": originale["id"],
-                                                     "pezzi": [[1.0, 2.0], [4.0, 5.0]]}
+                                                     "pezzi": [[1.0, 2.0], [4.0, 5.0]],
+                                                     "numero": 1, "genere": "unico",
+                                                     "fonti": []}
         assert tagli.tagliati_da(connessione, originale["id"]) == [nuovo]
         riga = uno(connessione, "SELECT * FROM tagli WHERE scatto_id = ?", nuovo)
         assert riga["da_impronta"] == uno(connessione, "SELECT impronta FROM file_media "
                                           "WHERE scatto_id = ?", originale["id"])["impronta"]
         assert json.loads(riga["pezzi"]) == [[1.0, 2.0], [4.0, 5.0]]
 
-    secondo = tagli.fai(archivio, originale["id"], [(0, 1)])
-    assert (cartella / "IMG_0001-taglio-2.MP4").is_file()
+    secondo = tagli.fai(archivio, originale["id"], [(0, 1)])["scatto"]
+    assert (cartella / "IMG_0001 (2).MP4").is_file()
     assert secondo != nuovo
 
 
@@ -217,4 +223,4 @@ def test_le_strade_del_taglio_danno_la_mappa_e_fanno_il_video(archivio, tmp_path
     nuovo = fatto.json()["scatto"]
     assert nuovo != originale
     assert fatto.json()["indirizzo"].endswith(f"/{nuovo}")
-    assert (cartella / "IMG_0004-taglio-1.MP4").is_file()
+    assert (cartella / "IMG_0004 (1).MP4").is_file()

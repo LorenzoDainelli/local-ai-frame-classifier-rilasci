@@ -1090,7 +1090,21 @@ function mostra(pezzo, verso = 0) {
     disegnaFoto(nuovo ? verso : 0);
     disegnaSegni();
     disegnaInfo();
+    $("dal-taglio").hidden = !pezzo.taglio_da_rivedere;
 }
+
+$("b-taglio-ok")?.addEventListener("click", async () => {
+    const scatto = st.pezzo && st.pezzo.scatto;
+    if (!scatto) return;
+    try {
+        await mandaModulo(`/api/tagli/${scatto.id}/rivisto`, {});
+        st.pezzo.taglio_da_rivedere = false;
+        $("dal-taglio").hidden = true;
+        giaPronti.delete(scatto.id);
+    } catch (errore) {
+        segnala(errore.message);
+    }
+});
 
 async function vaiA(scattoId, verso = 0, fresco = false) {
     if (scattoId === null || scattoId === undefined) return;

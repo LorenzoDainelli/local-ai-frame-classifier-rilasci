@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 
 CHIAVI_DELLE_PROVE = {"attive": True}
-_segreti_dei_dispositivi: dict[tuple[str, int], str] = {}
 
 
 def pytest_configure(config):
@@ -37,33 +36,7 @@ def pytest_collection_modifyitems(config, items):
     items[:] = tenuti
 
 
-def _segreto_del_dispositivo(indirizzo: str) -> str | None:
-    import secrets
-
-    from officina.archivio import accesso
-    from officina.errori import ErroreOfficina
-    from officina.modello import dispositivi
-
-    try:
-        archivio = accesso.aperto()
-    except ErroreOfficina:
-        return None
-    with archivio.scrittura() as connessione:
-        riga = dispositivi.trova(connessione, indirizzo)
-        if riga is None or riga["stato"] != "approvato":
-            return None
-        chiave = (str(archivio.dove.database), riga["id"])
-        segreto = _segreti_dei_dispositivi.get(chiave)
-        if segreto and dispositivi.e_lui(connessione, riga, segreto):
-            return segreto
-        segreto = secrets.token_urlsafe(32)
-        dispositivi.abbina(connessione, riga["id"], indirizzo, segreto)
-        _segreti_dei_dispositivi[chiave] = segreto
-        return segreto
-
-
 def _metti_le_chiavi(richiesta, indirizzo: str) -> None:
-    from officina.modello import dispositivi
     from officina.web import origine
 
     if not CHIAVI_DELLE_PROVE["attive"]:
@@ -72,13 +45,9 @@ def _metti_le_chiavi(richiesta, indirizzo: str) -> None:
         ip = ipaddress.ip_address(indirizzo)
     except ValueError:
         return
-    if ip.is_loopback:
-        biscotto = f"{origine.BISCOTTO_DELLA_FINESTRA}={origine.chiave_della_finestra()}"
-    else:
-        segreto = _segreto_del_dispositivo(indirizzo)
-        if segreto is None:
-            return
-        biscotto = f"{dispositivi.BISCOTTO}={segreto}"
+    if not ip.is_loopback:
+        return
+    biscotto = f"{origine.BISCOTTO_DELLA_FINESTRA}={origine.chiave_della_finestra()}"
     gia = richiesta.headers.get("cookie")
     richiesta.headers["cookie"] = f"{gia}; {biscotto}" if gia else biscotto
 
@@ -90,12 +59,6 @@ def _i_clienti_di_prova_entrano_come_la_finestra() -> None:
 
     def partenza(self, app, base_url="http://testserver", *argomenti, **parole):
         indirizzo = (parole.get("client") or ("testclient", 50000))[0]
-        try:
-            dalla_rete = not ipaddress.ip_address(indirizzo).is_loopback
-        except ValueError:
-            dalla_rete = False
-        if CHIAVI_DELLE_PROVE["attive"] and dalla_rete and base_url.startswith("http://"):
-            base_url = "https://" + base_url[len("http://"):]
         partenza_vera(self, app, base_url, *argomenti, **parole)
         self.event_hooks["request"].append(
             lambda richiesta: _metti_le_chiavi(richiesta, indirizzo))
@@ -104,13 +67,34 @@ def _i_clienti_di_prova_entrano_come_la_finestra() -> None:
 
 
 @pytest.fixture
-def senza_chiavi_delle_prove(monkeypatch):
-    from officina.modello import dispositivi
+def porta_finta(tmp_path, monkeypatch):
+    from officina.schermo import porta as porta_mod
 
+    monkeypatch.setenv("OFFICINA_CASA_PROGRAMMA", str(tmp_path / "casa"))
+    nuova = porta_mod.Porta()
+    monkeypatch.setattr(nuova, "_accendi_il_servitore", lambda: None)
+    monkeypatch.setattr(nuova, "_accendi_l_ascolto", lambda: None)
+    vecchia, porta_mod.porta = porta_mod.porta, nuova
+    yield nuova
+    nuova.chiudi()
+    porta_mod.porta = vecchia
+
+
+@pytest.fixture
+def portatile(porta_finta):
+    from starlette.testclient import TestClient
+
+    from officina.schermo import porta as porta_mod
+
+    porta_finta.apri()
+    porta_finta._sessioni["prova"] = porta_mod._Sessione("abc")
+    return TestClient(porta_mod.app_della_porta, headers={"x-schermo-sessione": "prova"},
+                      follow_redirects=False)
+
+
+@pytest.fixture
+def senza_chiavi_delle_prove(monkeypatch):
     monkeypatch.setitem(CHIAVI_DELLE_PROVE, "attive", False)
-    dispositivi.dimentica_le_attese()
-    yield
-    dispositivi.dimentica_le_attese()
 
 
 @pytest.fixture(autouse=True)

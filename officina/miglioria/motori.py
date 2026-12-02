@@ -55,8 +55,13 @@ class Finto:
               al_pezzo=None) -> Iterator:
         import numpy as np
 
+        from officina.miglioria import profonda
+
         for visti, quadro in enumerate(quadri):
             if visti < salta:
+                continue
+            if np.asarray(quadro).dtype == np.uint16:
+                yield profonda.a_sedici(profonda.ingrandisci(quadro, larghezza, altezza))
                 continue
             yield np.asarray(Image.fromarray(quadro).resize(
                 (larghezza, altezza), Image.Resampling.LANCZOS))

@@ -73,3 +73,32 @@ def test_voti_e_misure_diverse():
     assert set(voti) == set(pm.MISURE)
     with pytest.raises(ValueError):
         pm.pelle(vera[:100], vera, RIQUADRO)
+
+
+def test_pelle_giusta_non_punisce_una_grana_fine_diversa():
+    import cv2
+
+    caso = np.random.default_rng(9)
+    medi = cv2.GaussianBlur(caso.normal(0, 1, (256, 256)), (0, 0), 3.0)
+    base = 150.0 + medi / medi.std() * 10.0
+    una = base + caso.normal(0, 3, (256, 256))
+    altra = base + caso.normal(0, 3, (256, 256))
+    vera = np.clip(np.repeat(una[..., None], 3, axis=2), 0, 255).astype(np.uint8)
+    fatta = np.clip(np.repeat(altra[..., None], 3, axis=2), 0, 255).astype(np.uint8)
+    assert pm.pelle_giusta(fatta, vera, RIQUADRO, scala=8.0) > 80.0
+
+
+def test_naso_e_bocca_non_entrano_nella_pelle():
+    vera = _volto()
+    cambiata = vera.copy()
+    cambiata[176:206, 110:146] = 0
+    cambiata[110:150, 118:138] = 255
+    assert pm.pelle(cambiata, vera, RIQUADRO) == pytest.approx(100.0)
+
+
+def test_la_grana_si_misura_a_piu_scale():
+    import cv2
+
+    vera = _volto()
+    fine_tolta = cv2.GaussianBlur(vera, (0, 0), 0.8)
+    assert 40.0 < pm.pelle(fine_tolta, vera, RIQUADRO) < 95.0

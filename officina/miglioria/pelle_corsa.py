@@ -135,7 +135,8 @@ def fase_voti(cartella: Path, registro: Risultati, casi: list, prendi: Callable,
                 fatto = volto_di(finita)
                 voti = pm.voti(finita, pronto["vera"], pronto["riquadro"],
                                fatto.get("punti"), vero.get("punti"),
-                               fatto.get("impronta"), vero.get("impronta"))
+                               fatto.get("impronta"), vero.get("impronta"),
+                               caso.volte)
                 registro.aggiungi({"fase": VOTO, "nome": nome, "secondi": secondi,
                                    "voti": voti})
         if al_passo:

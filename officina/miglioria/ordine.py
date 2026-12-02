@@ -10,6 +10,7 @@ from officina import registro
 from officina.archivio.database import tutti
 from officina.importazione import gruppi
 from officina.miglioria import coda, previsione
+from officina.modello import tolti
 
 ATTESA_MASSIMA = 2 * 3600.0
 
@@ -17,7 +18,11 @@ ATTESA_MASSIMA = 2 * 3600.0
 def in_coda(connessione: sqlite3.Connection, salta=()) -> list:
     return tutti(connessione,
                  "SELECT m.*, f.genere AS genere_del_file, f.genere, f.formato, "
-                 "f.dimensione, f.larghezza, f.altezza, f.durata_ms, f.fps "
+                 "f.dimensione, f.larghezza, f.altezza, f.durata_ms, f.fps, "
+                 "EXISTS (SELECT 1 FROM (" + tolti.LEGAMI_DEI_TAGLI + ") l "
+                 "JOIN migliorie a ON a.scatto_id = l.taglio AND a.stato = m.stato "
+                 "WHERE l.originale = m.scatto_id AND l.taglio != m.scatto_id) "
+                 "AS aspetta_i_tagli "
                  "FROM migliorie m JOIN file_media f ON f.id = m.file_id "
                  "JOIN scatti s ON s.id = f.scatto_id WHERE m.stato = ? "
                  "AND m.id NOT IN (SELECT value FROM json_each(?))"
@@ -84,7 +89,19 @@ class Ordine:
         fuori = list(vecchie)
         for modello in sorted(gruppi_, key=costo):
             fuori.extend(gruppi_[modello])
-        return fuori
+        return dopo_i_tagli(fuori)
+
+
+def _aspetta(riga) -> bool:
+    try:
+        return bool(riga["aspetta_i_tagli"])
+    except (IndexError, KeyError):
+        return False
+
+
+def dopo_i_tagli(righe: list) -> list:
+    return ([riga for riga in righe if not _aspetta(riga)]
+            + [riga for riga in righe if _aspetta(riga)])
 
 
 def stimatore(connessione: sqlite3.Connection, versione: str, **fattori):
@@ -106,4 +123,4 @@ def stimatore(connessione: sqlite3.Connection, versione: str, **fattori):
     return stima_di
 
 
-__all__ = ["ATTESA_MASSIMA", "Ordine", "in_coda", "peso", "stimatore"]
+__all__ = ["ATTESA_MASSIMA", "Ordine", "dopo_i_tagli", "in_coda", "peso", "stimatore"]

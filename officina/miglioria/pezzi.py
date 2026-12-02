@@ -17,6 +17,7 @@ FINE = ".mkv"
 IN_CORSO = ".in-corso"
 CODEC = "ffv1"
 FORMATO = "bgr0"
+FORMATO_PROFONDO = "gbrp16le"
 
 
 class PezzoRotto(ErroreOfficina):
@@ -98,11 +99,14 @@ class Pezzi:
         nome = f"{int(inizio):08d}-{len(quadri):05d}{FINE}"
         provvisorio = self.dove / f"{nome}{IN_CORSO}"
         altezza, larghezza = np.asarray(quadri[0]).shape[:2]
+        profondo = np.asarray(quadri[0]).dtype == np.uint16
         with av.open(str(provvisorio), "w", format="matroska") as fuori:
             traccia = fuori.add_stream(CODEC, rate=30)
-            traccia.width, traccia.height, traccia.pix_fmt = larghezza, altezza, FORMATO
+            traccia.width, traccia.height = larghezza, altezza
+            traccia.pix_fmt = FORMATO_PROFONDO if profondo else FORMATO
             for quadro in quadri:
-                fatto = av.VideoFrame.from_ndarray(np.ascontiguousarray(quadro), format="rgb24")
+                fatto = av.VideoFrame.from_ndarray(np.ascontiguousarray(quadro),
+                                                   format="rgb48le" if profondo else "rgb24")
                 for pacchetto in traccia.encode(fatto):
                     fuori.mux(pacchetto)
             for pacchetto in traccia.encode():
@@ -146,7 +150,8 @@ class Pezzi:
                 with av.open(str(file)) as dentro:
                     for fotogramma in dentro.decode(video=0):
                         letti += 1
-                        yield fotogramma.to_ndarray(format="rgb24")
+                        profondo = fotogramma.format.name == FORMATO_PROFONDO
+                        yield fotogramma.to_ndarray(format="rgb48le" if profondo else "rgb24")
             except av.error.FFmpegError as errore:
                 raise PezzoRotto("Un pezzo del video già migliorato non si legge più.") from errore
             if letti != quanti:

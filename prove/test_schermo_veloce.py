@@ -142,6 +142,64 @@ def test_ogni_modifica_svuota_le_miniature_tenute(porta, archivio_pieno):  # noq
         ponte.ferma()
 
 
+def test_dire_che_sei_qui_non_svuota_le_miniature_tenute(request, archivio_pieno):
+    ponte = _ponte(request.getfixturevalue("porta"))
+    try:
+        vicino, biscotto = _vicino(ponte)
+        _chiedi(vicino, biscotto, "GET", "/")
+        _chiedi(vicino, biscotto, "GET", f"/miniatura/{_una_miniatura(archivio_pieno)}")
+        assert len(ponte._miniature) == 1
+        risposta, _ = _chiedi(vicino, biscotto, "POST", "/api/sei-qui")
+        assert risposta.status == 204
+        assert len(ponte._miniature) == 1
+        _chiedi(vicino, biscotto, "POST", "/api/sei-qui-o-no")
+        assert len(ponte._miniature) == 0
+    finally:
+        ponte.ferma()
+
+
+def _un_volto(archivio) -> int:
+    file_id = _una_miniatura(archivio)
+    with archivio.scrittura() as connessione:
+        scatto_id = connessione.execute(
+            "SELECT scatto_id FROM file_media WHERE id = ?", (file_id,)).fetchone()[0]
+        return connessione.execute(
+            "INSERT INTO volti (scatto_id, file_id, fotogramma, riquadro, area, nitidezza, "
+            "sicurezza, modello, versione, deciso_da, trovato_il) VALUES "
+            "(?, ?, 0, '[0.2,0.2,0.4,0.4]', 0.16, 0.7, 0.9, 'm', '1', 'sistema', "
+            "'2024-01-01T00:00:00Z')", (scatto_id, file_id)).lastrowid
+
+
+def test_anche_le_facce_restano_nella_memoria_del_ponte(request, archivio_pieno, monkeypatch):
+    ponte = _ponte(request.getfixturevalue("porta"))
+    try:
+        vicino, biscotto = _vicino(ponte)
+        _chiedi(vicino, biscotto, "GET", "/")
+        percorso = f"/volto/{_un_volto(archivio_pieno)}?lato=200"
+        prima, dati = _chiedi(vicino, biscotto, "GET", percorso)
+        assert prima.status == 200 and dati
+        assert prima.getheader("content-type").startswith("image/")
+        chieste = []
+        vera = ponte._verso_il_fisso
+        monkeypatch.setattr(ponte, "_verso_il_fisso", lambda: (chieste.append(1), vera())[1])
+        dopo, di_nuovo = _chiedi(vicino, biscotto, "GET", percorso)
+        assert dopo.status == 200 and di_nuovo == dati and chieste == []
+        assert dopo.getheader("cache-control") == "no-store"
+        altra, _ = _chiedi(vicino, biscotto, "GET", percorso.replace("200", "120"))
+        assert altra.status == 200 and chieste == [1]
+    finally:
+        ponte.ferma()
+    assert ponte._miniature == {}
+
+
+def test_solo_miniature_e_facce_si_tengono():
+    for buono in ("/miniatura/7", "/volto/12", "/volto/12?lato=200"):
+        assert collega.MINIATURA.fullmatch(buono)
+    for cattivo in ("/miniatura/7?x=1", "/volto/12?lato=200&a=1", "/volto/x", "/originale/7",
+                    "/corpo/3", "/volto/12?lato=-1"):
+        assert not collega.MINIATURA.fullmatch(cattivo)
+
+
 def test_senza_il_fisso_le_miniature_tenute_non_si_mostrano(porta, archivio_pieno, monkeypatch):  # noqa: F811
     ponte = _ponte(porta)
     try:

@@ -304,14 +304,14 @@ def test_finita_con_gli_scatti_nuovi():
     assert '<span class="ag-grosso numeri">1.500</span>' in testo
     assert "file · finita in 5 minuti</span>" in testo
     assert "Le ultime arrivate" in testo and "Adesso le foto si guardano" in testo
-    assert 'href="/stato#misura"' in testo and "Niente di nuovo" not in testo
+    assert 'href="/banco-prove#misura"' in testo and "Niente di nuovo" not in testo
     assert 'action="/importazione/prepara"' in testo
 
 
 def test_finita_senza_niente_di_nuovo():
     testo = _importa(momento="finita", ultima=_mandata(nuovi_scatti=0, finita_il=None))
     assert "Niente di nuovo: questi file erano già tutti nell'archivio." in testo
-    assert "Le ultime arrivate" not in testo and 'href="/stato#misura"' not in testo
+    assert "Le ultime arrivate" not in testo and 'href="/banco-prove#misura"' not in testo
     assert "file · finita</span>" in testo
     assert "Adesso le foto si guardano" not in testo
 

@@ -22,13 +22,15 @@ def cliente(archivio, monkeypatch, tmp_path):
     prova.ferma(5.0)
 
 
-def test_lo_stato_e_la_riga_nelle_impostazioni(cliente):
+def test_lo_stato_e_la_riga_nel_banco_prove(cliente):
     stato = cliente.get("/api/prova-veloce").json()
     assert stato["esito"] is None and stato["accesa"] is False
     assert stato["sta_lavorando"] is False
     assert cliente.post("/api/prova-veloce/ferma", json={}).status_code == 200
-    pagina = cliente.get("/impostazioni").text
+    pagina = cliente.get("/banco-prove").text
     assert "data-prova-veloce-avvia" in pagina and "prova_veloce.js" in pagina
+    impostazioni = cliente.get("/impostazioni").text
+    assert "data-prova-veloce" not in impostazioni and 'href="/banco-prove"' in impostazioni
 
 
 def test_l_idea_si_accende_solo_dopo_la_prova_passata(cliente, archivio):

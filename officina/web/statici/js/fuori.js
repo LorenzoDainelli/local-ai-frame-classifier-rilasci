@@ -173,3 +173,35 @@ if (dove) {
         });
     });
 }
+
+const copiaMisure = document.getElementById("fu-misure-copia");
+if (copiaMisure) {
+    copiaMisure.addEventListener("click", async () => {
+        const testo = document.getElementById("fu-misure-testo");
+        try {
+            await navigator.clipboard.writeText(testo.textContent);
+            copiaMisure.textContent = "Copiato";
+        } catch (guasto) {
+            const scelta = document.createRange();
+            scelta.selectNodeContents(testo);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(scelta);
+            copiaMisure.textContent = "Selezionato: premi Ctrl+C";
+        }
+    });
+}
+
+document.querySelectorAll("[data-fu-tagli]").forEach((gruppo) => {
+    const elenco = gruppo.querySelector("[data-fu-tagli-elenco]");
+    const aggiorna = () => {
+        const unoPerUno = gruppo.querySelector("[data-fu-tagli-video]").checked;
+        elenco.hidden = !unoPerUno;
+        elenco.querySelectorAll("input[type=radio]").forEach((scelta) => {
+            scelta.disabled = !unoPerUno;
+            scelta.required = unoPerUno;
+        });
+    };
+    gruppo.addEventListener("change", aggiorna);
+    aggiorna();
+});

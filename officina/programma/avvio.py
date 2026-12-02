@@ -17,8 +17,7 @@ from officina.programma.aggiornarsi import Aggiornarsi
 from officina.programma.finestre import ICONA, Finestre
 from officina.programma.ponti import PontePrincipale
 from officina.programma.schermo_fisso import ColFisso
-from officina.programma.servitore import (PORTA_DELLA_RETE, PORTA_PREFERITA, Servitore, e_libera,
-                                          per_la_rete, porta_libera)
+from officina.programma.servitore import PORTA_PREFERITA, Servitore, e_libera, porta_libera
 
 ATTESA_DELLO_SPEGNIMENTO = 60.0
 ATTESA_DELL_ARCHIVIO = 600.0
@@ -142,7 +141,6 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         self.installatore = librerie.Installatore(esamina=esamina)
         self.istanza = istanza.Istanza()
         self.servitore: Servitore | None = None
-        self.servitore_di_rete: Servitore | None = None
         self.finestrina = None
         self.principale = None
         self.scelto: carta.ArchivioTrovato | None = None
@@ -620,13 +618,10 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
                          name="miglioria_in_grande", daemon=True).start()
         self.segna_l_apertura(1)
         aperto_in = time.monotonic() - partenza
-        in_rete = bool(archivio.impostazione("accesso_dalla_rete"))
         caricamento.join()
         self.segna_l_apertura(2)
         if self.servitore is None:
             self.servitore = self._servitore_acceso()
-        if in_rete:
-            self._apri_alla_rete()
         from officina.web.strade import schermo
 
         schermo.imposta_il_programma(PontePrincipale(self))
@@ -643,7 +638,7 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         self._parti_la_salute_in_sottofondo()
         threading.Thread(target=self._prepara_i_conti, name="preparazione", daemon=True).start()
         threading.Thread(target=self._ripara_i_ritocchi, name="ritocchi", daemon=True).start()
-        registro.evento("programma.acceso", in_rete=in_rete,
+        registro.evento("programma.acceso",
                         archivio_ms=round(aperto_in * 1000),
                         tutto_ms=round((time.monotonic() - partenza) * 1000))
         from officina.web import origine
@@ -880,29 +875,6 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         servitore = Servitore(porta=porta_libera(0))
         servitore.parti()
         return servitore
-
-    def _apri_alla_rete(self) -> None:
-        from officina.web import origine
-
-        if self.servitore_di_rete is not None:
-            return
-        servitore = None
-        for preferita in (PORTA_DELLA_RETE, 0):
-            try:
-                servitore, impronta = per_la_rete(carta.casa() / "rete", preferita)
-                servitore.parti()
-                break
-            except Exception as guasto:
-                livello = registro.errore if preferita == 0 else registro.avviso
-                livello("programma.rete_non_aperta", porta=preferita,
-                        **registro.dove_si_e_rotto(guasto))
-                if servitore is not None:
-                    servitore.ferma()
-                servitore = None
-        if servitore is None:
-            return
-        self.servitore_di_rete = servitore
-        origine.segna_la_rete(servitore.porta, impronta)
 
     def _togli_pe_core(self, archivio) -> None:
         from officina.descrittori import sgombero
@@ -1241,11 +1213,6 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
                 generale.ferma_tutto()
             except Exception as guasto:
                 registro.errore("programma.lavori_non_fermati", **registro.dove_si_e_rotto(guasto))
-        if self.servitore_di_rete is not None:
-            from officina.web import origine
-
-            origine.smetti_la_rete()
-            self.servitore_di_rete.ferma()
         if self.servitore is not None:
             self.servitore.ferma()
         avanza(1)

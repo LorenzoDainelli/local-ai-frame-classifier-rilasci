@@ -420,7 +420,7 @@ VOCI: dict[str, dict] = {
     },
     "misura": {
         "titolo": "La misura nel Laboratorio",
-        "dove": "/stato#misura",
+        "dove": "/banco-prove#misura",
         "versioni": {
             "A": ("Una carta che cambia", "carta",
                   "Il tasto e la misura stanno nella stessa carta: prima dice cosa "

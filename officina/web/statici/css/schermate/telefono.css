@@ -101,6 +101,7 @@
 .fu-dato b { font: 400 24px/1.15 var(--serif); }
 .fu-dato span { color: var(--tenue); font-size: var(--testo-minore); }
 .fu-tabella { overflow-x: auto; }
+.fu-misure { max-height: 320px; overflow: auto; white-space: pre; background: var(--superficie-alta); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
 
 .fu-vivo { display: grid; gap: 6px; }
 .fu-vivo[hidden] { display: none; }
@@ -364,3 +365,13 @@ body.senza-movimento .ms-tessera, body.senza-movimento .ms-menu button { animati
 .fu-dettagli { display: grid; gap: 0.5rem; margin-top: 0.75rem; }
 .fu-dettagli summary { cursor: pointer; color: var(--ink); font-weight: 500; }
 .fu-dettagli pre { user-select: all; }
+
+.fu-tagli { display: grid; gap: 8px; margin: 0; padding: 14px; border: 1px solid var(--accento); border-radius: var(--raggio-controllo); min-width: 0; }
+.fu-tagli legend { padding: 0 6px; font-weight: 600; max-width: 60ch; }
+.fu-tagli-scelta { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+.fu-tagli-scelta > span { display: grid; gap: 2px; }
+.fu-tagli-elenco { display: grid; gap: 8px; margin: 0; padding: 0 0 0 26px; list-style: none; }
+.fu-tagli-elenco li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; min-width: 0; }
+.fu-tagli-elenco .nome-di-file { min-width: 0; overflow-wrap: anywhere; }
+.fu-tagli-tre { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.fu-tagli > p { margin: 0; }

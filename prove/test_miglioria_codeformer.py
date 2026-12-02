@@ -244,3 +244,51 @@ def test_la_conversione_vera_rifiuta_un_file_monco(tmp_path):
     with pytest.raises(codeformer_pesi.ConversioneFallita):
         codeformer_pesi.converti(tmp_path / "senza.pth", "params_ema",
                                  tmp_path / "codeformer.safetensors")
+
+
+def _con_volto(finto, monkeypatch, punti, rifatto):
+    import numpy as np
+
+    motore = _pronto(finto, monkeypatch)
+    monkeypatch.setattr(motore, "trova",
+                        lambda quadro: [codeformer.Volto(punti, (0.4, 0.4, 0.2, 0.2))])
+    monkeypatch.setattr(motore, "_rifai", lambda ritaglio: rifatto)
+    monkeypatch.setattr(motore, "_sagoma",
+                        lambda rifatto: np.ones((512, 512), np.float32))
+    return motore
+
+
+def test_l_ingrandimento_si_legge_dalla_matrice():
+    import numpy as np
+
+    assert codeformer.ingrandimento(np.float32([[3, 0, 5], [0, 3, 7]])) == pytest.approx(3)
+    assert codeformer.ingrandimento(np.float32([[0, -2, 0], [2, 0, 0]])) == pytest.approx(2)
+
+
+def test_un_volto_piu_grande_del_modello_non_si_rifa(finto, monkeypatch):
+    pytest.importorskip("cv2")
+    import numpy as np
+    from PIL import Image
+
+    punti = np.asarray(codeformer.MODELLO, np.float32) * 2
+    rifatto = np.full((512, 512, 3), 250, np.uint8)
+    motore = _con_volto(finto, monkeypatch, punti, rifatto)
+    foto = Image.new("RGB", (1200, 1000), (40, 40, 40))
+    assert (np.asarray(motore.sistema(foto)) == 40).all()
+
+
+def test_un_volto_piccolo_si_rimette_senza_scalini(finto, monkeypatch):
+    pytest.importorskip("cv2")
+    import numpy as np
+    from PIL import Image
+
+    punti = np.asarray(codeformer.MODELLO, np.float32) / 4 + np.float32([300, 200])
+    righe = np.indices((512, 512)).sum(axis=0) % 2
+    rifatto = np.repeat((righe * 255).astype(np.uint8)[:, :, None], 3, axis=2)
+    motore = _con_volto(finto, monkeypatch, punti, rifatto)
+    foto = Image.new("RGB", (640, 480), (127, 127, 127))
+    dopo = np.asarray(motore.sistema(foto)).astype(float)
+    cx, cy = int(punti[:, 0].mean()), int(punti[:, 1].mean())
+    dentro = dopo[cy - 10:cy + 10, cx - 10:cx + 10]
+    assert abs(dentro.mean() - 127.5) < 3
+    assert dentro.std() < 3

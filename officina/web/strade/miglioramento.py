@@ -308,7 +308,8 @@ def _metti_in_coda(dati: dict, numeri: list[int]) -> dict:
     with accesso.aperto().scrittura() as connessione:
         esito = miglioria_coda.metti(connessione, numeri, _ritoccati(dati),
                                      chiedi_l_archivio=_chiedi_l_archivio(dati),
-                                     fps120=_a_120())
+                                     fps120=_a_120(),
+                                     anche_gli_interi=dati.get("interi") is True)
     registro.evento("miglioria.messi", messi=esito.messi, scelti=len(numeri))
     return _risposta(esito)
 

@@ -122,3 +122,23 @@ def test_le_frecce_ai_lati_e_la_tastiera_portano_allo_scatto_vicino(cliente, imp
         pagina.wait_for_url(f"**/scatto/{secondo}**")
         assert not errori, errori
         browser.close()
+
+
+def test_le_pagine_pronte_si_buttano_dopo_un_cambio_ma_non_dopo_sei_qui(cliente, importato):
+    scatto = _scatto_di(importato, _file_di(importato, "piccola.jpg"))
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente)
+        pagina.goto(f"http://prova/scatto/{scatto}")
+        pagina.wait_for_function("() => window.fetch.name === ''")
+        regole = pagina.evaluate("() => JSON.parse(document.querySelector('script[type=speculationrules]').textContent)")
+        assert "prerender" in regole and "prefetch" not in regole
+        pagina.evaluate("() => { window.__vecchia = document.querySelector('script[type=speculationrules]'); }")
+        pagina.evaluate("() => fetch('/api/sei-qui', {method: 'POST'}).catch(() => null)")
+        assert pagina.evaluate("() => window.__vecchia.isConnected")
+        pagina.evaluate("() => fetch('/api/conteggi').catch(() => null)")
+        assert pagina.evaluate("() => window.__vecchia.isConnected")
+        pagina.evaluate("() => fetch('/api/nessuna-strada', {method: 'POST'}).catch(() => null)")
+        assert not pagina.evaluate("() => window.__vecchia.isConnected")
+        assert pagina.evaluate("() => document.querySelectorAll('script[type=speculationrules]').length") == 1
+        assert not errori, errori
+        browser.close()

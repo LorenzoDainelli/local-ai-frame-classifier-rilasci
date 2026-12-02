@@ -18,7 +18,6 @@ STRADA_PER_ENTRARE = "/entra"
 
 _chiave_della_finestra = secrets.token_urlsafe(32)
 
-_rete: dict = {}
 
 NON_E_IL_SUO_NOME = (
     "Questo programma risponde solo al proprio indirizzo. Aprilo da "
@@ -119,16 +118,3 @@ def e_la_finestra(scritto: str | None) -> bool:
 def indirizzo_per_entrare(base: str, dove: str = "/") -> str:
     parametri = urlencode({"t": _chiave_della_finestra, "vai": dove}, safe="/")
     return f"{base.rstrip('/')}{STRADA_PER_ENTRARE}?{parametri}"
-
-
-def segna_la_rete(porta: int, impronta: str) -> None:
-    _rete.clear()
-    _rete.update(porta=porta, impronta=impronta)
-
-
-def smetti_la_rete() -> None:
-    _rete.clear()
-
-
-def la_rete() -> dict | None:
-    return dict(_rete) if _rete else None

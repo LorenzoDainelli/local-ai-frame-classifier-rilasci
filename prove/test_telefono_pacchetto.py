@@ -326,6 +326,27 @@ def test_cuori_raccolte_e_diario_tornano_al_pc(archivio_pieno, telefono,
                )["quanti"] == 1
 
 
+def test_le_misure_dei_video_tornano_al_pc_e_si_copiano(archivio_pieno, telefono, tmp_path):
+    from officina.web import telefono as telefono_web
+
+    dove = tmp_path / "Visore-iPhone"
+    _fai(archivio_pieno, telefono, dove)
+    chiave = formato.Carta.leggi(dove).chiave(PAROLA)
+    _scrivi_ritorno(dove, chiave, tmp_path, misure=[
+        ("2026-12-01T18:00:00", "HDR · 6 fermate, 4,0 s"),
+        ("2026-12-01T18:05:00", "Non HDR · mai fermo")])
+
+    esito = _fai(archivio_pieno, telefono, dove)
+    assert esito.tornato.misure_video == 2
+    ancora = _fai(archivio_pieno, telefono, dove)
+    assert ancora.tornato.misure_video == 0
+    misure = telefono_web.misure_dei_video(archivio_pieno.connessione, telefono)
+    assert misure["quante"] == 2
+    assert misure["testo"].splitlines() == [
+        "2026-12-01T18:05:00 · Non HDR · mai fermo",
+        "2026-12-01T18:00:00 · HDR · 6 fermate, 4,0 s"]
+
+
 def test_il_ritorno_si_legge_prima_di_riscrivere(archivio_pieno, telefono,
                                                  tmp_path):
     dove = tmp_path / "Visore-iPhone"

@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import base64
 import json
+import socket
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -9,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from officina.importazione import scansione
-from officina.web import sfoglia
+from officina.web import origine, sfoglia
 from officina.web.strade import comune
 
 sync_api = pytest.importorskip("playwright.sync_api")
@@ -40,37 +43,46 @@ def cliente(archivio, monkeypatch):
     return TestClient(server.app, client=("127.0.0.1", 51000))
 
 
+@pytest.fixture(scope="module")
+def servito():
+    import uvicorn
+
+    from officina.web import server as programma
+
+    with socket.socket() as presa:
+        presa.bind(("127.0.0.1", 0))
+        porta = presa.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(programma.app, host="127.0.0.1", port=porta,
+                                           log_level="warning"))
+    filo = threading.Thread(target=server.run, daemon=True)
+    filo.start()
+    for _ in range(200):
+        if server.started:
+            break
+        time.sleep(0.05)
+    yield f"http://127.0.0.1:{porta}"
+    server.should_exit = True
+    filo.join(10)
+
+
 @pytest.fixture
-def apri(navigatore, cliente):
+def apri(navigatore, cliente, servito):
     aperte = []
     errori: list[str] = []
-
-    def passa(rotta):
-        richiesta = rotta.request
-        indirizzo = richiesta.url.replace("http://prova", "")
-        risposta = cliente.request(richiesta.method, indirizzo,
-                                   content=richiesta.post_data_buffer,
-                                   headers={k: v.replace("http://prova", "http://testserver")
-                                            for k, v in richiesta.headers.items()
-                                            if k != "host"},
-                                   follow_redirects=False)
-        intestazioni = {k: v.replace("http://testserver", "http://prova")
-                        for k, v in risposta.headers.items()
-                        if k.lower() not in ("content-length", "content-encoding")}
-        rotta.fulfill(status=risposta.status_code, body=risposta.content,
-                      headers=intestazioni)
 
     def apri_a(dove: str, larga: int = 1440, prima=None):
         pagina = navigatore.new_page(viewport={"width": larga, "height": 900})
         pagina.on("pageerror", lambda e: errori.append(f"js: {e}"))
         pagina.on("console", lambda m: errori.append(f"console: {m.text}")
                   if m.type == "error" else None)
-        pagina.route("http://prova/**", passa)
-        pagina.route("http://prova/miniatura/**", lambda rotta: rotta.fulfill(
+        pagina.context.add_cookies([{"name": origine.BISCOTTO_DELLA_FINESTRA,
+                                     "value": origine.chiave_della_finestra(),
+                                     "url": servito}])
+        pagina.route("**/miniatura/**", lambda rotta: rotta.fulfill(
             status=200, content_type="image/gif", body=base64.b64decode(PIXEL)))
         if prima is not None:
             prima(pagina)
-        pagina.goto(f"http://prova{dove}", wait_until="load")
+        pagina.goto(f"{servito}{dove}", wait_until="load")
         pagina.wait_for_timeout(300)
         aperte.append(pagina)
         return pagina
@@ -396,7 +408,7 @@ def test_apri_in_esplora_resta_sulla_pagina_e_dice_se_non_va(apri, archivio, tmp
     assert pagina.evaluate("() => window.restata === true")
     assert len(apri.errori) == 2 and all("400" in e for e in apri.errori)
     apri.errori.clear()
-    pagina.route("http://prova/**/apri", lambda rotta: rotta.abort())
+    pagina.route("**/apri", lambda rotta: rotta.abort())
     menu.locator("summary").click()
     voce.click()
     pagina.wait_for_timeout(300)
@@ -437,7 +449,7 @@ class Finta:
     def __call__(self, pagina):
         pagina.clock.install(time=INIZIO)
         pagina.clock.pause_at(INIZIO + timedelta(seconds=1))
-        pagina.route(f"http://prova{self.indirizzo}", self._rispondi)
+        pagina.route(f"**{self.indirizzo}", self._rispondi)
         self.pagina = pagina
 
     def _rispondi(self, rotta):
@@ -709,7 +721,7 @@ def test_se_la_cartella_non_c_e_la_finestra_si_chiude_e_lo_dice(apri, archivio, 
         rotta.fallback()
 
     pagina = apri("/importazione")
-    pagina.route("http://prova/importazione/cartella", piano)
+    pagina.route("**/importazione/cartella", piano)
     campo = pagina.locator(".ag-aggiungi [name=percorso]")
     campo.fill(str(tmp_path / "Sparita"))
     campo.press("Enter")
@@ -744,7 +756,7 @@ def test_se_la_rete_cade_il_gruppo_parte_lo_stesso(apri, archivio, tmp_path):
             rotta.fallback()
 
     pagina = apri("/importazione")
-    pagina.route("http://prova/importazione/cartella", una_volta_no)
+    pagina.route("**/importazione/cartella", una_volta_no)
     campo = pagina.locator(".ag-aggiungi [name=percorso]")
     campo.fill(str(tmp_path / "Telefono"))
     campo.press("Enter")
@@ -779,7 +791,7 @@ def test_sfoglia_della_raccolta(apri, archivio, tmp_path, monkeypatch):
         rotta.fulfill(status=stato, content_type="application/json", body=json.dumps(corpo))
 
     pagina = apri("/importazione")
-    pagina.route("http://prova/api/sfoglia-cartella", finestra_finta)
+    pagina.route("**/api/sfoglia-cartella", finestra_finta)
     pagina.locator('[data-apri-finestra="raccolta"]').click()
     zona = pagina.locator("#raccolta")
     tasto = zona.locator("[data-sfoglia]")

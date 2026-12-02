@@ -42,6 +42,12 @@ CREATE TABLE diario (
     longitudine REAL,
     quante_foto INTEGER
 );
+
+-- Le misure dei video guardati: solo numeri, per capire se un video si ferma.
+CREATE TABLE misure_video (
+    aperto_il TEXT PRIMARY KEY,
+    misura    TEXT NOT NULL
+);
 """
 
 
@@ -54,6 +60,7 @@ class Tornato:
     raccolte: int = 0
     foto_nelle_raccolte: int = 0
     giornate_di_diario: int = 0
+    misure_video: int = 0
     non_trovati: int = 0
     guai: list = field(default_factory=list)
 
@@ -142,6 +149,7 @@ def _tutto_o_niente(connessione, telefono_id: int, dentro) -> Tornato:
         _cuori(connessione, telefono_id, dentro, esito)
         _raccolte(connessione, telefono_id, dentro, esito)
         _diario(connessione, telefono_id, dentro, esito)
+        _misure(connessione, telefono_id, dentro, esito)
     except Exception:
         connessione.execute("ROLLBACK TO ritorno_dal_telefono")
         connessione.execute("RELEASE ritorno_dal_telefono")
@@ -257,6 +265,18 @@ def _diario(connessione, telefono_id: int, dentro, esito: Tornato) -> None:
         esito.giornate_di_diario += 1
 
 
+def _misure(connessione, telefono_id: int, dentro, esito: Tornato) -> None:
+    if "misure_video" not in _tabelle(dentro):
+        return
+    for riga in dentro.execute("SELECT aperto_il, misura FROM misure_video ORDER BY aperto_il"):
+        cursore = connessione.execute(
+            "INSERT INTO misure_visore (telefono_id, aperto_il, misura, tornato_il) "
+            "VALUES (?, ?, ?, ?) ON CONFLICT(telefono_id, aperto_il) DO UPDATE SET "
+            "misura = excluded.misura WHERE misura != excluded.misura",
+            (telefono_id, str(riga["aperto_il"]), str(riga["misura"])[:2000], adesso()))
+        esito.misure_video += cursore.rowcount
+
+
 def copia_di_scorta(connessione: sqlite3.Connection,
                     telefono_id: int) -> dict:
     cuori = tutti(connessione,
@@ -297,7 +317,7 @@ def togli_cuore(connessione: sqlite3.Connection, telefono_id: int,
 
 
 def scrivi_ritorno_finto(percorso: Path, cuori=(), raccolte=(),
-                         raccolte_scatti=None, diario=()) -> None:
+                         raccolte_scatti=None, diario=(), misure=()) -> None:
     percorso.parent.mkdir(parents=True, exist_ok=True)
     percorso.unlink(missing_ok=True)
     dentro = sqlite3.connect(percorso)
@@ -315,6 +335,8 @@ def scrivi_ritorno_finto(percorso: Path, cuori=(), raccolte=(),
         dentro.executemany(
             "INSERT INTO diario (aperto_il, durata_s, latitudine, longitudine, "
             "quante_foto) VALUES (?,?,?,?,?)", list(diario))
+        dentro.executemany("INSERT INTO misure_video (aperto_il, misura) VALUES (?,?)",
+                           list(misure))
         dentro.commit()
     finally:
         dentro.close()

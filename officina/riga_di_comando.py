@@ -60,24 +60,12 @@ def comando_avvia(argomenti) -> int:
     from officina.web import origine
 
     archivio = _apri(argomenti)
-    di_rete = None
-    if argomenti.rete:
-        archivio.imposta("accesso_dalla_rete", True)
-        di_rete = _apri_alla_rete(origine)
 
     print()
     print(f"  Officina {VERSIONE} — archivio «{archivio.dove.nome}»")
     print(f"  {archivio.dove.radice}")
     print()
-    if di_rete is not None:
-        print("  Aperto agli altri computer di casa (regola 190), solo cifrato:")
-        print(f"  https://<indirizzo di questo computer>:{di_rete.porta}")
-        print("  Passano solo gli indirizzi della rete locale (regola 189).")
-    elif argomenti.rete:
-        print("  Non sono riuscito ad aprirlo alla rete di casa.")
-    else:
-        print("  Raggiungibile solo da questo computer.")
-        print("  Per aprirlo allo ZenBook: --rete")
+    print("  Raggiungibile solo da questo computer.")
     print()
     print(f"  {origine.indirizzo_per_entrare(f'http://localhost:{argomenti.porta}')}")
     print()
@@ -91,25 +79,8 @@ def comando_avvia(argomenti) -> int:
         uvicorn.run("officina.web.server:app", host="127.0.0.1", port=argomenti.porta,
                     log_level="warning", access_log=False)
     finally:
-        if di_rete is not None:
-            origine.smetti_la_rete()
-            di_rete.ferma()
         accesso.chiudi()
     return 0
-
-
-def _apri_alla_rete(origine):
-    from officina.programma import carta
-    from officina.programma.servitore import PORTA_DELLA_RETE, per_la_rete
-
-    try:
-        servitore, impronta = per_la_rete(carta.casa() / "rete", PORTA_DELLA_RETE)
-        servitore.parti()
-    except Exception as guasto:
-        registro.errore("riga_di_comando.rete_non_aperta", **registro.dove_si_e_rotto(guasto))
-        return None
-    origine.segna_la_rete(servitore.porta, impronta)
-    return servitore
 
 
 def _apri_la_finestra(finestra, porta: int) -> None:
@@ -1204,8 +1175,6 @@ def costruisci_parser() -> argparse.ArgumentParser:
     avvia.add_argument("--porta", type=int, default=8080)
     avvia.add_argument("--non-aprire", dest="apri", action="store_false",
                        help="non aprire la finestra da solo")
-    avvia.add_argument("--rete", action="store_true",
-                       help="rendi raggiungibile dagli altri computer di casa (regola 190)")
     avvia.add_argument("--finto", action="store_true", help="usa l'archivio finto")
     avvia.set_defaults(funzione=comando_avvia)
 

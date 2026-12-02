@@ -21,6 +21,7 @@ from officina.miglioria import pelle_voto as voto
 
 COSA = "gara_pelle"
 CARTELLA = "gara-pelle"
+RISULTATI = "risultati-2"
 MODULO = "officina.miglioria.pelle_stanza"
 CHI_SONO = "officina-gara-pelle/1.0 (confronto di ingrandimento dei ritratti)"
 PARTE = ".parte"
@@ -156,6 +157,7 @@ class GaraPelle(gara120.Gara120):
 
         super().__init__(archivio, cartella or Path(archivio.dove.modelli) / CARTELLA,
                          lancia=lancia, turno=turno)
+        self.risultati = self.cartella / RISULTATI
         self.lavoro = Lavoro(COSA)
         self._rete_ritratti = rete
         self._da_hf = da_hf

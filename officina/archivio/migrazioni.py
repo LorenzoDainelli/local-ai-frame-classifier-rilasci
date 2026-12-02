@@ -2028,6 +2028,81 @@ def _versione_97(connessione: sqlite3.Connection) -> None:
     connessione.execute("ALTER TABLE tolti_dal_programma ADD COLUMN rimesso_il TEXT")
 
 
+def _versione_98(connessione: sqlite3.Connection) -> None:
+    connessione.execute(
+        "CREATE TABLE tagli_salvataggi ("
+        "id INTEGER PRIMARY KEY, "
+        "da_scatto_id INTEGER REFERENCES scatti(id) ON DELETE CASCADE, "
+        "pezzi TEXT NOT NULL, "
+        "come TEXT NOT NULL CHECK (come IN ('separati', 'unico', 'entrambi')), "
+        "fatto_il TEXT NOT NULL, "
+        "annullato_il TEXT, "
+        "dati TEXT NOT NULL)")
+    connessione.execute("ALTER TABLE tagli ADD COLUMN numero INTEGER")
+    connessione.execute("ALTER TABLE tagli ADD COLUMN genere TEXT NOT NULL DEFAULT 'pezzo' "
+                        "CHECK (genere IN ('pezzo', 'unico', 'unione'))")
+    connessione.execute("ALTER TABLE tagli ADD COLUMN fonti TEXT")
+    connessione.execute("ALTER TABLE tagli ADD COLUMN salvataggio_id INTEGER "
+                        "REFERENCES tagli_salvataggi(id) ON DELETE SET NULL")
+    connessione.execute("ALTER TABLE tagli ADD COLUMN rivisto_il TEXT")
+    connessione.execute("UPDATE tagli SET genere = 'unico' WHERE json_array_length(pezzi) > 1")
+    connessione.execute("UPDATE tagli SET rivisto_il = fatto_il")
+    _ordine_dei_tagli(connessione)
+    indici_dei_legami(connessione)
+
+
+DOPO_L_ORIGINALE = ("coalesce((SELECT '|' || CASE t.genere WHEN 'pezzo' THEN '2' ELSE '1' END "
+                    "|| printf('%06d', 999999 - coalesce(t.numero, 0)) "
+                    "FROM tagli t WHERE t.scatto_id = {0}), '')")
+
+
+def _ordine_dei_tagli(connessione: sqlite3.Connection) -> None:
+    def calcolo(scatto: str, prefisso: str) -> str:
+        return f"{PER_ORDINARE.format(prefisso)} || {DOPO_L_ORIGINALE.format(scatto)}"
+
+    for nome, quando in (("scatti_per_ordinare_nuovo", "AFTER INSERT ON scatti"),
+                         ("scatti_per_ordinare_cambiato",
+                          "AFTER UPDATE OF istante_utc, data_locale ON scatti")):
+        connessione.execute(f"DROP TRIGGER IF EXISTS {nome}")
+        connessione.execute(
+            f"CREATE TRIGGER {nome} {quando} BEGIN "
+            f"UPDATE scatti SET per_ordinare = {calcolo('NEW.id', 'NEW.')} "
+            "WHERE id = NEW.id; END")
+    for nome, quando, chi in (
+            ("tagli_per_ordinare_nuovo", "AFTER INSERT ON tagli", "NEW"),
+            ("tagli_per_ordinare_cambiato",
+             "AFTER UPDATE OF numero, genere, scatto_id ON tagli", "NEW"),
+            ("tagli_per_ordinare_tolto", "AFTER DELETE ON tagli", "OLD")):
+        connessione.execute(
+            f"CREATE TRIGGER {nome} {quando} BEGIN "
+            f"UPDATE scatti SET per_ordinare = {calcolo('scatti.id', '')} "
+            f"WHERE id = {chi}.scatto_id; END")
+    connessione.execute(
+        f"UPDATE scatti SET per_ordinare = {calcolo('scatti.id', '')} "
+        "WHERE id IN (SELECT scatto_id FROM tagli)")
+
+
+def _versione_99(connessione: sqlite3.Connection) -> None:
+    connessione.execute(
+        "CREATE TABLE misure_visore ("
+        "id INTEGER PRIMARY KEY, "
+        "telefono_id INTEGER NOT NULL REFERENCES telefoni(id) ON DELETE CASCADE, "
+        "aperto_il TEXT NOT NULL, "
+        "misura TEXT NOT NULL, "
+        "tornato_il TEXT NOT NULL, "
+        "UNIQUE (telefono_id, aperto_il))")
+    indici_dei_legami(connessione)
+
+
+def _versione_100(connessione: sqlite3.Connection) -> None:
+    connessione.execute("ALTER TABLE tagli ADD COLUMN giunte TEXT")
+
+
+def _versione_101(connessione: sqlite3.Connection) -> None:
+    connessione.execute(
+        "ALTER TABLE migliorie ADD COLUMN dal_taglio INTEGER NOT NULL DEFAULT 0")
+
+
 MIGRAZIONI: list[Migrazione] = [
     Migrazione(1, "schema iniziale: file, scatti, percorsi, nodi, etichette", _versione_1),
     Migrazione(2, "i dispositivi autorizzati sulla rete di casa", _versione_2),
@@ -2207,6 +2282,12 @@ MIGRAZIONI: list[Migrazione] = [
     Migrazione(96, "le risposte sulle persone dal corpo ricordano quanto era sicuro il "
                    "programma, per mostrare solo le proposte che ci prendono", _versione_96),
     Migrazione(97, "chi rimetti a mano nel programma non viene più tolto da solo", _versione_97),
+    Migrazione(98, "i tagli dei video si numerano (1), (2), ricordano i pezzi scelti, si "
+                   "possono annullare e tornano in Etichettatura", _versione_98),
+    Migrazione(99, "le misure dei video guardati sul Visore tornano dal telefono",
+               _versione_99),
+    Migrazione(100, "i video uniti ricordano dove hai scelto la dissolvenza", _versione_100),
+    Migrazione(101, "i tagli di un video migliorato nascono già migliorati", _versione_101),
 ]
 
 

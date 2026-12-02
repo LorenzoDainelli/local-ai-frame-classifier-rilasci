@@ -15,6 +15,8 @@ class Conto:
     file: int
     spariscono: int
     restano: int
+    tagli: int = 0
+    tagli_bloccati: int = 0
 
 
 SOLI_QUI = (
@@ -47,17 +49,55 @@ def conta(connessione: sqlite3.Connection, cartella_id: int) -> Conto | None:
             json.dumps(soli)):
         tutto_qui[riga["scatto_id"]] = tutto_qui.get(riga["scatto_id"], True) and riga["id"] in solo_qui
     spariscono = sum(tutto_qui.values())
-    return Conto(cartella_id=cartella_id, percorso=cartella["percorso"],
-                 attiva=bool(cartella["attiva"]), file=tutti_qui["file"],
-                 spariscono=spariscono,
-                 restano=max(tutti_qui["scatti"] - spariscono, 0))
+    conto = Conto(cartella_id=cartella_id, percorso=cartella["percorso"],
+                  attiva=bool(cartella["attiva"]), file=tutti_qui["file"],
+                  spariscono=spariscono,
+                  restano=max(tutti_qui["scatti"] - spariscono, 0))
+    return _con_i_tagli(connessione, {cartella_id: conto})[cartella_id]
+
+
+PER_FILE = (
+    "WITH per_file AS (SELECT file_id, min(cartella_id) AS sola FROM percorsi "
+    "GROUP BY file_id HAVING count(*) = count(cartella_id) "
+    "AND min(cartella_id) = max(cartella_id)) ")
+
+CARTELLA_DI_OGNI_SCATTO = (
+    PER_FILE + "SELECT f.scatto_id, min(pf.sola) AS sola FROM file_media f "
+    "LEFT JOIN per_file pf ON pf.file_id = f.id "
+    "WHERE f.scatto_id IN (SELECT value FROM json_each(?)) GROUP BY f.scatto_id "
+    "HAVING count(*) = count(pf.sola) AND min(pf.sola) = max(pf.sola)")
+
+
+def tagli_che_restano(connessione: sqlite3.Connection) -> dict[int, list[int]]:
+    from officina.modello import tolti
+
+    legami = tolti.legami_dei_tagli(connessione)
+    if not legami:
+        return {}
+    scatti = {s for legame in legami for s in legame}
+    sola = {riga["scatto_id"]: riga["sola"] for riga in tutti(
+        connessione, CARTELLA_DI_OGNI_SCATTO, json.dumps(sorted(scatti)))}
+    fuori: dict[int, set[int]] = {}
+    for taglio, originale in legami:
+        cartella = sola.get(originale)
+        if cartella is not None and sola.get(taglio) != cartella:
+            fuori.setdefault(cartella, set()).add(taglio)
+    return {cartella: sorted(tagli) for cartella, tagli in fuori.items()}
+
+
+def _con_i_tagli(connessione: sqlite3.Connection, conti: dict[int, Conto]) -> dict[int, Conto]:
+    from officina.modello import tolti
+
+    for cartella_id, tagli in tagli_che_restano(connessione).items():
+        conto = conti.get(cartella_id)
+        if conto is not None:
+            conto.tagli = len(tagli)
+            conto.tagli_bloccati = len(tolti.bloccati(connessione, tagli))
+    return conti
 
 
 SPARISCONO_PER_CARTELLA = (
-    "WITH per_file AS (SELECT file_id, min(cartella_id) AS sola FROM percorsi "
-    "GROUP BY file_id HAVING count(*) = count(cartella_id) "
-    "AND min(cartella_id) = max(cartella_id)) "
-    "SELECT sola, count(*) AS quanti FROM (SELECT min(pf.sola) AS sola FROM file_media f "
+    PER_FILE + "SELECT sola, count(*) AS quanti FROM (SELECT min(pf.sola) AS sola FROM file_media f "
     "LEFT JOIN per_file pf ON pf.file_id = f.id WHERE f.scatto_id IS NOT NULL "
     "GROUP BY f.scatto_id HAVING count(*) = count(pf.sola) "
     "AND min(pf.sola) = max(pf.sola)) GROUP BY sola")
@@ -82,7 +122,7 @@ def conti(connessione: sqlite3.Connection) -> dict[int, Conto]:
             cartella_id=cartella["id"], percorso=cartella["percorso"],
             attiva=bool(cartella["attiva"]), file=file, spariscono=via,
             restano=max(scatti - via, 0))
-    return fuori
+    return _con_i_tagli(connessione, fuori)
 
 
 def tolte_con_scatti(connessione: sqlite3.Connection) -> list[Conto]:
@@ -93,7 +133,12 @@ def tolte_con_scatti(connessione: sqlite3.Connection) -> list[Conto]:
     return [conto for riga in righe if (conto := conta(connessione, riga["id"]))]
 
 
-def annulla(connessione: sqlite3.Connection, cartella_id: int) -> int:
+def annulla(connessione: sqlite3.Connection, cartella_id: int,
+            anche_i_tagli: bool = False) -> int:
+    from officina.modello import tolti
+
+    if anche_i_tagli:
+        tolti.togli_i_tagli(connessione, tagli_che_restano(connessione).get(cartella_id, []))
     soli = _soli_qui(connessione, cartella_id)
     toccati = [riga["scatto_id"] for riga in tutti(
         connessione,

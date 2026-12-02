@@ -134,7 +134,7 @@ def corri(lavoro: dict, al_passo, freno=None, rilevatore_di=None) -> dict:
     return {"fatte": len(foto)}
 
 
-def un_lavoro(lavoro: dict, manda) -> int:
+def un_lavoro(lavoro: dict, manda, fai=None) -> int:
     for percorso in lavoro.get("percorsi", []):
         if Path(percorso).is_dir() and percorso not in sys.path:
             sys.path.append(percorso)
@@ -158,7 +158,7 @@ def un_lavoro(lavoro: dict, manda) -> int:
         def al_passo(fatti: int, totale: int) -> None:
             manda({"fatti": int(fatti), "totale": int(totale)})
 
-        esito = corri(lavoro, al_passo, freno)
+        esito = (fai or corri)(lavoro, al_passo, freno)
     except ErroreOfficina as errore:
         messaggio = {"guasto": errore.codice}
         from officina.miglioria.seedvr2_blocchi import RamPoca

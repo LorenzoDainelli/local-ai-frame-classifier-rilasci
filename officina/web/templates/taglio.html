@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% from "_icone.html" import icona %}
+{% block titolo %}Taglia — Local AI Frame Classifier{% endblock %}
+
+{% block corpo %}
+<div class="corpo tg-pagina" id="tg-pagina" data-scatto="{{ scatto_id }}"{% if unione %} data-unione="{{ unione }}"{% endif %}>
+<main class="zona-principale tg-principale">
+    <div class="tg-barra">
+        {% if unione %}
+        <a class="torna-tondo" id="tg-indietro" href="/ritocco/tagli" aria-label="Indietro ai tagli" title="Indietro ai tagli (Esc)">{{ icona('indietro', 17) }}</a>
+        <span class="torna-titolo"><span class="minuscolo tenue">Tagli ›</span><b>Anteprima dell'unione</b></span>
+        {% else %}
+        <a class="torna-tondo" id="tg-indietro" href="/scatto/{{ scatto_id }}" aria-label="Indietro allo scatto" title="Indietro allo scatto (Esc)">{{ icona('indietro', 17) }}</a>
+        <span class="torna-titolo"><span class="minuscolo tenue">Scatto ›</span><b>Taglia</b></span>
+        {% endif %}
+        <span class="tenue piccolo tg-chi numeri" id="tg-chi"></span>
+        <span class="tg-spinta"></span>
+        <button class="tg-b" type="button" id="tg-annulla-mossa" title="Annulla (Ctrl+Z)" disabled>{{ icona('annulla', 15) }} Annulla</button>
+        <button class="tg-b" type="button" id="tg-rifai-mossa" title="Rifai (Ctrl+Y)" disabled>{{ icona('rifai', 15) }} Rifai</button>
+        <span class="tg-div"></span>
+        <button class="tg-b" type="button" id="tg-guarda" aria-pressed="false" title="Fa andare i pezzi in fila, senza creare file" disabled>{{ icona('gioca', 15) }} Guarda il risultato</button>
+    </div>
+
+    <div class="tg-editor">
+        <div class="tg-palco">
+            <video id="tg-video" playsinline preload="auto"></video>
+            <div class="tg-cartello"><span id="tg-modo">Video intero</span><span class="tg-pezzo-qui" id="tg-pezzo-qui" hidden></span></div>
+            <div class="tg-tempo numeri" id="tg-tempo">00:00:00.00</div>
+            <p class="tg-stato piccolo" id="tg-stato" role="status">Preparo il video…</p>
+            <div class="tg-trasporto">
+                <button type="button" data-salta="-1" title="Punto di taglio prima (←)" aria-label="Punto di taglio prima">⏮</button>
+                <button type="button" id="tg-gira" title="Play / pausa (Spazio)" aria-label="Play o pausa">▶</button>
+                <button type="button" data-salta="1" title="Punto di taglio dopo (→)" aria-label="Punto di taglio dopo">⏭</button>
+                <span class="tg-sep"></span>
+                <span class="tg-vel numeri" id="tg-vel" title="J indietro · K ferma · L avanti (premi di più per andare più veloce)">1×</span>
+                <span class="tg-sep"></span>
+                <button type="button" id="tg-inizio" title="Inizio del pezzo (I)">[ Inizio <kbd>I</kbd></button>
+                <button type="button" id="tg-fine" title="Fine del pezzo (O)">Fine ] <kbd>O</kbd></button>
+            </div>
+        </div>
+
+        <aside class="tg-pezzi" aria-label="Pezzi">
+            <div class="tg-pezzi-testa"><b>Pezzi</b><span class="tenue piccolo">{% if unione %}In ordine di tempo. Diventano un video solo, uno dopo l'altro.{% else %}In ordine di tempo. Diventano (1), (2), (3)…{% endif %}</span></div>
+            <div class="tg-elenco" id="tg-elenco"></div>
+            <div class="tg-ultimo" id="tg-ultimo" hidden></div>
+            <div class="tg-pezzi-piede">
+                <div class="tg-riga"><span>In tutto</span><b class="numeri" id="tg-totale">0:00</b></div>
+                <div class="tg-sicuro">✓ <span id="tg-sicuro-testo">Senza ricomprimere: nemmeno un bit perso. I tagli cadono sul punto di taglio vero più vicino, sempre allargando.</span></div>
+                <p class="tg-errore piccolo" id="tg-errore" role="alert" hidden></p>
+                <button class="tg-salva" type="button" id="tg-apri-salva" disabled>{{ 'Salva…' if unione else 'Salva come…' }}</button>
+            </div>
+        </aside>
+
+        <div class="tg-linea">
+            <div class="tg-linea-testa">
+                <span id="tg-dove">Tutto il video</span>
+                <span class="tg-spinta"></span>
+                <span class="tenue" id="tg-legenda" hidden>● Persone viste</span>
+                <label class="tg-zoom">Ingrandisci <input type="range" id="tg-zoom" min="0" max="100" value="0" aria-label="Ingrandisci la linea del tempo"></label>
+            </div>
+            <div class="tg-panoramica" id="tg-panoramica" title="Tutto il video: clicca per spostarti"></div>
+            <div class="tg-piste" id="tg-piste">
+                <span></span><div class="tg-pista tg-righello" id="tg-righello"></div>
+                <span class="tg-etic">Immagini</span><div class="tg-pista tg-fotogrammi" id="tg-fotogrammi"></div>
+                <span class="tg-etic">Suono</span><div class="tg-pista tg-suono" id="tg-suono"></div>
+                <span class="tg-etic">Tagli</span><div class="tg-pista tg-chiavi" id="tg-chiavi"></div>
+                <span class="tg-etic">Chi</span><div class="tg-pista tg-segni" id="tg-segni"></div>
+                <div class="tg-sopra" id="tg-sopra"></div>
+                <div class="tg-prendi" id="tg-prendi"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="tg-velo" id="tg-velo-salva" hidden>
+        <div class="tg-dialogo" role="dialog" aria-modal="true" aria-labelledby="tg-t-salva">
+            <h3 id="tg-t-salva">{{ 'Salvo l\'unione?' if unione else 'Come salvo i pezzi?' }}</h3>
+            <div class="tg-scelte" id="tg-scelte-come"{% if unione %} hidden{% endif %}>
+                <label class="tg-scelta"><input type="radio" name="tg-come" value="separati"><b>Pezzi separati</b><small>Un video per ogni pezzo.</small></label>
+                <label class="tg-scelta"><input type="radio" name="tg-come" value="unico"><b>Un video unico</b><small>I pezzi uno dopo l'altro, in ordine di tempo: a stacco netto o con la dissolvenza dove l'hai scelta.</small></label>
+                <label class="tg-scelta"><input type="radio" name="tg-come" value="entrambi" checked><b>Tutti e due</b><small>I pezzi separati e anche il video unico.</small></label>
+            </div>
+            <div class="tg-nomi numeri" id="tg-nomi"></div>
+            {% if unione %}
+            <ul class="tenue piccolo tg-note">
+                <li>I tagli scelti non si toccano. Il video nuovo nasce accanto all'originale del primo, nella stessa cartella.</li>
+                <li>Senza ricomprimere: i fotogrammi sono gli stessi, tranne i pochi secondi attorno alle dissolvenze che hai scelto. Data, luogo e metadati sono quelli del primo.</li>
+                <li>Prende i nodi di tutti i tagli uniti.</li>
+            </ul>
+            {% else %}
+            <ul class="tenue piccolo tg-note">
+                <li>L'originale non si tocca. I nuovi stanno accanto a lui, nella stessa cartella.</li>
+                <li>Data, luogo, metadati, HDR e 10-bit uguali all'originale. In galleria vengono prima dell'originale: (1), (2), (3), poi l'originale.</li>
+                <li>Tornano in Etichettatura con i nodi dell'originale già messi: togli quelli che non servono.</li>
+                <li>Dopo il salvataggio c'è «Annulla». I pezzi scelti restano ricordati: puoi tornare e salvare di nuovo in un altro modo.</li>
+            </ul>
+            {% endif %}
+            <div class="tg-piede-dialogo">
+                <button class="tasto-comando" type="button" data-tg-chiudi>Indietro</button>
+                <button class="tasto-comando principale" type="button" id="tg-salva">Salva</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="tg-velo" id="tg-velo-cambiato" hidden>
+        <div class="tg-dialogo" role="dialog" aria-modal="true" aria-labelledby="tg-t-cambiato">
+            <h3 id="tg-t-cambiato">Hai cambiato dei pezzi già salvati</h3>
+            <p class="piccolo">Questi video tagliati l'altra volta contengono pezzi che ora hai cambiato:</p>
+            <div class="tg-cambiato numeri" id="tg-cambiati"></div>
+            <div class="tg-scelte">
+                <label class="tg-scelta"><input type="radio" name="tg-vecchi" value="si" checked><b id="tg-sostituisci-nome">Sostituiscili</b><small>I vecchi vanno nel cestino, i nuovi prendono i loro numeri e i loro nodi.</small></label>
+                <label class="tg-scelta"><input type="radio" name="tg-vecchi" value="no"><b>Tienili tutti</b><small>I vecchi restano. I nuovi prendono i numeri liberi dopo.</small></label>
+            </div>
+            <div class="tg-piede-dialogo">
+                <button class="tasto-comando" type="button" data-tg-chiudi>Indietro</button>
+                <button class="tasto-comando principale" type="button" id="tg-salva-cambiato">Salva</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="tg-velo" id="tg-velo-lavoro" hidden>
+        <div class="tg-dialogo" role="dialog" aria-modal="true" aria-labelledby="tg-t-lavoro">
+            <h3 id="tg-t-lavoro">{{ 'Sto unendo…' if unione else 'Sto tagliando…' }}</h3>
+            <p class="piccolo tenue" id="tg-lavoro-testo">Copio i pezzi così come sono, senza ricomprimere. Non chiudere il programma.</p>
+        </div>
+    </div>
+</main>
+</div>
+{% endblock %}
+
+{% block coda %}
+<script type="module" src="{{ statico('/statici/js/editor_tagli.js') }}"></script>
+{% endblock %}

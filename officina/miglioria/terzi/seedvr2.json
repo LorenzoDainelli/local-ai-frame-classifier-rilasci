@@ -110,5 +110,20 @@
    "sha256": "20678548f420d98d26f11442d3528f8b8c94e57ee046ef93dbb7633da8612ca1",
    "byte_circa": 501000000
   }
- ]
+ ],
+ "facoltativi": {
+  "3b": {
+   "file": {
+    "configs_3b/main.yaml": "d3d100f90891ad7d60eb4c72fdb125fb7b3a774bfc48f4d4a570cf71b3126961"
+   },
+   "pesi": [
+    {
+     "nome": "seedvr2_ema_3b_fp16.safetensors",
+     "repo": "numz/SeedVR2_comfyUI",
+     "sha256": "2fd0e03a3dad24e07086750360727ca437de4ecd456f769856e960ae93e2b304",
+     "byte_circa": 6800000000
+    }
+   ]
+  }
+ }
 }

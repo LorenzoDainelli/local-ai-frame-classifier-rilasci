@@ -7,7 +7,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from officina import finestra
-from officina.modello import dispositivi
 from officina.schermo import porta as porta_mod
 from officina.web import origine
 
@@ -106,7 +105,6 @@ def test_il_browser_di_ripiego_si_apre_con_la_chiave(monkeypatch):
 def test_la_chiave_della_finestra_non_vale_dalla_rete(archivio_pieno):
     from officina.web.server import app
 
-    archivio_pieno.imposta("accesso_dalla_rete", True)
     cliente = TestClient(app, base_url="https://192.168.1.5:8443", client=(DISPOSITIVO, 51000),
                          follow_redirects=False)
     cliente.cookies.set(origine.BISCOTTO_DELLA_FINESTRA, origine.chiave_della_finestra())
@@ -116,40 +114,11 @@ def test_la_chiave_della_finestra_non_vale_dalla_rete(archivio_pieno):
     assert "set-cookie" not in risposta.headers
 
 
-def test_un_dispositivo_approvato_non_prende_la_chiave_della_finestra(archivio_pieno):
-    from officina.web.server import app
-
-    archivio_pieno.imposta("accesso_dalla_rete", True)
-    cliente = TestClient(app, base_url="https://192.168.1.5:8443", client=(DISPOSITIVO, 51000),
-                         follow_redirects=False)
-    cliente.get("/")
-    with archivio_pieno.scrittura() as connessione:
-        riga = dispositivi.trova(connessione, DISPOSITIVO)
-        dispositivi.abbina(connessione, riga["id"], DISPOSITIVO, "segreto-di-prova")
-    cliente.cookies.set(dispositivi.BISCOTTO, "segreto-di-prova")
-    assert cliente.get("/").status_code == 200
-    risposta = cliente.get(_entrata())
-    assert risposta.status_code == 403
-    assert origine.BISCOTTO_DELLA_FINESTRA not in risposta.headers.get("set-cookie", "")
-
-
 def test_chi_finge_di_essere_il_portatile_non_passa(archivio_pieno):
     from officina.web.server import app
 
     finto = TestClient(app, client=("127.0.0.2", 0), follow_redirects=False)
     assert finto.get("/").status_code == 403
-
-
-@pytest.fixture
-def porta_finta(tmp_path, monkeypatch):
-    monkeypatch.setenv("OFFICINA_CASA_PROGRAMMA", str(tmp_path / "casa"))
-    nuova = porta_mod.Porta()
-    monkeypatch.setattr(nuova, "_accendi_il_servitore", lambda: None)
-    monkeypatch.setattr(nuova, "_accendi_l_ascolto", lambda: None)
-    vecchia, porta_mod.porta = porta_mod.porta, nuova
-    yield nuova
-    nuova.chiudi()
-    porta_mod.porta = vecchia
 
 
 def test_il_portatile_passa_senza_la_chiave_della_finestra(porta_finta, archivio_pieno):

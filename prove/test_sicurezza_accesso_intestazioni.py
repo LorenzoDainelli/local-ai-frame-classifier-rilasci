@@ -22,17 +22,9 @@ def cliente(archivio_pieno):
 
 
 @pytest.fixture
-def tablet(archivio_pieno):
-    from officina.modello import dispositivi
-    from officina.web.server import app
-
-    archivio_pieno.imposta("accesso_dalla_rete", True)
-    _cliente = TestClient(app, client=("192.168.1.40", 51000), follow_redirects=False)
-    _cliente.get("/")
-    with archivio_pieno.scrittura() as connessione:
-        dispositivi.decidi(connessione, dispositivi.elenco(connessione)[0]["id"], "approvato")
-    assert _cliente.get("/stato").status_code == 200
-    return _cliente
+def tablet(archivio_pieno, portatile):
+    assert portatile.get("/stato").status_code == 200
+    return portatile
 
 
 def _sicure(risposta) -> None:
