@@ -19,7 +19,7 @@ parole semplici, e anche dove la difesa finisce.
   chiave che vive solo in memoria: un browser aperto a mano su
   `http://localhost:8080`, un altro programma o un altro utente dello stesso
   computer non entrano.
-- Le scelte delicate — le impostazioni, il forziere, i dispositivi, il
+- Le scelte delicate — le impostazioni, il forziere, il
   portatile, il telefono, l'altro computer, le cartelle da importare — si fanno
   solo dal computer stesso, mai da un altro dispositivo.
 - Le pagine viaggiano con le intestazioni di sicurezza del browser: niente
@@ -30,14 +30,9 @@ parole semplici, e anche dove la difesa finisce.
 
 ## La rete di casa
 
-- **Di base è spenta**: il programma risponde solo al computer su cui gira.
-- Accesa, parla **solo cifrato**, sulla porta `8443`, con un certificato fatto
-  dal fisso. La prima volta il browser avvisa, e si confronta l'impronta
-  SHA-256 con quella scritta nelle impostazioni.
-- Ogni dispositivo entra solo dopo che l'hai **approvato con un codice di sei
-  cifre**. Riceve una chiave sua, che il fisso conserva solo come impronta:
-  chi prende in prestito l'indirizzo di un dispositivo approvato, senza la sua
-  chiave, resta fuori.
+- Il programma risponde **solo al computer su cui gira** e al portatile
+  collegato col programma. Nessun altro dispositivo di casa può aprire
+  l'archivio dal browser: riceve un no, non una schermata di accesso.
 
 ## Il portatile come schermo del fisso
 

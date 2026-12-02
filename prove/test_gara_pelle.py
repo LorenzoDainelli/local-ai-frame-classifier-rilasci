@@ -206,7 +206,7 @@ def test_la_pagina_e_lo_stato_senza_niente(cliente):
     assert cliente.post("/api/gara-pelle/voto/0", json={"lettera": "A"}).status_code == 404
     assert cliente.post("/api/gara-pelle/ferma", json={}).status_code == 200
     assert cliente.post("/api/gara-pelle/cancella", json={}).json()["tolti"] == 0
-    assert 'href="/gara-pelle"' in cliente.get("/impostazioni").text
+    assert 'href="/gara-pelle"' in cliente.get("/banco-prove").text
 
 
 def test_il_voto_dal_web_e_cieco(cliente, monkeypatch):

@@ -100,7 +100,7 @@ def test_la_pagina_chiede_e_senza_risposta_non_annulla(con_i_tagli):
     cliente = TestClient(server.app, client=("127.0.0.1", 51000))
     finestra = cliente.get("/importazione").text.split('id="annulla-1"', 1)[1].split(
         "</dialog>", 1)[0]
-    assert "2</b> tagli che stanno in un'altra cartella" in finestra
+    assert "2</b> tagli in un'altra cartella" in finestra
     assert 'name="tagli" value="tieni"' in finestra and 'name="tagli" value="togli"' in finestra
     cliente.post("/importazione/cartella/1/annulla", follow_redirects=False)
     assert ORIGINALE in _ci_sono(con_i_tagli)

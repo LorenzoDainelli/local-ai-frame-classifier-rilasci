@@ -285,7 +285,7 @@ schermata te lo dice (regola 69).
 
 *Conseguenza pratica, da affrontare prima di cominciare:* decine di gigabyte
 vogliono o un disco esterno o la rete di casa. Sulla rete di casa il progetto
-sa già parlare (regola 189, i dispositivi approvati), e resta tutto dentro
+sa già parlare (il collegamento cifrato col portatile), e resta tutto dentro
 casa: internet non c'entra comunque.
 
 ### 2. Stessa foto, stesso nodo, «sì» di qua e «no» di là — vince la più recente
