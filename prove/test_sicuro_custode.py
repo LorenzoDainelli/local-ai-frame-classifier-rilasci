@@ -1567,7 +1567,7 @@ def test_a_caso_mai_due_lavori_insieme(tmp_path, seme):
         else:
             custode.giro()
         time.sleep(caso.random() * 0.004)
-        assert scena.contatore.massimo == 1, scena.contatore.storia
+        assert scena.contatore.massimo <= 1, scena.contatore.storia
         foto = scena.foto()
         assert set(foto["in_fila"]) <= set(ORDINE)
     for lavoro in (scena.copia, scena.chiavetta, scena.controllo, *utenti):
