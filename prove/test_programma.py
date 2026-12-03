@@ -523,7 +523,7 @@ def test_cerca_trova_e_rifiuta_resta_in_sospeso(casa, monkeypatch):
 def test_l_installatore_parte_in_silenzio_e_si_riapre(casa, tmp_path):
     lanciati = []
     aggiornamenti.installa(tmp_path / "x.exe", lancia=lambda c, **k: lanciati.append(c))
-    assert "/SILENT" in lanciati[0] and "/RIAPRI=1" in lanciati[0]
+    assert "/VERYSILENT" in lanciati[0] and "/SILENT" not in lanciati[0] and "/RIAPRI=1" in lanciati[0]
 
 
 def test_l_installatore_non_parte_dalla_cartella_del_programma(casa, tmp_path):

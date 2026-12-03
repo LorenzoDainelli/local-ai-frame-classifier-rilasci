@@ -370,7 +370,7 @@ def dimentica_lo_scaricato() -> None:
 
 def comando_dell_installatore(file: Path, riapri: bool = True) -> list[str]:
     registro_di_installazione = Path(file).parent / "ultima-installazione.log"
-    return [str(file), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
+    return [str(file), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
             "/CLOSEAPPLICATIONS", f"/RIAPRI={1 if riapri else 0}",
             f"/LOG={registro_di_installazione}"]
 
