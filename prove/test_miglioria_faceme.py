@@ -323,6 +323,41 @@ def test_nella_foto_ci_sono_solo_le_persone_con_un_nome(con_persone):
         "riquadro": [0.21, 0.2, 0.5, 0.5], "nitidezza": 4.0}]
 
 
+def _bruno_a_mano(con_persone):
+    from officina.archivio.database import adesso
+
+    with con_persone["archivio"].scrittura() as c:
+        bruno = c.execute("INSERT INTO persone (nome, stato, nata_il) "
+                          "VALUES ('Bruno', 'attiva', ?)", (adesso(),)).lastrowid
+        c.execute("INSERT INTO persone_negli_scatti (scatto_id, persona_id, messa_il) "
+                  "VALUES (?, ?, ?)", (con_persone["foto"][0]["scatto_id"], bruno, adesso()))
+    return bruno
+
+
+def test_il_nome_messo_a_mano_va_sull_unico_volto_senza_nome(con_persone):
+    bruno = _bruno_a_mano(con_persone)
+    with con_persone["archivio"].lettura() as connessione:
+        chi = persone.nella_foto(connessione, con_persone["foto"][0]["id"])
+    assert sorted(p["persona_id"] for p in chi) == sorted([con_persone["anna"], bruno])
+    assert next(p for p in chi if p["persona_id"] == bruno)["riquadri"] == [[0.7, 0.2, 0.1, 0.12]]
+
+
+def test_col_nome_a_mano_e_due_volti_senza_nome_non_tira_a_indovinare(con_persone):
+    from officina.archivio.database import adesso
+
+    bruno = _bruno_a_mano(con_persone)
+    foto = con_persone["foto"][0]
+    with con_persone["archivio"].scrittura() as c:
+        c.execute("INSERT INTO volti (scatto_id, file_id, riquadro, area, nitidezza, "
+                  "sicurezza, modello, versione, persona_id, trovato_il) "
+                  "VALUES (?, ?, '[0.1,0.1,0.1,0.12]', 0.01, 1.0, 0.9, 'volti', '1', NULL, ?)",
+                  (foto["scatto_id"], foto["id"], adesso()))
+    with con_persone["archivio"].lettura() as connessione:
+        chi = persone.nella_foto(connessione, foto["id"])
+    assert [p["persona_id"] for p in chi] == [con_persone["anna"]]
+    assert bruno not in [p["persona_id"] for p in chi]
+
+
 def test_se_la_cartella_non_c_e_piu_usa_i_suoi_volti_nell_archivio(con_persone):
     import shutil
 
