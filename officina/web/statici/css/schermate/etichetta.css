@@ -235,6 +235,10 @@
 #pillole-persone, #pillole-luogo { max-height: 90px; overflow-y: auto; }
 .et-pillola { height: 24px; box-sizing: border-box; border-radius: var(--raggio-pillola); padding: 0 10px; font: inherit; font-size: 12px; display: inline-flex; align-items: center; cursor: pointer; border: 1px solid transparent; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: transparent; color: var(--ink); }
 .et-pillola.et-mio { background: var(--accento); color: var(--su-accento); font-weight: 600; }
+.et-scegli-volto { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; max-width: 100%; }
+.et-faccia { padding: 0; border: 2px solid var(--linea); border-radius: 50%; background: var(--fondo); cursor: pointer; width: 32px; height: 32px; overflow: hidden; flex: none; }
+.et-faccia:hover, .et-faccia:focus-visible { border-color: var(--accento); }
+.et-faccia img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .et-pillola.et-mio:hover { text-decoration: line-through; }
 .et-pillola.et-ia { border: 1.5px solid var(--ink); }
 .et-pillola.et-probabile { font-weight: 600; border-width: 2px; }

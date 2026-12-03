@@ -219,6 +219,29 @@ def metti_a_mano(connessione: sqlite3.Connection, scatto_id: int,
         "VALUES (?, ?, ?)", (scatto_id, persona_id, adesso()))
 
 
+def volti_senza_nome(connessione: sqlite3.Connection, scatto_id: int,
+                     quanti: int = 8) -> list[dict]:
+    return [{"id": riga["id"], "fotogramma": riga["fotogramma"]} for riga in tutti(
+        connessione,
+        "SELECT v.id, v.fotogramma FROM volti AS v "
+        "LEFT JOIN persone AS p ON p.id = v.persona_id "
+        "WHERE v.scatto_id = ? AND (v.persona_id IS NULL OR p.nome IS NULL) "
+        "ORDER BY v.area DESC, v.id LIMIT ?", scatto_id, quanti)]
+
+
+def e_il_suo_volto(connessione: sqlite3.Connection, scatto_id: int, persona_id: int,
+                   volto_id: int) -> None:
+    persona = uno(connessione, "SELECT id FROM persone WHERE id = ? AND nome IS NOT NULL "
+                  "AND stato = 'attiva'", persona_id)
+    if persona is None:
+        raise OperazioneNonPermessa("Quella persona non c'è più o non ha un nome.")
+    if volto_id not in {v["id"] for v in volti_senza_nome(connessione, scatto_id, 10 ** 6)}:
+        raise OperazioneNonPermessa("Quel volto non è più fra quelli senza nome di questo scatto.")
+    connessione.execute("UPDATE volti SET persona_id = ?, deciso_da = 'utente' "
+                        "WHERE id = ? AND scatto_id = ?", (persona_id, volto_id, scatto_id))
+    metti_a_mano(connessione, scatto_id, persona_id)
+
+
 def togli_a_mano(connessione: sqlite3.Connection, scatto_id: int,
                  persona_id: int) -> None:
     connessione.execute(

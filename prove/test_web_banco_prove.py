@@ -43,8 +43,18 @@ def test_il_miglioramento_tiene_la_sfida_e_porta_al_banco(cliente):
     assert 'href="/gara-motori"' not in testo
 
 
-def test_nel_menu_il_banco_prove_sta_sotto_le_impostazioni():
+_CONTI = {"persone": 0, "luoghi": 0, "da_guardare": 0, "senza_etichetta": 0, "da_rivedere": 0}
+
+
+def test_nel_menu_il_banco_prove_sta_sotto_lo_stato(monkeypatch):
     from officina.web.strade import base
 
-    assert base._DOVE_STA["banco-prove"] == "impostazioni"
+    assert base._DOVE_STA["banco-prove"] == "archivio"
+    monkeypatch.setattr(base, "laboratorio_visibile", lambda: True)
+    stanze = next(s for s in base.barra_di_navigazione("stato", 0, _CONTI) if s["chiave"] == "archivio")["stanze"]
+    dove = [st["dove"] for st in stanze]
+    assert dove.index("/banco-prove") == dove.index("/stato") + 1
+    monkeypatch.setattr(base, "laboratorio_visibile", lambda: False)
+    stanze = next(s for s in base.barra_di_navigazione("stato", 0, _CONTI) if s["chiave"] == "archivio")["stanze"]
+    assert "/banco-prove" not in [st["dove"] for st in stanze]
     assert base.torna_a("/banco-prove#misura", "/") == "/banco-prove#misura"

@@ -9,7 +9,7 @@ from officina.volti import gruppi as volti_gruppi
 from officina.modello import posti
 from officina.modello import sagome as sagome_fatte
 from officina.modello import etichette as magazzino
-from officina.modello import (file_media, fotocamere, indizi_persone, nodi, nomi, parti,
+from officina.modello import (file_media, fotocamere, indizi_persone, nodi, nomi, parti, persone,
                               scatti)
 from officina.archivio.database import tutti
 from officina.ritocco import elenco as elenco_ritocchi, tagli
@@ -96,6 +96,7 @@ def stato_dello_scatto(connessione: sqlite3.Connection, bottega, scatto_id: int,
         "confermate": confermate,
         "proposte": elenco_proposte,
         "persone": _chi_c_e(connessione, scatto_id),
+        "volti_senza_nome": persone.volti_senza_nome(connessione, scatto_id),
         "parti": _parti_in_ordine(connessione, bottega, scatto_id, gia),
         "luoghi": posti.di_scatto(connessione, scatto_id),
         "proposta_luogo": (None if posti.di_scatto(connessione, scatto_id)

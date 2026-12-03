@@ -146,7 +146,7 @@ _DOVE_STA = {
     "stato": "archivio",
     "banco": "archivio",
     "impostazioni": "impostazioni",
-    "banco-prove": "impostazioni",
+    "banco-prove": "archivio",
     "telefono": "collegamenti",
     "sincronia": "collegamenti",
     "fuori": "collegamenti",
@@ -229,6 +229,8 @@ def barra_di_navigazione(qui: str, totale_scatti: int, conti: dict) -> list[dict
         stanza("/albero", "Albero dei nodi", "albero", tasto="A"),
         stanza("/stato", "Stato", "stato"),
     ]
+    if laboratorio_visibile():
+        archivio_stanze.append(stanza("/banco-prove", "Banco prove", "sfida"))
     collegamenti = [
         stanza("/fuori", "Dispositivi", "telefono"),
     ]

@@ -655,6 +655,29 @@ function personeDelloScatto() {
     return { conferm: qui.filter((chi) => chi.confermata), dalVolto: qui.filter((chi) => !chi.confermata) };
 }
 
+function sceltaDelVolto(chi) {
+    const volti = (st.pezzo && st.pezzo.volti_senza_nome) || [];
+    if (!volti.length) return "";
+    return `<span class="et-scegli-volto"><span class="minuscolo tenue">Qual è il suo volto?</span>` +
+        volti.map((v) => `<button type="button" class="et-faccia" data-suo-volto="${v.id}" data-chi="${chi.persona_id}" title="È il volto di ${scampa(chi.nome)}"><img src="/volto/${v.id}?lato=96" alt=""></button>`).join("") +
+        `</span>`;
+}
+
+async function suoVolto(voltoId, personaId) {
+    const scattoId = questoScatto();
+    try {
+        const risposta = await salva("/api/persona-volto", { scatto_id: scattoId, persona_id: personaId, volto_id: voltoId });
+        giaPronti.delete(scattoId);
+        if (questoScatto() !== scattoId) return;
+        st.pezzo.persone = risposta.persone;
+        st.pezzo.volti_senza_nome = risposta.volti_senza_nome;
+        prendiLeTre(risposta);
+        disegnaTutto();
+    } catch (errore) {
+        segnala(errore.message);
+    }
+}
+
 function disegnaLeTre() {
     if (!st.pezzo) return;
     const f = fatte();
@@ -669,7 +692,7 @@ function disegnaLeTre() {
     const tre = st.pezzo.tre || {};
     const { conferm, dalVolto } = personeDelloScatto();
     $("pillole-persone").innerHTML =
-        conferm.map((chi) => `<button type="button" class="et-pillola et-mio" data-gente="${chi.persona_id}" data-come="togli" title="Clic per togliere">${scampa(chi.nome)}${chi.volto ? "" : ' <span class="via">· senza volto</span>'}</button>`).join("") +
+        conferm.map((chi) => `<button type="button" class="et-pillola et-mio" data-gente="${chi.persona_id}" data-come="togli" title="Clic per togliere">${scampa(chi.nome)}${chi.volto ? "" : ' <span class="via">· senza volto</span>'}</button>${chi.volto ? "" : sceltaDelVolto(chi)}`).join("") +
         dalVolto.map((chi) => (chi.corpo ? pillolaDalCorpo(chi) : `<button type="button" class="et-pillola et-ia" data-gente="${chi.persona_id}" data-come="metti" title="${chi.perche ? `${scampa(chi.perche)}: clic per confermare` : "Il volto somiglia: clic per confermare"}">${chi.volto ? `<img class="faccina" src="/volto/${chi.volto}?lato=44" alt="">` : ""}${scampa(chi.nome)}?${chi.perche ? ` <span class="via">· ${scampa(chi.perche)}</span>` : ""}</button>`)).join("") +
         `<button type="button" class="et-pillola et-scappa${tre.nessuna_persona ? " et-mio" : ""}" data-nessuna="1" title="Nessuna persona (N)">Nessuna persona</button>` +
         (primaDalCorpo() ? '<span class="et-tasti-corpo"><span><kbd>Invio</kbd> conferma</span><span><kbd>Canc</kbd> scarta</span></span>' : "");
@@ -1487,7 +1510,7 @@ function scampa(testo) {
 let trascinato = false;
 
 document.addEventListener("click", (evento) => {
-    const t = evento.target.closest("[data-nodo],[data-piu],[data-pmio],[data-pia],[data-altre],[data-ris],[data-quadro],[data-persona],[data-togli-persona],[data-parte],[data-gente],[data-nessuna],[data-nonso],[data-corpo],[data-disegna]");
+    const t = evento.target.closest("[data-nodo],[data-piu],[data-pmio],[data-pia],[data-altre],[data-ris],[data-quadro],[data-persona],[data-togli-persona],[data-parte],[data-gente],[data-nessuna],[data-nonso],[data-corpo],[data-disegna],[data-suo-volto]");
     if (!t) return;
     if (trascinato && t.closest("#tela")) return;
     const d = t.dataset;
@@ -1503,6 +1526,7 @@ document.addEventListener("click", (evento) => {
     else if (d.pmio) togli(Number(d.pmio), d.di !== undefined ? Number(d.di) : st.parte);
     else if (d.pia) metti(Number(d.pia), d.di !== undefined ? Number(d.di) : st.parte);
     else if (d.parte !== undefined) cambiaParte(Number(d.parte));
+    else if (d.suoVolto) suoVolto(Number(d.suoVolto), Number(d.chi));
     else if (d.corpo) rispondiCorpo(Number(d.corpo), Number(d.chi), d.risposta);
     else if (d.gente) gente(Number(d.gente), d.come);
     else if (d.nessuna) scappatoia("persone");

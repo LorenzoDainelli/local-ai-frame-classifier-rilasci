@@ -21,37 +21,20 @@ def _riquadro(testo: str) -> list[float] | None:
 def nella_foto(connessione, file_id: int) -> list[dict]:
     righe = tutti(
         connessione,
-        "SELECT v.persona_id, v.riquadro, p.nome, p.stato FROM volti AS v "
-        "LEFT JOIN persone AS p ON p.id = v.persona_id "
+        "SELECT v.persona_id, v.riquadro FROM volti AS v "
+        "JOIN persone AS p ON p.id = v.persona_id "
         "WHERE v.scatto_id = (SELECT scatto_id FROM file_media WHERE id = ?) "
-        "AND v.file_id = ? AND v.fotogramma = 0 ORDER BY v.persona_id, v.id",
-        file_id, file_id)
+        "AND v.file_id = ? AND v.fotogramma = 0 AND p.nome IS NOT NULL "
+        "AND p.stato = 'attiva' ORDER BY v.persona_id, v.id", file_id, file_id)
     trovate: dict[int, dict] = {}
-    senza_nome: list[list[float]] = []
     for riga in righe:
         riquadro = _riquadro(riga["riquadro"])
         if riquadro is None:
-            continue
-        if riga["nome"] is None:
-            if riquadro not in senza_nome:
-                senza_nome.append(riquadro)
-            continue
-        if riga["stato"] != "attiva":
             continue
         persona = trovate.setdefault(riga["persona_id"], {
             "persona_id": riga["persona_id"], "riquadri": [], "riferimenti": []})
         if riquadro not in persona["riquadri"]:
             persona["riquadri"].append(riquadro)
-    a_mano = [riga["persona_id"] for riga in tutti(
-        connessione,
-        "SELECT n.persona_id FROM persone_negli_scatti AS n "
-        "JOIN persone AS p ON p.id = n.persona_id "
-        "WHERE n.scatto_id = (SELECT scatto_id FROM file_media WHERE id = ?) "
-        "AND p.nome IS NOT NULL AND p.stato = 'attiva' ORDER BY n.persona_id",
-        file_id) if riga["persona_id"] not in trovate]
-    if len(senza_nome) == 1 and len(a_mano) == 1:
-        trovate[a_mano[0]] = {"persona_id": a_mano[0], "riquadri": senza_nome,
-                              "riferimenti": []}
     for persona in trovate.values():
         persona["riferimenti"] = riferimenti_di(connessione, persona["persona_id"], file_id)
     return list(trovate.values())

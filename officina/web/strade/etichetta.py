@@ -302,6 +302,18 @@ def api_persona_conferma(scatto_id: int = Form(...), persona_id: int = Form(...)
     return _le_tre(scatto_id)
 
 
+@strada.post("/api/persona-volto")
+def api_persona_volto(scatto_id: int = Form(...), persona_id: int = Form(...),
+                      volto_id: int = Form(...)):
+    with accesso.aperto().scrittura() as connessione:
+        persone.e_il_suo_volto(connessione, scatto_id, persona_id, volto_id)
+        posti_mod.nessuna_persona(connessione, scatto_id, False)
+    with accesso.aperto().lettura() as connessione:
+        chi = etichettatura.chi_c_e(connessione, scatto_id)
+        senza = persone.volti_senza_nome(connessione, scatto_id)
+    return {"persone": chi, "volti_senza_nome": senza, **_le_tre(scatto_id)}
+
+
 @strada.post("/api/corpo-risposta")
 def api_corpo_risposta(corpo_id: int = Form(...), persona_id: int = Form(...),
                        risposta: str = Form("si")):

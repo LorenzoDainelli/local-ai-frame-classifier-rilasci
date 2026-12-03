@@ -150,3 +150,44 @@ def test_ogni_comando_della_riga_in_alto_funziona(navigatore, cliente):
         assert errori == []
     finally:
         pagina.close()
+
+
+def test_l_avviso_del_taglio_non_si_vede_su_uno_scatto_normale(navigatore, cliente):
+    pagina, errori = _apri(navigatore, cliente, {"width": 1280, "height": 720})
+    try:
+        pagina.wait_for_function("() => document.getElementById('dal-taglio').hidden")
+        assert not pagina.is_visible("#dal-taglio")
+        nascosti = pagina.evaluate("""() => [...document.querySelectorAll('[hidden]')]
+            .filter((e) => e.getClientRects().length).map((e) => e.id || e.className)""")
+        assert nascosti == []
+        assert errori == []
+    finally:
+        pagina.close()
+
+
+def test_accanto_a_senza_volto_si_sceglie_la_faccia(navigatore, cliente, archivio_pieno):
+    from officina.archivio.database import adesso, tutti, uno
+    from officina.modello import persone
+
+    c = archivio_pieno.connessione
+    anna = persone.crea(c, "Anna")
+    for riga in tutti(c, "SELECT id FROM scatti"):
+        c.execute("INSERT INTO volti (scatto_id, riquadro, area, nitidezza, sicurezza, modello, "
+                  "versione, trovato_il) VALUES (?, '[0.1,0.1,0.2,0.2]', 0.04, 1.0, 0.9, "
+                  "'volti', '1', ?)", (riga["id"], adesso()))
+        persone.metti_a_mano(c, riga["id"], anna)
+    c.commit()
+    pagina, errori = _apri(navigatore, cliente, {"width": 1280, "height": 720})
+    try:
+        pagina.click("#schede [data-parte='1']")
+        pagina.wait_for_selector(".et-scegli-volto [data-suo-volto]")
+        assert "senza volto" in pagina.inner_text(".et-pillola.et-mio")
+        volto = int(pagina.get_attribute("[data-suo-volto]", "data-suo-volto"))
+        pagina.click("[data-suo-volto]")
+        pagina.wait_for_function("() => !document.querySelector('.et-scegli-volto')")
+        assert "senza volto" not in pagina.inner_text(".et-pillola.et-mio")
+        riga = uno(c, "SELECT persona_id, deciso_da FROM volti WHERE id = ?", volto)
+        assert (riga["persona_id"], riga["deciso_da"]) == (anna, "utente")
+        assert [e for e in errori if "/volto/" not in e and "Failed to load resource" not in e] == []
+    finally:
+        pagina.close()
