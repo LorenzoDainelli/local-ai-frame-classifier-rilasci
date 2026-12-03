@@ -76,7 +76,8 @@ function aggiornamentoAParole(a) {
         return "Questa copia gira dal codice: non si aggiorna da sola.";
     }
     if (a.fase === "scarico") {
-        return a.totale ? `Scarico: ${gb(a.fatti)} di ${gb(a.totale)}.` : "Scarico l'aggiornamento.";
+        const quale = a.trovato ? `la ${nomeDellaVersione(a.trovato.versione)}` : "l'aggiornamento";
+        return a.totale ? `Scarico ${quale}: ${gb(a.fatti)} di ${gb(a.totale)}.` : `Scarico ${quale}.`;
     }
     if (a.fase === "installo") return "Scaricato. Il programma si chiude e si aggiorna.";
     if (a.fase === "pronto_alla_prossima" && a.trovato) {
@@ -87,6 +88,20 @@ function aggiornamentoAParole(a) {
     if (a.in_sospeso) return `In sospeso: la versione ${a.in_sospeso.versione}, che avevi rifiutato.`;
     if (a.canale === "beta") return "Durante la prova si aggiorna da solo.";
     return "Nessun aggiornamento.";
+}
+
+function esitoAParole(a) {
+    const quando = a.cercato_alle ? `Cercato alle ${a.cercato_alle}` : "Cercato adesso";
+    if (a.esito === "irraggiungibile") {
+        return `${quando}: GitHub non risponde a questo computer. Riprovo da solo fra 5 minuti.`;
+    }
+    if (a.esito === "non_firmato") {
+        return `${quando}: c'è una versione nuova, ma non riesco a leggerne la firma, quindi non la installo. Riprovo fra 5 minuti.`;
+    }
+    if (a.esito === "rotto") {
+        return `${quando}: il controllo si è rotto. Riprovo fra 5 minuti.`;
+    }
+    return `${quando}: nessun aggiornamento.`;
 }
 
 function motoriAParole(m) {
@@ -208,11 +223,14 @@ async function cercaAdesso() {
         while (a && a.cerco && Date.now() < fine) {
             await new Promise((pronto) => setTimeout(pronto, 1000));
             a = await api().aggiornamento();
+            if (a && a.fase === "scarico") scrivi("aggiornamento", aggiornamentoAParole(a));
         }
         await riempi();
         mostraLaStriscia(a);
-        if (a && !a.trovato && !a.in_sospeso && a.fase !== "guasto") {
-            scrivi("aggiornamento", `Cercato alle ${a.cercato_alle || "adesso"}: nessun aggiornamento.`);
+        if (a && a.cerco) {
+            scrivi("aggiornamento", "Sto ancora cercando: la risposta arriva qui appena c'è.");
+        } else if (a && !a.trovato && !a.in_sospeso && a.fase !== "guasto") {
+            scrivi("aggiornamento", esitoAParole(a));
         }
     } catch (guasto) {
         scrivi("aggiornamento", "Il programma non risponde adesso: riprova tra poco.");

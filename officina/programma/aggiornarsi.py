@@ -31,16 +31,15 @@ class Aggiornarsi:
         if self.canale == aggiornamenti.SVILUPPO:
             raise ErroreOfficina("Questa copia non cerca aggiornamenti.",
                                  codice="aggiornamento_sviluppo")
-        if self._cercando.acquire(blocking=False):
+        if not self.aggiornamento_stato.get("cerco"):
             self.aggiornamento_stato["cerco"] = True
 
             def cerca() -> None:
                 try:
-                    self._guarda_adesso()
+                    with self._cercando:
+                        self._guarda_adesso()
                 finally:
                     self.aggiornamento_stato["cerco"] = False
-                    self.aggiornamento_stato["cercato_alle"] = time.strftime("%H:%M")
-                    self._cercando.release()
 
             threading.Thread(target=cerca, name="cerca-aggiornamenti", daemon=True).start()
         return self.come_va_l_aggiornamento()
@@ -50,6 +49,10 @@ class Aggiornarsi:
             return
         try:
             trovato = aggiornamenti.cerca()
+            controllo = carta.leggi().get("aggiornamenti_ultimo_controllo")
+            esito = controllo.get("esito") if isinstance(controllo, dict) else None
+            self.aggiornamento_stato.update(cercato_alle=time.strftime("%H:%M"),
+                                            esito=str(esito or ""))
             if trovato is None:
                 return
             if self.canale != aggiornamenti.BETA:
@@ -59,13 +62,24 @@ class Aggiornarsi:
                 return
             pronto = aggiornamenti.pronto_da_installare()
             if pronto is None or pronto[0].versione != trovato.versione:
-                aggiornamenti.scarica(trovato)
+                self.aggiornamento_trovato = trovato
+                self.aggiornamento_stato.update(fase="scarico", fatti=0, totale=trovato.peso,
+                                                guasto="")
+
+                def al_passo(fatti: int, totale: int) -> None:
+                    self.aggiornamento_stato.update(fatti=fatti, totale=totale)
+
+                aggiornamenti.scarica(trovato, al_passo=al_passo)
             self.aggiornamento_trovato = trovato
             self.aggiornamento_stato["fase"] = "pronto_alla_prossima"
         except ErroreOfficina as errore:
             self.aggiornamento_stato.update(fase="guasto", guasto=errore.messaggio)
         except Exception as guasto:
             registro.errore("programma.aggiornamenti_rotti", **registro.dove_si_e_rotto(guasto))
+            self.aggiornamento_stato.update(cercato_alle=time.strftime("%H:%M"), esito="rotto")
+            if self.aggiornamento_stato["fase"] == "scarico":
+                self.aggiornamento_stato.update(
+                    fase="guasto", guasto="Non sono riuscito a scaricare l'aggiornamento: riprovo fra poco.")
 
     def come_va_l_aggiornamento(self) -> dict:
         trovato = self.aggiornamento_trovato

@@ -209,17 +209,26 @@ def cerca(chiedi: Callable[[str], bytes | None] | None = None,
     try:
         dati = json.loads(grezzo.decode("utf-8", "replace"))
     except ValueError:
+        carta.aggiorna(aggiornamenti_ultimo_controllo={"esito": "irraggiungibile"})
         return None
 
     def leggi_testo(indirizzo: str) -> str | None:
         risposta = domanda(indirizzo)
         return risposta.decode("utf-8", "replace") if risposta is not None else None
 
-    trovato = il_piu_nuovo(rilasci_da(dati, leggi_testo),
-                           canale or canale_attuale(), attuale or versione_attuale(),
-                           leggi_testo)
+    canale = canale or canale_attuale()
+    attuale = attuale or versione_attuale()
+    rilasci = rilasci_da(dati, leggi_testo)
+    trovato = il_piu_nuovo(rilasci, canale, attuale, leggi_testo)
+    if trovato:
+        esito = "trovato"
+    elif canale != SVILUPPO and any((canale == BETA or r.finale) and e_piu_nuova(r.versione, attuale)
+                                    for r in rilasci):
+        esito = "non_firmato"
+    else:
+        esito = "niente"
     carta.aggiorna(aggiornamenti_ultimo_controllo={
-        "esito": "trovato" if trovato else "niente",
+        "esito": esito,
         "versione": trovato.versione if trovato else None})
     return trovato
 
