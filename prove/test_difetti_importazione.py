@@ -201,6 +201,8 @@ def test_I_due_clic_sullo_stesso_tasto_non_fanno_due_importazioni(archivio):
     from officina.importazione.motore import InSottofondo
 
     class MotoreLento:
+        fermato = False
+
         def __init__(self):
             self.giri = 0
             self.mio = threading.Lock()

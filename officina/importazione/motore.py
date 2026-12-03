@@ -618,7 +618,7 @@ class InSottofondo:
             self._filo.start()
 
     def _dentro(self) -> None:
-        inizio = time.monotonic()
+        inizio = time.perf_counter()
         try:
             self.motore.esegui()
             if self.dopo is not None and not self.motore.fermato:
@@ -637,7 +637,7 @@ class InSottofondo:
                             **registro.dove_si_e_rotto(errore))
         finally:
             if self.guasto or not self.motore.fermato:
-                avvisi.finito("importazione", time.monotonic() - inizio, self.guasto)
+                avvisi.finito("importazione", time.perf_counter() - inizio, self.guasto)
 
     def ferma(self, aspetta: float = 5.0) -> None:
         self.motore.ferma()

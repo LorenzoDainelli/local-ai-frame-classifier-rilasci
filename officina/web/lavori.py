@@ -209,7 +209,7 @@ class Lavoro:
 
     def _dentro(self, funzione: Callable[[], None], nome: str = "lavoro") -> None:
         preso = False
-        inizio = time.monotonic()
+        inizio = time.perf_counter()
         try:
             if self.scheda:
                 preso = turno.prendi(self, nome)
@@ -230,7 +230,7 @@ class Lavoro:
                 turno.lascia(self)
             self.finito = True
             if self.avvisa:
-                avvisi.finito(self.cosa, time.monotonic() - inizio, self.guasto)
+                avvisi.finito(self.cosa, time.perf_counter() - inizio, self.guasto)
 
     def aspetta_che_finisca(self, secondi: float = ATTESA_DOPO_FERMA) -> bool:
         if self.riflesso is not None:
