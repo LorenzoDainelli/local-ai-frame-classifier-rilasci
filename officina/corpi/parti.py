@@ -244,21 +244,22 @@ def _da_provare(connessione, quanti: int) -> list[int]:
 
 
 def _col_nodo(connessione, nodo_id: int, quanti: int) -> tuple[list[int], list[int]]:
-    from officina.modello import nodi
-
-    ramo = nodi.discendenti(connessione, nodo_id)
-    segnaposto = ",".join("?" * len(ramo))
     con = [riga["scatto_id"] for riga in tutti(
         connessione,
+        "WITH RECURSIVE ramo(id) AS (SELECT id FROM nodi WHERE id = ? UNION ALL "
+        "SELECT n.id FROM nodi n JOIN ramo r ON n.genitore_id = r.id) "
         "SELECT DISTINCT e.scatto_id FROM etichette e JOIN scatti s ON s.id = e.scatto_id "
-        f"WHERE e.stato = 'si' AND e.nodo_id IN ({segnaposto}) AND s.genere != 'video' "
-        "ORDER BY random() LIMIT ?", *ramo, quanti - quanti // 3)]
+        "WHERE e.stato = 'si' AND e.nodo_id IN (SELECT id FROM ramo) "
+        "AND s.genere != 'video' ORDER BY random() LIMIT ?", nodo_id, quanti - quanti // 3)]
     senza = [riga["scatto_id"] for riga in tutti(
         connessione,
+        "WITH RECURSIVE ramo(id) AS (SELECT id FROM nodi WHERE id = ? UNION ALL "
+        "SELECT n.id FROM nodi n JOIN ramo r ON n.genitore_id = r.id) "
         "SELECT DISTINCT c.scatto_id FROM corpi c JOIN scatti s ON s.id = c.scatto_id "
         "WHERE s.genere != 'video' AND NOT EXISTS (SELECT 1 FROM etichette e "
-        f"WHERE e.scatto_id = c.scatto_id AND e.stato = 'si' AND e.nodo_id IN ({segnaposto})) "
-        "ORDER BY random() LIMIT ?", *ramo, quanti - len(con))]
+        "WHERE e.scatto_id = c.scatto_id AND e.stato = 'si' "
+        "AND e.nodo_id IN (SELECT id FROM ramo)) ORDER BY random() LIMIT ?",
+        nodo_id, quanti - len(con))]
     return con, senza
 
 
