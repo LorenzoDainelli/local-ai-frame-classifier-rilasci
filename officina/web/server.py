@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ipaddress
 import sqlite3
+import time
 from html import escape
 from urllib.parse import urlencode
 
@@ -13,8 +14,10 @@ from starlette.exceptions import HTTPException as ErroreDellaStrada
 from officina import VERSIONE, forziere, registro
 from officina.archivio import accesso
 from officina.errori import ErroreOfficina
+from officina.schermo import STRADA as STRADA_AL_PORTATILE
+from officina.schermo import dal_portatile
 from officina.web import blocco, origine
-from officina.web import in_prova, statici_timbrati
+from officina.web import in_prova, statici_timbrati, tempi
 
 from officina.web.strade import (albero, aspetto, banco_prove, base, benvenuto, chiavi,
                                  copia_esterna,
@@ -204,6 +207,17 @@ async def _chi_puo_entrare(richiesta: Request, prosegui):
 async def solo_chi_e_autorizzato(richiesta: Request, prosegui):
     risposta = await _chi_puo_entrare(richiesta, prosegui)
     _con_le_intestazioni_di_sicurezza(richiesta, risposta)
+    return risposta
+
+
+@app.middleware("http")
+async def misura_il_tempo(richiesta: Request, prosegui):
+    partita = time.perf_counter()
+    risposta = await prosegui(richiesta)
+    strada = getattr(richiesta.scope.get("route"), "path", "altro")
+    tempi.segna(richiesta.method, strada, time.perf_counter() - partita, risposta.status_code)
+    if dal_portatile():
+        risposta.headers[STRADA_AL_PORTATILE] = strada
     return risposta
 
 

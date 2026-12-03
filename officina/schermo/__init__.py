@@ -9,6 +9,7 @@ INTESTAZIONE = "x-schermo-sessione"
 CHIUSO = "x-schermo-chiuso"
 AGGIORNA = "x-schermo-aggiorna"
 CAVO = "x-schermo-cavo"
+STRADA = "x-schermo-strada"
 
 _dal_portatile: ContextVar[bool] = ContextVar("dal_portatile", default=False)
 

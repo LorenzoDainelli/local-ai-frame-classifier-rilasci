@@ -125,6 +125,23 @@
         </div>
     </section>
 
+    <section id="tempi">
+        <h2>I tempi delle pagine</h2>
+        <div class="riquadro scheda-righe">
+            <div class="riga">
+                <div class="lato">
+                    <div class="nome">Quanto ci mette il fisso a rispondere</div>
+                    <p class="ds">Premi «Ricomincia», apri tre o quattro scatti dove è lento, poi torna qui e premi «Copia i tempi» e mandameli. Copia solo i nomi delle pagine e i millisecondi: niente foto, nomi o nodi.</p>
+                    <details class="minuscolo"><summary>Cosa copia</summary><pre id="tempi-testo" class="numeri">Premi «Copia i tempi».</pre></details>
+                </div>
+                <div class="in-fila">
+                    <button class="tasto-comando nudo" type="button" id="tempi-azzera">Ricomincia</button>
+                    <button class="tasto-comando" type="button" id="tempi-copia">Copia i tempi</button>
+                </div>
+            </div>
+        </div>
+    </section>
+
     <section id="sfida">
         <h2>La sfida alla cieca</h2>
         <div class="riquadro scheda-righe">
@@ -158,4 +175,5 @@
 {% include "_stato_misura_coda.html" %}
 <script type="module" src="{{ statico('/statici/js/gara_video.js') }}"></script>
 <script type="module" src="{{ statico('/statici/js/prova_veloce.js') }}"></script>
+<script type="module" src="{{ statico('/statici/js/tempi.js') }}"></script>
 {% endblock %}

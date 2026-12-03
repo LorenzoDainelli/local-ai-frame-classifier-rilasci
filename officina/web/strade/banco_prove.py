@@ -5,7 +5,9 @@ from fastapi.responses import HTMLResponse
 
 from officina.archivio import accesso
 from officina.miglioria import centoventi, fluido
+from officina import VERSIONE
 from officina.web import miglioramento as miglioramento_web
+from officina.web import tempi
 from officina.web.strade import base, misura
 
 strada = APIRouter()
@@ -27,3 +29,14 @@ def pagina_banco_prove(richiesta: Request):
         "nomi_120": fluido.NOMI,
         "sfida": miglioramento_web.la_sfida(archivio, pronti),
     })
+
+
+@strada.get("/api/tempi")
+def api_tempi():
+    return {"testo": tempi.resoconto(VERSIONE)}
+
+
+@strada.post("/api/tempi/azzera")
+def api_tempi_azzera():
+    tempi.azzera()
+    return {"fatto": True}

@@ -657,7 +657,7 @@ function personeDelloScatto() {
 
 function sceltaDelVolto(chi) {
     const volti = (st.pezzo && st.pezzo.volti_senza_nome) || [];
-    if (!volti.length) return "";
+    if (!volti.length) return st.pezzo && st.pezzo.perche_nessun_volto ? `<span class="et-scegli-volto minuscolo tenue">${scampa(st.pezzo.perche_nessun_volto)}</span>` : "";
     return `<span class="et-scegli-volto"><span class="minuscolo tenue">Qual è il suo volto?</span>` +
         volti.map((v) => `<button type="button" class="et-faccia" data-suo-volto="${v.id}" data-chi="${chi.persona_id}" title="È il volto di ${scampa(chi.nome)}"><img src="/volto/${v.id}?lato=96" alt=""></button>`).join("") +
         `</span>`;
@@ -671,6 +671,7 @@ async function suoVolto(voltoId, personaId) {
         if (questoScatto() !== scattoId) return;
         st.pezzo.persone = risposta.persone;
         st.pezzo.volti_senza_nome = risposta.volti_senza_nome;
+        st.pezzo.perche_nessun_volto = risposta.perche_nessun_volto;
         prendiLeTre(risposta);
         disegnaTutto();
     } catch (errore) {

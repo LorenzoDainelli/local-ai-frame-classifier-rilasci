@@ -68,3 +68,14 @@ def test_le_scelte_sbagliate_non_toccano_niente(cliente, scena, caso):
         "scatto_id": scena["scatto"], "persona_id": persona, "volto_id": volto})
     assert risposta.status_code >= 400
     assert tutti(scena["c"], "SELECT id, persona_id, deciso_da FROM volti ORDER BY id") == prima
+
+
+def test_senza_volti_da_scegliere_dice_perche(archivio_pieno):
+    c = archivio_pieno.connessione
+    scatti = [r["id"] for r in tutti(c, "SELECT id FROM scatti ORDER BY id LIMIT 3")]
+    assert "non ha ancora cercato" in persone.perche_nessun_volto(c, scatti[0])
+    c.execute("INSERT INTO volti_guardati (scatto_id, modello, versione, guardato_il) "
+              "VALUES (?, 'volti', '1', ?)", (scatti[1], adesso()))
+    assert "non ha trovato volti" in persone.perche_nessun_volto(c, scatti[1])
+    _volto(c, scatti[2], persone.crea(c, "Bruno"))
+    assert "hanno già tutti un nome" in persone.perche_nessun_volto(c, scatti[2])

@@ -9,7 +9,7 @@ import socket
 import ssl
 import threading
 import time
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,7 +18,7 @@ from officina import registro
 from officina.errori import ErroreOfficina
 from officina.programma import NOME, carta, segreti
 from officina.schermo import (AGGIORNA, CAVO, CHIUSO, DOMANDA, INTESTAZIONE, PORTA_TCP,
-                              PORTA_UDP, certificato, patto)
+                              PORTA_UDP, STRADA, certificato, patto)
 from officina.schermo import rete as rete_di_casa
 
 GETTONE = f"{NOME}/portatile"
@@ -422,6 +422,42 @@ class Ponte:
         self._peso_miniature = 0
         self._lucchetto_miniature = threading.Lock()
         self._sentito = 0.0
+        self._nato = time.monotonic()
+        self._lucchetto_conti = threading.Lock()
+        self._conti: dict[str, int] = {}
+        self._attese: dict[str, list] = {}
+        self._fatti: deque = deque(maxlen=40)
+
+    def _conta(self, cosa: str, fatto: str | None = None) -> None:
+        with self._lucchetto_conti:
+            self._conti[cosa] = self._conti.get(cosa, 0) + 1
+            if fatto is not None:
+                self._fatti.append((time.monotonic(), fatto))
+
+    def _segna_l_attesa(self, strada: str, secondi: float) -> None:
+        with self._lucchetto_conti:
+            voce = self._attese.setdefault(strada, [0, 0.0, 0.0])
+            voce[0] += 1
+            voce[1] += secondi
+            voce[2] = max(voce[2], secondi)
+
+    def tempi(self) -> str:
+        adesso = time.monotonic()
+        with self._lucchetto_conti:
+            conti = dict(self._conti)
+            attese = sorted(self._attese.items(), key=lambda v: v[1][1], reverse=True)[:30]
+            fatti = list(self._fatti)
+        fuori = [f"Collegamento col portatile · acceso da {(adesso - self._nato) / 60:.0f} minuti"]
+        fuori += [f"{cosa}: {quante}" for cosa, quante in sorted(conti.items())]
+        fuori.append("")
+        fuori.append("Attesa del fisso vista dal portatile · volte · media ms · la più lenta ms")
+        fuori += [f"{strada} · {n} · {tot / n * 1000:.0f} · {mass * 1000:.0f}"
+                  for strada, (n, tot, mass) in attese]
+        if fatti:
+            fuori.append("")
+            fuori.append("Le ultime cose successe (da quanti secondi fa):")
+            fuori += [f"{adesso - quando:.0f} s fa · {fatto}" for quando, fatto in reversed(fatti)]
+        return "\n".join(fuori)
 
     @property
     def porta_locale(self) -> int:
@@ -470,6 +506,7 @@ class Ponte:
             connessione = self._una_tenuta(adesso)
         self._locale.riusata = connessione is not None
         if connessione is None:
+            self._conta("linee nuove aperte verso il fisso")
             connessione = _connessione(self.fisso.indirizzo, self.fisso.porta,
                                        self.fisso.pem, self.fisso.impronta,
                                        attesa=ATTESA_RICHIESTE)
@@ -614,6 +651,7 @@ class Ponte:
     def _segna_chiuso(self) -> None:
         self._dimentica_le_miniature()
         if not self.chiuso:
+            self._conta("collegamenti chiusi", "collegamento chiuso")
             self.chiuso = True
             self.quando_chiuso()
 
@@ -768,6 +806,9 @@ class Ponte:
         if percorso == "/__schermo/aggiorna":
             self._manda(gestore, PAGINA_AGGIORNA.encode(), "text/html; charset=utf-8")
             return True
+        if percorso == "/__schermo/tempi":
+            self._manda(gestore, json.dumps({"testo": self.tempi()}).encode(), "application/json")
+            return True
         if percorso == "/__schermo/aggiorna/stato":
             dati = self.stato_dell_aggiornamento(subito="subito=1" in domanda)
             self._manda(gestore, json.dumps(dati).encode(), "application/json")
@@ -803,6 +844,7 @@ class Ponte:
         if miniatura:
             tenuta = self._miniatura_tenuta(gestore.path)
             if tenuta is not None:
+                self._conta("miniature date dalla memoria del portatile")
                 self._manda_la_miniatura(gestore, tenuta)
                 return
         lunghezza = int(gestore.headers.get("content-length") or 0)
@@ -818,7 +860,12 @@ class Ponte:
         intestazioni[INTESTAZIONE] = self.sessione
         if corpo is not None:
             intestazioni["content-length"] = str(len(corpo))
+        partita = time.monotonic()
         risposta, raggiunto = self._al_fisso_per(gestore, corpo, intestazioni)
+        if risposta is not None:
+            self._conta("richieste arrivate al fisso")
+            self._segna_l_attesa(f"{gestore.command} {risposta.getheader(STRADA) or 'altro'}",
+                                 time.monotonic() - partita)
         if risposta is None and pagina and not raggiunto and self._ritrova_il_fisso():
             risposta, _ = self._al_fisso_per(gestore, corpo, intestazioni)
         if risposta is not None and risposta.getheader(CAVO):
@@ -838,6 +885,7 @@ class Ponte:
             self.ultima_pagina = gestore.path
         if risposta is None and not pagina:
             registro.avviso("schermo.fisso_non_risponde")
+            self._conta("richieste senza risposta dal fisso", "il fisso non ha risposto")
             self._in_json(gestore, 504, FISSO_ZITTO)
             return
         if risposta is None or (risposta.status == 401 and risposta.getheader(CHIUSO)):
@@ -882,6 +930,9 @@ class Ponte:
             except NoDalFisso:
                 break
             except (OSError, http.client.HTTPException, ssl.SSLError) as guasto:
+                nome = type(guasto).__name__
+                self._conta(f"cadute della linea ({nome})",
+                            f"linea caduta: {nome}, {'riusata' if getattr(self._locale, 'riusata', False) else 'nuova'}")
                 rimando = self._si_puo_rimandare(gestore.command, guasto)
                 self._butta_la_connessione()
                 if not rimando:
@@ -902,6 +953,7 @@ class Ponte:
             self._butta_la_connessione()
             self._svuota_le_tenute()
             registro.evento("schermo.fisso_ritrovato")
+            self._conta("volte che ha ritrovato il fisso", "fisso ritrovato")
             return True
         finally:
             self._lucchetto_ritrova.release()

@@ -1,0 +1,52 @@
+from __future__ import annotations
+
+import threading
+import time
+from collections import deque
+
+LENTA = 1.0
+ULTIME_LENTE = 40
+_lucchetto = threading.Lock()
+_per_strada: dict[str, list] = {}
+_lente: deque = deque(maxlen=ULTIME_LENTE)
+_dal = time.monotonic()
+
+
+def azzera() -> None:
+    global _dal
+    with _lucchetto:
+        _per_strada.clear()
+        _lente.clear()
+        _dal = time.monotonic()
+
+
+def segna(metodo: str, strada: str, secondi: float, stato: int) -> None:
+    chiave = f"{metodo} {strada}"
+    adesso = time.monotonic()
+    with _lucchetto:
+        voce = _per_strada.setdefault(chiave, [0, 0.0, 0.0, 0])
+        voce[0] += 1
+        voce[1] += secondi
+        voce[2] = max(voce[2], secondi)
+        if secondi >= LENTA:
+            voce[3] += 1
+        if secondi >= LENTA / 2:
+            _lente.append((adesso, chiave, secondi, stato))
+
+
+def resoconto(versione: str, quante: int = 30) -> str:
+    adesso = time.monotonic()
+    with _lucchetto:
+        righe = sorted(_per_strada.items(), key=lambda v: v[1][1], reverse=True)[:quante]
+        lente = list(_lente)
+        minuti = (adesso - _dal) / 60
+    fuori = [f"Tempi delle pagine · {versione} · misurati negli ultimi {minuti:.0f} minuti",
+             "richiesta · volte · media ms · la più lenta ms · oltre 1 s"]
+    fuori += [f"{chiave} · {n} · {tot / n * 1000:.0f} · {mass * 1000:.0f} · {oltre}"
+              for chiave, (n, tot, mass, oltre) in righe]
+    if lente:
+        fuori.append("")
+        fuori.append("Le ultime lente (da quanti secondi fa · richiesta · ms · esito):")
+        fuori += [f"{adesso - quando:.0f} s fa · {chiave} · {secondi * 1000:.0f} · {stato}"
+                  for quando, chiave, secondi, stato in reversed(lente)]
+    return "\n".join(fuori)

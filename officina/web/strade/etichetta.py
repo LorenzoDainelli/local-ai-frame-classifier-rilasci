@@ -311,7 +311,9 @@ def api_persona_volto(scatto_id: int = Form(...), persona_id: int = Form(...),
     with accesso.aperto().lettura() as connessione:
         chi = etichettatura.chi_c_e(connessione, scatto_id)
         senza = persone.volti_senza_nome(connessione, scatto_id)
-    return {"persone": chi, "volti_senza_nome": senza, **_le_tre(scatto_id)}
+        perche = persone.perche_nessun_volto(connessione, scatto_id)
+    return {"persone": chi, "volti_senza_nome": senza, "perche_nessun_volto": perche,
+            **_le_tre(scatto_id)}
 
 
 @strada.post("/api/corpo-risposta")

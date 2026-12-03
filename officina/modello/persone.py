@@ -229,6 +229,16 @@ def volti_senza_nome(connessione: sqlite3.Connection, scatto_id: int,
         "ORDER BY v.area DESC, v.id LIMIT ?", scatto_id, quanti)]
 
 
+def perche_nessun_volto(connessione: sqlite3.Connection, scatto_id: int) -> str:
+    if uno(connessione, "SELECT 1 FROM volti WHERE scatto_id = ? LIMIT 1", scatto_id):
+        return "I volti trovati in questo scatto hanno già tutti un nome."
+    if uno(connessione, "SELECT 1 FROM volti_guardati WHERE scatto_id = ? LIMIT 1", scatto_id):
+        return ("Il programma ha cercato e non ha trovato volti in questo scatto: "
+                "succede con volti piccoli, di lato, coperti, mossi o al buio.")
+    return ("Il programma non ha ancora cercato i volti in questo scatto: lo fa il lavoro "
+            "dei volti in Intelligenza artificiale.")
+
+
 def e_il_suo_volto(connessione: sqlite3.Connection, scatto_id: int, persona_id: int,
                    volto_id: int) -> None:
     persona = uno(connessione, "SELECT id FROM persone WHERE id = ? AND nome IS NOT NULL "

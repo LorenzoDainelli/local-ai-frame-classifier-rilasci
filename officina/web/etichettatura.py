@@ -97,6 +97,7 @@ def stato_dello_scatto(connessione: sqlite3.Connection, bottega, scatto_id: int,
         "proposte": elenco_proposte,
         "persone": _chi_c_e(connessione, scatto_id),
         "volti_senza_nome": persone.volti_senza_nome(connessione, scatto_id),
+        "perche_nessun_volto": persone.perche_nessun_volto(connessione, scatto_id),
         "parti": _parti_in_ordine(connessione, bottega, scatto_id, gia),
         "luoghi": posti.di_scatto(connessione, scatto_id),
         "proposta_luogo": (None if posti.di_scatto(connessione, scatto_id)

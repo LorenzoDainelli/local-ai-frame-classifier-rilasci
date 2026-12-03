@@ -227,3 +227,42 @@ def test_la_memoria_delle_miniature_ha_un_tetto(porta, archivio_pieno, monkeypat
         assert list(ponte._miniature) == ["/miniatura/8", "/miniatura/9"]
     finally:
         ponte.ferma()
+
+
+def test_il_ponte_conta_le_attese_per_strada_senza_numeri(porta, archivio_pieno):  # noqa: F811
+    import json
+
+    ponte = _ponte(porta)
+    try:
+        vicino, biscotto = _vicino(ponte)
+        file_id = _una_miniatura(archivio_pieno)
+        for _ in range(2):
+            vicino.request("GET", f"/immagine/{file_id}?lato=400", headers=biscotto)
+            vicino.getresponse().read()
+        vicino.request("GET", "/__schermo/tempi", headers=biscotto)
+        risposta = vicino.getresponse()
+        testo = json.loads(risposta.read())["testo"]
+        assert risposta.status == 200
+        riga = next(r for r in testo.splitlines() if r.startswith("GET /immagine/{file_id} ·"))
+        assert riga.split(" · ")[1] == "2"
+        assert f"/immagine/{file_id}" not in testo
+        assert "richieste arrivate al fisso: 2" in testo
+    finally:
+        ponte.ferma()
+
+
+def test_le_cadute_della_linea_si_contano(porta, archivio_pieno, monkeypatch):  # noqa: F811
+    ponte = _ponte(porta)
+    try:
+        vicino, biscotto = _vicino(ponte)
+        vicino.request("GET", "/statici/css/telaio.css", headers=biscotto)
+        vicino.getresponse().read()
+        connessione = ponte._tenute[-1][0] if ponte._tenute else None
+        if connessione is not None:
+            connessione.sock.close()
+        vicino.request("GET", "/statici/css/telaio.css", headers=biscotto)
+        assert vicino.getresponse().read()
+        testo = ponte.tempi()
+        assert "linee nuove aperte verso il fisso" in testo
+    finally:
+        ponte.ferma()
