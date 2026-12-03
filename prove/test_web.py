@@ -238,9 +238,12 @@ def test_ogni_voce_del_menu_porta_da_qualche_parte(cliente):
             assert f'id="{punto}"' in risposta.text, indirizzo
 
 
-def test_la_barra_ha_quattro_gruppi_e_niente_tendine(cliente):
+def test_la_barra_ha_quattro_gruppi_e_niente_tendine(cliente, monkeypatch):
     import re
 
+    from officina.web.strade import base
+
+    monkeypatch.setattr(base, "laboratorio_visibile", lambda: True)
     pagina = cliente.get("/").text
     dentro = re.search(r'<nav class="nav-a-voci">(.*?)</nav>', pagina, re.S).group(1)
     gruppi = re.findall(r'<p class="nav-gruppo"><a href="[^"]*">([^<]+)</a>', dentro)
@@ -248,7 +251,7 @@ def test_la_barra_ha_quattro_gruppi_e_niente_tendine(cliente):
     voci = re.findall(r'<span class="voce-nome">([^<]+)</span>', dentro)
     assert voci == ["Galleria", "Persone", "Luoghi", "Tempo e mappa", "Aggiungi scatti",
                     "Intelligenza artificiale", "Da sistemare", "Etichetta",
-                    "Miglioramento", "Ritocco", "Albero dei nodi", "Stato", "Dispositivi"], voci
+                    "Miglioramento", "Ritocco", "Albero dei nodi", "Stato", "Banco prove", "Dispositivi"], voci
     assert "<details" not in dentro
 
 
