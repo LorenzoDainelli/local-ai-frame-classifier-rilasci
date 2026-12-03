@@ -38,6 +38,10 @@ SCATTI_A_TURNO = 8
 PICCOLA = 0.02
 BUIA = 0.25
 MOSSA = 60.0
+FOTO_COL_NODO = 150
+FOTO_SENZA_NODO = 150
+MINIMO_FOTO = 20
+GIRI_DELLE_FOTO = 3
 MODELLO = "imparata"
 
 
@@ -82,28 +86,69 @@ def sagome_della_parte(connessione, parte_id: int) -> list[dict]:
     return fuori
 
 
-def firma_di(sagome: list[dict], descrittore: str, versione: str) -> str:
+def firma_di(sagome: list[dict], descrittore: str, versione: str,
+             foto: dict | None = None) -> str:
     impasto = hashlib.sha256(f"{descrittore}|{versione}|{CASELLE}".encode())
     for voce in sagome:
         impasto.update(f"{voce['id']}:{zlib.crc32(voce['maschera'])};".encode())
+    if foto and (foto["si"] or foto["no"]):
+        impasto.update(("si:" + ",".join(map(str, foto["si"]))
+                        + "|no:" + ",".join(map(str, foto["no"]))).encode())
     return impasto.hexdigest()[:32]
 
 
-def da_allenare(connessione, descrittore: str, versione: str) -> list[tuple[int, list, str]]:
+def _in_ordine_fisso(scatti, quanti: int) -> list[int]:
+    return sorted({int(s) for s in scatti}, key=lambda s: ((s * 2654435761) % 2 ** 32, s))[:quanti]
+
+
+def foto_della_parte(connessione, parte_id: int, tranne=()) -> dict:
+    from officina.apprendimento import esempi as esempi_mod
+
+    riga = uno(connessione, "SELECT nodo_id FROM parti_del_corpo WHERE id = ?", parte_id)
+    if riga is None or riga["nodo_id"] is None:
+        return {"si": [], "no": []}
+    ramo = nodi.discendenti(connessione, riga["nodo_id"])
+    segnaposto = ",".join("?" * len(ramo))
+    fuori = {int(s) for s in tranne}
+    buoni = {r["id"] for r in tutti(
+        connessione, "SELECT id FROM scatti WHERE genere != 'video' AND fuori_archivio = 0")}
+    si = [r["scatto_id"] for r in tutti(
+        connessione,
+        f"SELECT DISTINCT scatto_id FROM etichette WHERE stato = 'si' "
+        f"AND nodo_id IN ({segnaposto})", *ramo)]
+    gli_esempi = esempi_mod.di_nodo(connessione, riga["nodo_id"], con_dedotti=False)
+    return {"si": _in_ordine_fisso((s for s in si if s in buoni and s not in fuori),
+                                   FOTO_COL_NODO),
+            "no": _in_ordine_fisso((s for s in gli_esempi.no if s in buoni and s not in fuori),
+                                   FOTO_SENZA_NODO)}
+
+
+def abbastanza_foto(foto: dict) -> bool:
+    return len(foto["si"]) >= MINIMO_FOTO and len(foto["no"]) >= MINIMO_FOTO
+
+
+def da_allenare(connessione, descrittore: str, versione: str
+                ) -> list[tuple[int, list, dict, str]]:
     fuori = []
     for parte in tutti(connessione,
                        "SELECT id FROM parti_del_corpo WHERE nodo_id IS NOT NULL ORDER BY id"):
         sagome = sagome_della_parte(connessione, parte["id"])
         scatti = {voce["scatto_id"] for voce in sagome}
+        foto = foto_della_parte(connessione, parte["id"], tranne=scatti)
         tenuta = uno(connessione, "SELECT firma FROM parti_imparate WHERE parte_id = ?",
                      parte["id"])
-        if len(sagome) < MINIMO_SAGOME or len(scatti) < MINIMO_SCATTI:
+        con_sagome = len(sagome) >= MINIMO_SAGOME and len(scatti) >= MINIMO_SCATTI
+        if not con_sagome and not abbastanza_foto(foto):
             if tenuta is not None:
-                fuori.append((parte["id"], [], ""))
+                fuori.append((parte["id"], [], {"si": [], "no": []}, ""))
             continue
-        firma = firma_di(sagome, descrittore, versione)
+        if not con_sagome:
+            sagome = []
+        if not abbastanza_foto(foto):
+            foto = {"si": [], "no": []}
+        firma = firma_di(sagome, descrittore, versione, foto)
         if tenuta is None or tenuta["firma"] != firma:
-            fuori.append((parte["id"], sagome, firma))
+            fuori.append((parte["id"], sagome, foto, firma))
     return fuori
 
 
@@ -136,17 +181,22 @@ def risposta(copre_sagoma: float, copre_casella: float) -> int | None:
     return None
 
 
-def com_e_fatta(immagine, sagoma: dict) -> dict[str, bool]:
+def luce_e_fermezza(immagine) -> dict[str, bool]:
     numpy = vettori.numpy_o_spiega()
     grigia = numpy.asarray(immagine.convert("L").resize((256, 256)), dtype=numpy.float64)
     luce = float(grigia.mean()) / 255.0
     bordi = (grigia[1:-1, 1:-1] * 4 - grigia[:-2, 1:-1] - grigia[2:, 1:-1]
              - grigia[1:-1, :-2] - grigia[1:-1, 2:])
+    return {"buia": luce < BUIA, "mossa": float(bordi.var()) < MOSSA}
+
+
+def com_e_fatta(immagine, sagoma: dict) -> dict[str, bool]:
+    vista = luce_e_fermezza(immagine)
     pezzo = maschere.apri(sagoma["maschera"])
     area = (float(pezzo.maschera.sum()) / float(pezzo.larghezza * pezzo.altezza)
             if pezzo is not None and pezzo.larghezza and pezzo.altezza else 0.0)
-    return {"piccola": area < PICCOLA, "buia": luce < BUIA,
-            "mossa": float(bordi.var()) < MOSSA, "video": sagoma["fotogramma"] >= 0,
+    return {"piccola": area < PICCOLA, "buia": vista["buia"],
+            "mossa": vista["mossa"], "video": sagoma["fotogramma"] >= 0,
             "persa": bool(sagoma.get("persa"))}
 
 
@@ -174,6 +224,85 @@ def esempio_da(descrittore, carta, immagine, sagoma: dict) -> Esempio | None:
                              dtype=numpy.float32)
     return Esempio(sagoma["id"], sagoma["scatto_id"], impronte, risposte,
                    com_e_fatta(immagine, sagoma))
+
+
+@dataclass
+class Foto:
+    scatto_id: int
+    impronte: object
+    c_e: bool
+    come: dict
+    semi: list = field(default_factory=list)
+
+
+def semi_da(caselle: list[griglia.Casella], riquadri: list) -> list[int]:
+    semi = []
+    for indice, casella in enumerate(caselle):
+        x, y, larga, alta = casella.riquadro
+        for bx, by, bl, ba in riquadri:
+            dentro = (max(0.0, min(x + larga, bx + bl) - max(x, bx))
+                      * max(0.0, min(y + alta, by + ba) - max(y, by)))
+            if dentro >= COPRE_LA_CASELLA * larga * alta or (
+                    bl * ba > 0 and dentro >= COPRE_LA_SAGOMA * bl * ba):
+                semi.append(indice)
+                break
+    return semi
+
+
+def foto_da(descrittore, carta, immagine, scatto_id: int, c_e: bool,
+            riquadri: list) -> Foto:
+    larga, alta = immagine.size
+    caselle = griglia.caselle(larga, alta, CASELLE)
+    ritagli = griglia.ritagli(immagine, carta.lato, CASELLE)
+    numpy = vettori.numpy_o_spiega()
+    impronte = numpy.asarray(descrittore.descrivi([r.immagine for r in ritagli]),
+                             dtype=numpy.float32)
+    return Foto(scatto_id, impronte, c_e, luce_e_fermezza(immagine),
+                semi_da(caselle, riquadri) if c_e else [])
+
+
+def _righe_delle_foto(foto: list[Foto], modello) -> tuple[list, list]:
+    numpy = vettori.numpy_o_spiega()
+    righe, risposte = [], []
+    for una in foto:
+        if not una.c_e:
+            indici = list(range(len(una.impronte)))
+            if len(indici) > NEGATIVE_PER_SAGOMA:
+                passo = len(indici) / NEGATIVE_PER_SAGOMA
+                indici = [indici[int(i * passo)] for i in range(NEGATIVE_PER_SAGOMA)]
+            for indice in indici:
+                righe.append(una.impronte[indice])
+                risposte.append(0)
+        elif modello is not None:
+            righe.append(una.impronte[int(modello.punteggi(una.impronte).argmax())])
+            risposte.append(1)
+        elif una.semi:
+            for indice in una.semi:
+                righe.append(una.impronte[indice])
+                risposte.append(1)
+        else:
+            righe.append(numpy.asarray(una.impronte).mean(axis=0))
+            risposte.append(1)
+    return righe, risposte
+
+
+def _addestra_tutto(esempi: list[Esempio], foto: list[Foto]):
+    numpy = vettori.numpy_o_spiega()
+    righe, risposte = [], []
+    if esempi:
+        tabella, dette = _tabella(esempi)
+        righe.extend(tabella)
+        risposte.extend(dette)
+    modello = None
+    con_foto = any(una.c_e for una in foto)
+    for _giro in range(GIRI_DELLE_FOTO if con_foto else 1):
+        altre, dette = _righe_delle_foto(foto, modello)
+        tutte = righe + altre
+        tutte_dette = risposte + dette
+        if not tutte or not any(tutte_dette) or all(tutte_dette):
+            return None
+        modello = classificatore.addestra(numpy.asarray(tutte), tutte_dette)
+    return modello
 
 
 def _tabella(esempi: list[Esempio]):
@@ -224,21 +353,50 @@ def soglia_da(no_punteggi: list[float]) -> float:
     return round(min(SOGLIA_MASSIMA, max(SOGLIA_MINIMA, valore)), 4)
 
 
-def allena(esempi: list[Esempio]) -> tuple[classificatore.Modello, dict] | None:
+def misura_le_foto(modello: classificatore.Modello, prova: list[Foto]) -> list[tuple]:
+    return [(una, float(modello.punteggi(una.impronte).max())) for una in prova]
+
+
+def gruppi_delle_foto(misurate: list[tuple], soglia: float) -> dict:
+    gruppi = {"foto_col_nodo": [0, 0], "foto_difficili": [0, 0], "foto_senza": [0, 0]}
+    for una, massimo in misurate:
+        if una.c_e:
+            nomi = ("foto_col_nodo",) + (("foto_difficili",) if any(una.come.values()) else ())
+            giusta = massimo >= soglia
+        else:
+            nomi = ("foto_senza",)
+            giusta = massimo < soglia
+        for nome in nomi:
+            gruppi[nome][0] += int(giusta)
+            gruppi[nome][1] += 1
+    return {k: {"giuste": v[0], "su": v[1]} for k, v in gruppi.items() if v[1]}
+
+
+def allena(esempi: list[Esempio], foto: list[Foto] | None = None
+           ) -> tuple[classificatore.Modello, dict] | None:
+    foto = foto or []
     allenamento = [e for e in esempi if not alla_prova(e.scatto_id)]
     prova = [e for e in esempi if alla_prova(e.scatto_id)]
-    misurata = None
-    if prova and allenamento:
-        tabella, risposte = _tabella(allenamento)
-        if any(risposte) and not all(risposte):
-            misurata = misura(classificatore.addestra(tabella, risposte), prova)
-    tabella, risposte = _tabella(esempi)
-    if not any(risposte) or all(risposte):
+    foto_allenamento = [f for f in foto if not alla_prova(f.scatto_id)]
+    foto_prova = [f for f in foto if alla_prova(f.scatto_id)]
+    misurata, foto_misurate = None, []
+    if (prova or foto_prova) and (allenamento or foto_allenamento):
+        provato = _addestra_tutto(allenamento, foto_allenamento)
+        if provato is not None:
+            misurata = misura(provato, prova) if prova else {"gruppi": {}, "no": []}
+            foto_misurate = misura_le_foto(provato, foto_prova)
+    modello = _addestra_tutto(esempi, foto)
+    if modello is None:
         return None
-    modello = classificatore.addestra(tabella, risposte)
-    resoconto = {"soglia": soglia_da(misurata["no"] if misurata else []),
-                 "gruppi": misurata["gruppi"] if misurata else {},
-                 "sagome": len(esempi), "alla_prova": len(prova)}
+    no = (misurata["no"] if misurata else []) + [
+        massimo for una, massimo in foto_misurate if not una.c_e]
+    soglia = soglia_da(no)
+    gruppi = dict(misurata["gruppi"]) if misurata else {}
+    gruppi.update(gruppi_delle_foto(foto_misurate, soglia))
+    resoconto = {"soglia": soglia, "gruppi": gruppi,
+                 "sagome": len(esempi), "alla_prova": len(prova),
+                 "foto_si": sum(1 for f in foto if f.c_e),
+                 "foto_no": sum(1 for f in foto if not f.c_e)}
     return modello, resoconto
 
 
@@ -471,10 +629,10 @@ class Passata:
     def _allena_tutte(self) -> None:
         with self.archivio.lettura() as connessione:
             lavori = da_allenare(connessione, self.carta.nome, self.carta.versione)
-        for parte_id, sagome, firma in lavori:
+        for parte_id, sagome, foto, firma in lavori:
             if self.fermata:
                 return
-            if not sagome:
+            if not sagome and not foto["si"]:
                 with self.archivio.scrittura() as connessione:
                     dimentica_il_modello(connessione, parte_id)
                 continue
@@ -492,7 +650,15 @@ class Passata:
                     esempio = None
                 if esempio is not None:
                     esempi.append(esempio)
-            fatto = allena(esempi) if len(esempi) >= MINIMO_SAGOME else None
+            if len(esempi) < MINIMO_SAGOME:
+                esempi = []
+            le_foto = self._le_foto(parte_id, foto)
+            if le_foto is None:
+                return
+            if not abbastanza_foto({"si": [f for f in le_foto if f.c_e],
+                                    "no": [f for f in le_foto if not f.c_e]}):
+                le_foto = []
+            fatto = allena(esempi, le_foto) if esempi or le_foto else None
             with self.archivio.scrittura() as connessione:
                 if elenco.una(connessione, parte_id) is None:
                     continue
@@ -503,6 +669,33 @@ class Passata:
                 salva_il_modello(connessione, parte_id, self.carta.nome, self.carta.versione,
                                  modello, resoconto, firma)
             self.avanzamento.allenate += 1
+
+    def _le_foto(self, parte_id: int, foto: dict) -> list[Foto] | None:
+        from officina.corpi.parti import quadri_di
+
+        fuori = []
+        for c_e, scatti in ((True, foto["si"]), (False, foto["no"])):
+            for scatto_id in scatti:
+                if self.fermata:
+                    return None
+                riquadri = []
+                if c_e:
+                    with self.archivio.lettura() as connessione:
+                        riquadri = [json.loads(r["riquadro"]) for r in tutti(
+                            connessione,
+                            "SELECT riquadro FROM parti_trovate WHERE parte_id = ? "
+                            "AND scatto_id = ? AND fotogramma = 0 AND come = 'parola'",
+                            parte_id, scatto_id)]
+                try:
+                    _file_id, quadri = quadri_di(self.archivio, scatto_id)
+                    for _numero, immagine in quadri:
+                        fuori.append(foto_da(self._descrittore, self.carta, immagine,
+                                             scatto_id, c_e, riquadri))
+                        break
+                except Exception as errore:          # noqa: BLE001
+                    registro.avviso("imparate.foto_saltata",
+                                    motivo=registro.Parola(type(errore).__name__))
+        return fuori
 
     def _guarda_tutti(self, al_passo) -> None:
         from officina.corpi.parti import quadri_di
@@ -616,7 +809,10 @@ def misure_delle_parti(connessione) -> dict[int, dict]:
 PERSE_DA_AVVISARE = 3
 GRUPPI_DA_MOSTRARE = (("tutte", "in tutto"), ("difficili", "sui difficili"),
                       ("piccola", "piccole"), ("buia", "al buio"), ("mossa", "mosse o sfocate"),
-                      ("video", "nei video"), ("persa", "che la parola non trova"))
+                      ("video", "nei video"), ("persa", "che la parola non trova"),
+                      ("foto_col_nodo", "trovata nelle foto col nodo"),
+                      ("foto_difficili", "nelle foto col nodo difficili"),
+                      ("foto_senza", "nessun falso allarme nelle foto senza"))
 
 
 def stato_delle_parti(connessione) -> list[dict]:
@@ -629,6 +825,9 @@ def stato_delle_parti(connessione) -> list[dict]:
                        "SELECT id, nome, parola, nodo_id FROM parti_del_corpo "
                        "ORDER BY nome COLLATE NOCASE, id"):
         sagome = sagome_della_parte(connessione, parte["id"]) if parte["nodo_id"] else []
+        foto = (foto_della_parte(connessione, parte["id"],
+                                 tranne={v["scatto_id"] for v in sagome})
+                if parte["nodo_id"] else {"si": [], "no": []})
         misura = misure.get(parte["id"])
         gruppi = []
         for chiave, nome in GRUPPI_DA_MOSTRARE:
@@ -645,6 +844,10 @@ def stato_delle_parti(connessione) -> list[dict]:
             "con_nodo": parte["nodo_id"] is not None,
             "sagome": len(sagome),
             "mancano": max(0, MINIMO_SAGOME - len(sagome)),
+            "foto_si": len(foto["si"]), "foto_no": len(foto["no"]),
+            "mancano_foto": max(0, MINIMO_FOTO - len(foto["si"])),
+            "mancano_foto_no": max(0, MINIMO_FOTO - len(foto["no"])),
+            "imparata_da_foto": int((misura or {}).get("foto_si", 0)),
             "imparata": misura is not None,
             "gruppi": gruppi,
             "trovate": int(trovate["q"] or 0),

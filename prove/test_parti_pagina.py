@@ -70,6 +70,20 @@ def test_la_prova_risponde_con_le_foto_e_non_salva_niente(cliente, monkeypatch):
     assert _elenco() == []
 
 
+def test_la_prova_passa_il_nodo_scelto(cliente, monkeypatch):
+    from officina.corpi import parti as lavoro
+
+    visti = []
+    monkeypatch.setattr(lavoro, "cosa_manca", lambda casa: None)
+    monkeypatch.setattr(lavoro, "prova", lambda archivio, parola, nodo_id=None: (
+        visti.append(nodo_id), [])[1])
+    cliente.post("/intelligenza/parti/prova", data={"parola": "hand", "nodo": "7"},
+                 headers={"accept": "application/json"})
+    cliente.post("/intelligenza/parti/prova", data={"parola": "hand"},
+                 headers={"accept": "application/json"})
+    assert visti == [7, None]
+
+
 def test_dall_intelligenza_si_arriva_alle_parti(cliente):
     assert 'href="/intelligenza/parti"' in cliente.get("/intelligenza").text
 

@@ -87,6 +87,8 @@ li.pm-sistemato [data-pm-via-detto] { font-weight: 600; }
 .pdc-foto { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
 .pdc-quadro { position: relative; line-height: 0; }
 .pdc-quadro img { width: 100%; height: auto; border-radius: var(--raggio-controllo); }
+.pdc-col-nodo img { outline: 3px solid var(--accento); outline-offset: 2px; }
+.pdc-senza-nodo img { outline: 3px dashed color-mix(in srgb, currentColor 40%, transparent); outline-offset: 2px; }
 .pdc-segno { position: absolute; border: 2px solid var(--accento); border-radius: 3px; box-shadow: 0 0 0 1px rgb(0 0 0 / .6); pointer-events: none; }
 @media (max-width: 1180px) {
     .pdc-punti { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -763,6 +763,12 @@ def _minimo_delle_imparate() -> int:
     return imparate.MINIMO_SAGOME
 
 
+def _minimo_delle_foto() -> int:
+    from officina.corpi import imparate
+
+    return imparate.MINIMO_FOTO
+
+
 def _stato_delle_imparate(connessione) -> list[dict]:
     from officina.corpi import imparate
 
@@ -797,6 +803,7 @@ def pagina_delle_parti(richiesta: Request):
         "elenco": elenco, "mancano": mancano, "con_persone": con_persone,
         "nodi": nodi_da_scegliere, "imparate": imparate,
         "imparate_minimo": _minimo_delle_imparate(),
+        "imparate_minimo_foto": _minimo_delle_foto(),
         "manca_il_modello": lavoro.cosa_manca(archivio.dove.modelli),
         "al_massimo": parti.QUANTE_AL_MASSIMO,
         "al_lavoro": comune.lavoro_ia.sta_lavorando or comune.lavoro_corpi.sta_lavorando,
@@ -816,7 +823,7 @@ def aggiungi_una_parte(nome: str = Form(""), parola: str = Form(""),
 
 
 @strada.post("/intelligenza/parti/prova")
-def prova_una_parola(parola: str = Form("")):
+def prova_una_parola(parola: str = Form(""), nodo: str = Form("")):
     from officina.corpi import parti as lavoro
 
     archivio = accesso.aperto()
@@ -829,7 +836,10 @@ def prova_una_parola(parola: str = Form("")):
     if not _una_prova_alla_volta.acquire(blocking=False):
         raise ErroreOfficina("Sto già facendo una prova: aspetta che finisca.")
     try:
-        foto = lavoro.prova(archivio, parola)
+        if nodo.isdecimal():
+            foto = lavoro.prova(archivio, parola, nodo_id=int(nodo))
+        else:
+            foto = lavoro.prova(archivio, parola)
     finally:
         _una_prova_alla_volta.release()
     return JSONResponse({"foto": foto})

@@ -275,3 +275,110 @@ def test_la_carta_delle_parti_imparate_sta_bene_nel_browser(archivio_misurabile)
             assert len(alti) == 1
             assert not errori
             browser.close()
+
+
+def test_i_semi_sono_le_caselle_dove_la_parola_ha_trovato_la_parte():
+    caselle = griglia.caselle(800, 800, 8)
+    semi = imparate.semi_da(caselle, [[0.5, 0.5, 0.125, 0.125]])
+    assert semi
+    assert all(abs(caselle[i].riquadro[0] - 0.5) < 0.2 and abs(caselle[i].riquadro[1] - 0.5) < 0.2
+               for i in semi)
+    assert imparate.semi_da(caselle, []) == []
+
+
+def _foto_finte(quante: int, c_e: bool, primo: int, generatore) -> list:
+    fuori = []
+    for numero in range(quante):
+        impronte = generatore.normal(0.0, 1.0, size=(16, 8)).astype(numpy.float32)
+        if c_e:
+            impronte[int(generatore.integers(0, 16)), 0] += 6.0
+        buia = numero % 3 == 0
+        fuori.append(imparate.Foto(primo + numero, impronte, c_e,
+                                   {"buia": buia, "mossa": False}))
+    return fuori
+
+
+def test_dalle_sole_foto_col_nodo_impara_dove_sta_la_parte_e_lo_misura_alla_cieca():
+    generatore = numpy.random.default_rng(7)
+    si = _foto_finte(60, True, 1, generatore)
+    no = _foto_finte(60, False, 1001, generatore)
+    modello, resoconto = imparate.allena([], si + no)
+    gruppi = resoconto["gruppi"]
+    assert gruppi["foto_col_nodo"]["su"] == sum(1 for f in si if imparate.alla_prova(f.scatto_id))
+    assert gruppi["foto_senza"]["su"] == sum(1 for f in no if imparate.alla_prova(f.scatto_id))
+    assert gruppi["foto_col_nodo"]["giuste"] >= 0.8 * gruppi["foto_col_nodo"]["su"]
+    assert gruppi["foto_senza"]["giuste"] >= 0.8 * gruppi["foto_senza"]["su"]
+    assert gruppi["foto_difficili"]["su"] > 0
+    assert resoconto["foto_si"] == 60 and resoconto["foto_no"] == 60
+    prova = _foto_finte(1, True, 5000, numpy.random.default_rng(3))[0]
+    cella = int(numpy.argmax(prova.impronte[:, 0]))
+    assert int(modello.punteggi(prova.impronte).argmax()) == cella
+
+
+def test_senza_foto_no_non_impara_dalle_foto():
+    generatore = numpy.random.default_rng(1)
+    assert imparate.allena([], _foto_finte(30, True, 1, generatore)) is None
+
+
+def test_le_foto_della_parte_usano_il_nodo_e_i_no_detti(archivio_misurabile, monkeypatch):
+    from officina.modello import nodi
+
+    archivio = archivio_misurabile
+    with archivio.scrittura() as connessione:
+        foto = [r["id"] for r in tutti(connessione, "SELECT id FROM scatti WHERE genere = 'foto' "
+                                       "AND fuori_archivio = 0 ORDER BY id")]
+        nodo = nodi.crea(connessione, "Nodo della parte", None)
+        sotto = nodi.crea(connessione, "Sotto la parte", nodo)
+        parte_id = elenco.aggiungi(connessione, "Pezzo", "thing")
+        elenco.scegli_il_nodo(connessione, parte_id, nodo)
+        for scatto_id, stato, dove in ((foto[0], "si", nodo), (foto[1], "si", sotto),
+                                       (foto[2], "no", nodo)):
+            connessione.execute(
+                "INSERT INTO etichette (scatto_id, nodo_id, stato, origine, creata_il) "
+                "VALUES (?, ?, ?, 'utente', '2024-01-01T00:00:00Z')", (scatto_id, dove, stato))
+    with archivio.lettura() as connessione:
+        trovate = imparate.foto_della_parte(connessione, parte_id)
+        assert sorted(trovate["si"]) == sorted(foto[:2])
+        assert trovate["no"] == [foto[2]]
+        assert imparate.foto_della_parte(connessione, parte_id, tranne=[foto[0]])["si"] \
+            == [foto[1]]
+        carta = scheda("disegnato")
+        assert all(p != parte_id for p, *_ in imparate.da_allenare(connessione, carta.nome,
+                                                                    carta.versione))
+    monkeypatch.setattr(imparate, "MINIMO_FOTO", 1)
+    with archivio.lettura() as connessione:
+        lavori = {p: foto_usate for p, _s, foto_usate, _f in imparate.da_allenare(
+            connessione, carta.nome, carta.versione)}
+        assert lavori[parte_id] == trovate
+
+
+def test_la_passata_impara_anche_solo_dalle_foto_col_nodo(archivio_misurabile, monkeypatch):
+    from officina.modello import nodi
+
+    _segna_disegnato(monkeypatch)
+    monkeypatch.setattr(imparate, "MINIMO_FOTO", 2)
+    archivio = archivio_misurabile
+    with archivio.scrittura() as connessione:
+        foto = [r["scatto_id"] for r in tutti(
+            connessione, "SELECT DISTINCT f.scatto_id FROM file_media f JOIN scatti s "
+            "ON s.id = f.scatto_id WHERE f.genere = 'immagine' AND s.genere != 'video' "
+            "AND s.fuori_archivio = 0 ORDER BY f.scatto_id")]
+        assert len(foto) >= 6
+        nodo = nodi.crea(connessione, "Nodo della parte", None)
+        parte_id = elenco.aggiungi(connessione, "Pezzo", "thing")
+        elenco.scegli_il_nodo(connessione, parte_id, nodo)
+        for numero, scatto_id in enumerate(foto[:6]):
+            connessione.execute(
+                "INSERT INTO etichette (scatto_id, nodo_id, stato, origine, creata_il) "
+                "VALUES (?, ?, ?, 'utente', '2024-01-01T00:00:00Z')",
+                (scatto_id, nodo, "si" if numero % 2 else "no"))
+    imparate.Passata(archivio, sceglitore=SamFinto("sul_punto")).esegui()
+    with archivio.lettura() as connessione:
+        tenuta = uno(connessione, "SELECT * FROM parti_imparate WHERE parte_id = ?", parte_id)
+        assert tenuta is not None
+        resoconto = json.loads(tenuta["misura"])
+        assert resoconto["foto_si"] == 3 and resoconto["foto_no"] == 3
+        assert resoconto["sagome"] == 0
+        carta = scheda("disegnato")
+        assert all(p != parte_id for p, *_ in imparate.da_allenare(connessione, carta.nome,
+                                                                    carta.versione))

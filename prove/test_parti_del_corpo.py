@@ -325,6 +325,31 @@ def test_la_prova_mostra_cosa_trova_senza_salvare_niente(archivio_pieno):
         lavoro.prova(archivio_pieno, "mano è", cercatore=cercatore)
 
 
+def test_la_prova_col_nodo_usa_le_foto_di_quel_nodo_e_alcune_senza(archivio_pieno):
+    from officina.corpi import parti as lavoro
+    from officina.modello import nodi
+
+    with archivio_pieno.scrittura() as connessione:
+        tutte = [riga[0] for riga in connessione.execute(
+            "SELECT id FROM scatti WHERE genere = 'foto' ORDER BY id")]
+        sopra = nodi.crea(connessione, "Sopra", None)
+        sotto = nodi.crea(connessione, "Sotto", sopra)
+        col_nodo = tutte[:3]
+        for scatto_id, nodo in zip(col_nodo, (sopra, sotto, sotto), strict=True):
+            connessione.execute(
+                "INSERT INTO etichette (scatto_id, nodo_id, stato, origine, creata_il) "
+                "VALUES (?, ?, 'si', 'utente', '2024-01-01T00:00:00Z')", (scatto_id, nodo))
+        for scatto_id in tutte[3:]:
+            _due_persone(connessione, scatto_id)
+    esito = lavoro.prova(archivio_pieno, "hand", quanti=6, cercatore=_Cercatore(),
+                         nodo_id=sopra)
+    con = sorted(voce["scatto_id"] for voce in esito if voce["col_nodo"])
+    senza = [voce["scatto_id"] for voce in esito if not voce["col_nodo"]]
+    assert con == sorted(col_nodo)
+    assert senza and not set(senza) & set(col_nodo)
+    assert len(esito) <= 6
+
+
 def test_la_galleria_si_filtra_per_parte(archivio):
     from officina.modello import scatti
     from officina.web import vista

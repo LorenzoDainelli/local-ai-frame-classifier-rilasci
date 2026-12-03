@@ -66,9 +66,11 @@
             <span class="ia-icona">{{ icona('persona', 20) }}</span>
             <div class="pdc-carta-dice">
                 <h2>Imparate dalle tue sagome</h2>
-                <p class="piccolo tenue">Con almeno {{ imparate_minimo }} sagome di una parte, il programma impara a cercarla da solo.{% call spiega("Come funziona") %}
+                <p class="piccolo tenue">Il programma impara a cercare una parte da solo con almeno {{ imparate_minimo }} sagome, oppure con almeno {{ imparate_minimo_foto }} foto col suo nodo e {{ imparate_minimo_foto }} che non lo hanno.{% call spiega("Come funziona") %}
                     <p>Funziona anche se la parola in inglese non trova la parte.</p>
-                    <p>Il voto è fatto su tue sagome che il modello non ha mai visto.</p>
+                    <p>Le sagome gli dicono dove sta la parte; le foto col nodo gli dicono solo che c'è, e il punto lo cerca lui.</p>
+                    <p>Le foto «senza» sono quelle dove hai detto no a quel nodo o hai scelto un nodo che lo esclude.</p>
+                    <p>Il voto è fatto su sagome e foto che il modello non ha mai visto.</p>
                 {% endcall %}</p>
             </div>
         </div>
@@ -78,9 +80,8 @@
                 <div class="pdc-imparata-t">
                     <strong>{{ parte.nome }}</strong>
                     {% if not parte.con_nodo %}<span class="piccolo tenue">scegli un nodo per poter disegnare le sagome</span>
-                    {% elif parte.imparata %}<span class="bollino bene numeri">imparata da {{ parte.sagome|numero }} sagome</span>
-                    {% elif parte.sagome %}<span class="bollino numeri">{{ parte.sagome|numero }} sagome · ne mancano {{ parte.mancano|numero }}</span>
-                    {% else %}<span class="piccolo tenue">nessuna sagoma</span>{% endif %}
+                    {% elif parte.imparata %}<span class="bollino bene numeri">imparata da {{ parte.sagome|numero }} sagome{% if parte.imparata_da_foto %} e {{ parte.imparata_da_foto|numero }} foto col nodo{% endif %}</span>
+                    {% else %}<span class="bollino numeri">{{ parte.sagome|numero }} sagome (ne mancano {{ parte.mancano|numero }}) · {{ parte.foto_si|numero }} foto col nodo e {{ parte.foto_no|numero }} senza{% if parte.mancano_foto or parte.mancano_foto_no %} (ne mancano {{ parte.mancano_foto|numero }} e {{ parte.mancano_foto_no|numero }}){% endif %}</span>{% endif %}
                     {% if parte.trovate %}<a class="tasto-comando nudo piccolo" href="/?parte={{ parte.id }}">{{ icona('occhio', 14) }} trovata in {{ parte.trovate|numero }}</a>{% endif %}
                     {% if parte.da_controllare %}<span class="bollino attenzione numeri">{{ parte.da_controllare|numero }} da controllare</span>{% endif %}
                 </div>
@@ -180,7 +181,16 @@
                 }
                 foto.appendChild(quadro);
             }
-            if (!voci.length) detto.textContent = "Non ci sono ancora foto con persone trovate: prima fai cercare i corpi.";
+            const conNodo = voci.filter((voce) => voce.col_nodo === true);
+            const senzaNodo = voci.filter((voce) => voce.col_nodo === false);
+            const viste = (gruppo) => gruppo.filter((voce) => voce.trovate.length).length;
+            for (const [i, voce] of voci.entries()) {
+                if (voce.col_nodo !== undefined) foto.children[i].classList.add(voce.col_nodo ? "pdc-col-nodo" : "pdc-senza-nodo");
+            }
+            if (conNodo.length || senzaNodo.length) {
+                if (!conNodo.length) detto.textContent = "Nessuna foto ha ancora questo nodo: etichettane qualcuna e riprova.";
+                else detto.textContent = "Foto con il nodo (bordo pieno): trovata in " + viste(conNodo) + " su " + conNodo.length + ". Foto senza il nodo (bordo tratteggiato): trovata in " + viste(senzaNodo) + " su " + senzaNodo.length + ", e qui dovrebbe essere zero.";
+            } else if (!voci.length) detto.textContent = "Non ci sono ancora foto con persone trovate: prima fai cercare i corpi.";
             else if (!trovate) detto.textContent = "In queste " + voci.length + " foto «" + parola + "» non è stata trovata. Prova un'altra parola.";
             else detto.textContent = "Trovata " + trovate + " volte in " + voci.length + " foto. I riquadri sono dove l'ha vista.";
         }
@@ -209,6 +219,8 @@
                 try {
                     const dati = new FormData();
                     dati.append("parola", parola);
+                    const nodo = tasto.closest("form").querySelector("[name=nodo]");
+                    if (nodo && nodo.value) dati.append("nodo", nodo.value);
                     const risposta = await fetch("/intelligenza/parti/prova", {
                         method: "POST", body: dati, headers: {"Accept": "application/json"}});
                     const esito = await risposta.json();

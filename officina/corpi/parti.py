@@ -243,10 +243,35 @@ def _da_provare(connessione, quanti: int) -> list[int]:
     return scelti
 
 
-def prova(archivio, parola: str, quanti: int = 12, cercatore=None) -> list[dict]:
+def _col_nodo(connessione, nodo_id: int, quanti: int) -> tuple[list[int], list[int]]:
+    from officina.modello import nodi
+
+    ramo = nodi.discendenti(connessione, nodo_id)
+    segnaposto = ",".join("?" * len(ramo))
+    con = [riga["scatto_id"] for riga in tutti(
+        connessione,
+        "SELECT DISTINCT e.scatto_id FROM etichette e JOIN scatti s ON s.id = e.scatto_id "
+        f"WHERE e.stato = 'si' AND e.nodo_id IN ({segnaposto}) AND s.genere != 'video' "
+        "ORDER BY random() LIMIT ?", *ramo, quanti - quanti // 3)]
+    senza = [riga["scatto_id"] for riga in tutti(
+        connessione,
+        "SELECT DISTINCT c.scatto_id FROM corpi c JOIN scatti s ON s.id = c.scatto_id "
+        "WHERE s.genere != 'video' AND NOT EXISTS (SELECT 1 FROM etichette e "
+        f"WHERE e.scatto_id = c.scatto_id AND e.stato = 'si' AND e.nodo_id IN ({segnaposto})) "
+        "ORDER BY random() LIMIT ?", *ramo, quanti - len(con))]
+    return con, senza
+
+
+def prova(archivio, parola: str, quanti: int = 12, cercatore=None,
+          nodo_id: int | None = None) -> list[dict]:
     _nome, parola = elenco.controlla("prova", parola)
+    col_nodo: set[int] | None = None
     with archivio.lettura() as connessione:
-        scatti = _da_provare(connessione, quanti)
+        if nodo_id is None:
+            scatti = _da_provare(connessione, quanti)
+        else:
+            con, senza = _col_nodo(connessione, nodo_id, quanti)
+            scatti, col_nodo = con + senza, set(con)
     mio = cercatore is None
     cercatore = cercatore if cercatore is not None else apri_il_cercatore(
         archivio.dove.modelli)
@@ -257,9 +282,12 @@ def prova(archivio, parola: str, quanti: int = 12, cercatore=None) -> list[dict]
                 file_id, quadri = quadri_di(archivio, scatto_id)
                 for _numero, immagine in quadri:
                     esito = cercatore.cerca(immagine, [parola])
-                    fuori.append({"scatto_id": scatto_id, "file_id": file_id, "trovate": [
+                    voce = {"scatto_id": scatto_id, "file_id": file_id, "trovate": [
                         {"riquadro": list(riquadro), "sicurezza": round(sicurezza, 3)}
-                        for riquadro, sicurezza in esito.get(parola, [])]})
+                        for riquadro, sicurezza in esito.get(parola, [])]}
+                    if col_nodo is not None:
+                        voce["col_nodo"] = scatto_id in col_nodo
+                    fuori.append(voce)
                     break
             except ErroreOfficina:
                 continue
