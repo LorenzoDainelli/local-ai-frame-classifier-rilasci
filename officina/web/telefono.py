@@ -396,7 +396,7 @@ def conto(archivio, telefono_id: int) -> dict:
 class InCorso:
 
     def __init__(self) -> None:
-        self.lavoro = lavori.Lavoro("il travaso")
+        self.lavoro = lavori.Lavoro("il travaso", avvisa=True)
         self.travaso: costruzione.Travaso | None = None
         self.telefono_id: int | None = None
         self.nome = ""

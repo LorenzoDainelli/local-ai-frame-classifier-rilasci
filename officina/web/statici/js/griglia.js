@@ -75,6 +75,7 @@ export class Griglia {
             || opzioni.altezzaRiga || 150;
         this.mosaico = opzioni.mosaico !== false;
         this.indirizzo = opzioni.indirizzo || "/api/griglia";
+        this.coda = opzioni.coda || "";
         this.scatti = [];
         this.selezione = new Set();
         this.caricate = new Set();
@@ -240,7 +241,7 @@ export class Griglia {
 
         const apri = document.createElement("a");
         apri.className = "apri";
-        apri.href = `/scatto/${scatto.id}`;
+        apri.href = `/scatto/${scatto.id}${this.coda}`;
         apri.setAttribute("aria-label", this._comeSiChiama(scatto));
         apri.append(figura);
         zona.append(apri);
@@ -336,7 +337,7 @@ export class Griglia {
                 });
             } else if (!evento.target.closest("a.apri")) {
 
-                window.location.href = `/scatto/${scatto.id}`;
+                window.location.href = `/scatto/${scatto.id}${this.coda}`;
             }
         });
 

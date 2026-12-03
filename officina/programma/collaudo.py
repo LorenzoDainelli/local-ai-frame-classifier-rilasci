@@ -367,6 +367,12 @@ def _finestra(entro: float) -> dict:
                                     "!document.getElementById('programma').hidden")
                                 break
                             time.sleep(0.3)
+                        visto["impostazioni_della_finestra"] = programma.impostazioni_della_finestra()
+                        if sys.platform == "win32":
+                            visto["pagina_nostra"] = _non_risponde(principale)
+                            visto["windows"] = [programma.avanzamento(40), programma.avanzamento(-1),
+                                                programma.avanzamento(None),
+                                                programma.avvisa("Collaudo", "Ha finito.")]
                         break
                 time.sleep(0.3)
             visto["carta"] = sorted(carta.leggi())
@@ -387,7 +393,34 @@ def _finestra(entro: float) -> dict:
         raise AssertionError(f"Ctrl+F e indietro non sono accesi: {visto}")
     if not visto.get("seconda_pagina"):
         raise AssertionError(f"dopo la prima pagina non se ne apre un'altra: {visto}")
+    if sys.platform == "win32":
+        attese = {"tasti": True, "zoom": False, "menu": False, "strumenti": False,
+                  "barra": False, "pagina_di_edge": False}
+        if visto.get("impostazioni_della_finestra") != attese:
+            raise AssertionError(f"la finestra fa ancora il browser: {visto}")
+        if visto.get("pagina_nostra") is not True:
+            raise AssertionError(f"senza risposta si vede la pagina di Edge: {visto}")
+        if visto.get("windows") != [True, True, True, True]:
+            raise AssertionError(f"barra o avvisi di Windows non vanno: {visto}")
     return visto
+
+
+def _non_risponde(principale, entro: float = 30.0) -> bool:
+    import socket
+
+    from officina.programma import finestre
+
+    with socket.socket() as presa:
+        presa.bind(("127.0.0.1", 0))
+        porta = presa.getsockname()[1]
+    principale.load_url(f"http://127.0.0.1:{porta}/")
+    scade = time.monotonic() + entro
+    while time.monotonic() < scade:
+        testo = principale.evaluate_js("document.body ? document.body.innerText : ''") or ""
+        if finestre.NON_RISPONDE in testo:
+            return True
+        time.sleep(0.3)
+    return False
 
 
 PAROLA_DI_PROVA = "una password di collaudo"

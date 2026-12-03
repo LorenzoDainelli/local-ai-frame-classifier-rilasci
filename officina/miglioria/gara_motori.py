@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Callable
 
 from officina.errori import ErroreOfficina
+from officina.miglioria import gara_motori_resoconto as rs
 from officina.miglioria import gara_motori_stanza as gs
 from officina.miglioria import stampa
 
@@ -20,6 +21,8 @@ FATTE = "fatte"
 VISTE = "viste"
 STATO = "stato.json"
 VOTO = "voto.json"
+DIARIO = "diario.json"
+QUANTE_VOCI = 60
 INTERA = "intera"
 VOLTO = "volto"
 DOMANDE = (INTERA, VOLTO)
@@ -57,7 +60,7 @@ class GaraMotori(stampa.Stampa):
                          lancia, turno, pronta or self._motori_pronti, sosta)
         from officina.web.lavori import Lavoro
 
-        self.lavoro = Lavoro(COSA, scheda=True)
+        self.lavoro = Lavoro(COSA, scheda=True, avvisa=True)
 
     def _motori_pronti(self) -> bool:
         from officina.miglioria import lucidflux_pesi, preparazione
@@ -316,7 +319,29 @@ class GaraMotori(stampa.Stampa):
                                                 key=lambda c: (-c[1], c[0]))
                                 for domanda in DOMANDE} if finita else None}
 
+    def _annota(self, cosa: str, **campi) -> None:
+        voce = {"ora": time.strftime("%d/%m %H:%M"), "cosa": cosa,
+                **{chiave: valore for chiave, valore in campi.items() if valore is not None}}
+        with self._serratura:
+            diario = gs.leggi_json(self.cartella / DIARIO, [])
+            diario = [*diario, voce][-QUANTE_VOCI:]
+            self.cartella.mkdir(parents=True, exist_ok=True)
+            stampa._scrivi_json(self.cartella / DIARIO, diario)
+
     def _corri(self, sosta) -> None:
+        from officina import registro
+
+        try:
+            self._corri_dentro(sosta)
+        except stampa.Fermata:
+            self._annota("fermata")
+            raise
+        except Exception as errore:
+            self._annota("guasto", codice=getattr(errore, "codice", None),
+                         passi=registro.passi_del_guasto(errore))
+            raise
+
+    def _corri_dentro(self, sosta) -> None:
         stato = self._stato()
         foto = []
         for uno in stato["foto"]:
@@ -325,6 +350,7 @@ class GaraMotori(stampa.Stampa):
             cartella = self.cartella_di(uno)
             cartella.mkdir(parents=True, exist_ok=True)
             (cartella / gs.GUASTI).unlink(missing_ok=True)
+            (cartella / gs.PASSI).unlink(missing_ok=True)
             foto.append({"id": uno["id"], "cartella": str(cartella),
                          "originale": str(self.cartella / ORIGINALI / uno["file"]),
                          "larghezza": uno["arrivo"][0], "altezza": uno["arrivo"][1],
@@ -332,6 +358,8 @@ class GaraMotori(stampa.Stampa):
         if not foto:
             self.lavoro.di("niente da fare: aggiungi delle foto")
             return
+        intensita = int(self.archivio.impostazione("intensita_scheda") or 100)
+        self._annota("partita", foto=len(foto), intensita=intensita)
         self._scarica_i_mancanti()
         self.lavoro.di("metto in pausa gli altri lavori dell'IA")
         sosta.subito()
@@ -339,7 +367,7 @@ class GaraMotori(stampa.Stampa):
         from officina.miglioria.lavoro import a_parole, percorsi_della_stanza
 
         base = {"foto": foto,
-                "intensita": int(self.archivio.impostazione("intensita_scheda") or 100),
+                "intensita": intensita,
                 "opzioni": {"cartella_modelli": str(self.archivio.dove.modelli)},
                 "percorsi": percorsi_della_stanza()}
         partito = time.monotonic()
@@ -350,18 +378,107 @@ class GaraMotori(stampa.Stampa):
         for numero, (giro, detto) in enumerate(zip(GIRI, detti, strict=True)):
             self.lavoro.fase(f"giro{numero}")
             self.lavoro.di(detto)
+            inizio = time.monotonic()
             esito = self._lancia({**base, **giro}, self._al_passo)
+            self._annota("giro", numero=numero + 1,
+                         minuti=round((time.monotonic() - inizio) / 60, 1),
+                         **{chiave: esito[chiave] for chiave in ("guasto", "tipo", "dove", "riga", "passi")
+                            if chiave in esito})
             if self._fermati.is_set():
                 raise stampa.Fermata()
             if "guasto" in esito:
                 spiegato = str(esito.get("spiegazione") or "") or a_parole(str(esito["guasto"]))
                 self.lavoro.di(f"questo giro si è fermato: {spiegato or esito['guasto']}")
         ore = (time.monotonic() - partito) / 3600
+        self._annota("finita", ore=round(ore, 2))
         self.lavoro.di(f"finito in {ore:.1f} ore: ora puoi votare")
 
     def _al_passo(self, fatti: int, totale: int) -> None:
         if not self._fermati.is_set():
             self.lavoro.a_che_punto_a_pezzi(fatti, totale)
+
+    def _motori_in_casa(self) -> dict:
+        from officina.miglioria import (
+            kandinsky_pesi,
+            lucidflux_pesi,
+            preparazione,
+            seedvr2,
+        )
+
+        modelli = Path(self.archivio.dove.modelli)
+        prove = {"SeedVR2 7B": lambda: preparazione.e_pronto(modelli),
+                 "SeedVR2 3B": lambda: seedvr2.e_in_casa_3b(modelli),
+                 "LucidFlux": lambda: lucidflux_pesi.e_in_casa(modelli),
+                 "Kandinsky": lambda: kandinsky_pesi.e_in_casa(modelli)}
+        esiti = {}
+        for nome, prova in prove.items():
+            try:
+                esiti[nome] = bool(prova())
+            except (OSError, ValueError, ImportError, ErroreOfficina) as errore:
+                esiti[nome] = type(errore).__name__
+        return esiti
+
+    def _programma(self) -> tuple[object, object]:
+        try:
+            from officina.programma import aggiornamenti
+
+            versione = (aggiornamenti.versione_attuale(), aggiornamenti.canale_attuale())
+        except (OSError, ValueError, ImportError):
+            versione = None
+        try:
+            from officina.programma import librerie
+
+            nome = librerie.nome_della_scheda_scritta()
+        except (OSError, ValueError, ImportError):
+            nome = None
+        return versione, nome
+
+    def resoconto(self) -> str:
+        versione, nome = self._programma()
+        lavoro = self.lavoro.come_va()
+        righe = ["Gara dei motori · dettagli tecnici",
+                 ("(niente nomi di foto, di persone o di cartelle: "
+                  "solo numeri e pezzi del programma)"),
+                 "Versione: " + (f"{rs.versione(versione[0])} · {rs.parola(versione[1])}"
+                                 if versione else "-"),
+                 f"Scheda: {rs.scheda(nome)}",
+                 f"Intensità della scheda: {rs.parola(self.archivio.impostazione('intensita_scheda'))}",
+                 "Motori: " + " · ".join(f"{chiave} {rs.parola(valore)}"
+                                         for chiave, valore in self._motori_in_casa().items()),
+                 f"Pronta: {rs.parola(bool(self._pronta()))}",
+                 (f"Al lavoro: {rs.parola(bool(lavoro.get('sta_lavorando')))}"
+                  f" · a che punto {rs.parola(lavoro.get('tutto'))}"
+                  f" · fermata per un guasto {rs.parola(bool(lavoro.get('guasto')))}")]
+        voto = self.a_che_punto()
+        righe.append(f"Voto: {rs.parola(voto['domande'])} domande, {rs.parola(voto['votate'])} votate")
+        for posto, uno in enumerate(self._stato()["foto"], start=1):
+            righe.extend(self._resoconto_di(posto, uno))
+        diario = gs.leggi_json(self.cartella / DIARIO, [])
+        righe.append("Diario:" if diario else "Diario: vuoto")
+        for voce in diario:
+            righe.extend(rs.voce(voce))
+        return "\n".join(righe)
+
+    def _resoconto_di(self, posto: int, uno: dict) -> list[str]:
+        pagina = self._per_la_pagina(uno)
+        persone = [p for p in uno.get("persone") or [] if isinstance(p, dict)]
+        fatte, da_fare = pagina["fatte"], pagina["da_fare"]
+        testa = " · ".join([
+            (f"Foto {posto}: {rs.misura([uno.get('larghezza'), uno.get('altezza')])}"
+             f" → {rs.misura(uno.get('arrivo'))}"),
+            f"tetto {rs.parola(uno.get('tetto'))}",
+            f"nell'archivio {rs.parola(pagina['nell_archivio'])}",
+            f"persone {len(persone)} (con riferimenti {sum(1 for p in persone if p.get('riferimenti'))})",
+            f"senza volto {rs.parola(pagina['senza_volto'])}",
+            f"intera {fatte[INTERA]}/{da_fare[INTERA]}",
+            f"volti {fatte[VOLTO]}/{da_fare[VOLTO]}"])
+        righe = [testa]
+        guasti = gs.leggi_json(self.cartella_di(uno) / gs.GUASTI, {})
+        passi = gs.leggi_json(self.cartella_di(uno) / gs.PASSI, {})
+        for chi in sorted(guasti):
+            righe.append(f"  non riuscito {rs.parola(chi)}: {rs.parola(guasti[chi])}")
+            righe.extend(rs.passi(passi.get(chi), "    "))
+        return righe
 
     def parti(self) -> bool:
         if self.lavoro.sta_lavorando:

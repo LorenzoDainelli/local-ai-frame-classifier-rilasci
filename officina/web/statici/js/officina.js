@@ -113,9 +113,73 @@ function prendiDalServer(scattoId) {
 function preparaVicini() {
     const dove = st.pezzo && st.pezzo.vicini;
     if (!dove) return;
-    [dove.dopo, dove.prima].forEach((id) => {
-        if (id !== null && id !== undefined) prendiDalServer(id).catch(() => {});
+    const vicini = [dove.dopo, dove.prima].filter((id) => id !== null && id !== undefined);
+    vicini.forEach((id) => {
+        prendiDalServer(id).then(preparaIlMedia).catch(() => {});
     });
+}
+
+const VIDEO_TENUTI = 3;
+const videoPronti = new Map();
+
+function copertinaDi(pezzo, fotogramma) {
+    const fermo = (pezzo.striscia || []).find((q) => q.numero === fotogramma);
+    return {
+        fermo,
+        indirizzo: `/fotogramma/${pezzo.scatto.principale}?numero=${fotogramma}&istante=${fermo ? fermo.istante : 0}&lato=1600`,
+    };
+}
+
+function indirizzoFoto(scatto) {
+    return `/immagine/${scatto.principale}?lato=1600` + (ritoccate.has(scatto.principale) ? `&ritocco=${ritoccate.get(scatto.principale)}` : "");
+}
+
+function tieniIlVideo(video) {
+    const chiave = video.getAttribute("src");
+    if (!chiave) return;
+    video.pause();
+    if (videoPronti.has(chiave) && videoPronti.get(chiave) !== video) lasciaIlVideo(videoPronti.get(chiave));
+    videoPronti.delete(chiave);
+    videoPronti.set(chiave, video);
+    while (videoPronti.size > VIDEO_TENUTI) {
+        const [vecchia, vecchio] = videoPronti.entries().next().value;
+        videoPronti.delete(vecchia);
+        lasciaIlVideo(vecchio);
+    }
+}
+
+function lasciaIlVideo(video) {
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+}
+
+function prendiIlVideo(indirizzo) {
+    const video = videoPronti.get(indirizzo);
+    if (!video) return null;
+    videoPronti.delete(indirizzo);
+    if (video.error) {
+        lasciaIlVideo(video);
+        return null;
+    }
+    return video;
+}
+
+function preparaIlMedia(pezzo) {
+    const scatto = pezzo && pezzo.scatto;
+    if (!scatto || scatto.principale === null || questoScatto() === scatto.id) return;
+    if (scatto.genere === "video") {
+        const indirizzo = `/originale/${scatto.principale}`;
+        fetch(copertinaDi(pezzo, 0).indirizzo, { priority: "low" }).then((risposta) => risposta.blob()).catch(() => {});
+        if (videoPronti.has(indirizzo)) return;
+        const video = document.createElement("video");
+        video.muted = video.playsInline = true;
+        video.preload = "auto";
+        video.src = indirizzo;
+        tieniIlVideo(video);
+        return;
+    }
+    fetch(indirizzoFoto(scatto), { priority: "low" }).then((risposta) => risposta.blob()).catch(() => {});
 }
 
 function dimenticaGliAltri() {
@@ -436,7 +500,7 @@ function partiTrovate(tutte = false) {
                     : "Parte trovata nella foto: clic per mettere l'etichetta";
                 return `<button type="button" class="et-pillola et-ia${probabile ? " et-probabile" : ""}" data-pia="${voce.nodo_id}" data-di="0" data-zone="${indice}" title="${titolo}">${scampa(voce.nome)} ${dove}</button>`;
             }).join("") + (resto > 0
-                ? `<button type="button" class="et-pillola altre" data-altre="1" data-zone="${indice}" title="Gli altri nodi di questa parte">+${resto}</button>`
+                ? `<button type="button" class="et-pillola altre" data-altre="1" data-quante="${resto}" data-zone="${indice}" title="Gli altri nodi di questa parte">+${resto}</button>`
                 : "");
         }
         return `<span class="et-pillola et-zona" data-zone="${indice}" title="Parte trovata nella foto: passa sopra per vedere dove">${scampa(parte.nome.toLowerCase())}${quante}</span>`;
@@ -546,6 +610,12 @@ function disegnaPillole() {
     } else {
         dove.innerHTML = elencoPillole();
         const tutte = [...dove.children];
+        const gruppi = [];
+        tutte.forEach((el) => {
+            if (el.classList.contains("et-sg-tasto") && gruppi.length) gruppi[gruppi.length - 1].push(el);
+            else gruppi.push([el]);
+        });
+        const quanteIn = (gruppo) => gruppo[0].dataset.altre ? Number(gruppo[0].dataset.quante || 0) : 1;
         const fuori = () => tutte.some((el) => el.style.display !== "none" && el.offsetTop + el.offsetHeight > dove.clientHeight + 1);
         if (fuori()) {
             const altre = document.createElement("button");
@@ -554,11 +624,11 @@ function disegnaPillole() {
             altre.dataset.altre = "1";
             dove.appendChild(altre);
             let nascoste = 0;
-            for (let j = tutte.length - 1; j >= 0; j -= 1) {
+            for (let j = gruppi.length - 1; j >= 0; j -= 1) {
                 altre.textContent = `+${nascoste} altre`;
                 if (nascoste && altre.offsetTop + altre.offsetHeight <= dove.clientHeight + 1) break;
-                tutte[j].style.display = "none";
-                nascoste += 1;
+                gruppi[j].forEach((el) => { el.style.display = "none"; });
+                nascoste += quanteIn(gruppi[j]);
                 altre.textContent = `+${nascoste} altre`;
             }
         }
@@ -801,6 +871,8 @@ function disegnaFoto(verso = 0) {
     st.zoom = { k: 1, x: 0, y: 0 };
     scorre.getAnimations().forEach((animazione) => animazione.cancel());
     scorre.className = "et-scorre" + (verso === 2 ? " entra-sotto" : verso > 0 ? " entra-d" : verso < 0 ? " entra-s" : "");
+    const uscente = $("media");
+    if (uscente && uscente.tagName === "VIDEO") tieniIlVideo(uscente);
     scorre.innerHTML = "";
 
     const ritocchi = scatto.ritocchi || 0;
@@ -825,11 +897,12 @@ function disegnaFoto(verso = 0) {
     quadro.id = "quadro";
     let media;
     if (scatto.genere === "video") {
-        const fermo = (pezzo.striscia || []).find((q) => q.numero === st.fotogramma);
-        const copertina = `/fotogramma/${scatto.principale}?numero=${st.fotogramma}&istante=${fermo ? fermo.istante : 0}&lato=1600`;
-        media = document.createElement("video");
+        const { fermo, indirizzo: copertina } = copertinaDi(pezzo, st.fotogramma);
+        const filmato = `/originale/${scatto.principale}`;
+        const pronto = prendiIlVideo(filmato);
+        media = pronto || document.createElement("video");
         media.muted = media.autoplay = media.loop = media.playsInline = media.controls = true;
-        media.preload = "metadata";
+        media.preload = pronto ? "auto" : "metadata";
         media.poster = copertina;
         media.addEventListener("error", () => {
             const immagine = document.createElement("img");
@@ -838,11 +911,13 @@ function disegnaFoto(verso = 0) {
             immagine.id = "media";
             media.replaceWith(immagine);
         }, { once: true });
-        media.src = `/originale/${scatto.principale}`;
+        if (!pronto) media.src = filmato;
         if (fermo && fermo.istante) media.currentTime = fermo.istante / 1000;
+        else if (pronto && media.currentTime) media.currentTime = 0;
+        if (pronto) media.play().catch(() => {});
     } else {
         media = document.createElement("img");
-        media.src = `/immagine/${scatto.principale}?lato=1600` + (ritoccate.has(scatto.principale) ? `&ritocco=${ritoccate.get(scatto.principale)}` : "");
+        media.src = indirizzoFoto(scatto);
         media.alt = "";
         media.draggable = false;
         if (scatto.movimento !== null) {

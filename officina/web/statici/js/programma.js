@@ -95,7 +95,7 @@ function motoriAParole(m) {
         return "C'è una versione nuova dei motori: si prepara la prossima volta che apri il programma.";
     }
     if (m.mancano.length && m.vecchio) {
-        return `Quello che hai (torch ${m.vecchio}) è troppo vecchio per aprire i pesi in sicurezza: va scaricato quello nuovo, ${m.quanto}.`;
+        return `Il motore dell'intelligenza che hai è troppo vecchio per aprire i modelli in sicurezza: va scaricato quello nuovo, ${m.quanto}.`;
     }
     if (m.mancano.length) {
         return `Non ci sono ancora: senza, il programma lavora senza i modelli grandi. Da scaricare: ${m.quanto}.`;

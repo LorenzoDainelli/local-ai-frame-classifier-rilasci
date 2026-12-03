@@ -158,7 +158,7 @@ class GaraPelle(gara120.Gara120):
         super().__init__(archivio, cartella or Path(archivio.dove.modelli) / CARTELLA,
                          lancia=lancia, turno=turno)
         self.risultati = self.cartella / RISULTATI
-        self.lavoro = Lavoro(COSA)
+        self.lavoro = Lavoro(COSA, avvisa=True)
         self._rete_ritratti = rete
         self._da_hf = da_hf
         self._cosa = ""

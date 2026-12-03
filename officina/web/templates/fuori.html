@@ -101,8 +101,8 @@
 {% if in_corso.cavo %}<div class="avviso {{ '' if in_corso.cavo_completo else 'forte' }}">{{ in_corso.cavo }}</div>{% endif %}
 {% endif %}
 <details class="fu-dettagli" id="dettagli-travaso" {{ 'hidden' if not in_corso.dettagli_per_claude }}>
-    <summary>Dettagli per Claude</summary>
-    <p class="piccolo attenuato">Solo dati tecnici del collegamento: niente nomi di file, foto, rami, persone o luoghi. Se la copia si è interrotta, copiali e incollali a Claude.</p>
+    <summary>Dettagli tecnici</summary>
+    <p class="piccolo attenuato">Solo dati tecnici del collegamento: niente nomi di file, foto, rami, persone o luoghi. Se la copia si è interrotta, copiali e mandameli.</p>
     <pre class="righe-lavoro" id="dettagli-travaso-testo">{{ in_corso.dettagli_per_claude }}</pre>
     <button class="tasto-comando piccolo" type="button" id="dettagli-travaso-copia">Copia</button>
 </details>
@@ -320,7 +320,7 @@
 
 {% macro le_misure() %}
 {% if misure and misure.quante %}
-<p class="piccolo attenuato">Come sono andati gli ultimi video aperti sul Visore: solo numeri, niente nomi né foto. Copiali e incollali a Claude.</p>
+<p class="piccolo attenuato">Come sono andati gli ultimi video aperti sul Visore: solo numeri, niente nomi né foto. Copiali e mandameli se qualcosa non va.</p>
 <pre class="fu-misure minuscolo numeri" id="fu-misure-testo">{{ misure.testo }}</pre>
 <button class="tasto-comando piccolo" type="button" id="fu-misure-copia">Copia</button>
 {% else %}

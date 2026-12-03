@@ -53,7 +53,7 @@ class Gara120:
         self._api = api
         self._prepara = prepara or self._prepara_i_motori
         self._ha_vinto = ha_vinto or self._rifai_a_120
-        self.lavoro = Lavoro(COSA)
+        self.lavoro = Lavoro(COSA, avvisa=True)
         self._fermati = threading.Event()
         self._processo: subprocess.Popen | None = None
 

@@ -29,6 +29,7 @@
         <button class="tasto-comando primario" id="gm-avvia" type="button">Parti</button>
         <button class="tasto-comando" id="gm-ferma" type="button">Ferma</button>
         <button class="tasto-comando" id="gm-svuota" type="button">Svuota</button>
+        <button class="tasto-comando" id="gm-copia" type="button">Copia i dettagli tecnici</button>
         <span class="gm-sicuro" id="gm-sicuro" hidden>
             <span>Cancello tutte le foto, le versioni fatte e i voti?</span>
             <button class="tasto-comando piccolo" id="gm-svuota-si" type="button">Sì, svuota</button>
@@ -38,6 +39,11 @@
     <p class="gm-messaggio" id="gm-messaggio" role="alert" hidden></p>
     <p class="gm-nota" id="gm-adesso"></p>
     <div class="gm-barra"><div id="gm-barra-dentro"></div></div>
+    <details class="gm-claude">
+        <summary>Cosa copia «Copia i dettagli tecnici»</summary>
+        <p class="gm-nota">Solo numeri, codici e pezzi del programma dove si è rotto: niente nomi di foto, di persone o di cartelle.</p>
+        <pre class="gm-resoconto" id="gm-resoconto"></pre>
+    </details>
 
     <section id="gm-elenco" class="gm-elenco"></section>
 
@@ -86,41 +92,43 @@
 
 <style>
 .gm-pagina { display: flex; flex-direction: column; gap: 14px; }
-.gm-carica { border: 2px dashed var(--bordo, #888); border-radius: 10px; padding: 18px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.gm-carica.sopra { background: color-mix(in srgb, var(--accento, #4a8) 15%, transparent); }
+.gm-carica { border: 2px dashed var(--linea-forte); border-radius: 10px; padding: 18px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.gm-carica.sopra { background: color-mix(in srgb, var(--accento) 15%, transparent); }
 .gm-comandi { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-.gm-sicuro { display: inline-flex; gap: 8px; align-items: center; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, #d08a00 22%, transparent); }
+.gm-sicuro { display: inline-flex; gap: 8px; align-items: center; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--attenzione) 22%, transparent); }
 .gm-nota { opacity: .75; font-size: .92em; }
-.gm-messaggio, .gm-manca { padding: 10px 14px; border-radius: 8px; font-weight: 600; background: color-mix(in srgb, #d08a00 22%, transparent); }
+.gm-claude summary { cursor: pointer; opacity: .8; }
+.gm-resoconto { white-space: pre-wrap; font-size: .85em; max-height: 320px; overflow: auto; padding: 8px; border-radius: 6px; background: color-mix(in srgb, currentColor 6%, transparent); }
+.gm-messaggio, .gm-manca { padding: 10px 14px; border-radius: 8px; font-weight: 600; background: color-mix(in srgb, var(--attenzione) 22%, transparent); }
 .gm-barra { height: 6px; border-radius: 3px; background: color-mix(in srgb, currentColor 12%, transparent); overflow: hidden; }
-.gm-barra > div { height: 100%; width: 0; background: var(--accento, #4a8); transition: width .4s; }
+.gm-barra > div { height: 100%; width: 0; background: var(--accento); transition: width .4s; }
 .gm-elenco { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
 .gm-tessera { border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
-.gm-tessera img { width: 100%; aspect-ratio: 3 / 2; object-fit: contain; background: #111; border-radius: 4px; }
+.gm-tessera img { width: 100%; aspect-ratio: 3 / 2; object-fit: contain; background: var(--pozzo); border-radius: 4px; }
 .gm-tessera .gm-riga { display: flex; justify-content: space-between; gap: 6px; align-items: center; font-size: .88em; }
 .gm-tessera button { align-self: flex-start; }
-.gm-avviso { color: #d08a00; font-size: .88em; }
-.gm-ok { color: #2f9d5a; font-weight: 600; }
+.gm-avviso { color: var(--attenzione); font-size: .88em; }
+.gm-ok { color: var(--bene); font-weight: 600; }
 .gm-voto, .gm-classifiche { border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); padding-top: 12px; display: flex; flex-direction: column; gap: 10px; }
 .gm-voto h2, .gm-voto h3, .gm-classifiche h2, .gm-classifiche h3 { margin: 0; }
 .gm-voto-testa { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .gm-originale { display: flex; gap: 12px; align-items: flex-start; padding: 8px; border: 2px dashed color-mix(in srgb, currentColor 30%, transparent); border-radius: 8px; width: fit-content; }
 .gm-originale-scritta { font-weight: 700; }
-.gm-originale img { width: 260px; height: auto; background: #111; border-radius: 4px; cursor: zoom-in; }
+.gm-originale img { width: 260px; height: auto; background: var(--pozzo); border-radius: 4px; cursor: zoom-in; }
 .gm-lettere { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
 .gm-lettere.volti { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .gm-lettera { border: 3px solid transparent; border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 6px; background: color-mix(in srgb, currentColor 5%, transparent); }
-.gm-lettera.scelta { border-color: #2f9d5a; }
-.gm-lettera img { width: 100%; height: auto; background: #111; border-radius: 4px; cursor: zoom-in; }
+.gm-lettera.scelta { border-color: var(--bene); }
+.gm-lettera img { width: 100%; height: auto; background: var(--pozzo); border-radius: 4px; cursor: zoom-in; }
 .gm-lettera .gm-riga { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .gm-lettera strong { font-size: 1.3em; }
 .gm-colonne { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 .gm-colonne li { padding: 2px 0; }
-.gm-guarda { position: fixed; inset: 0; z-index: 50; background: #0d0d0f; color: #eee; display: flex; flex-direction: column; padding: 10px; gap: 8px; }
+.gm-guarda { position: fixed; inset: 0; z-index: 50; background: var(--palco); color: var(--su-foto); display: flex; flex-direction: column; padding: 10px; gap: 8px; }
 .gm-guarda-testa { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .gm-guarda-lettera { font-size: 1.4em; min-width: 7em; text-align: center; }
 .gm-guarda[hidden], .gm-messaggio[hidden], .gm-manca[hidden], .gm-sicuro[hidden], .gm-classifiche[hidden] { display: none; }
-.gm-vetro { flex: 1; overflow: auto; background: #000; border-radius: 6px; cursor: grab; min-height: 0; }
+.gm-vetro { flex: 1; overflow: auto; background: var(--palco); border-radius: 6px; cursor: grab; min-height: 0; }
 .gm-vetro.trascino { cursor: grabbing; }
 .gm-vetro img { display: block; max-width: none; user-select: none; -webkit-user-drag: none; }
 </style>
@@ -226,7 +234,7 @@ function disegna() {
     for (const id of [...anteprime.keys()]) if (!stato.foto.some((f) => f.id === id)) anteprime.delete(id);
     $("gm-elenco").replaceChildren(...stato.foto.map(tessera));
     $("gm-manca").hidden = stato.pronta !== false;
-    $("gm-manca").textContent = "Mancano dei motori: per la gara servono SeedVR2, il 3B, LucidFlux e Kandinsky scaricati. Preparali nelle Impostazioni del miglioramento.";
+    $("gm-manca").textContent = "Mancano dei motori: per la gara servono SeedVR2 e LucidFlux pronti. Preparali nelle Impostazioni del miglioramento; il 3B e Kandinsky si scaricano da soli quando parte.";
     const righe = stato.righe || [];
     const ultima = righe.length ? righe[righe.length - 1] : "";
     $("gm-adesso").textContent = (stato.sta_lavorando ? "Al lavoro. " : "") + (typeof ultima === "string" ? ultima : (ultima.testo || ""));
@@ -236,7 +244,7 @@ function disegna() {
         const manca = stato.manca ? ` · manca circa ${Math.max(1, Math.round(stato.manca / 60))} min` : "";
         $("gm-adesso").textContent += ` (${stato.tutto}%${manca})`;
     }
-    if (stato.guasto) $("gm-adesso").textContent = `Fermato: ${stato.guasto}`;
+    if (stato.guasto) $("gm-adesso").textContent = `Fermato: ${stato.guasto} · Premi «Copia i dettagli tecnici» e mandameli.`;
     $("gm-avvia").disabled = !!stato.sta_lavorando;
     $("gm-ferma").disabled = !stato.sta_lavorando;
     $("gm-svuota").disabled = !!stato.sta_lavorando;
@@ -246,6 +254,24 @@ function disegna() {
 
 async function aggiorna() {
     try { stato = await chiedi("/api/gara-motori"); disegna(); } catch (e) { $("gm-adesso").textContent = e.message; }
+    try { $("gm-resoconto").textContent = (await chiedi("/api/gara-motori/resoconto")).testo || ""; } catch (e) { return; }
+}
+async function copia() {
+    const tasto = $("gm-copia");
+    const testo = $("gm-resoconto");
+    try {
+        await navigator.clipboard.writeText(testo.textContent);
+        tasto.textContent = "Copiato";
+    } catch (e) {
+        testo.closest("details").open = true;
+        const scelta = document.createRange();
+        scelta.selectNodeContents(testo);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(scelta);
+        tasto.textContent = "Selezionato: premi Ctrl+C";
+    }
+    setTimeout(() => { tasto.textContent = "Copia i dettagli tecnici"; }, 2500);
 }
 
 async function prendiLeDomande() {
@@ -493,6 +519,7 @@ $("gm-ferma").addEventListener("click", async () => {
 });
 $("gm-svuota").addEventListener("click", () => { $("gm-sicuro").hidden = false; });
 $("gm-svuota-no").addEventListener("click", () => { $("gm-sicuro").hidden = true; });
+$("gm-copia").addEventListener("click", copia);
 $("gm-svuota-si").addEventListener("click", async () => {
     $("gm-sicuro").hidden = true;
     try { stato = await chiedi("/api/gara-motori/svuota", { method: "POST" }); dico(""); disegna(); await prendiLeDomande(); } catch (e) { dico(e.message); }

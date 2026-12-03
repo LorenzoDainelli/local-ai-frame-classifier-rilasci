@@ -289,12 +289,12 @@ def porta_a_termine(archivio, miglioria_id: int) -> Path:
         return Path(riga["percorso_migliorata"])
     if riga["stato"] != coda.IN_SCAMBIO:
         raise ScambioFermato("Questo scambio non è in corso.")
-    if riga["nell_archivio"]:
-        return _nell_archivio(archivio, riga)
     from officina.miglioria import sopra
 
     if sopra.in_corso(riga):
         return sopra.porta_a_termine(archivio, miglioria_id)
+    if riga["nell_archivio"]:
+        return _nell_archivio(archivio, riga)
 
     originale = Path(riga["percorso_originale"])
     spostato = Path(riga["percorso_spostato"])

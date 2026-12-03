@@ -54,29 +54,29 @@
 
 <style>
 .st-pagina { display: flex; flex-direction: column; gap: 14px; }
-.st-carica { border: 2px dashed var(--bordo, #888); border-radius: 10px; padding: 18px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.st-carica.sopra { background: color-mix(in srgb, var(--accento, #4a8) 15%, transparent); }
+.st-carica { border: 2px dashed var(--linea-forte); border-radius: 10px; padding: 18px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.st-carica.sopra { background: color-mix(in srgb, var(--accento) 15%, transparent); }
 .st-comandi { display: flex; gap: 10px; flex-wrap: wrap; }
 .st-nota { opacity: .75; font-size: .92em; }
 .st-barra { height: 6px; border-radius: 3px; background: color-mix(in srgb, currentColor 12%, transparent); overflow: hidden; }
-.st-barra > div { height: 100%; width: 0; background: var(--accento, #4a8); transition: width .4s; }
+.st-barra > div { height: 100%; width: 0; background: var(--accento); transition: width .4s; }
 .st-elenco { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
 .st-tessera { border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
-.st-tessera img { width: 100%; aspect-ratio: 3 / 2; object-fit: contain; background: #111; border-radius: 4px; cursor: pointer; }
+.st-tessera img { width: 100%; aspect-ratio: 3 / 2; object-fit: contain; background: var(--pozzo); border-radius: 4px; cursor: pointer; }
 .st-tessera .st-riga { display: flex; justify-content: space-between; gap: 6px; align-items: center; font-size: .88em; }
-.st-avviso { color: #d08a00; }
-.st-zip { border: 1px solid var(--bordo, #8884); border-radius: 10px; padding: 10px 14px; margin: 10px 0; line-height: 1.5; }
+.st-avviso { color: var(--attenzione); }
+.st-zip { border: 1px solid var(--linea); border-radius: 10px; padding: 10px 14px; margin: 10px 0; line-height: 1.5; }
 .st-forma { padding: 10px 14px; border-radius: 8px; font-weight: 600; }
-.st-forma.male { background: color-mix(in srgb, #d08a00 22%, transparent); }
-.st-forma.bene { background: color-mix(in srgb, #2f9d5a 20%, transparent); }
-.st-ok { color: #2f9d5a; font-weight: 600; }
-.st-guarda { position: fixed; inset: 0; z-index: 50; background: #0d0d0f; color: #eee; display: flex; flex-direction: column; padding: 10px; gap: 8px; }
+.st-forma.male { background: color-mix(in srgb, var(--attenzione) 22%, transparent); }
+.st-forma.bene { background: color-mix(in srgb, var(--bene) 20%, transparent); }
+.st-ok { color: var(--bene); font-weight: 600; }
+.st-guarda { position: fixed; inset: 0; z-index: 50; background: var(--palco); color: var(--su-foto); display: flex; flex-direction: column; padding: 10px; gap: 8px; }
 .st-guarda-testa, .st-guarda-piede { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .st-guarda[hidden], .st-forma[hidden] { display: none; }
 .st-pannelli { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; min-height: 0; }
 .st-pannello { display: flex; flex-direction: column; gap: 6px; min-height: 0; min-width: 0; }
-.st-vetro { flex: 1; overflow: hidden; position: relative; background: #000; border-radius: 6px; cursor: grab; border: 3px solid transparent; }
-.st-pannello.scelta .st-vetro { border-color: #2f9d5a; }
+.st-vetro { flex: 1; overflow: hidden; position: relative; background: var(--palco); border-radius: 6px; cursor: grab; border: 3px solid transparent; }
+.st-pannello.scelta .st-vetro { border-color: var(--bene); }
 .st-vetro img { position: absolute; left: 0; top: 0; transform-origin: 0 0; user-select: none; -webkit-user-drag: none; max-width: none; }
 .st-pannello button { align-self: center; }
 </style>

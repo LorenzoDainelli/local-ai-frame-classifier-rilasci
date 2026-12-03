@@ -15,6 +15,9 @@
     <link rel="stylesheet" href="{{ statico('/statici/css/telaio.css') }}">
     <link rel="stylesheet" href="{{ statico('/statici/css/movimenti.css') }}">
     <link rel="stylesheet" href="{{ statico('/statici/css/gesti.css') }}">
+    <script src="{{ statico('/statici/js/da_programma.js') }}"></script>
+    <script src="{{ statico('/statici/js/sul_posto.js') }}"></script>
+    <script src="{{ statico('/statici/js/avvisi_windows.js') }}" defer></script>
     <script src="{{ statico('/statici/js/foto_aperta.js') }}"></script>
     <script src="{{ statico('/statici/js/fotina_scene.js') }}" defer></script>
     <script type="speculationrules">{"prerender": [{"where": {"and": [{"href_matches": "/*"}, {"not": {"href_matches": ["/fuori*", "/esci*", "/chiudi*", "/giro/*", "/immagine/*", "/video/*", "/api/*", "/prova/*", "/blocco*", "/una-foto*", "/originale/*", "/fotogramma/*", "/live/*", "/schermo/*", "/benvenuto*", "/novita*", "/sincronia*", "/volti/*", "/miniatura/*"]}}, {"not": {"selector_matches": "[data-no-prefetch], [download]"}}]}, "eagerness": "moderate"}]}</script>
@@ -107,5 +110,6 @@
 <script type="module" src="{{ statico('/statici/js/arriva_il_portatile.js') }}"></script>
 {% endif %}
 {% block coda %}{% endblock %}
+<i id="pagina-intera" hidden></i>
 </body>
 </html>

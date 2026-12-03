@@ -261,13 +261,13 @@ const SENZA_CONTORNI = "Non trovo i contorni del mondo: i punti si vedono lo ste
 
 function colori() {
     const stile = getComputedStyle(tela);
-    const leggi = (nome, riserva) => stile.getPropertyValue(nome).trim() || riserva;
+    const leggi = (nome) => stile.getPropertyValue(nome).trim();
     return {
-        mare: leggi("--tm-mare", "#e9e6df"), terra: leggi("--tm-terra", "#fbfaf7"),
-        costa: leggi("--tm-costa", "#c9c3b6"), confine: leggi("--tm-confine", "#ddd7cb"),
-        punto: leggi("--tm-punto", "#c2410c"), suPunto: leggi("--tm-su-punto", "#ffffff"),
-        nome: leggi("--tm-nome", "#3a3631"), alone: leggi("--tm-alone", "#ffffff"),
-        carattere: leggi("--sans", "system-ui, sans-serif"),
+        mare: leggi("--tm-mare"), terra: leggi("--tm-terra"),
+        costa: leggi("--tm-costa"), confine: leggi("--tm-confine"),
+        punto: leggi("--tm-punto"), suPunto: leggi("--tm-su-punto"),
+        nome: leggi("--tm-nome"), alone: leggi("--tm-alone"),
+        carattere: leggi("--sans"),
     };
 }
 

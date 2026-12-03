@@ -99,7 +99,7 @@
 .ft-corpi { position: absolute; z-index: 1; pointer-events: none; }
 .pagina-foto .lastra .ft-corpi img { position: absolute; max-width: none; max-height: none; object-fit: fill; will-change: auto; }
 .ft-corpi svg { position: absolute; inset: 0; overflow: visible; }
-.ft-corpi-chi { position: absolute; transform: translateY(calc(-100% - 2px)); padding: 1px 6px; border-radius: var(--raggio-pillola); color: #fff; font-size: 11px; line-height: 16px; white-space: nowrap; }
+.ft-corpi-chi { position: absolute; transform: translateY(calc(-100% - 2px)); padding: 1px 6px; border-radius: var(--raggio-pillola); color: var(--su-foto); font-size: 11px; line-height: 16px; white-space: nowrap; }
 [data-mostra-corpi][aria-pressed="true"] { background: var(--accento); color: var(--su-accento); }
 .ft-nodi .scegli-nodo { display: block; position: relative; }
 .ft-nodi .fn-cerca { width: 100%; }

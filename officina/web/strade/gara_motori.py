@@ -75,6 +75,15 @@ async def api_conto():
     return await consegna.subito(_conto)
 
 
+def _resoconto() -> dict:
+    return {"testo": la_gara(accesso.aperto()).resoconto()}
+
+
+@strada.get("/api/gara-motori/resoconto")
+async def api_resoconto():
+    return JSONResponse(await consegna.subito(_resoconto), headers=SENZA_CACHE)
+
+
 @strada.post("/api/gara-motori/aggiungi")
 async def api_aggiungi(foto: list[UploadFile] = File(...)):
     gara = la_gara(accesso.aperto())

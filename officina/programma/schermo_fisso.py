@@ -4,7 +4,7 @@ import threading
 
 from officina import registro
 from officina.errori import ErroreOfficina
-from officina.programma import (carta)
+from officina.programma import carta
 
 SIGILLO_DEL_FISSO = "fisso"
 

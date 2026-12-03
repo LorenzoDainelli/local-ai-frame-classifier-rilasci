@@ -49,6 +49,11 @@ def test_pagina_e_caricamento(archivio, monkeypatch):
     uno = stato["foto"][0]
     assert uno["arrivo"] and uno["da_fare"] == {"intera": 5, "volto": 15}
     assert stato["voto"] == {"domande": 0, "votate": 0}
+    resoconto = cliente.get("/api/gara-motori/resoconto")
+    assert resoconto.status_code == 200 and resoconto.headers["cache-control"] == "no-store"
+    assert resoconto.json()["testo"].startswith("Gara dei motori · dettagli tecnici")
+    assert "Foto 1: 600×400" in resoconto.json()["testo"]
+    assert "a.jpg" not in resoconto.json()["testo"]
     vista = cliente.get(f"/api/gara-motori/{uno['id']}/intera/originale.jpg")
     assert vista.status_code == 200 and vista.headers["content-type"] == "image/jpeg"
     assert cliente.get(f"/api/gara-motori/{uno['id']}/intera/A.jpg").status_code == 404
@@ -184,6 +189,20 @@ def test_pagina_nel_browser(archivio, monkeypatch):
         assert all(nome in testo for nome in ("SeedVR2 7B", "SeedVR2 3B", "Ibrido 7B+3B",
                                               "LucidFlux", "Kandinsky"))
         assert "+" not in testo.replace("7B+3B", "")
+        pagina.wait_for_function(
+            "() => document.getElementById('gm-resoconto').textContent.includes('Foto 1:')")
+        resoconto = pagina.locator("#gm-resoconto").text_content()
+        assert resoconto.startswith("Gara dei motori · dettagli tecnici")
+        assert "a.jpg" not in resoconto
+        pagina.click("#gm-copia")
+        pagina.wait_for_function(
+            "() => document.getElementById('gm-copia').textContent !== 'Copia i dettagli tecnici'")
+        detto = pagina.locator("#gm-copia").inner_text()
+        if detto == "Copiato":
+            assert pagina.evaluate("() => navigator.clipboard.readText()") == resoconto
+        else:
+            assert detto == "Selezionato: premi Ctrl+C"
+            assert pagina.evaluate("() => String(window.getSelection())") == resoconto
         browser.close()
     gara.ferma()
     assert errori == []

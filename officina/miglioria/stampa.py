@@ -106,7 +106,7 @@ class Stampa:
         self._turno = turno
         self._pronta = pronta or self._seedvr2_pronto
         self._sosta = sosta
-        self.lavoro = Lavoro(COSA, scheda=True)
+        self.lavoro = Lavoro(COSA, scheda=True, avvisa=True)
         self._fermati = threading.Event()
         self._serratura = threading.RLock()
         self._processo: subprocess.Popen | None = None

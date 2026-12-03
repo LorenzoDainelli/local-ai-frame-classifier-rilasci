@@ -769,16 +769,14 @@ def test_ricominciare_non_tocca_le_migliorate_nell_archivio(pronta):
         assert [r["id"] for r in ricomincia.approvate(connessione)] == [sole["id"]]
 
 
-def test_uno_scatto_ritoccato_con_l_originale_solo_nell_archivio_non_si_scambia(
+def test_uno_scatto_ritoccato_con_la_copia_sul_disco_e_l_originale_solo_nell_archivio_non_si_scambia(
         importato, monkeypatch):
     _ritocca(importato)
     riga = _pronta_sopra(importato)
     Path(riga["percorso_originale"]).unlink()
     monkeypatch.setattr(archivio_sicuro, "per_le_foto", lambda: pytest.fail())
     errore = _fermato(lambda: scambio.approva(importato, riga["id"]))
-    assert str(errore) == ("«piccola.jpg» c'è solo nell'Archivio sicuro: per uno scatto "
-                           "ritoccato questo scambio non si fa ancora. Nessun file è stato "
-                           "toccato.")
+    assert str(errore) == sopra.MESCOLATI.format(nome="piccola.jpg")
     adesso = _di(importato, riga["id"])
     assert adesso["stato"] == coda.DA_RIVEDERE and adesso["guasto"] is None
     assert Path(riga["in_revisione"]).is_file()

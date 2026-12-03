@@ -20,10 +20,10 @@
     <p>Non manca nessuna impronta.</p>
     {% else %}
     <section class="carta pm-carta">
-        <h2>Da incollare a Claude</h2>
+        <h2>Dettagli tecnici</h2>
         <p class="piccolo tenue">Dentro non ci sono nomi di file, date, cartelle, luoghi, persone né nodi.</p>
         <pre class="ia-dettaglio" id="testo-perche">{{ cosa.testo }}</pre>
-        <div><button class="tasto-comando principale" type="button" id="copia-perche">Copia per Claude</button></div>
+        <div><button class="tasto-comando principale" type="button" id="copia-perche">Copia i dettagli tecnici</button></div>
     </section>
 
     <section class="carta pm-carta">
@@ -105,7 +105,7 @@
                 scelta.addRange(pezzo);
                 tasto.textContent = "Selezionato: Ctrl+C";
             }
-            setTimeout(function () { tasto.textContent = "Copia per Claude"; }, 2500);
+            setTimeout(function () { tasto.textContent = "Copia i dettagli tecnici"; }, 2500);
         });
     })();
     </script>

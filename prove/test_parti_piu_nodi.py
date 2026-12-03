@@ -236,3 +236,60 @@ def test_un_nodo_che_non_ha_superato_la_prova_non_si_segna(archivio, monkeypatch
         scelto = bottega.piu_probabile(
             connessione, scatto_id, _candidati(connessione, ramo["radice"]))
     assert scelto is None
+
+
+def test_nel_browser_il_piu_conta_i_nodi_nascosti_non_i_tasti_della_sagoma(archivio_pieno, monkeypatch):
+    import threading
+    import types
+
+    from fastapi.testclient import TestClient
+
+    from officina.modello import etichette
+    from officina.web.server import app
+    from officina.web.strade import base
+    from prove.test_etichetta_dove_eri import _apri, _partenza, _SubitoFatto
+
+    monkeypatch.setattr(base, "threading", types.SimpleNamespace(
+        Thread=_SubitoFatto, Lock=threading.Lock, Event=threading.Event))
+    cliente = TestClient(app, client=("127.0.0.1", 51000))
+    scatto_id = _partenza(cliente)
+    connessione = archivio_pieno.connessione
+    radice = nodi.crea(connessione, "Settenodi", None)
+    messi = [nodi.crea(connessione, f"Nodo numero {numero} con un nome lungo", radice) for numero in range(7)]
+    for nodo_id in messi:
+        etichette.metti(connessione, scatto_id, nodo_id)
+    connessione.commit()
+
+    misure = []
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori, _ = _apri(p, cliente)
+        for larghezza in (1000, 1400, 1920):
+            pagina.set_viewport_size({"width": larghezza, "height": 900})
+            pagina.goto(f"http://prova/officina?scatto={scatto_id}")
+            pagina.wait_for_selector("#pillole [data-pmio]", state="attached")
+            misure.append(pagina.evaluate("""() => {
+                const dove = document.getElementById('pillole');
+                const visibili = (sel) => [...dove.querySelectorAll(sel)].filter((el) => el.style.display !== 'none');
+                const piu = [...dove.querySelectorAll('[data-altre]')].filter((el) => !el.dataset.zone);
+                return {
+                    nodi: dove.querySelectorAll('[data-pmio]').length,
+                    mostrati: visibili('[data-pmio]').length,
+                    sagome: visibili('[data-disegna]').map((el) => el.dataset.disegna),
+                    pmio: visibili('[data-pmio]').map((el) => el.dataset.pmio),
+                    piu: piu.length ? piu[0].textContent : null,
+                };
+            }"""))
+        assert not errori, errori
+        browser.close()
+
+    nascosti_almeno_una_volta = False
+    for misura in misure:
+        assert misura["nodi"] == 7
+        nascosti = misura["nodi"] - misura["mostrati"]
+        if nascosti:
+            nascosti_almeno_una_volta = True
+            assert misura["piu"] == f"+{nascosti} altre", misura
+        else:
+            assert misura["piu"] is None, misura
+        assert set(misura["sagome"]) <= set(misura["pmio"]), misura
+    assert nascosti_almeno_una_volta, misure

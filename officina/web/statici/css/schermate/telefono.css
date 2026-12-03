@@ -194,20 +194,20 @@
 
 .riga-scelta.ereditata { opacity: 0.45; }
 
-.ms-tasto { position: relative; display: inline-flex; align-items: center; gap: 9px; margin-top: 12px; height: 42px; padding: 0 16px 0 13px; border: 0; border-radius: 12px; background: var(--accento); color: var(--su-accento); font-weight: 600; font-size: 14px; line-height: 1; font-family: inherit; cursor: pointer; overflow: hidden; box-shadow: 0 1px 0 rgba(255,255,255,.18) inset, 0 6px 18px -6px color-mix(in srgb, var(--accento) 70%, transparent); transition: transform var(--gesto) var(--uscita), box-shadow var(--gesto) var(--uscita), filter var(--gesto); isolation: isolate; }
-.ms-tasto:hover { transform: translateY(-1px); filter: brightness(1.05); box-shadow: 0 1px 0 rgba(255,255,255,.18) inset, 0 12px 26px -8px color-mix(in srgb, var(--accento) 80%, transparent); }
+.ms-tasto { position: relative; display: inline-flex; align-items: center; gap: 9px; margin-top: 12px; height: 42px; padding: 0 16px 0 13px; border: 0; border-radius: 12px; background: var(--accento); color: var(--su-accento); font-weight: 600; font-size: 14px; line-height: 1; font-family: inherit; cursor: pointer; overflow: hidden; box-shadow: 0 1px 0 color-mix(in srgb, var(--su-foto) 18%, transparent) inset, 0 6px 18px -6px color-mix(in srgb, var(--accento) 70%, transparent); transition: transform var(--gesto) var(--uscita), box-shadow var(--gesto) var(--uscita), filter var(--gesto); isolation: isolate; }
+.ms-tasto:hover { transform: translateY(-1px); filter: brightness(1.05); box-shadow: 0 1px 0 color-mix(in srgb, var(--su-foto) 18%, transparent) inset, 0 12px 26px -8px color-mix(in srgb, var(--accento) 80%, transparent); }
 .ms-tasto:active { transform: translateY(1px) scale(.98); }
 .ms-tasto:focus-visible { outline: 2px solid var(--accento); outline-offset: 3px; }
 .ms-tasto svg { flex: none; transition: transform var(--passo) cubic-bezier(.34, 1.56, .64, 1); }
 .ms-tasto:hover svg { transform: rotate(-8deg) scale(1.1); }
-.ms-tasto .ms-conto { padding: 3px 7px; border-radius: 99px; background: rgba(255,255,255,.22); font-size: 12px; font-variant-numeric: tabular-nums; }
-.ms-tasto::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(105deg, transparent 30%, rgba(255,255,255,.28) 50%, transparent 70%); transform: translateX(-120%); }
+.ms-tasto .ms-conto { padding: 3px 7px; border-radius: 99px; background: color-mix(in srgb, var(--su-foto) 22%, transparent); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ms-tasto::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(105deg, transparent 30%, color-mix(in srgb, var(--su-foto) 28%, transparent) 50%, transparent 70%); transform: translateX(-120%); }
 .ms-tasto.luccica::after { animation: ms-luce 1.4s var(--uscita) 1; }
 @keyframes ms-luce { to { transform: translateX(120%); } }
-.ms-onda { position: absolute; border-radius: 50%; background: rgba(255,255,255,.4); transform: scale(0); animation: ms-onda 600ms var(--uscita) forwards; pointer-events: none; }
+.ms-onda { position: absolute; border-radius: 50%; background: color-mix(in srgb, var(--su-foto) 40%, transparent); transform: scale(0); animation: ms-onda 600ms var(--uscita) forwards; pointer-events: none; }
 @keyframes ms-onda { to { transform: scale(1); opacity: 0; } }
-.ms-tasto.nuovo::before { content: ""; position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 0 rgba(255,255,255,.7); animation: ms-pulsa 1.8s var(--andirivieni) infinite; }
-@keyframes ms-pulsa { to { box-shadow: 0 0 0 9px rgba(255,255,255,0); } }
+.ms-tasto.nuovo::before { content: ""; position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--su-foto); box-shadow: 0 0 0 0 color-mix(in srgb, var(--su-foto) 70%, transparent); animation: ms-pulsa 1.8s var(--andirivieni) infinite; }
+@keyframes ms-pulsa { to { box-shadow: 0 0 0 9px color-mix(in srgb, var(--su-foto) 0%, transparent); } }
 
 .ms-velo { position: fixed; inset: 0; z-index: 80; background: var(--velo); backdrop-filter: blur(0); opacity: 0; transition: opacity var(--scena) var(--uscita), backdrop-filter var(--scena) var(--uscita); }
 .ms-velo.su { opacity: 1; backdrop-filter: blur(4px); }
@@ -295,7 +295,7 @@
 .ms-tessera:hover { transform: translateY(-3px); box-shadow: 0 14px 26px -14px rgba(0,0,0,.55); }
 .ms-tessera.via { opacity: .45; filter: grayscale(.85); transform: scale(.93); }
 .ms-tessera.fuoco { outline: 2.5px solid var(--accento); outline-offset: 2px; }
-.ms-tessera .ms-spunta { position: absolute; top: 8px; left: 8px; width: 22px; height: 22px; border-radius: 50%; border-color: rgba(255,255,255,.85); background: rgba(0,0,0,.18); }
+.ms-tessera .ms-spunta { position: absolute; top: 8px; left: 8px; width: 22px; height: 22px; border-radius: 50%; border-color: color-mix(in srgb, var(--su-foto) 85%, transparent); background: rgba(0,0,0,.18); }
 .ms-tessera .ms-kb { position: absolute; right: 6px; bottom: 6px; padding: 3px 7px; border-radius: 8px; background: rgba(15,12,10,.6); backdrop-filter: blur(4px); color: #fff; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ms-tessera .ms-segno { left: 6px; bottom: 6px; }
 .ms-tessera.pesante .ms-kb { background: color-mix(in srgb, var(--accento) 85%, black); }

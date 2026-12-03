@@ -104,7 +104,8 @@ def test_avvia_senza_seedvr2_rimanda_alla_salute(cliente, importato):
     _metti(importato, "piccola.jpg")
     risposta = cliente.post("/miglioramento/avvia", headers=JSON)
     assert risposta.status_code == 400
-    assert "SeedVR2" in risposta.json()["messaggio"]
+    assert "SeedVR2" not in risposta.json()["messaggio"]
+    assert "modello" in risposta.json()["messaggio"]
     assert "La salute" in risposta.json()["messaggio"]
     assert "disabled" in _pagina(cliente, "/miglioramento")
 
@@ -127,7 +128,7 @@ def test_con_la_versione_vecchia_avvia_aspetta_la_nuova(cliente, importato):
     _metti(importato, "piccola.jpg")
     risposta = cliente.post("/miglioramento/avvia", headers=JSON)
     assert risposta.status_code == 400
-    assert "versione piena (fp16)" in risposta.json()["messaggio"]
+    assert "versione più precisa" in risposta.json()["messaggio"]
     assert "aspetta che la scarichi" in risposta.json()["messaggio"]
     testo = _pagina(cliente, "/miglioramento")
     assert testo.count(miglioramento.VERSIONE_NUOVA) == 1

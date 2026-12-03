@@ -11,6 +11,7 @@
     {% for foglio in fogli_delle_schermate %}
     <link rel="stylesheet" href="{{ statico('/statici/css/schermate/' ~ foglio ~ '.css') }}">
     {% endfor %}
+    <script src="{{ statico('/statici/js/da_programma.js') }}"></script>
 </head>
 <body class="{% if not impostazioni.movimento %}senza-movimento{% endif %}"
       style="--gesto: {{ impostazioni.durata_gesto_ms }}ms; --scena: {{ impostazioni.durata_scena_ms }}ms">

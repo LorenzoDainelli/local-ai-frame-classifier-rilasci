@@ -46,7 +46,7 @@
 .in-corso { display: grid; gap: 8px; margin-top: auto; padding: 12px 10px; margin-bottom: 10px; border-radius: 12px; border: 0.5px solid var(--linea); animation: entra var(--passo) var(--uscita); }
 .in-corso[hidden] { display: none; }
 .in-corso:has(.un-lavoro) { cursor: pointer; transition: background var(--gesto); }
-.in-corso:has(.un-lavoro):hover { background: var(--velo, rgba(127,127,127,.08)); }
+.in-corso:has(.un-lavoro):hover { background: var(--velo); }
 .in-corso .un-lavoro { display: grid; gap: 6px; }
 .in-corso-titolo { font-size: 12px; font-weight: 500; color: var(--tenue); }
 .in-corso-lavori { display: grid; gap: 10px; }

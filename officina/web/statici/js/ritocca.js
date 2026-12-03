@@ -1,4 +1,4 @@
-import { chiedi, manda } from "/statici/js/comune.js";
+import { chiedi, manda, tono } from "/statici/js/comune.js";
 
 const NOMI = { volto: "Volto", persona: "Persona", oggetto: "Parte" };
 const QUADRATI_SUL_VOLTO = 6;
@@ -319,10 +319,10 @@ function ridisegnaMano() {
             const x = punto.x * st.larga, y = punto.y * st.alta;
             penna.beginPath();
             penna.arc(x, y, 6 * s, 0, Math.PI * 2);
-            penna.fillStyle = punto.dentro ? `rgb(${st.colore.join(",")})` : "#141413";
+            penna.fillStyle = punto.dentro ? `rgb(${st.colore.join(",")})` : tono("--fotina-inchiostro");
             penna.fill();
             penna.lineWidth = 2 * s;
-            penna.strokeStyle = "#FAF9F5";
+            penna.strokeStyle = tono("--fotina-carta");
             penna.stroke();
             if (!punto.dentro) {
                 penna.beginPath();
@@ -350,10 +350,10 @@ function ridisegnaMano() {
         penna.beginPath();
         penna.arc(st.puntatore[0], st.puntatore[1], st.pennello / 2 * s, 0, Math.PI * 2);
         penna.lineWidth = 2.5 * s;
-        penna.strokeStyle = "#141413";
+        penna.strokeStyle = tono("--fotina-inchiostro");
         penna.stroke();
         penna.lineWidth = 1.2 * s;
-        penna.strokeStyle = st.attrezzo === "gomma" ? "#FAF9F5" : `rgb(${st.colore.join(",")})`;
+        penna.strokeStyle = st.attrezzo === "gomma" ? tono("--fotina-carta") : `rgb(${st.colore.join(",")})`;
         penna.stroke();
     }
 }

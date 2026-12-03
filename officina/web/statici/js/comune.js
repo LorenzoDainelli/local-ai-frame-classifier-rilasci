@@ -52,6 +52,10 @@ export function seLArchivioSiChiude(fileId) {
     if ([...document.querySelectorAll("[data-prima]")].some(rotto)) guarda();
 }
 
+export function tono(nome) {
+    return getComputedStyle(document.documentElement).getPropertyValue(nome).trim();
+}
+
 export async function manda(indirizzo, corpo) {
     return chiedi(indirizzo, {
         method: "POST",

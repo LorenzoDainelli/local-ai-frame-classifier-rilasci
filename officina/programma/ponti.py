@@ -141,6 +141,14 @@ class PontePrincipale:
     def stato_del_programma(self) -> dict:
         return self._programma.fai(self._programma.stato_del_programma, solo_lettura=True)
 
+    def avvisa(self, titolo: str, testo: str) -> bool:
+        return self._programma.avvisa(str(titolo), str(testo))
+
+    def avanzamento(self, percento) -> bool:
+        if percento is not None and not isinstance(percento, (int, float)):
+            return False
+        return self._programma.avanzamento(percento)
+
     def prepara_i_motori(self) -> dict:
         return self._programma.fai(self._programma.prepara_i_motori_da_dentro)
 

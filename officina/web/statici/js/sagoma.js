@@ -1,8 +1,8 @@
-import { chiedi } from "/statici/js/comune.js";
+import { chiedi, tono } from "/statici/js/comune.js";
 
 const LATO_DI_LAVORO = 2048;
-const COLORE = "rgba(255, 64, 160, 0.42)";
-const BORDO = "rgba(255, 64, 160, 0.95)";
+const COLORE = () => tono("--sagoma") + "6B";
+const BORDO = () => tono("--sagoma") + "F2";
 const STRUMENTI = [
     ["clic", "Clic", "C", "Clic sinistro sulla cosa: SAM fa la sagoma. Altri clic la allargano; clic destro (o Alt+clic) toglie un pezzo"],
     ["pennello", "Pennello", "B", "Disegna a mano: aggiunge alla sagoma. Alt mentre disegni per togliere"],
@@ -144,7 +144,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         if (gesto.tipo === "punto") return;
         g.save();
         g.globalCompositeOperation = gesto.togli ? "destination-out" : "source-over";
-        g.fillStyle = g.strokeStyle = "#fff";
+        g.fillStyle = g.strokeStyle = tono("--su-foto");
         const p = gesto.punti.map(([x, y]) => [x * larga, y * alta]);
         if (gesto.tipo === "contorno") {
             if (p.length < 3) { g.restore(); return; }
@@ -193,7 +193,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         t.imageSmoothingEnabled = true;
         t.drawImage(m, 0, 0, vista.width, vista.height);
         t.globalCompositeOperation = "source-in";
-        t.fillStyle = COLORE;
+        t.fillStyle = COLORE();
         t.fillRect(0, 0, tinta.width, tinta.height);
         if (s.mostraBordo) {
             const bordo = tela(vista.width, vista.height);
@@ -203,7 +203,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
             b.globalCompositeOperation = "destination-out";
             b.drawImage(m, 0, 0, vista.width, vista.height);
             b.globalCompositeOperation = "source-in";
-            b.fillStyle = BORDO;
+            b.fillStyle = BORDO();
             b.fillRect(0, 0, bordo.width, bordo.height);
             g.drawImage(bordo, 0, 0);
         }
@@ -211,10 +211,10 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         s.punti.forEach((punto) => {
             g.beginPath();
             g.arc(punto.x * vista.width, punto.y * vista.height, 6 * scala, 0, Math.PI * 2);
-            g.fillStyle = punto.dentro ? "#2ecc71" : "#e74c3c";
+            g.fillStyle = punto.dentro ? tono("--bene") : tono("--male");
             g.fill();
             g.lineWidth = 2 * scala;
-            g.strokeStyle = "#fff";
+            g.strokeStyle = tono("--su-foto");
             g.stroke();
         });
         if (s.inCorso && s.inCorso.tipo === "contorno") {
@@ -222,7 +222,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
             s.inCorso.punti.forEach(([x, y], i) => (i ? g.lineTo : g.moveTo).call(g, x * vista.width, y * vista.height));
             g.setLineDash([6 * scala, 4 * scala]);
             g.lineWidth = 1.5 * scala;
-            g.strokeStyle = "#fff";
+            g.strokeStyle = tono("--su-foto");
             g.stroke();
         }
     }

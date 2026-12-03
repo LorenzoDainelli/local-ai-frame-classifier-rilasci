@@ -5,7 +5,7 @@ import time
 from collections import deque
 from typing import Callable
 
-from officina import registro
+from officina import avvisi, registro
 from officina.archivio import accesso
 from officina.errori import ErroreOfficina
 from officina.web.avanzamento import Avanzamento
@@ -112,9 +112,11 @@ turno = TurnoDellaScheda()
 
 class Lavoro:
 
-    def __init__(self, cosa: str, quante_righe: int = QUANTE_RIGHE, scheda: bool = False):
+    def __init__(self, cosa: str, quante_righe: int = QUANTE_RIGHE, scheda: bool = False,
+                 avvisa: bool = False):
         self.cosa = cosa
         self.scheda = scheda
+        self.avvisa = avvisa
         self.figli: tuple[Lavoro, ...] = ()
         self.righe: deque[str] = deque(maxlen=quante_righe)
         self.numeri: dict = {}
@@ -207,6 +209,7 @@ class Lavoro:
 
     def _dentro(self, funzione: Callable[[], None], nome: str = "lavoro") -> None:
         preso = False
+        inizio = time.monotonic()
         try:
             if self.scheda:
                 preso = turno.prendi(self, nome)
@@ -226,6 +229,8 @@ class Lavoro:
             if preso:
                 turno.lascia(self)
             self.finito = True
+            if self.avvisa:
+                avvisi.finito(self.cosa, time.monotonic() - inizio, self.guasto)
 
     def aspetta_che_finisca(self, secondi: float = ATTESA_DOPO_FERMA) -> bool:
         if self.riflesso is not None:

@@ -52,6 +52,7 @@ def galleria(richiesta: Request):
             )
 
     filtro = vista.filtro_da_parametri(richiesta.query_params)
+    coda = vista.indirizzo(filtro, "")
     base.ricorda_il_filtro(archivio, vista.parametri_da_filtro(
         filtro.copia_con(parole=None, ordine="data_giu") if filtro.parole else filtro))
 
@@ -133,6 +134,7 @@ def galleria(richiesta: Request):
             "opzioni": {
                 "altezzaRiga": archivio.impostazione("griglia_altezza_riga"),
                 "mosaico": bool(archivio.impostazione("griglia_mosaico")),
+                "coda": coda,
             },
         }),
     })

@@ -2,7 +2,7 @@ const POSTI = "torna.posti";
 const STRADA = "torna.strada";
 const RIPRISTINA = "torna.ripristina";
 const QUANTI_POSTI = 40;
-const SCORRONO = ".griglia, .zona-principale, .mondo, [data-ricorda-scroll]";
+const SCORRONO = ".griglia, .zona-principale, .contenuto > main, .contenuto > .pagina, .mondo, [data-ricorda-scroll]";
 
 const qui = () => location.pathname + location.search;
 
@@ -88,7 +88,8 @@ function siTorna() {
     const voce = performance.getEntriesByType("navigation")[0];
     const chiesto = leggi(RIPRISTINA, null);
     try { sessionStorage.removeItem(RIPRISTINA); } catch (errore) { }
-    return chiesto === qui() || (voce && (voce.type === "back_forward" || voce.type === "reload"));
+    return chiesto === qui() || document.documentElement.dataset.sulPosto === "1"
+        || (voce && (voce.type === "back_forward" || voce.type === "reload"));
 }
 
 const daRipristinare = siTorna() ? leggi(POSTI, {})[qui()] || null : null;

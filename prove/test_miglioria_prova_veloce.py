@@ -481,7 +481,7 @@ def test_con_poca_ram_la_prova_riparte_col_disco(tmp_path, monkeypatch):
     prova.lavoro.di = lambda riga: detti.append(riga) or vero(riga)
     prova._gira()
     assert len(giri) == 2
-    assert any("32,0 GB in tutto, 16,0 GB in uso (di cui 9,0 GB la stanza" in riga
+    assert any("32,0 GB in tutto, 16,0 GB in uso (di cui 9,0 GB per il miglioramento" in riga
                and "16,0 GB libera, ne servono 19,0 GB" in riga for riga in detti)
     assert "disco" not in giri[0]
     assert giri[1]["disco"] is True

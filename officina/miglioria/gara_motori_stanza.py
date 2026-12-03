@@ -19,6 +19,7 @@ VOLTI = (NIENTE, FACEME, CODEFORMER)
 MEZZO_LUCIDFLUX = "lucidflux-mezzo"
 FACCE = "facce.json"
 GUASTI = "guasti.json"
+PASSI = "passi.json"
 RIQUADRO = "volto.json"
 LARGO_DEL_VOLTO = 1.8
 PRIMA_DI_KANDINSKY = (LUCIDFLUX, SETTE, TRE)
@@ -73,6 +74,11 @@ def _guasto(cartella: Path, chi: str, errore: BaseException) -> None:
     else:
         guasti[chi] = getattr(errore, "codice", None) or type(errore).__name__
     _scrivi_json(guasti, Path(cartella) / GUASTI)
+    from officina import registro
+
+    passi = leggi_json(Path(cartella) / PASSI, {})
+    passi[chi] = registro.passi_del_guasto(errore)
+    _scrivi_json(passi, Path(cartella) / PASSI)
 
 
 def _apri(posto: Path):

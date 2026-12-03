@@ -327,8 +327,8 @@
             <div class="ft-sinistra">
                 <div class="ft-con-frecce">
                     {{ il_visore() }}
-                    {% if vicini.prima %}<a class="ft-freccia ft-freccia-prima" href="/scatto/{{ vicini.prima }}" data-sfoglia="-1" aria-label="Precedente" title="Precedente (freccia a sinistra)">{{ icona('indietro', 20) }}</a>{% endif %}
-                    {% if vicini.dopo %}<a class="ft-freccia ft-freccia-dopo" href="/scatto/{{ vicini.dopo }}" data-sfoglia="1" aria-label="Successivo" title="Successivo (freccia a destra)">{{ icona('avanti', 20) }}</a>{% endif %}
+                    {% if vicini.prima %}<a class="ft-freccia ft-freccia-prima" href="/scatto/{{ vicini.prima }}{{ coda }}" data-sfoglia="-1" aria-label="Precedente" title="Precedente (freccia a sinistra)">{{ icona('indietro', 20) }}</a>{% endif %}
+                    {% if vicini.dopo %}<a class="ft-freccia ft-freccia-dopo" href="/scatto/{{ vicini.dopo }}{{ coda }}" data-sfoglia="1" aria-label="Successivo" title="Successivo (freccia a destra)">{{ icona('avanti', 20) }}</a>{% endif %}
                 </div>
                 {{ la_striscia() }}
             </div>
@@ -809,8 +809,8 @@
 })();
 
 (function () {
-    const prima = {{ (vicini.prima and "/scatto/%s" % vicini.prima) | tojson }};
-    const dopo = {{ (vicini.dopo and "/scatto/%s" % vicini.dopo) | tojson }};
+    const prima = {{ (vicini.prima and "/scatto/%s%s" % (vicini.prima, coda)) | tojson }};
+    const dopo = {{ (vicini.dopo and "/scatto/%s%s" % (vicini.dopo, coda)) | tojson }};
     const indietro = {{ ritorno | tojson }};
     const parametri = window.location.search;
 

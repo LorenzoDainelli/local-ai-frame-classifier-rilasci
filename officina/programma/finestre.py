@@ -19,6 +19,11 @@ FONDO_CHIARO = "#FAF9F5"
 ATTESA_DELLA_PRINCIPALE = 60.0
 DURATA_DELL_USCITA = 0.9
 PASSI_DELL_APERTURA = ["Apro l'archivio", "Preparo le proposte", "Ci siamo"]
+RIPROVA_FRA = 3.0
+DURATA_DELL_AVVISO = 10000
+NON_RISPONDE = "Il programma non risponde"
+RIPROVO = "Riprovo da solo fra qualche secondo."
+NAVIGAZIONE_ANNULLATA = "OperationCanceled"
 
 
 def aspetta_l_uscita() -> None:
@@ -108,6 +113,9 @@ class Finestre:
         return finestra
 
     def _impostazioni_di_webview2(self, cosa):
+        return self._nella_finestra(lambda forma: cosa(forma.webview.CoreWebView2))
+
+    def _nella_finestra(self, cosa):
         if sys.platform != "win32" or self.principale is None:
             return None
         from System import Func, Type
@@ -117,7 +125,7 @@ class Finestre:
 
         def dentro():
             try:
-                esito["valore"] = cosa(forma.webview.CoreWebView2)
+                esito["valore"] = cosa(forma)
             except Exception as guasto:
                 esito["guasto"] = guasto
 
@@ -129,6 +137,11 @@ class Finestre:
     def _accendi_i_tasti_del_browser(self) -> None:
         def accendi(nucleo):
             nucleo.Settings.AreBrowserAcceleratorKeysEnabled = True
+            nucleo.Settings.IsZoomControlEnabled = False
+            nucleo.Settings.IsBuiltInErrorPageEnabled = False
+            if not self._guardia_accesa:
+                nucleo.NavigationCompleted += self._quando_non_risponde
+                self._guardia_accesa = True
             if not self._richieste_libere:
                 from Microsoft.Web.WebView2.Core import CoreWebView2WebResourceContext
 
@@ -142,6 +155,95 @@ class Finestre:
         except Exception as guasto:
             self.guasto_dei_tasti = f"{type(guasto).__name__}: {guasto}"
             registro.avviso("programma.tasti_non_accesi", **registro.dove_si_e_rotto(guasto))
+
+    def da_riprovare(self, esito, indirizzo: str) -> bool:
+        if bool(esito.IsSuccess) or not indirizzo.startswith("http"):
+            return False
+        if int(getattr(esito, "HttpStatusCode", 0) or 0):
+            return False
+        return str(esito.WebErrorStatus) != NAVIGAZIONE_ANNULLATA
+
+    def _quando_non_risponde(self, nucleo, esito) -> None:
+        indirizzo = str(nucleo.Source or "")
+        if not self.da_riprovare(esito, indirizzo):
+            if bool(esito.IsSuccess) and indirizzo.startswith("http"):
+                self._giro_di_riprova += 1
+            return
+        self._giro_di_riprova += 1
+        giro = self._giro_di_riprova
+        nucleo.NavigateToString(pagine.attesa(NON_RISPONDE, RIPROVO, versione=self.versione,
+                                              fotina="ferma"))
+
+        def riprova():
+            if giro == self._giro_di_riprova and self.principale is not None:
+                self.principale.load_url(indirizzo)
+
+        tempo = threading.Timer(RIPROVA_FRA, riprova)
+        tempo.daemon = True
+        tempo.start()
+
+    def impostazioni_della_finestra(self) -> dict | None:
+        try:
+            return self._impostazioni_di_webview2(lambda nucleo: {
+                "tasti": bool(nucleo.Settings.AreBrowserAcceleratorKeysEnabled),
+                "zoom": bool(nucleo.Settings.IsZoomControlEnabled),
+                "menu": bool(nucleo.Settings.AreDefaultContextMenusEnabled),
+                "strumenti": bool(nucleo.Settings.AreDevToolsEnabled),
+                "barra": bool(nucleo.Settings.IsStatusBarEnabled),
+                "pagina_di_edge": bool(nucleo.Settings.IsBuiltInErrorPageEnabled)})
+        except Exception as guasto:
+            return {"guasto": type(guasto).__name__}
+
+    def avvisa(self, titolo: str, testo: str) -> bool:
+        def mostra(forma):
+            from System.Drawing import Icon
+            from System.Windows.Forms import NotifyIcon, ToolTipIcon
+
+            if self._icona_degli_avvisi is None:
+                icona = NotifyIcon()
+                icona.Icon = Icon(str(ICONA))
+                icona.Text = NOME[:63]
+                icona.BalloonTipClicked += lambda *_: self._davanti(forma)
+                icona.Click += lambda *_: self._davanti(forma)
+                self._icona_degli_avvisi = icona
+            icona = self._icona_degli_avvisi
+            icona.Visible = True
+            icona.ShowBalloonTip(DURATA_DELL_AVVISO, str(titolo)[:63] or NOME,
+                                 str(testo)[:255] or " ", getattr(ToolTipIcon, "None"))
+            return True
+
+        try:
+            return bool(self._nella_finestra(mostra))
+        except Exception as guasto:
+            registro.avviso("programma.avviso_non_mostrato", **registro.dove_si_e_rotto(guasto))
+            return False
+
+    def _davanti(self, forma) -> None:
+        from System.Windows.Forms import FormWindowState
+
+        if forma.WindowState == FormWindowState.Minimized:
+            forma.WindowState = FormWindowState.Normal
+        forma.Activate()
+
+    def togli_l_icona_degli_avvisi(self) -> None:
+        icona, self._icona_degli_avvisi = self._icona_degli_avvisi, None
+        if icona is None:
+            return
+        try:
+            self._nella_finestra(lambda _forma: (setattr(icona, "Visible", False), icona.Dispose()))
+        except Exception as guasto:
+            registro.avviso("programma.icona_non_tolta", **registro.dove_si_e_rotto(guasto))
+
+    def avanzamento(self, percento) -> bool:
+        def mostra(forma):
+            self._barra.mostra(int(forma.Handle.ToInt64()), percento)
+            return True
+
+        try:
+            return bool(self._nella_finestra(mostra))
+        except Exception as guasto:
+            registro.avviso("programma.barra_non_aggiornata", **registro.dove_si_e_rotto(guasto))
+            return False
 
     def tasti_del_browser_accesi(self) -> bool | None:
         try:

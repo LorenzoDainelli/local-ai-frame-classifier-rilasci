@@ -69,6 +69,12 @@ pagine.env.globals["mappa_dei_moduli"] = statici_timbrati.mappa_dei_moduli
 _novita_aperte = threading.Event()
 
 
+def laboratorio_visibile() -> bool:
+    from officina.programma import aggiornamenti
+
+    return aggiornamenti.canale_attuale() != aggiornamenti.FINALE
+
+
 def comune(richiesta: Request, qui: str = "") -> dict:
     archivio = accesso.aperto()
     with archivio.lettura() as connessione:
@@ -84,6 +90,7 @@ def comune(richiesta: Request, qui: str = "") -> dict:
     return {
         "request": richiesta,
         "qui": qui,
+        "laboratorio": laboratorio_visibile(),
         "aspetto": scelte,
         "aspetto_vero": vere,
         "sto_provando": prova,

@@ -53,6 +53,10 @@
     --fotina-inchiostro: #141413;
     --fotina-carta:      #FAF9F5;
     --fotina-monte:      #BEB9AC;
+    --palco:      #161615;
+    --su-foto:    #FFFFFF;
+    --velo-foto:  rgba(20, 20, 19, .62);
+    --sagoma:     #FF40A0;
     --as-carta:   var(--superficie);
     --as-fondo:   var(--fondo);
     --as-ink:     var(--ink);

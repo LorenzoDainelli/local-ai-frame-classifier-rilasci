@@ -180,7 +180,7 @@ qui("gp-copia").addEventListener("click", async () => {
         sel.addRange(scelta);
         qui("gp-copia").textContent = "Selezionato: premi Ctrl+C";
     }
-    setTimeout(() => { qui("gp-copia").textContent = "Copia per Claude"; }, 2500);
+    setTimeout(() => { qui("gp-copia").textContent = "Copia i dettagli tecnici"; }, 2500);
 });
 qui("gp-prima").addEventListener("click", () => caso && apriCaso(Math.max(0, numero - 1)));
 qui("gp-dopo").addEventListener("click", () => caso && apriCaso(Math.min(caso.quanti - 1, numero + 1)));

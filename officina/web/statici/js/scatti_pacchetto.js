@@ -18,14 +18,14 @@ const A_PASSI = 240;
 const CHIAVE_VISTO = "officina.mostra-scatti.visto";
 
 const I = {
-    spunta: '<svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M3 7.4l2.7 2.7L11 4.6" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    spunta: '<svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M3 7.4l2.7 2.7L11 4.6" style="stroke:var(--su-foto)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     x: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     cerca: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
     piu: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
     giu: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" class="ms-freccia" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
     su: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
-    play: '<svg width="9" height="9" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7 5l13 7-13 7z"/></svg>',
-    live: '<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" aria-hidden="true"><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="9" stroke-dasharray="2 3"/></svg>',
+    play: '<svg width="9" height="9" viewBox="0 0 24 24" style="fill:var(--su-foto)" aria-hidden="true"><path d="M7 5l13 7-13 7z"/></svg>',
+    live: '<svg width="9" height="9" viewBox="0 0 24 24" fill="none" style="stroke:var(--su-foto)" stroke-width="3" aria-hidden="true"><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="9" stroke-dasharray="2 3"/></svg>',
     ok: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
     attenzione: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 8v5M12 16.5v.5"/><path d="M10.3 3.9L2.4 18a2 2 0 001.7 3h15.8a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/></svg>',
     vuoto: '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5M8.5 11h5"/></svg>',
@@ -93,7 +93,7 @@ function onda(btn, ev) {
 
 function coriandoli(x, y, n = 34) {
     if (lenta()) return;
-    const colori = ["var(--accento)", "var(--bene)", "var(--attenzione)", "#fff", "#6F8FA8"];
+    const colori = ["var(--accento)", "var(--bene)", "var(--attenzione)", "var(--su-foto)", "var(--argilla)"];
     for (let i = 0; i < n; i++) {
         const c = document.createElement("i");
         c.className = "ms-coriandoli";

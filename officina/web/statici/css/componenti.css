@@ -133,6 +133,9 @@ label.pillola.piena:hover, summary.pillola.piena:hover { background: color-mix(i
 .tasto-comando.rotella.gira span { animation: rotella-gira 1s linear infinite; }
 @keyframes rotella-gira { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .tasto-comando.rotella.gira span { animation: none; } }
+button.sta-partendo { cursor: progress; }
+button.sta-partendo::after { content: ""; display: inline-block; flex: none; width: .9em; height: .9em; margin-left: var(--s2); vertical-align: -.12em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: rotella-gira .8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { button.sta-partendo::after { animation: none; border-right-color: currentColor; opacity: .5; } }
 
 .tasto-comando.nudo {
     background: transparent;
@@ -472,3 +475,8 @@ kbd { font: 500 11px/1 var(--mono); padding: 3px 5px; border-radius: 5px; border
 .avanza-barra { height: 6px; border-radius: 3px; background: var(--linea); overflow: hidden; }
 .avanza-barra > span { display: block; height: 100%; width: 0; background: var(--accento); transition: width var(--gesto) var(--uscita); }
 .tasto-comando[hidden] { display: none; }
+
+button, .tasto-comando, summary, label, nav, [role=button], [role=tab], [role=menuitem] {
+    -webkit-user-select: none;
+    user-select: none;
+}

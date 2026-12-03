@@ -50,9 +50,9 @@ MESSAGGI = {
     "gia_grande": "è già grande quanto la misura di arrivo o più",
     "memoria_finita": "è finita la memoria del computer",
     "memoria_scheda_finita": "è finita la memoria della scheda video",
-    RAM_POCA: "per SeedVR2 la RAM libera non basta",
-    RAM_POCA_COL_DISCO: ("per SeedVR2 la RAM libera non basta, anche tenendo una parte dei "
-                         "pesi sul disco"),
+    RAM_POCA: "per migliorare la RAM libera non basta",
+    RAM_POCA_COL_DISCO: ("per migliorare la RAM libera non basta, anche tenendo una parte del "
+                         "modello sul disco"),
     "motore_mancante": "il modello che serve non è ancora stato preparato",
     "spazio_modelli": ("LDF-VFI non sta nella scheda video e sul disco dei modelli non c'è "
                        "spazio per appoggiare i calcoli"),
@@ -105,8 +105,8 @@ def ram_a_parole(esito: dict) -> str:
         return f"{in_giga(_byte(esito.get(chiave))):.1f}".replace(".", ",") + " GB"
 
     return (f"RAM al momento del controllo: {giga('ram_totale')} in tutto, "
-            f"{giga('ram_in_uso')} in uso (di cui {giga('ram_della_stanza')} la stanza "
-            f"di SeedVR2), {giga('libera')} libera, ne servono {giga('serve')}")
+            f"{giga('ram_in_uso')} in uso (di cui {giga('ram_della_stanza')} per "
+            f"il miglioramento), {giga('libera')} libera, ne servono {giga('serve')}")
 
 
 def in_giga(quanti: int) -> float:
@@ -398,7 +398,7 @@ class Miglioratore:
         self._chiave: tuple = (None, None)
         self.motori_scelti = motori_scelti
         self._sfidanti_pronti = sfidanti_pronti or self._ci_sono_tutti_e_due
-        self.lavoro = Lavoro("miglioramento", scheda=True)
+        self.lavoro = Lavoro("miglioramento", scheda=True, avvisa=True)
         self._fermati = threading.Event()
         self._processo: subprocess.Popen | None = None
         self.adesso: dict = {}

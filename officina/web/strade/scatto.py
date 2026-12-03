@@ -110,6 +110,7 @@ def _foto_vicine(connessione, intorno: dict, lato: int | None) -> list[str]:
 @strada.get("/scatto/{scatto_id}", response_class=HTMLResponse)
 def uno_scatto(richiesta: Request, scatto_id: int):
     filtro = vista.filtro_da_parametri(richiesta.query_params)
+    coda = vista.indirizzo(filtro, "")
     archivio = accesso.aperto()
     with archivio.lettura() as connessione:
         filtro = scatti.risolvi_simili(connessione, filtro)
@@ -208,6 +209,7 @@ def uno_scatto(richiesta: Request, scatto_id: int):
         "file_dello_scatto": elenco_file,
         "percorsi_in_piu": percorsi_in_piu,
         "vicini": intorno,
+        "coda": coda,
         "lato_schermo": _lato_dal_biscotto(richiesta),
         "da_preparare": da_preparare,
         "ritorno": vista.indirizzo(filtro),

@@ -5,13 +5,12 @@ import time
 from fastapi import APIRouter, Form, Request, Response
 from fastapi.responses import RedirectResponse
 
-from officina import registro
+from officina import avvisi, registro
 from officina.archivio import accesso
 from officina.web import blocco, coda_ritocco, in_disparte, sosta
 from officina.web import miglioramento as miglioramento_web
 from officina.web import sincronia as sincronia_web
 from officina.web import telefono as telefono_web
-
 from officina.web.strade import base, comune, importazione
 
 strada = APIRouter()
@@ -54,7 +53,10 @@ _DOVE_SI_GUARDA = {
 }
 
 
-_NOMI_BELLI = {"ritocchi": "Ritocco"}
+_NOMI_BELLI = {"ritocchi": "Ritocco", "importazione": "L'aggiunta delle foto", "ritocco": "Ritocca", "miglioramento": "Miglioramento",
+               "gara_motori": "La gara dei motori", "gara_pelle": "La gara della pelle",
+               "gara_120": "La gara dei 120 FPS", "gara_video": "La gara dei video",
+               "prova_veloce": "La prova di velocità", "stampa_veloce": "Le foto a parte"}
 
 
 def _nome_bello(cosa: str) -> str:
@@ -70,6 +72,16 @@ IN_ATTESA = "in attesa della scheda"
 def sei_qui(richiesta: Request):
     blocco.guardia.usato_adesso(blocco.chi_e(richiesta))
     return Response(status_code=204)
+
+
+@strada.get("/api/avvisi")
+def api_avvisi(dopo: int = 0):
+    ultimo, nuovi = avvisi.dopo(dopo)
+    return {"ultimo": ultimo, "giro": avvisi.GIRO,
+            "avvisi": [{"numero": uno["numero"], "titolo": _nome_bello(uno["cosa"]),
+                        "testo": (f"Si è fermato: {uno['guasto']}" if uno["guasto"]
+                                  else f"Ha finito, dopo {uno['minuti']} minuti.")}
+                       for uno in nuovi]}
 
 
 @strada.get("/api/in-corso")

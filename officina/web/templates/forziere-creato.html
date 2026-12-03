@@ -14,6 +14,7 @@
     {% endfor %}
     <link rel="stylesheet" href="{{ statico('/statici/css/movimenti.css') }}">
     <script type="module" src="{{ statico('/statici/js/movimenti.js') }}"></script>
+    <script src="{{ statico('/statici/js/da_programma.js') }}"></script>
 </head>
 <body class="{% if not impostazioni.movimento %}senza-movimento{% endif %}"
       style="--gesto: {{ impostazioni.durata_gesto_ms }}ms; --scena: {{ impostazioni.durata_scena_ms }}ms">

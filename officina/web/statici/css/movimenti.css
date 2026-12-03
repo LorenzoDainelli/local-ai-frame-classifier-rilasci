@@ -52,20 +52,20 @@ html.mv-tema-A::view-transition-new(root) { z-index: 2; }
 .mv-lavora-A .mv-testo { position: absolute; opacity: 0; white-space: nowrap; }
 .mv-giro { width: 18px; height: 18px; display: block; margin: auto; }
 .mv-riempi { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(0); background: color-mix(in srgb, var(--su-accento) 22%, transparent); transition: transform 120ms linear; pointer-events: none; }
-.mv-fatto { background: var(--bene) !important; border-color: var(--bene) !important; color: #fff !important; }
+.mv-fatto { background: var(--bene) !important; border-color: var(--bene) !important; color: var(--su-persona) !important; }
 .mv-spunta { position: absolute; inset: 0; display: grid; place-items: center; }
 .mv-spunta svg { width: 18px; height: 18px; }
 
 .mv-cornice { position: relative; }
 .mv-prima { pointer-events: none; }
-.mv-linea { position: absolute; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 10px rgba(0,0,0,.35); pointer-events: none; }
+.mv-linea { position: absolute; width: 2px; margin-left: -1px; background: var(--su-foto); box-shadow: 0 0 10px rgba(0,0,0,.35); pointer-events: none; }
 .mv-mirino { position: absolute; width: 90px; height: 90px; pointer-events: none; }
-.mv-mirino i, .mv-mirino-volto i { position: absolute; width: 22%; height: 22%; border: 2.5px solid #fff; filter: drop-shadow(0 1px 2px rgba(0,0,0,.4)); }
+.mv-mirino i, .mv-mirino-volto i { position: absolute; width: 22%; height: 22%; border: 2.5px solid var(--su-foto); filter: drop-shadow(0 1px 2px rgba(0,0,0,.4)); }
 .mv-mirino i:nth-child(1), .mv-mirino-volto i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; border-radius: 6px 0 0 0; }
 .mv-mirino i:nth-child(2), .mv-mirino-volto i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; border-radius: 0 6px 0 0; }
 .mv-mirino i:nth-child(3), .mv-mirino-volto i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 6px; }
 .mv-mirino i:nth-child(4), .mv-mirino-volto i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; border-radius: 0 0 6px 0; }
-.mv-lente { position: absolute; border-radius: 50%; border: 2.5px solid #fff; box-shadow: 0 2px 12px rgba(0,0,0,.35); pointer-events: none; }
+.mv-lente { position: absolute; border-radius: 50%; border: 2.5px solid var(--su-foto); box-shadow: 0 2px 12px rgba(0,0,0,.35); pointer-events: none; }
 
 .mv-volti { position: absolute; pointer-events: none; transition: opacity 600ms var(--uscita); }
 .mv-volti.riposa { opacity: 0; }
@@ -74,10 +74,10 @@ html.mv-tema-A::view-transition-new(root) { z-index: 2; }
 .mv-mirino-volto.nuovo i { border-color: var(--arancio); }
 .mv-mirino-volto.nuovo { animation: mv-respira 1.5s 1.4s ease-in-out infinite; }
 @keyframes mv-respira { 50% { opacity: .4; } }
-.mv-riquadro { position: absolute; border: 2px solid #fff; border-radius: 8px; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+.mv-riquadro { position: absolute; border: 2px solid var(--su-foto); border-radius: 8px; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
 .mv-riquadro.nuovo { border-color: var(--arancio); }
-.mv-banda { position: absolute; left: 0; right: 0; top: 0; height: 40px; background: linear-gradient(180deg, transparent, color-mix(in srgb, #fff 35%, transparent) 80%, #fff); mix-blend-mode: screen; }
-.mv-nome-volto { position: absolute; transform: translate(-50%, 0); padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--fotina-inchiostro) 72%, transparent); color: #fff; font: 500 11.5px/1.4 var(--sans); white-space: nowrap; }
+.mv-banda { position: absolute; left: 0; right: 0; top: 0; height: 40px; background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--su-foto) 35%, transparent) 80%, var(--su-foto)); mix-blend-mode: screen; }
+.mv-nome-volto { position: absolute; transform: translate(-50%, 0); padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--fotina-inchiostro) 72%, transparent); color: var(--su-foto); font: 500 11.5px/1.4 var(--sans); white-space: nowrap; }
 .mv-nome-volto.nuovo { background: var(--arancio); color: var(--su-arancio); }
 
 .mv-avviso { position: fixed; z-index: 95; display: flex; align-items: center; gap: 10px; padding: 9px 14px 11px 12px; border-radius: 12px; background: var(--superficie); color: var(--ink); border: .5px solid var(--linea-forte); box-shadow: var(--ombra); overflow: hidden; font-size: var(--testo-minore); cursor: default; }
@@ -241,7 +241,7 @@ body.senza-movimento .mv-avviso-tempo { display: none; }
 .mv-in-striscia { position: relative; isolation: isolate; overflow: hidden; background: transparent !important; color: var(--ink) !important; }
 .mv-striscia-mese { position: absolute; inset: 0; z-index: -1; background: var(--fill); border-radius: inherit; }
 .mv-etichetta-nuova { position: absolute; left: 6px; bottom: 6px; z-index: 3; display: inline-flex; align-items: center; height: 18px; padding: 0 8px; border-radius: 999px; background: var(--accento); color: var(--su-accento); font-size: 10.5px; font-weight: 600; pointer-events: none; }
-.mv-spunta-grande { position: absolute; left: 50%; top: 50%; z-index: 3; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--bene); color: #fff; pointer-events: none; }
+.mv-spunta-grande { position: absolute; left: 50%; top: 50%; z-index: 3; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--bene); color: var(--su-foto); pointer-events: none; }
 .mv-anello-live { position: absolute; inset: -3px; border: 2px solid var(--accento); border-radius: 999px; pointer-events: none; }
 .mv-con-scintille { position: relative; overflow: visible !important; }
 .mv-scintilla { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; border-radius: 50%; pointer-events: none; }
@@ -266,7 +266,7 @@ body.senza-movimento .mv-avviso-tempo { display: none; }
 .mv-scansione img { display: block; width: 100%; }
 .mv-scansione .mv-sfocata { filter: blur(2px) saturate(.6); }
 .mv-scansione .mv-nitida { position: absolute; inset: 0; height: 100%; object-fit: cover; clip-path: inset(0 0 calc(100% - var(--fatto)) 0); transition: clip-path 1.4s linear; }
-.mv-riga-luce { position: absolute; left: 0; right: 0; top: var(--fatto); height: 2px; background: #fff; box-shadow: 0 0 10px 2px rgba(255, 230, 200, .9); transition: top 1.4s linear; pointer-events: none; }
+.mv-riga-luce { position: absolute; left: 0; right: 0; top: var(--fatto); height: 2px; background: var(--su-foto); box-shadow: 0 0 10px 2px rgba(255, 230, 200, .9); transition: top 1.4s linear; pointer-events: none; }
 .rivedi-due { position: relative; }
 .mv-spunta-angolo { left: auto; top: 10px; right: 10px; z-index: 5; }
 .mv-cartella { position: fixed; z-index: 90; width: 60px; height: 46px; pointer-events: none; }

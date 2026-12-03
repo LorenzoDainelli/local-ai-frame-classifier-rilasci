@@ -109,7 +109,7 @@ def test_la_pagina_mostra_l_elenco_e_il_tasto(archivio_misurabile):
     _togli_le_impronte(archivio_misurabile, [scatto])
     pagina = _cliente().get("/intelligenza/perche-mancano")
     assert pagina.status_code == 200
-    assert "Copia per Claude" in pagina.text
+    assert "Copia i dettagli tecnici" in pagina.text
     assert f'href="/scatto/{scatto}"' in pagina.text
     assert 'href="/intelligenza/perche-mancano"' in _cliente().get("/intelligenza").text
 

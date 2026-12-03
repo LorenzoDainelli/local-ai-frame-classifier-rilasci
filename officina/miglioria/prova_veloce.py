@@ -146,7 +146,7 @@ class ProvaVeloce:
         self._lucidflux = lucidflux or self._lucidflux_pronto
         self._volti = volti
         self._wider = wider
-        self.lavoro = Lavoro(COSA)
+        self.lavoro = Lavoro(COSA, avvisa=True)
         self._fermati = threading.Event()
         self._processo: subprocess.Popen | None = None
 

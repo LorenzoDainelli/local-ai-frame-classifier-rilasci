@@ -71,7 +71,7 @@ class Ritoccatore:
         self._toglie = toglie or _lancia_togli
         self._cerca = cerca
         self._processo: subprocess.Popen | None = None
-        self.lavoro = Lavoro(COSA)
+        self.lavoro = Lavoro(COSA, avvisa=True)
         self._fermati = threading.Event()
         self.adesso: dict = {}
         self._motore_ora: str | None = None

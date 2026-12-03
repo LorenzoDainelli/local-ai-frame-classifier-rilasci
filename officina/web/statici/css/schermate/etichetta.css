@@ -309,7 +309,7 @@ body.et-intero .et-scena:hover .et-bottoni { opacity: 1; }
 .et-pillola.et-sg-tasto:hover { border-color: var(--ink); color: var(--ink); }
 .et-pillola.et-sg-tasto.con { border-style: solid; border-color: var(--accento); color: var(--accento); }
 .et-sg-strato { position: absolute; pointer-events: none; z-index: 4; }
-.et-sg-pezzo { position: absolute; background: rgba(255, 64, 160, .5); mask-size: 100% 100%; -webkit-mask-size: 100% 100%; mask-mode: luminance; }
+.et-sg-pezzo { position: absolute; background: color-mix(in srgb, var(--sagoma) 50%, transparent); mask-size: 100% 100%; -webkit-mask-size: 100% 100%; mask-mode: luminance; }
 
 .sg-velo { z-index: 70; }
 .sg-scheda { background: var(--superficie); border: 1px solid var(--linea-forte); border-radius: var(--raggio-scheda); width: min(1500px, 96vw); height: min(940px, 94vh); display: flex; flex-direction: column; overflow: hidden; box-shadow: var(--ombra); }
@@ -319,7 +319,7 @@ body.et-intero .et-scena:hover .et-bottoni { opacity: 1; }
 .sg-chiudi { font: inherit; font-size: 20px; line-height: 1; width: 32px; height: 32px; border-radius: var(--raggio-controllo); border: 1px solid transparent; background: transparent; color: var(--ink); cursor: pointer; }
 .sg-chiudi:hover { border-color: var(--linea-forte); }
 .sg-corpo { flex: 1; min-height: 0; display: flex; }
-.sg-palco { flex: 1; min-width: 0; min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--pozzo, #111); padding: 12px; }
+.sg-palco { flex: 1; min-width: 0; min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--pozzo); padding: 12px; }
 .sg-quadro { position: relative; display: inline-block; line-height: 0; }
 .sg-quadro img { display: block; user-select: none; }
 .sg-quadro canvas { position: absolute; left: 0; top: 0; touch-action: none; cursor: crosshair; }

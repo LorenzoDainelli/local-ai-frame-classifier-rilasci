@@ -76,6 +76,7 @@ document.addEventListener("click", (evento) => {
 document.addEventListener("submit", (evento) => {
     const modulo = evento.target;
     if (!(modulo instanceof HTMLFormElement) || modulo.target || modulo.hasAttribute("data-senza-attesa")) return;
+    if ((modulo.getAttribute("method") || "get").toLowerCase() === "post") return;
     setTimeout(() => { if (!evento.defaultPrevented) staArrivando(""); }, 0);
 });
 

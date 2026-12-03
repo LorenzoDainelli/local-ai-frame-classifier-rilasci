@@ -11,13 +11,27 @@ from pathlib import Path
 
 from officina import registro
 from officina.errori import ErroreOfficina
-from officina.programma import (ID_APP, NOME, aggiornamenti, carta, istanza,
-                                librerie, pagine, scheda, segreti)
+from officina.programma import (
+    ID_APP,
+    NOME,
+    aggiornamenti,
+    carta,
+    istanza,
+    librerie,
+    pagine,
+    scheda,
+    segreti,
+)
 from officina.programma.aggiornarsi import Aggiornarsi
 from officina.programma.finestre import ICONA, Finestre
 from officina.programma.ponti import PontePrincipale
 from officina.programma.schermo_fisso import ColFisso
-from officina.programma.servitore import PORTA_PREFERITA, Servitore, e_libera, porta_libera
+from officina.programma.servitore import (
+    PORTA_PREFERITA,
+    Servitore,
+    e_libera,
+    porta_libera,
+)
 
 ATTESA_DELLO_SPEGNIMENTO = 60.0
 ATTESA_DELL_ARCHIVIO = 600.0
@@ -156,6 +170,12 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         self._spento = False
         self.guasto_dei_tasti = ""
         self._richieste_libere = False
+        self._guardia_accesa = False
+        self._icona_degli_avvisi = None
+        from officina.programma import barra
+
+        self._barra = barra.BarraDelleApplicazioni()
+        self._giro_di_riprova = 0
         self._torch_rifatto_da_solo = False
         self._entra_col_torch_vecchio = False
         self._lucchetto = threading.RLock()
@@ -168,7 +188,7 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         from officina import modelli_in_casa
         from officina.web import lavori
 
-        self.scaricatore = modelli_in_casa.Scaricatore(lavori.Lavoro("i modelli all'avvio"))
+        self.scaricatore = modelli_in_casa.Scaricatore(lavori.Lavoro("i modelli all'avvio", avvisa=True))
 
     @property
     def webview(self):
@@ -598,7 +618,7 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
             self._mostra_il_guasto(
                 "L'archivio non si è aperto per un guasto che non avevo "
                 "previsto. Chiudi il programma e riaprilo. Se torna, premi "
-                "«Copia per Claude» e incollalo a Claude.",
+                "«Copia i dettagli tecnici» e mandameli.",
                 tecnico=_per_claude(self.versione, guasto))
             return
         self._mostra_la_principale(indirizzo)
@@ -1089,6 +1109,7 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
                 self._esci_dal_fisso()
             finally:
                 self._chiusura_consentita = True
+                self.togli_l_icona_degli_avvisi()
                 self.principale.destroy()
             return
         domanda = None if senza_chiedere else self.domanda_prima_di_chiudere()
@@ -1133,6 +1154,7 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
             self.fai_uscire(self.principale)
         finally:
             self._chiusura_consentita = True
+            self.togli_l_icona_degli_avvisi()
             self.principale.destroy()
 
     def _porta_per_l_aggiornamento(self):

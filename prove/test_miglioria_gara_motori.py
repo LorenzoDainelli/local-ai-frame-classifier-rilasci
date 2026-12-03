@@ -278,3 +278,86 @@ def test_il_3b_e_kandinsky_si_scaricano_solo_se_mancano(tmp_path, monkeypatch):
     in_casa["3b"] = True
     g._scarica_i_mancanti()
     assert scaricati == ["3b", "kandinsky"]
+
+
+def _nessun_dato_personale(testo, *vietati):
+    for parola in ("ritratto", "Mario", "Users", "\\", "/tmp", "/home", ".jpg", *vietati):
+        assert parola not in testo, parola
+
+
+def test_il_resoconto_per_claude_dice_dove_si_e_rotto_senza_nomi(gara, tmp_path):
+    g = gara.gara
+    gara.rotti.add("kandinsky")
+    g.aggiungi("ritratto Mario.jpg", _jpeg(320, 240))
+    g._gira()
+    testo = g.resoconto()
+    righe = testo.splitlines()
+    assert righe[0] == "Gara dei motori · dettagli tecnici"
+    assert any(r.startswith("Foto 1: 320×240 → ") and "persone 1 (con riferimenti 1)" in r
+               and "intera 4/5" in r and "volti 12/15" in r for r in righe)
+    assert "  non riuscito kandinsky: memoria_scheda_finita" in righe
+    assert "    Guasto: RuntimeError" in righe
+    assert any(r.startswith("      gara_motori_stanza · gli_ingranditori · riga ") for r in righe)
+    cose = [r.split(" · ")[1] for r in righe[righe.index("Diario:") + 1:] if not r.startswith("    ")]
+    assert cose == ["partita", "giro", "giro", "giro", "finita"]
+    assert any(" · partita · foto 1 · intensita 100" in r for r in righe)
+    _nessun_dato_personale(testo, str(tmp_path))
+    gara.rotti.clear()
+    g._gira()
+    assert "non riuscito" not in g.resoconto()
+
+
+def test_il_resoconto_toglie_quello_che_non_e_un_pezzo_del_programma(gara):
+    g = gara.gara
+    g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+    sporchi = ("Guasto: ValueError\n  seedvr2 · foto · riga 12\n"
+               "C:\\Users\\Mario\\ritratto.jpg\n  Mario Rossi · x · riga 3")
+
+    def lancia(lavoro, al_passo):
+        return {"guasto": "rotto", "tipo": "ValueError", "dove": "C:\\Users\\Mario",
+                "riga": 12, "passi": sporchi}
+
+    g._lancia = lancia
+    g._gira()
+    testo = g.resoconto()
+    assert "    Guasto: ValueError" in testo.splitlines()
+    assert "      seedvr2 · foto · riga 12" in testo.splitlines()
+    assert testo.count("<omesso>") >= 3 * 3
+    assert "guasto rotto · tipo ValueError · dove <omesso> · riga 12" in testo
+    _nessun_dato_personale(testo, "Rossi")
+
+
+def test_un_guasto_fuori_dalla_stanza_finisce_nel_diario_senza_il_messaggio(gara, monkeypatch):
+    g = gara.gara
+    g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+
+    def rotto(self):
+        raise ErroreOfficina("Non scarico per «Mario»", codice="rete_chiusa")
+
+    monkeypatch.setattr(gm.GaraMotori, "_scarica_i_mancanti", rotto)
+    with pytest.raises(ErroreOfficina):
+        g._corri(gara.gara._la_sosta())
+    testo = g.resoconto()
+    assert any(" · guasto · codice rete_chiusa" in r for r in testo.splitlines())
+    assert "    Guasto: ErroreOfficina" in testo.splitlines()
+    assert any(r.startswith("      gara_motori · ") for r in testo.splitlines())
+    _nessun_dato_personale(testo)
+
+
+def test_le_parole_del_resoconto_sono_solo_codici():
+    from officina.miglioria import gara_motori_resoconto as rs
+
+    assert rs.parola("memoria_scheda_finita") == "memoria_scheda_finita"
+    assert rs.parola("7b+faceme") == "7b+faceme"
+    for sporco in ("Mario Rossi", "foto.jpg", "C:\\x", "a/b", "", "x" * 61, ["a"], {"a": 1}):
+        assert rs.parola(sporco) == rs.OMESSO
+    assert rs.parola(True) == "sì" and rs.parola(3) == "3" and rs.parola(1.5) == "1.5"
+    assert rs.versione("2.264") == "2.264" and rs.versione("foto.jpg") == rs.OMESSO
+    assert rs.scheda("NVIDIA GeForce RTX 3060") == "NVIDIA GeForce RTX 3060"
+    assert rs.scheda("C:\\Users\\Mario") == rs.OMESSO
+    assert rs.misura([3, 4]) == "3×4" and rs.misura(None) == "-" and rs.misura([True, 1]) == "-"
+    assert rs.passi("Guasto: X\n  a · b · riga 1\n  (libreria) c · <omesso> · riga 2\nMario") == [
+        "Guasto: X", "  a · b · riga 1", "  (libreria) c · <omesso> · riga 2", rs.OMESSO]
+    assert rs.voce("x") == [f"  {rs.OMESSO}"]
+    assert rs.voce({"ora": "Mario", "cosa": "giro", "Mario Rossi": "y"}) == [
+        f"  {rs.OMESSO} · giro · {rs.OMESSO} y"]

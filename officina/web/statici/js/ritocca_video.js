@@ -1,4 +1,4 @@
-import { chiedi, manda } from "/statici/js/comune.js";
+import { chiedi, manda, tono } from "/statici/js/comune.js";
 
 const NOMI = { volto: "Volto", persona: "Persona", oggetto: "Parte" };
 const QUADRATI_SUL_VOLTO = 6;
@@ -253,10 +253,10 @@ function disegnaMano() {
             const x = punto.x * st.larga, y = punto.y * st.alta;
             penna.beginPath();
             penna.arc(x, y, 6 * s, 0, Math.PI * 2);
-            penna.fillStyle = punto.dentro ? `rgb(${st.colore.join(",")})` : "#141413";
+            penna.fillStyle = punto.dentro ? `rgb(${st.colore.join(",")})` : tono("--fotina-inchiostro");
             penna.fill();
             penna.lineWidth = 2 * s;
-            penna.strokeStyle = "#FAF9F5";
+            penna.strokeStyle = tono("--fotina-carta");
             penna.stroke();
             if (!punto.dentro) {
                 penna.beginPath();

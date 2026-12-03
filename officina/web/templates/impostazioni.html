@@ -305,15 +305,16 @@
 
                 {% call riga("I volti nel miglioramento", "miglioria_volti", False,
                     "Quando migliora una foto, il programma sistema anche i
-                     volti, a parte. <b>Da soli</b>: FaceMe per chi ha un nome,
-                     se è scaricato, e CodeFormer per gli altri; se non c'è
-                     nessuno dei due, i volti restano come li ha fatti SeedVR2.
-                     <b>Solo CodeFormer</b>: tutti con CodeFormer, anche chi ha
-                     un nome. <b>Nessuno</b>: i volti non si toccano. Vale per
-                     le foto: nei video i volti li tiene fermi SeedVR2.") %}
+                     volti, a parte. <b>Da soli</b>: chi ha un nome si rifà
+                     guardando le sue altre foto, gli altri con un ritocco
+                     comune; se i modelli dei volti non sono scaricati, i volti
+                     restano come li ha fatti il miglioramento. <b>Solo il ritocco
+                     comune</b>: tutti allo stesso modo, anche chi ha un nome.
+                     <b>Nessuno</b>: i volti non si toccano. Vale per le foto: nei
+                     video i volti restano quelli del miglioramento.") %}
                 {{ scelte("miglioria_volti", impostazioni.miglioria_volti,
                           [("da_soli", "da soli"),
-                           ("codeformer", "solo CodeFormer"),
+                           ("codeformer", "solo il ritocco comune"),
                            ("nessuno", "nessuno")]) }}
                 {% endcall %}
 
@@ -325,9 +326,8 @@
                      (2560 × 1440) sta in mezzo. <b>FHD</b> (1920 × 1080) è la
                      misura di prima. La forma della foto resta la stessa: conta
                      il numero di pixel. Si migliorano solo le foto più piccole
-                     della misura scelta. Con LucidFlux la foto arriva fino a 2K e
-                     poi SeedVR2 la porta alla misura scelta. Se abbassi la
-                     misura, quelle già fatte restano come sono.") %}
+                     della misura scelta. Se abbassi la misura, quelle già fatte
+                     restano come sono.") %}
                 {{ scelte("miglioria_misura", impostazioni.miglioria_misura,
                           [("4k", "4K"),
                            ("2k", "2K"),
@@ -362,7 +362,7 @@
                        else ". La gara non ha ancora un vincitore: finché non c'è, i
                        video si migliorano senza 120 FPS.")
                     ~ " Se la gara finisce con «decidiamo insieme», qui scegli tu."
-                    ~ " <a href=\"/banco-prove#gare\">Perché</a>") %}
+                    ~ (" <a href=\"/banco-prove#gare\">Perché</a>" if laboratorio else "")) %}
                 {{ scelte("miglioria_120_motore", impostazioni.miglioria_120_motore,
                           [("", "come dice la gara"),
                            ("gimm", "GIMM-VFI"),
@@ -370,6 +370,7 @@
                            ("fusione", "Fusione")]) }}
                 {% endcall %}
 
+                {% if laboratorio %}
                 <div class="riga" data-al-banco-prove>
                     <div class="lato">
                         <div class="nome">Gare e prove dei modelli</div>
@@ -379,10 +380,11 @@
                         <a class="tasto-comando" href="/banco-prove">Apri il Banco prove</a>
                     </div>
                 </div>
+                {% endif %}
             </div>
 
             <p class="sd" style="margin-top:var(--s3)">
-                I modelli — DINOv3, SigLIP 2, i volti, i corpi, quelli del miglioramento — si scaricano da
+                I modelli dell'intelligenza e del miglioramento si scaricano da
                 <a href="/stato#salute">Stato</a>, con un tasto solo, e lì c'è
                 anche quanto pesano e con che licenza arrivano.
             </p>

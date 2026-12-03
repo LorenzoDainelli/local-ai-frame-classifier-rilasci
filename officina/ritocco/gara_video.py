@@ -169,7 +169,7 @@ class Gara:
         self._scarica = scarica
         self.cerca = cerca
         self._turno = turno
-        self.lavoro = Lavoro(COSA, scheda=True)
+        self.lavoro = Lavoro(COSA, scheda=True, avvisa=True)
         self._fermati = threading.Event()
 
     @property

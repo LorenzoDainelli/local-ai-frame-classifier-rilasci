@@ -56,7 +56,7 @@ _MG_DICE = {
 }
 
 
-VERSIONE_NUOVA = ("C'è la versione piena (fp16), più fine: scaricala. Quella vecchia "
+VERSIONE_NUOVA = ("C'è una versione più precisa del modello: scaricala. Quella vecchia "
                   "si cancella quando la nuova è arrivata ed è stata controllata, e i "
                   "file già fatti con la vecchia si rifanno da soli.")
 
@@ -165,10 +165,10 @@ def avvia_il_miglioramento(archivio) -> None:
 
         if scaricamento.ha_una_versione_vecchia(archivio.dove.modelli):
             raise ErroreOfficina(
-                "SeedVR2 è passato alla versione piena (fp16): il Miglioramento aspetta "
-                "che la scarichi, qui sopra.")
+                "Il motore del miglioramento è passato a una versione più precisa: il "
+                "Miglioramento aspetta che la scarichi, qui sopra.")
         raise ErroreOfficina(
-            "Per migliorare serve SeedVR2, che non è ancora sul computer: "
+            "Per migliorare serve il suo modello, che non è ancora sul computer: "
             "si scarica da Stato, nella parte «La salute».")
     if not archivio.di_prova and sosta.per_la_copia.aspetta(sosta.MIGLIORAMENTO):
         return

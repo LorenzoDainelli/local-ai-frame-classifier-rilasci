@@ -72,7 +72,7 @@ function disegna(strato, img, elenco) {
             if (!siVede(terna, i)) return;
             const piccolo = i >= 23;
             tela.append(elemento("circle", { cx: terna[0] * posto.w, cy: terna[1] * posto.h, r: piccolo ? 1.4 : 3,
-                                             fill: piccolo ? corpo.colore : "#fff", stroke: corpo.colore,
+                                             fill: piccolo ? corpo.colore : "var(--su-foto)", stroke: corpo.colore,
                                              "stroke-width": piccolo ? 0 : 1.6 }));
         });
         if (corpo.volto) {

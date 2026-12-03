@@ -340,7 +340,7 @@ def test_il_piu_dell_albero_c_e_sempre_e_a_riposo_e_spento(cliente):
 
 def test_una_foto_della_galleria_si_apre_anche_con_la_tastiera(cliente):
     dentro = cliente.get("/statici/js/griglia.js").text
-    assert 'apri.href = `/scatto/${scatto.id}`' in dentro, \
+    assert 'apri.href = `/scatto/${scatto.id}${this.coda}`' in dentro, \
         "la miniatura non è più un collegamento vero"
     assert "_comeSiChiama" in dentro, \
         "il collegamento non ha più un nome per chi non vede la miniatura"

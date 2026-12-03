@@ -117,8 +117,8 @@
 
 {% macro riquadro_ram(ram) %}
 <section class="carta mg-ram" id="riquadro-ram" role="alert" aria-labelledby="mg-ram-titolo">
-    <h2 id="mg-ram-titolo">La RAM non basta per SeedVR2{% call spiega("Cosa vuol dire") %}
-        <p>SeedVR2 tiene nella scheda video solo una parte dei suoi blocchi: gli altri
+    <h2 id="mg-ram-titolo">La RAM non basta per migliorare{% call spiega("Cosa vuol dire") %}
+        <p>Il motore del miglioramento tiene nella scheda video solo una parte dei suoi blocchi: gli altri
         aspettano nella RAM e passano nella scheda a turno. Se la RAM libera non basta,
         il file torna in coda e non si perde niente: i pezzi di video già fatti restano.</p>
         <p><b>Aspetto</b>: chiudi qualche programma, e appena la RAM si libera il
@@ -244,7 +244,7 @@
             <p class="sottotitolo">Porta a 4K, 2K o FHD foto e video piccoli, qui sul computer. <b>Nessun originale si tocca</b> finché non approvi.</p>
         </div>
         <a class="tasto-comando nudo piccolo" href="/stampa">Stampa veloce: foto a parte da portare a 4096</a>
-        <a class="tasto-comando nudo piccolo" href="/banco-prove#gare">Banco prove: le gare dei motori e degli altri modelli</a>
+        {% if laboratorio %}<a class="tasto-comando nudo piccolo" href="/banco-prove#gare">Banco prove: le gare dei motori e degli altri modelli</a>{% endif %}
     </div>
 
     {% if in_chiaro %}
@@ -306,7 +306,7 @@
     {% if non_rifatte %}
     <section class="carta mg-non-rifatte" id="non-rifatte" aria-labelledby="mg-non-rifatte-titolo">
         <h2 id="mg-non-rifatte-titolo">Restano fatti con la versione vecchia <span class="tenue numeri">{{ non_rifatte|length }}</span></h2>
-        <p class="piccolo attenuato">SeedVR2 è passato alla versione piena (fp16) e il programma rifà da solo i file migliorati con quella vecchia.
+        <p class="piccolo attenuato">Il motore del miglioramento è passato a una versione più precisa e il programma rifà da solo i file migliorati con quella vecchia.
         Questi li ha lasciati com'erano, per il motivo scritto accanto.</p>
         <ul class="mg-non-rifatte-elenco minuscolo">
             {% for voce in non_rifatte %}<li>{{ voce }}</li>{% endfor %}

@@ -7,13 +7,15 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
-from officina import registro
+from officina import avvisi, registro
 from officina.archivio import database
 from officina.archivio.accesso import Archivio
 from officina.archivio.database import adesso, inserisci, tutti, uno
-from officina.doppioni import motore as doppioni_motore, occhio
+from officina.doppioni import motore as doppioni_motore
+from officina.doppioni import occhio
 from officina.errori import ErroreOfficina, FileNonLeggibile
-from officina.importazione import abbinamento, impronta as impronta_file, metadati, miniature, scansione
+from officina.importazione import abbinamento, metadati, miniature, scansione
+from officina.importazione import impronta as impronta_file
 from officina.miglioria import coda as miglioria_coda
 from officina.modello import file_media, luoghi, salute_file, scatti, tolti
 from officina.ritocco import elenco as ritocchi
@@ -616,6 +618,7 @@ class InSottofondo:
             self._filo.start()
 
     def _dentro(self) -> None:
+        inizio = time.monotonic()
         try:
             self.motore.esegui()
             if self.dopo is not None and not self.motore.fermato:
@@ -632,6 +635,9 @@ class InSottofondo:
                 + registro.dettaglio_tecnico(errore))
             registro.errore("importazione.rotta",
                             **registro.dove_si_e_rotto(errore))
+        finally:
+            if self.guasto or not self.motore.fermato:
+                avvisi.finito("importazione", time.monotonic() - inizio, self.guasto)
 
     def ferma(self, aspetta: float = 5.0) -> None:
         self.motore.ferma()

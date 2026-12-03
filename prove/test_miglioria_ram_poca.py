@@ -119,7 +119,7 @@ def test_la_ram_poca_rimette_in_coda_e_chiede(importato, svelto, monkeypatch):
     assert riga["guasto"] == "ram_poca"
     assert ("miglioria.ram_poca", {"motivo": registro.Parola("ram_poca"),
                                    "serve_gb": 20.0, "libera_gb": 10.0}) in avvisi
-    assert any("piccola.jpg»: per SeedVR2 la RAM libera non basta. Aspetto che si liberi, "
+    assert any("piccola.jpg»: per migliorare la RAM libera non basta. Aspetto che si liberi, "
                "o che tu scelga di usare il disco" in riga
                for riga in miglioratore.lavoro.righe)
     time.sleep(0.1)
@@ -336,9 +336,9 @@ def test_i_numeri_strani_valgono_zero():
 
 
 def test_i_due_messaggi_della_ram():
-    assert lavoro.a_parole(lavoro.RAM_POCA) == "per SeedVR2 la RAM libera non basta"
+    assert lavoro.a_parole(lavoro.RAM_POCA) == "per migliorare la RAM libera non basta"
     assert lavoro.a_parole(lavoro.RAM_POCA_COL_DISCO) == (
-        "per SeedVR2 la RAM libera non basta, anche tenendo una parte dei pesi sul disco")
+        "per migliorare la RAM libera non basta, anche tenendo una parte del modello sul disco")
 
 
 def test_i_giga_a_parole():
@@ -411,7 +411,7 @@ def test_la_pagina_mostra_il_riquadro_e_le_scelte(cliente, monkeypatch):
 
     monkeypatch.setattr(miglioramento_web, "come_va", come_va)
     testo = html.unescape(cliente.get("/miglioramento").text)
-    assert "La RAM non basta per SeedVR2" in testo
+    assert "La RAM non basta per migliorare" in testo
     assert "Servono almeno <b class=\"numeri\">21 GB</b> di RAM libera" in testo
     assert 'value="aspetto"' in testo and 'value="disco"' in testo
     assert "Se non scegli, aspetto che la RAM si liberi e riparto da solo." in testo
