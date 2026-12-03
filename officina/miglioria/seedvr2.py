@@ -10,7 +10,12 @@ from typing import Iterable, Iterator
 from PIL import Image
 
 from officina.descrittori import torcia
-from officina.descrittori.scaricamento import ScaricamentoFallito, _dettaglio_tecnico
+from officina.descrittori.scaricamento import (
+    ScaricamentoFallito,
+    Sorvegliante,
+    _dettaglio_tecnico,
+    quanto_pesa,
+)
 from officina.errori import ErroreOfficina
 from officina.miglioria import scaricamento, seedvr2_blocchi
 
@@ -142,7 +147,8 @@ def _codice_3b(casa: Path, atteso: dict, voluto: dict, prendi_testo, di_passo,
         os.replace(parte, posto)
 
 
-def _peso_3b(casa: Path, peso: dict, prendi_peso, di_passo, chiave: str | None) -> None:
+def _peso_3b(casa: Path, peso: dict, prendi_peso, di_passo, chiave: str | None,
+             a_che_punto=None) -> None:
     posto = casa / scaricamento.PESI / peso["nome"]
     if _segnato(posto, peso):
         return
@@ -151,39 +157,42 @@ def _peso_3b(casa: Path, peso: dict, prendi_peso, di_passo, chiave: str | None) 
         return
     _segno(posto).unlink(missing_ok=True)
     posto.unlink(missing_ok=True)
-    serve = scaricamento.MARGINE + int(peso.get("byte_circa") or 0)
+    atteso = int(peso.get("byte_circa") or 0)
+    appoggio = posto.parent.with_name(scaricamento.PESI + "." + FACOLTATIVO_3B)
+    serve = scaricamento.MARGINE + max(0, atteso - quanto_pesa(appoggio))
     libero = shutil.disk_usage(posto.parent).free
     if libero < serve:
         raise ScaricamentoFallito(
             f"Sul disco dei modelli servono circa {serve / 2 ** 30:.0f} GB liberi e "
             f"ce ne sono {libero / 2 ** 30:.1f}. Libera spazio e riprova.")
-    appoggio = posto.parent.with_name(scaricamento.PESI + "." + FACOLTATIVO_3B)
-    shutil.rmtree(appoggio, ignore_errors=True)
-    appoggio.mkdir(parents=True)
+    appoggio.mkdir(parents=True, exist_ok=True)
+    di_passo(f"scarico «{peso['nome']}»")
     try:
-        di_passo(f"scarico «{peso['nome']}»")
-        try:
+        if a_che_punto is None:
             preso = Path(prendi_peso(peso["repo"], peso["nome"], appoggio, chiave))
-        except ScaricamentoFallito:
-            raise
-        except Exception as errore:
-            raise ScaricamentoFallito(
-                f"Non sono riuscito a scaricare i pesi del {DI_COSA_3B}. "
-                "Controlla la connessione e riprova.\n"
-                + _dettaglio_tecnico(errore, chiave)) from errore
-        di_passo(f"controllo «{peso['nome']}»")
-        if scaricamento.impronta(preso) != peso["sha256"]:
-            raise ScaricamentoFallito(
-                f"«{peso['nome']}» scaricato non corrisponde all'impronta prevista: "
-                "non lo uso. Riprova più tardi.")
-        shutil.move(str(preso), str(posto))
-        _segna(posto, peso)
-    finally:
+        else:
+            with Sorvegliante(appoggio, atteso, a_che_punto):
+                preso = Path(prendi_peso(peso["repo"], peso["nome"], appoggio, chiave))
+    except ScaricamentoFallito:
+        raise
+    except Exception as errore:
+        raise ScaricamentoFallito(
+            f"Non sono riuscito a scaricare i pesi del {DI_COSA_3B}. "
+            "Controlla la connessione e riprova.\n"
+            + _dettaglio_tecnico(errore, chiave)) from errore
+    di_passo(f"controllo «{peso['nome']}»")
+    if scaricamento.impronta(preso) != peso["sha256"]:
         shutil.rmtree(appoggio, ignore_errors=True)
+        raise ScaricamentoFallito(
+            f"«{peso['nome']}» scaricato non corrisponde all'impronta prevista: "
+            "non lo uso. Riprova più tardi.")
+    shutil.move(str(preso), str(posto))
+    _segna(posto, peso)
+    shutil.rmtree(appoggio, ignore_errors=True)
 
 
 def scarica_il_3b(cartella_modelli: Path, al_passo=None, chiave: str | None = None,
-                  prendi_testo=None, prendi_peso=None) -> Path:
+                  prendi_testo=None, prendi_peso=None, a_che_punto=None) -> Path:
     cartella_modelli = Path(cartella_modelli)
     if not scaricamento.e_in_casa(cartella_modelli):
         raise MancaSeedVR2("Prima va scaricato il modello che migliora foto e video: "
@@ -198,7 +207,7 @@ def scarica_il_3b(cartella_modelli: Path, al_passo=None, chiave: str | None = No
         _codice_3b(casa, scaricamento.manifesto(NOME), voluto,
                    prendi_testo or scaricamento._leggi_dalla_rete, di_passo, chiave)
         for peso in voluto["pesi"]:
-            _peso_3b(casa, peso, prendi_peso or _peso_3b_da_hf, di_passo, chiave)
+            _peso_3b(casa, peso, prendi_peso or _peso_3b_da_hf, di_passo, chiave, a_che_punto)
     finally:
         torcia.rimetti_la_rete_com_era(prima)
     return casa

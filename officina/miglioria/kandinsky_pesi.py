@@ -10,7 +10,11 @@ from typing import Callable
 
 from officina import registro
 from officina.descrittori import torcia
-from officina.descrittori.scaricamento import ScaricamentoFallito, _dettaglio_tecnico
+from officina.descrittori.scaricamento import (
+    ScaricamentoFallito,
+    Sorvegliante,
+    _dettaglio_tecnico,
+)
 from officina.miglioria import codeformer_pesi, scaricamento
 
 NOME = "kandinsky"
@@ -206,7 +210,8 @@ def _i_pesi(arrivo: Path, nuova: Path, di, chiave, prendi_hf, tenuti: dict,
 
 def scarica(cartella_modelli: Path, al_passo: Callable[[str], None] | None = None,
             chiave: str | None = None, prendi_hf: Callable | None = None,
-            prendi_testo: Callable[[str], bytes] | None = None) -> Path:
+            prendi_testo: Callable[[str], bytes] | None = None,
+            a_che_punto: Callable[[int, int], None] | None = None) -> Path:
     arrivo = dove(cartella_modelli)
     if e_in_casa(cartella_modelli):
         return arrivo
@@ -215,7 +220,7 @@ def scarica(cartella_modelli: Path, al_passo: Callable[[str], None] | None = Non
     prendi_testo = prendi_testo or scaricamento._leggi_dalla_rete
 
     nuova = arrivo.with_name(NOME + ".nuova")
-    scaricamento.tieni_solo(nuova, {f"{PESI}/{nome}" for nome in PESI_HF})
+    scaricamento.tieni_solo(nuova, {f"{PESI}/{nome}" for nome in PESI_HF} | {f"{PESI}/{GREZZI}"})
     (nuova / PESI).mkdir(parents=True, exist_ok=True)
     shutil.rmtree(nuova / CODICE, ignore_errors=True)
     prima = torcia.con_la_rete_accesa()
@@ -226,7 +231,12 @@ def scarica(cartella_modelli: Path, al_passo: Callable[[str], None] | None = Non
         manca = sum(byte for nome, (_i, byte) in PESI_HF.items()
                     if not (nuova / PESI / nome).is_file())
         codeformer_pesi._controlla_lo_spazio(cartella_modelli, int(manca * 1.15) + MARGINE)
-        _i_pesi(arrivo, nuova, di, chiave, prendi_hf, tenuti, spostati)
+        if a_che_punto is None:
+            _i_pesi(arrivo, nuova, di, chiave, prendi_hf, tenuti, spostati)
+        else:
+            totale = sum(byte for _i, byte in PESI_HF.values())
+            with Sorvegliante(nuova / PESI, totale, a_che_punto):
+                _i_pesi(arrivo, nuova, di, chiave, prendi_hf, tenuti, spostati)
         torcia.rimetti_la_rete_com_era(prima)
         prima = None
         shutil.rmtree(nuova / PESI / GREZZI, ignore_errors=True)
@@ -239,7 +249,7 @@ def scarica(cartella_modelli: Path, al_passo: Callable[[str], None] | None = Non
             torcia.rimetti_la_rete_com_era(prima)
         if nuova.exists():
             scaricamento.rimetti_i_vecchi(spostati)
-            scaricamento.tieni_solo(nuova, {f"{PESI}/{nome}" for nome in PESI_HF})
+            scaricamento.tieni_solo(nuova, {f"{PESI}/{nome}" for nome in PESI_HF} | {f"{PESI}/{GREZZI}"})
     registro.evento("miglioria.scaricato", modello=NOME)
     return arrivo
 

@@ -74,10 +74,14 @@ class GaraMotori(stampa.Stampa):
         modelli = Path(self.archivio.dove.modelli)
         if not seedvr2.e_in_casa_3b(modelli):
             self.lavoro.di("scarico SeedVR2 3B, circa 7 GB, una volta sola")
-            seedvr2.scarica_il_3b(modelli, al_passo=self.lavoro.di)
+            seedvr2.scarica_il_3b(modelli, al_passo=self.lavoro.di,
+                                  a_che_punto=self.lavoro.a_che_punto)
+            self.lavoro.senza_numeri()
         if not kandinsky_pesi.e_in_casa(modelli):
             self.lavoro.di("scarico Kandinsky, circa 4 GB, una volta sola")
-            kandinsky_pesi.scarica(modelli, al_passo=self.lavoro.di)
+            kandinsky_pesi.scarica(modelli, al_passo=self.lavoro.di,
+                                   a_che_punto=self.lavoro.a_che_punto)
+            self.lavoro.senza_numeri()
 
     def _lancia_la_stanza(self, lavoro: dict, al_passo: Callable[[int, int], None]) -> dict:
         from officina.miglioria.lavoro import lancia_la_stanza

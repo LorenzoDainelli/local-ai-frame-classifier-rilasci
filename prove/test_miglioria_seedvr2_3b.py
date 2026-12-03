@@ -228,4 +228,48 @@ def test_la_chiave_non_finisce_nel_messaggio_del_3b(finto3b):
         seedvr2.scarica_il_3b(finto3b["modelli"], prendi_testo=finto3b["prendi_testo"],
                               prendi_peso=rotto, chiave="hf_segreto_finto")
     assert "hf_segreto_finto" not in str(preso.value)
+
+
+def test_il_3b_a_meta_riparte_da_dove_era_e_dice_quanto_manca(finto3b):
+    _base(finto3b)
+    giri = {"n": 0}
+    trovati = []
+    vero = finto3b["prendi_peso"]
+
+    def a_meta(repo, nome, cartella, chiave):
+        giri["n"] += 1
+        meta = cartella / ".cache" / "pezzo.incomplete"
+        if giri["n"] == 1:
+            meta.parent.mkdir(parents=True, exist_ok=True)
+            meta.write_bytes(b"dit-3b")
+            raise OSError("rete caduta")
+        trovati.append(meta.read_bytes())
+        meta.unlink()
+        return vero(repo, nome, cartella, chiave)
+
+    with pytest.raises(ScaricamentoFallito):
+        seedvr2.scarica_il_3b(finto3b["modelli"], prendi_testo=finto3b["prendi_testo"],
+                              prendi_peso=a_meta)
+    passi = []
+    seedvr2.scarica_il_3b(finto3b["modelli"], prendi_testo=finto3b["prendi_testo"],
+                          prendi_peso=a_meta, a_che_punto=lambda f, t: passi.append((f, t)))
+    assert trovati == [b"dit-3b"]
+    assert passi and all(t == 12 for _f, t in passi)
+    assert seedvr2.e_in_casa_3b(finto3b["modelli"])
     assert not (scaricamento.dove(finto3b["modelli"]) / "pesi.3b").exists()
+
+
+def test_il_3b_sbagliato_non_resta_neanche_a_meta(finto3b):
+    _base(finto3b)
+    vero = finto3b["prendi_peso"]
+
+    def sbagliato(repo, nome, cartella, chiave):
+        posto = vero(repo, nome, cartella, chiave)
+        posto.write_bytes(b"altro")
+        return posto
+
+    with pytest.raises(ScaricamentoFallito):
+        seedvr2.scarica_il_3b(finto3b["modelli"], prendi_testo=finto3b["prendi_testo"],
+                              prendi_peso=sbagliato)
+    assert not (scaricamento.dove(finto3b["modelli"]) / "pesi.3b").exists()
+    assert not seedvr2.e_in_casa_3b(finto3b["modelli"])

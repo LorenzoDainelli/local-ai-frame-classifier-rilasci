@@ -98,6 +98,37 @@ def test_scarica_controlla_e_mette_al_posto(finto):
     assert not arrivo.with_name("kandinsky.nuova").exists()
 
 
+def test_lo_scaricato_a_meta_resta_e_si_vede_quanto_manca(finto):
+    vero = finto["opzioni"]["prendi_hf"]
+    giri = {"n": 0}
+    trovati = []
+
+    def a_meta(repo, nome, revisione, cartella, chiave):
+        if nome != kandinsky_pesi.TRASFORMATORE:
+            return vero(repo, nome, revisione, cartella, chiave)
+        giri["n"] += 1
+        meta = cartella / ".cache" / "pezzo.incomplete"
+        if giri["n"] == 1:
+            meta.parent.mkdir(parents=True, exist_ok=True)
+            meta.write_bytes(b"peso a meta")
+            raise OSError("rete caduta")
+        trovati.append(meta.read_bytes())
+        meta.unlink()
+        return vero(repo, nome, revisione, cartella, chiave)
+
+    opzioni = dict(finto["opzioni"], prendi_hf=a_meta)
+    with pytest.raises(scaricamento.ScaricamentoFallito):
+        kandinsky_pesi.scarica(finto["modelli"], **opzioni)
+    passi = []
+    kandinsky_pesi.scarica(finto["modelli"], a_che_punto=lambda f, t: passi.append((f, t)),
+                           **opzioni)
+    totale = sum(byte for _i, byte in kandinsky_pesi.PESI_HF.values())
+    assert trovati == [b"peso a meta"]
+    assert passi and all(t == totale for _f, t in passi)
+    assert kandinsky_pesi.e_in_casa(finto["modelli"])
+    assert not (kandinsky_pesi.dove(finto["modelli"]) / "pesi" / kandinsky_pesi.GREZZI).exists()
+
+
 def test_gia_in_casa_non_riscarica(finto):
     kandinsky_pesi.scarica(finto["modelli"], **finto["opzioni"])
     finto["chiesti"].clear()

@@ -218,9 +218,13 @@ function disegna() {
     const righe = stato.righe || [];
     const ultima = righe.length ? righe[righe.length - 1] : "";
     $("gm-adesso").textContent = (stato.sta_lavorando ? "Al lavoro. " : "") + (typeof ultima === "string" ? ultima : (ultima.testo || ""));
-    const quanto = stato.sta_lavorando ? (stato.tutto || 0) : 0;
+    const scarico = !!stato.sta_lavorando && stato.unita === "byte" && stato.da_scaricare > 0;
+    const quanto = scarico ? (stato.percento || 0) : (stato.sta_lavorando ? (stato.tutto || 0) : 0);
     $("gm-barra-dentro").style.width = `${quanto}%`;
-    if (stato.sta_lavorando && stato.tutto) {
+    if (scarico) {
+        const gb = (n) => (n / 2 ** 30).toFixed(1).replace(".", ",");
+        $("gm-adesso").textContent += ` (${stato.percento || 0}% · ${gb(stato.scaricati || 0)} di ${gb(stato.da_scaricare)} GB)`;
+    } else if (stato.sta_lavorando && stato.tutto) {
         const manca = stato.manca ? ` · manca circa ${Math.max(1, Math.round(stato.manca / 60))} min` : "";
         $("gm-adesso").textContent += ` (${stato.tutto}%${manca})`;
     }

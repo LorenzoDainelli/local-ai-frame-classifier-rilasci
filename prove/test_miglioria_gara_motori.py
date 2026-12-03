@@ -266,14 +266,22 @@ def test_il_3b_e_kandinsky_si_scaricano_solo_se_mancano(tmp_path, monkeypatch):
     in_casa = {"3b": False, "kandinsky": True}
     monkeypatch.setattr(seedvr2, "e_in_casa_3b", lambda _m: in_casa["3b"])
     monkeypatch.setattr(kandinsky_pesi, "e_in_casa", lambda _m: in_casa["kandinsky"])
-    monkeypatch.setattr(seedvr2, "scarica_il_3b", lambda m, al_passo: scaricati.append("3b"))
+    monkeypatch.setattr(seedvr2, "scarica_il_3b",
+                        lambda m, al_passo, a_che_punto: (scaricati.append("3b"),
+                                                          a_che_punto(5, 10)))
     monkeypatch.setattr(kandinsky_pesi, "scarica",
-                        lambda m, al_passo: scaricati.append("kandinsky"))
+                        lambda m, al_passo, a_che_punto: scaricati.append("kandinsky"))
     archivio = SimpleNamespace(dove=SimpleNamespace(modelli=tmp_path),
                                impostazione=lambda chiave: None)
     g = gm.GaraMotori(archivio, cartella=tmp_path / "g", pronta=lambda: True)
+    visti = []
+    vero = g.lavoro.a_che_punto
+    monkeypatch.setattr(g.lavoro, "a_che_punto",
+                        lambda fatti, attesi: (visti.append((fatti, attesi)), vero(fatti, attesi)))
     g._scarica_i_mancanti()
     assert scaricati == ["3b"]
+    assert visti == [(5, 10)]
+    assert "percento" not in g.lavoro.come_va()
     in_casa["kandinsky"] = False
     in_casa["3b"] = True
     g._scarica_i_mancanti()
