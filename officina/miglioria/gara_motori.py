@@ -113,7 +113,46 @@ class GaraMotori(stampa.Stampa):
         except ErroreOfficina:
             return [], False
 
-    def aggiungi(self, nome: str, contenuto) -> dict:
+    def aggiungi_scatti(self, scatti: list[int]) -> dict:
+        from officina.modello import file_media
+        from officina.sicuro.dall_archivio import per_av
+
+        aggiunte, sbagliate = 0, []
+        for scatto_id in dict.fromkeys(int(s) for s in scatti):
+            if any(uno.get("scatto") == scatto_id for uno in self._stato()["foto"]):
+                continue
+            with self.archivio.lettura() as connessione:
+                righe = file_media.di_scatto(connessione, scatto_id)
+                principale = next((r for r in righe if r["ruolo"] == "principale"),
+                                  righe[0] if righe else None)
+                if principale is None:
+                    sbagliate.append("Uno scatto scelto non c'è più.")
+                    continue
+                percorsi = file_media.percorsi_di(connessione, principale["id"])
+                nome = (percorsi[0]["nome"] if percorsi and percorsi[0]["nome"]
+                        else f"scatto-{scatto_id}")
+                if principale["genere"] != "immagine":
+                    sbagliate.append(f"«{nome}» è un video: la gara è solo per le foto.")
+                    continue
+                letto = file_media.percorso_migliore(connessione, principale["id"],
+                                                     anche_dall_archivio=True)
+            if letto is None or getattr(letto, "diversa", False):
+                sbagliate.append(f"«{nome}»: l'originale non si trova, né sul disco né "
+                                 "nell'Archivio sicuro.")
+                continue
+            try:
+                with per_av(letto) as posto, open(posto, "rb") as dentro:
+                    self.aggiungi(nome, dentro, scatto=scatto_id)
+                aggiunte += 1
+            except ErroreOfficina as errore:
+                sbagliate.append(errore.messaggio)
+                if errore.codice == "gara_motori_piena":
+                    break
+            except OSError:
+                sbagliate.append(f"«{nome}»: non sono riuscito a leggere l'originale.")
+        return {"aggiunte": aggiunte, "sbagliate": sbagliate}
+
+    def aggiungi(self, nome: str, contenuto, scatto: int | None = None) -> dict:
         from officina.miglioria import metadati, misura
 
         with self._serratura:
@@ -145,6 +184,8 @@ class GaraMotori(stampa.Stampa):
                    "larghezza": larghezza, "altezza": altezza, "tetto": tetto,
                    "arrivo": list(arrivo) if arrivo else None, "persone": chi,
                    "nell_archivio": nell_archivio}
+            if scatto is not None:
+                uno["scatto"] = int(scatto)
             stato["foto"].append(uno)
             stato["prossimo"] = numero + 1
             self._salva(stato)
@@ -364,7 +405,7 @@ class GaraMotori(stampa.Stampa):
         self.lavoro.di("metto in pausa gli altri lavori dell'IA")
         sosta.subito()
         self._prendi_la_scheda()
-        from officina.miglioria.lavoro import a_parole, percorsi_della_stanza
+        from officina.miglioria.lavoro import RAM_POCA, a_parole, percorsi_della_stanza
 
         base = {"foto": foto,
                 "intensita": intensita,
@@ -380,6 +421,10 @@ class GaraMotori(stampa.Stampa):
             self.lavoro.di(detto)
             inizio = time.monotonic()
             esito = self._lancia({**base, **giro}, self._al_passo)
+            if esito.get("guasto") == RAM_POCA and not self._fermati.is_set():
+                self.lavoro.di("la RAM non basta: riprendo da dove ero con una parte dei pesi sul disco")
+                base["opzioni"]["disco"] = True
+                esito = self._lancia({**base, **giro}, self._al_passo)
             self._annota("giro", numero=numero + 1,
                          minuti=round((time.monotonic() - inizio) / 60, 1),
                          **{chiave: esito[chiave] for chiave in ("guasto", "tipo", "dove", "riga", "passi")

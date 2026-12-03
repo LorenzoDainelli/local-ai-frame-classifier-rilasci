@@ -9,7 +9,7 @@
 <div class="pagina gm-pagina">
     <header>
         <h1 class="titolo-pagina">Gara dei motori</h1>
-        <p class="sottotitolo">Metti 10-15 foto. Ogni foto viene migliorata in 15 modi: 5 ingranditori (SeedVR2 7B, SeedVR2 3B, ibrido 7B+3B sui volti, LucidFlux, Kandinsky) × 3 per i volti (FaceMe, CodeFormer, niente).</p>
+        <p class="sottotitolo">Scegli 10-15 foto dalla Galleria. Ogni foto viene migliorata in 15 modi: 5 ingranditori (SeedVR2 7B, SeedVR2 3B, ibrido 7B+3B sui volti, LucidFlux, Kandinsky) × 3 per i volti (FaceMe, CodeFormer, niente).</p>
         <p class="sottotitolo">Può durare una notte. Poi voti alla cieca.{% call spiega("Come funziona il voto") %}
             <p>Per ogni foto ci sono due domande: quale foto intera è la migliore e quale volto è il migliore.</p>
             <p>Le versioni hanno solo una lettera, A, B, C…: i nomi dei motori si vedono solo quando hai votato tutto.</p>
@@ -19,9 +19,8 @@
     </header>
 
     <section class="gm-carica" id="gm-carica">
-        <p>Trascina qui le foto (al massimo {{ massimo }}), oppure</p>
-        <label class="tasto-comando">Scegli le foto<input type="file" id="gm-file" accept="image/*,.heic,.heif" multiple hidden></label>
-        <p class="gm-nota" id="gm-caricamento"></p>
+        <p>Le foto si scelgono nella Galleria (al massimo {{ massimo }}): filtra come vuoi, selezionale e nella scheda <b>Lavoro</b> premi «Metti nella gara dei motori».</p>
+        <a class="tasto-comando" href="/">Apri la Galleria</a>
     </section>
 
     <p class="gm-manca" id="gm-manca" hidden></p>
@@ -93,7 +92,6 @@
 <style>
 .gm-pagina { display: flex; flex-direction: column; gap: 14px; }
 .gm-carica { border: 2px dashed var(--linea-forte); border-radius: 10px; padding: 18px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.gm-carica.sopra { background: color-mix(in srgb, var(--accento) 15%, transparent); }
 .gm-comandi { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .gm-sicuro { display: inline-flex; gap: 8px; align-items: center; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--attenzione) 22%, transparent); }
 .gm-nota { opacity: .75; font-size: .92em; }
@@ -165,24 +163,6 @@ async function chiedi(indirizzo, opzioni = {}) {
     try { dati = await risposta.json(); } catch (e) { dati = {}; }
     if (!risposta.ok) { throw new Error(dati.messaggio || "Qualcosa non va."); }
     return dati;
-}
-
-async function carica(file) {
-    const elenco = [...file];
-    let fatte = 0;
-    const sbagliate = [];
-    for (const uno of elenco) {
-        $("gm-caricamento").textContent = `Carico ${fatte + 1} di ${elenco.length}: ${uno.name}`;
-        const modulo = new FormData();
-        modulo.append("foto", uno, uno.name);
-        try {
-            const dati = await chiedi("/api/gara-motori/aggiungi", { method: "POST", body: modulo });
-            sbagliate.push(...dati.sbagliate);
-        } catch (e) { sbagliate.push(`${uno.name}: ${e.message}`); }
-        fatte += 1;
-    }
-    $("gm-caricamento").textContent = `${fatte} caricate.` + (sbagliate.length ? " Non aggiunte: " + sbagliate.join(" · ") : "");
-    await aggiorna();
 }
 
 function rigaDi(testo, classe = "gm-riga") {
@@ -502,15 +482,6 @@ document.addEventListener("keydown", (e) => {
     if (e.key === "ArrowRight") vai(1);
 });
 
-const zona = $("gm-carica");
-window.addEventListener("dragover", (e) => { e.preventDefault(); zona.classList.add("sopra"); });
-window.addEventListener("dragleave", (e) => { if (!e.relatedTarget) zona.classList.remove("sopra"); });
-window.addEventListener("drop", (e) => {
-    e.preventDefault();
-    zona.classList.remove("sopra");
-    if (e.dataTransfer && e.dataTransfer.files.length) carica(e.dataTransfer.files);
-});
-$("gm-file").addEventListener("change", (e) => carica(e.target.files));
 $("gm-avvia").addEventListener("click", async () => {
     try { stato = await chiedi("/api/gara-motori/avvia", { method: "POST" }); dico(""); disegna(); } catch (e) { dico(e.message); }
 });

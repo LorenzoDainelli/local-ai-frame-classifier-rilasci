@@ -62,6 +62,11 @@ TIPI = {"foto": "fotografia", "live": "live photo", "video": "video"}
 FPS = {"ridotti": ("Ridotti", "fino a 55 FPS"), "medi": ("Medi", "da 56 a 85 FPS"),
        "alti": ("Alti", "da 86 FPS in su")}
 
+MISURE = {"sotto_fhd": ("Sotto FHD", "meno di 1920×1080"),
+          "fhd": ("FHD", "da 1920×1080 a meno di 2560×1440"),
+          "2k": ("2K", "da 2560×1440 a meno di 3840×2160"),
+          "4k": ("4K", "da 3840×2160 in su")}
+
 
 def _intero(grezzo) -> int | None:
     testo = str(grezzo or "").strip()
@@ -92,6 +97,8 @@ def filtro_da_parametri(parametri) -> Filtro:
         al=(parametri.get("al") or None),
         genere=(parametri.get("genere") or None),
         fps=_fascia_fps(parametri.get("fps")),
+        misura=(str(parametri.get("misura") or "") if str(parametri.get("misura") or "") in MISURE
+                else None),
         senza_etichetta=acceso("da_fare"),
         senza_data=acceso("senza_data"),
         solo_schermate=acceso("schermate"),
@@ -132,6 +139,8 @@ def parametri_da_filtro(filtro: Filtro) -> dict:
         parametri["genere"] = filtro.genere
     if filtro.fps:
         parametri["fps"] = filtro.fps
+    if filtro.misura:
+        parametri["misura"] = filtro.misura
     if filtro.senza_etichetta:
         parametri["da_fare"] = "1"
     if filtro.senza_data:
@@ -211,6 +220,9 @@ def pillole_attive(connessione: sqlite3.Connection, filtro: Filtro) -> list[dict
     if filtro.fps in FPS:
         nome, quanti = FPS[filtro.fps]
         aggiungi(f"FPS {nome.lower()} · {quanti}", filtro.copia_con(fps=None))
+    if filtro.misura in MISURE:
+        nome, quanti = MISURE[filtro.misura]
+        aggiungi(f"Risoluzione {nome} · {quanti}", filtro.copia_con(misura=None))
     if filtro.senza_etichetta:
         aggiungi("senza etichetta", filtro.copia_con(senza_etichetta=False))
     if filtro.senza_data:

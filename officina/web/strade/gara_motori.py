@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import threading
 
-from fastapi import APIRouter, File, Request, UploadFile
+from fastapi import APIRouter, Body, File, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 from officina.archivio import accesso
@@ -97,6 +97,19 @@ async def api_aggiungi(foto: list[UploadFile] = File(...)):
         finally:
             await uno.close()
     return {"aggiunte": len(aggiunte), "sbagliate": sbagliate}
+
+
+@strada.post("/api/gara-motori/scatti")
+async def api_scatti(corpo: dict = Body(...)):
+    scatti = corpo.get("scatti") if isinstance(corpo, dict) else None
+    if not isinstance(scatti, list) or not scatti or not all(
+            isinstance(s, int) and not isinstance(s, bool) for s in scatti):
+        return _errore(ErroreOfficina("Scegli almeno una foto.", codice="gara_motori_scelta"))
+    gara = la_gara(accesso.aperto())
+    try:
+        return await consegna.subito(gara.aggiungi_scatti, scatti)
+    except ErroreOfficina as errore:
+        return _errore(errore)
 
 
 def _fai(nome: str, *argomenti):

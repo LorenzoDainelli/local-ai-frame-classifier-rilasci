@@ -21,6 +21,14 @@ FASCE_FPS = {
     "alti": "ROUND(f.fps) >= 86",
 }
 
+PUNTI = "(f.larghezza * f.altezza)"
+FASCE_MISURA = {
+    "sotto_fhd": f"{PUNTI} < 2073600",
+    "fhd": f"{PUNTI} >= 2073600 AND {PUNTI} < 3686400",
+    "2k": f"{PUNTI} >= 3686400 AND {PUNTI} < 8294400",
+    "4k": f"{PUNTI} >= 8294400",
+}
+
 
 @dataclass
 class Filtro:
@@ -32,6 +40,7 @@ class Filtro:
     al: str | None = None
     genere: str | None = None
     fps: str | None = None
+    misura: str | None = None
     senza_etichetta: bool = False
     senza_data: bool = False
     data_indovinata: bool = False
@@ -59,7 +68,7 @@ class Filtro:
     def e_vuoto(self) -> bool:
         return not any([
             self.nodi_e, self.nodi_o, self.nodi_meno, self.dal, self.al,
-            self.genere, self.fps, self.senza_etichetta, self.senza_data,
+            self.genere, self.fps, self.misura, self.senza_etichetta, self.senza_data,
             self.data_indovinata,
             self.solo_schermate, self.escludi_schermate, self.fuori_archivio,
             self.col_cuore, self.evidenziati,
@@ -134,6 +143,11 @@ def _condizioni(connessione: sqlite3.Connection, filtro: Filtro) -> tuple[str, l
         pezzi.append("s.genere = 'video' AND EXISTS (SELECT 1 FROM file_media f "
                      "WHERE f.scatto_id = s.id AND f.ruolo = 'principale' "
                      f"AND f.genere = 'video' AND f.fps > 0 AND {FASCE_FPS[filtro.fps]})")
+    if filtro.misura in FASCE_MISURA:
+        pezzi.append("EXISTS (SELECT 1 FROM file_media f "
+                     "WHERE f.scatto_id = s.id AND f.ruolo = 'principale' "
+                     "AND f.larghezza > 0 AND f.altezza > 0 "
+                     f"AND {FASCE_MISURA[filtro.misura]})")
     if filtro.senza_data:
         pezzi.append("s.data_locale IS NULL")
     if filtro.data_indovinata:

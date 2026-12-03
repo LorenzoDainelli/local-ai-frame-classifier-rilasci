@@ -85,6 +85,11 @@ def galleria(richiesta: Request):
              "collegamento": vista.indirizzo(filtro.copia_con(
                  fps=None if filtro.fps == fascia else fascia))}
             for fascia, (nome, quanti) in vista.FPS.items()]
+        fasce_misura = [
+            {"chiave": fascia, "nome": nome, "quanti": quanti,
+             "collegamento": vista.indirizzo(filtro.copia_con(
+                 misura=None if filtro.misura == fascia else fascia))}
+            for fascia, (nome, quanti) in vista.MISURE.items()]
 
         pillole = vista.pillole_attive(connessione, filtro)
         frase = vista.frase(connessione, filtro, quanti)
@@ -115,6 +120,7 @@ def galleria(richiesta: Request):
         "nodi_filtro": elenco_nodi,
         "generi": generi,
         "fasce_fps": fasce_fps,
+        "fasce_misura": fasce_misura,
         "pillole_attive": pillole,
         "frase_filtri": frase,
         "oltre_la_soglia": oltre_la_soglia,

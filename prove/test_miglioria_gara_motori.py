@@ -361,3 +361,53 @@ def test_le_parole_del_resoconto_sono_solo_codici():
     assert rs.voce("x") == [f"  {rs.OMESSO}"]
     assert rs.voce({"ora": "Mario", "cosa": "giro", "Mario Rossi": "y"}) == [
         f"  {rs.OMESSO} · giro · {rs.OMESSO} y"]
+
+
+def test_le_foto_si_prendono_dalla_galleria_una_volta_sola_e_mai_i_video(gara, tmp_path, monkeypatch):
+    import contextlib
+
+    from officina.modello import file_media
+
+    g = gara.gara
+    foto = tmp_path / "IMG_1.jpg"
+    foto.write_bytes(_jpeg(320, 240).getvalue())
+    righe = {
+        7: [{"id": 70, "ruolo": "principale", "genere": "immagine"}],
+        8: [{"id": 80, "ruolo": "principale", "genere": "video"}],
+        9: [{"id": 90, "ruolo": "principale", "genere": "immagine"}],
+    }
+    nomi = {70: "IMG_1.jpg", 80: "IMG_2.mov", 90: "IMG_3.jpg"}
+    monkeypatch.setattr(file_media, "di_scatto", lambda c, s: righe.get(s, []))
+    monkeypatch.setattr(file_media, "percorsi_di", lambda c, f: [{"nome": nomi[f], "percorso": "x"}])
+    monkeypatch.setattr(file_media, "percorso_migliore",
+                        lambda c, f, anche_dall_archivio=False: foto if f == 70 else None)
+    g.archivio.lettura = contextlib.nullcontext
+    esito = g.aggiungi_scatti([7, 7, 8, 9, 99])
+    assert esito["aggiunte"] == 1
+    assert "«IMG_2.mov» è un video: la gara è solo per le foto." in esito["sbagliate"]
+    assert any("IMG_3.jpg" in s and "non si trova" in s for s in esito["sbagliate"])
+    assert "Uno scatto scelto non c'è più." in esito["sbagliate"]
+    assert [uno["scatto"] for uno in g._stato()["foto"]] == [7]
+    assert g.aggiungi_scatti([7])["aggiunte"] == 0
+    assert len(g._stato()["foto"]) == 1
+
+
+def test_se_la_ram_non_basta_il_giro_riparte_coi_pesi_anche_sul_disco(gara):
+    from officina.miglioria.lavoro import RAM_POCA
+
+    g = gara.gara
+    g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+    chiamate = []
+
+    def lancia(lavoro, al_passo):
+        chiamate.append((lavoro.get("motori"), lavoro.get("fase"), dict(lavoro["opzioni"])))
+        if len(chiamate) == 1:
+            return {"guasto": RAM_POCA}
+        return {"fatto": True}
+
+    g._lancia = lancia
+    g._gira()
+    assert chiamate[0][2].get("disco") is None
+    assert chiamate[1][:2] == chiamate[0][:2]
+    assert chiamate[1][2]["disco"] is True
+    assert all(c[2]["disco"] is True for c in chiamate[1:])
