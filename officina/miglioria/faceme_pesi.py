@@ -163,10 +163,9 @@ def _elenca(repo: str, chiave: str | None, revisione: str = "") -> tuple[str, di
 
 def _prendi_hf(repo: str, nome: str, revisione: str, cartella: Path,
                chiave: str | None) -> Path:
-    from huggingface_hub import hf_hub_download
+    from officina.miglioria import da_hf
 
-    return Path(hf_hub_download(repo_id=repo, filename=nome, revision=revisione,
-                                local_dir=str(cartella), token=chiave or None))
+    return da_hf.prendi(repo, nome, revisione, cartella, chiave)
 
 
 def converti_occhio(sorgente: Path, arrivo: Path) -> None:

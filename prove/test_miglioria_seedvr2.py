@@ -10,7 +10,7 @@ import pytest
 from PIL import Image
 
 from officina.descrittori.scaricamento import ScaricamentoFallito
-from officina.miglioria import motori, scaricamento, seedvr2
+from officina.miglioria import da_hf, motori, scaricamento, seedvr2
 from officina.programma import carta, librerie
 
 
@@ -522,14 +522,14 @@ def _hf_finto(monkeypatch, finto, storia, guasto=None) -> list:
             file = versioni[revision]
             return [SimpleNamespace(path=n, lfs={"sha256": file[n]}) for n in percorsi if n in file]
 
-    def scarica(repo_id, filename, revision=None, local_dir=None, token=None):
-        presi.append((filename, revision))
-        posto = Path(local_dir) / filename
-        posto.write_bytes(finto["pesi"][filename])
-        return str(posto)
+    def scarica(repo, nome, revisione, cartella, chiave):
+        presi.append((nome, revisione))
+        posto = Path(cartella) / nome
+        posto.write_bytes(finto["pesi"][nome])
+        return posto
 
     monkeypatch.setattr(huggingface_hub, "HfApi", Api)
-    monkeypatch.setattr(huggingface_hub, "hf_hub_download", scarica)
+    monkeypatch.setattr(da_hf, "prendi", scarica)
     return presi
 
 

@@ -196,10 +196,9 @@ def _leggi_dalla_rete(indirizzo: str) -> bytes:
 
 def _peso_da_hf(repo: str, nome: str, cartella: Path, chiave: str | None,
                 revisione: str | None = None) -> Path:
-    from huggingface_hub import hf_hub_download
+    from officina.miglioria import da_hf
 
-    return Path(hf_hub_download(repo_id=repo, filename=nome, revision=revisione,
-                                local_dir=str(cartella), token=chiave or None))
+    return da_hf.prendi(repo, nome, revisione, cartella, chiave)
 
 
 def _impronta_su_hf(voce) -> str | None:
