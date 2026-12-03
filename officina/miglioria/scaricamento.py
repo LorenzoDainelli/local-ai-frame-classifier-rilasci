@@ -123,12 +123,51 @@ def spiega_il_codice_diverso(motivo: str, di_cosa: str) -> str:
             "per sicurezza non lo uso. Riscarica il modello dalle impostazioni e riprova.")
 
 
+_CODICI_MESSI: list[str] = []
+
+
 def metti_il_codice_in_fondo(casa: Path) -> str:
     codice = str(casa / CODICE)
+    altri = [c for c in _CODICI_MESSI if c != codice]
+    for altro in altri:
+        while altro in sys.path:
+            sys.path.remove(altro)
+        _CODICI_MESSI.remove(altro)
+    if altri:
+        _butta_i_moduli_di(altri)
     if codice not in sys.path:
         sys.path.append(codice)
-        importlib.invalidate_caches()
+    if codice not in _CODICI_MESSI:
+        _CODICI_MESSI.append(codice)
+    importlib.invalidate_caches()
     return codice
+
+
+def _sta_in(dove: str | None, cartelle: list[Path]) -> bool:
+    if not dove:
+        return False
+    try:
+        posto = Path(dove).resolve()
+    except (OSError, ValueError):
+        return False
+    return any(posto.is_relative_to(cartella) for cartella in cartelle)
+
+
+def _butta_i_moduli_di(codici: list[str]) -> None:
+    cartelle = []
+    for codice in codici:
+        try:
+            cartelle.append(Path(codice).resolve())
+        except (OSError, ValueError):
+            continue
+    for nome, modulo in list(sys.modules.items()):
+        posti = [getattr(modulo, "__file__", None)]
+        try:
+            posti.extend(list(getattr(modulo, "__path__", None) or []))
+        except TypeError:
+            pass
+        if any(_sta_in(posto, cartelle) for posto in posti):
+            sys.modules.pop(nome, None)
 
 
 @contextlib.contextmanager

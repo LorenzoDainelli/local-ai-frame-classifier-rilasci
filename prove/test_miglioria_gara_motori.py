@@ -419,3 +419,36 @@ def test_se_la_ram_non_basta_il_giro_riparte_coi_pesi_anche_sul_disco(gara):
     assert chiamate[1][:2] == chiamate[0][:2]
     assert chiamate[1][2]["disco"] is True
     assert all(c[2]["disco"] is True for c in chiamate[1:])
+
+
+def test_se_nel_frattempo_dai_il_nome_al_volto_faceme_si_rifa(gara):
+    g = gara.gara
+    nomi = list(gara.persone)
+    gara.persone.clear()
+    uno = g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+    g._gira()
+    fatto = gs.file_fatto(g.cartella_di(uno), "3b", "faceme")
+    assert fatto.is_file()
+    prima = fatto.stat().st_mtime_ns
+    voto = g.voto()
+    voto["voti"][gm.chiave_di(uno["id"], gm.VOLTO)] = "A"
+    g._salva_il_voto(voto)
+    gara.persone.extend(nomi)
+    gara.accesi.clear()
+    gara.volti.clear()
+    g._gira()
+    assert fatto.is_file()
+    assert g._stato()["foto"][0]["persone"] == nomi
+    assert gm.chiave_di(uno["id"], gm.VOLTO) not in g.voto()["voti"]
+    assert gara.accesi == {}
+    assert "faceme" in gara.volti
+    assert fatto.stat().st_mtime_ns != prima
+
+
+def test_se_le_persone_non_cambiano_faceme_non_si_rifa(gara):
+    g = gara.gara
+    uno = g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+    g._gira()
+    prima = gs.file_fatto(g.cartella_di(uno), "3b", "faceme").stat().st_mtime_ns
+    g._gira()
+    assert gs.file_fatto(g.cartella_di(uno), "3b", "faceme").stat().st_mtime_ns == prima

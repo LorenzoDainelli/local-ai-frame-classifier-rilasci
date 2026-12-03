@@ -193,7 +193,7 @@ function tessera(uno) {
     }
     const avvisi = [];
     if (!uno.arrivo) avvisi.push("già abbastanza grande: non serve");
-    if (uno.arrivo && !uno.con_riferimenti) avvisi.push("FaceMe senza foto di riferimento: farà come CodeFormer");
+    if (uno.arrivo && !uno.con_riferimenti) avvisi.push("FaceMe senza foto di riferimento: il volto qui non ha ancora un nome in Persone, quindi FaceMe farà come CodeFormer. Dagli il nome e premi di nuovo Parti");
     if (uno.senza_volto) avvisi.push("nessun volto trovato: solo la domanda sulla foto intera");
     if ((uno.non_riusciti || []).length) avvisi.push(`non riusciti: ${uno.non_riusciti.map((n) => nomeBello(n)).join(", ")}`);
     for (const avviso of avvisi) div.append(rigaDi(avviso, "gm-avviso"));

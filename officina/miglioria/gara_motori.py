@@ -35,6 +35,11 @@ GIRI = ({"motori": list(gs.PRIMA_DI_KANDINSKY)}, {"motori": list(gs.SOLO_KANDINS
         {"fase": "volti"})
 
 
+def _con_riferimenti(persone) -> list:
+    return sorted((int(p.get("persona_id") or 0), bool(p.get("riferimenti")))
+                  for p in persone or [] if isinstance(p, dict))
+
+
 def concorrenti(domanda: str) -> list[str]:
     if domanda == INTERA:
         return [gs.nome_di(base, gs.NIENTE) for base in gs.BASI]
@@ -386,8 +391,36 @@ class GaraMotori(stampa.Stampa):
                          passi=registro.passi_del_guasto(errore))
             raise
 
+    def _ripassa_le_persone(self) -> dict:
+        with self._serratura:
+            stato = self._stato()
+            cambiate = []
+            for uno in stato["foto"]:
+                try:
+                    chi, nell_archivio = self._persone(self.cartella / ORIGINALI / uno["file"])
+                except OSError:
+                    continue
+                if _con_riferimenti(chi) != _con_riferimenti(uno.get("persone")):
+                    cambiate.append(uno)
+                uno["persone"], uno["nell_archivio"] = chi, nell_archivio
+            self._salva(stato)
+        for uno in cambiate:
+            self._via_faceme(uno)
+        return stato
+
+    def _via_faceme(self, uno: dict) -> None:
+        for base in gs.BASI:
+            gs.file_fatto(self.cartella_di(uno), base, gs.FACEME).unlink(missing_ok=True)
+            gs.file_volto(self.cartella_di(uno), base, gs.FACEME).unlink(missing_ok=True)
+        voto = self.voto()
+        for domanda in DOMANDE:
+            chiave = chiave_di(uno["id"], domanda)
+            voto["lettere"].pop(chiave, None)
+            voto["voti"].pop(chiave, None)
+        self._salva_il_voto(voto)
+
     def _corri_dentro(self, sosta) -> None:
-        stato = self._stato()
+        stato = self._ripassa_le_persone()
         foto = []
         for uno in stato["foto"]:
             if not uno.get("arrivo"):

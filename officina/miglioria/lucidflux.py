@@ -42,6 +42,20 @@ def misura_di_lavoro(larghezza: int, altezza: int) -> tuple[int, int]:
             max(MULTIPLO, altezza // MULTIPLO * MULTIPLO))
 
 
+def per_swinir(swinir, unita):
+    import torch.nn.functional as F
+
+    lato = int(swinir.window_size) * int(getattr(swinir, "unshuffle_scale", None) or 1)
+    alto, largo = unita.shape[-2:]
+    basso = (-alto) % lato
+    destra = (-largo) % lato
+    dentro = unita
+    if basso or destra:
+        modo = "reflect" if basso < alto and destra < largo else "replicate"
+        dentro = F.pad(unita, (0, destra, 0, basso), mode=modo)
+    return swinir(dentro)[..., :alto, :largo].float().clamp(0.0, 1.0)
+
+
 def quanti_ne_stanno(pesi: list[int], posto: int) -> int:
     usati = 0
     for numero, peso in enumerate(pesi):
@@ -359,7 +373,7 @@ class LucidFlux:
         with torch.no_grad():
             unita = ((condizione.float() + 1.0) / 2.0).clamp(0.0, 1.0)
             pulita = self._a_turno(p["swinir"], dispositivo,
-                                   lambda: p["swinir"](unita).float().clamp(0.0, 1.0))
+                                   lambda: per_swinir(p["swinir"], unita))
             condizione_pulita = (pulita * 2.0 - 1.0).to(torch.bfloat16)
 
             rumore = s["sampling"].get_noise(1, lavoro_a, lavoro_l, device=dispositivo,
