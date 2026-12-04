@@ -123,33 +123,6 @@ def dove_vanno(pesi: list[int], posto: int, libera: int | None,
     return dentro, dentro + quanti_ne_stanno(fuori, libera - MARGINE_RAM)
 
 
-def tensori_dal_file(file: Path, nomi) -> dict:
-    import json
-    import struct
-    import warnings
-
-    import numpy as np
-    import torch
-
-    with open(file, "rb") as aperto:
-        lungo = struct.unpack("<Q", aperto.read(8))[0]
-        testa = json.loads(aperto.read(lungo))
-    mappa = np.memmap(file, dtype=np.uint8, mode="r")
-    inizio = 8 + lungo
-    fuori = {}
-    for nome in nomi:
-        voce = testa[nome]
-        if voce["dtype"] != "BF16":
-            raise ValueError(f"{nome} non è BF16")
-        da, a = voce["data_offsets"]
-        crudo = mappa[inizio + da:inizio + a].view(np.int16)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            fuori[nome] = torch.from_numpy(crudo).view(torch.bfloat16).view(
-                tuple(voce["shape"]))
-    return fuori
-
-
 def in_giga(quanti: int) -> float:
     return round(quanti / GIGA, 1)
 
@@ -343,16 +316,10 @@ class LucidFlux:
                                     "ram": in_giga(sum(pesi_blocchi[dentro:in_ram])),
                                     "disco": in_giga(sum(pesi_blocchi[in_ram:]))}
             stato = {}
-            dal_file = []
             for n in nomi:
                 indice = next((i for i, p in enumerate(prefissi) if n.startswith(p)), None)
-                if indice is not None and indice >= in_ram:
-                    dal_file.append(n)
-                    continue
                 dove_va = dispositivo if indice is None or indice < dentro else "cpu"
                 stato[n] = file.get_tensor(n).to(torch.bfloat16).to(dove_va)
-        if dal_file:
-            stato.update(tensori_dal_file(self.pesi / lucidflux_pesi.FLUSSO, dal_file))
         modello.load_state_dict(stato, strict=False, assign=True)
         del stato
         self._scambio = Scambiatore(dispositivo)

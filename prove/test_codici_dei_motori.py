@@ -127,31 +127,3 @@ def test_swinir_a_strisce_da_lo_stesso_risultato_di_tutto_insieme(monkeypatch):
     assert tuple(a_strisce.shape[-2:]) == (200, 136)
     assert torch.allclose(a_strisce, intera.float().clamp(0.0, 1.0), rtol=0, atol=1e-6)
 
-
-def test_i_blocchi_sul_disco_restano_legati_al_file_e_sono_uguali(tmp_path):
-    torch = pytest.importorskip("torch")
-    pytest.importorskip("safetensors")
-    import numpy as np
-    from safetensors import safe_open
-    from safetensors.torch import save_file
-
-    file = tmp_path / "pesi.safetensors"
-    torch.manual_seed(1)
-    pesi = {"single_blocks.0.linear.weight": torch.randn(7, 5).to(torch.bfloat16),
-            "single_blocks.0.scale": torch.randn(3).to(torch.bfloat16),
-            "single_blocks.1.norm": torch.tensor(1.5, dtype=torch.bfloat16)}
-    save_file(pesi, str(file))
-    letti = lucidflux.tensori_dal_file(file, list(pesi))
-    with safe_open(str(file), framework="pt") as aperto:
-        for nome in pesi:
-            assert letti[nome].dtype == torch.bfloat16
-            assert torch.equal(letti[nome], aperto.get_tensor(nome))
-    prima = letti["single_blocks.1.norm"].item()
-    with open(file, "r+b") as aperto:
-        aperto.seek(-2, 2)
-        aperto.write(np.array([-2.5], dtype=np.float32).view(np.int16)[1:].tobytes())
-    assert prima == 1.5
-    assert letti["single_blocks.1.norm"].item() == -2.5
-    with pytest.raises(ValueError):
-        save_file({"x": torch.zeros(2)}, str(tmp_path / "f32.safetensors"))
-        lucidflux.tensori_dal_file(tmp_path / "f32.safetensors", ["x"])

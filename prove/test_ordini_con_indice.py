@@ -88,6 +88,18 @@ def domande_di(archivio, fai) -> list[str]:
     return [d for d in raccolte if "ORDER BY" in d.upper()]
 
 
+def piano(connessione, domanda: str) -> str:
+    return " | ".join(riga["detail"] for riga in
+                      connessione.execute("EXPLAIN QUERY PLAN " + domanda))
+
+
+def scelta_dentro(piatta: str) -> str | None:
+    inizio, fine = piatta.find("FROM (SELECT "), piatta.find(") AS scelti")
+    if inizio < 0 or fine < inizio:
+        return None
+    return piatta[inizio + len("FROM ("):fine]
+
+
 def chi_riordina(archivio, fai) -> list[str]:
     connessione = archivio.connessione
     colpevoli = []
@@ -100,6 +112,13 @@ def chi_riordina(archivio, fai) -> list[str]:
         if ALBERO not in come:
             continue
         piatta = " ".join(domanda.split())
+        if any(pezzo in piatta for pezzo in ACCETTATE):
+            continue
+        dentro = scelta_dentro(piatta)
+        if dentro is not None:
+            if ALBERO in piano(connessione, dentro) or come.count(ALBERO) > 1:
+                colpevoli.append(f"{dentro[:110]}\n     {piano(connessione, dentro)}")
+            continue
         if any(pezzo in piatta for pezzo in ACCETTATE):
             continue
         colpevoli.append(f"{piatta[:110]}\n     {come}")
