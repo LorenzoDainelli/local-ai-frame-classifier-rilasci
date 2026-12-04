@@ -52,6 +52,13 @@ def passi(testo, rientro: str = "") -> list[str]:
     return tenute
 
 
+def numeri(dati) -> str:
+    if not isinstance(dati, dict):
+        return OMESSO
+    return " · ".join(f"{parola(chiave)} {parola(valore)}" for chiave, valore in dati.items()
+                      if isinstance(valore, (int, float)) and not isinstance(valore, bool))
+
+
 def misura(coppia) -> str:
     if (isinstance(coppia, (list, tuple)) and len(coppia) == 2
             and all(isinstance(n, int) and not isinstance(n, bool) for n in coppia)):
@@ -68,4 +75,4 @@ def voce(dati: dict) -> list[str]:
     return [f"  {testa}", *passi(dati.get("passi"), "    ")]
 
 
-__all__ = ["OMESSO", "misura", "ora", "parola", "passi", "scheda", "versione", "voce"]
+__all__ = ["OMESSO", "misura", "numeri", "ora", "parola", "passi", "scheda", "versione", "voce"]

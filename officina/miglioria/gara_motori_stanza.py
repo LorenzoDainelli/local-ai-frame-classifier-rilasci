@@ -20,6 +20,9 @@ MEZZO_LUCIDFLUX = "lucidflux-mezzo"
 FACCE = "facce.json"
 GUASTI = "guasti.json"
 PASSI = "passi.json"
+SCHEDA = "scheda.json"
+TENTATIVI_SE_MANCA_MEMORIA = 2
+MEGA = 2 ** 20
 RIQUADRO = "volto.json"
 LARGO_DEL_VOLTO = 1.8
 PRIMA_DI_KANDINSKY = (LUCIDFLUX, SETTE, TRE)
@@ -64,6 +67,47 @@ def leggi_json(posto: Path, vuoto):
     except (OSError, ValueError):
         return vuoto
     return dati if isinstance(dati, type(vuoto)) else vuoto
+
+
+def numeri_della_scheda() -> dict | None:
+    try:
+        import torch
+
+        if not torch.cuda.is_available():
+            return None
+        libera, tutta = torch.cuda.mem_get_info()
+        return {"libera_mb": libera // MEGA, "tutta_mb": tutta // MEGA,
+                "nostra_mb": torch.cuda.memory_reserved() // MEGA,
+                "usata_mb": torch.cuda.memory_allocated() // MEGA}
+    except Exception:                                            # noqa: BLE001
+        return None
+
+
+def _svuota_la_scheda() -> None:
+    import contextlib
+    import gc
+
+    gc.collect()
+    with contextlib.suppress(Exception):
+        import torch
+
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+
+def _segna_la_scheda(cartella: Path, chi: str, tentativo: int, motore) -> None:
+    numeri = numeri_della_scheda()
+    if numeri is None:
+        return
+    vero = getattr(motore, "motore", motore)
+    posti = getattr(vero, "dove_stanno", None)
+    if isinstance(posti, dict):
+        numeri.update({f"blocchi_{k}_gb": float(v) for k, v in posti.items()
+                       if isinstance(v, (int, float)) and k in ("scheda", "ram", "disco")})
+    numeri["tentativo"] = tentativo
+    scheda = leggi_json(Path(cartella) / SCHEDA, {})
+    scheda.setdefault(chi, []).append(numeri)
+    _scrivi_json(scheda, Path(cartella) / SCHEDA)
 
 
 def _guasto(cartella: Path, chi: str, errore: BaseException) -> None:
@@ -173,26 +217,38 @@ def gli_ingranditori(lavoro: dict, al_passo, freno=None, motore_di=None) -> None
                 for sorgente, verso, misura in _da_fare(nome, uno):
                     if nome in leggi_json(Path(uno["cartella"]) / GUASTI, {}):
                         continue
-                    try:
-                        if motore is None:
-                            motore = (motore_di or _motore)(nome, opzioni)
-                            vero = getattr(motore, "motore", motore)
-                            if hasattr(vero, "al_passo_interno"):
-                                vero.al_passo_interno = dentro_la_foto
-                        immagine = metadati.apri(sorgente).immagine
-                        partito = time.monotonic()
-                        grande = motore.foto(immagine, *misura)
-                        if freno is not None:
-                            freno.riposa(time.monotonic() - partito)
-                        _salva(_a_misura(grande, {"larghezza": misura[0],
-                                                  "altezza": misura[1]}), verso)
-                    except Exception as errore:                  # noqa: BLE001
-                        _guasto(Path(uno["cartella"]), nome, errore)
-                        if motore is not None:
-                            try:
-                                motore.spegni()
-                            finally:
-                                motore = None
+                    for tentativo in range(1, TENTATIVI_SE_MANCA_MEMORIA + 1):
+                        try:
+                            if motore is None:
+                                motore = (motore_di or _motore)(nome, opzioni)
+                                vero = getattr(motore, "motore", motore)
+                                if hasattr(vero, "al_passo_interno"):
+                                    vero.al_passo_interno = dentro_la_foto
+                            immagine = metadati.apri(sorgente).immagine
+                            partito = time.monotonic()
+                            grande = motore.foto(immagine, *misura)
+                            if freno is not None:
+                                freno.riposa(time.monotonic() - partito)
+                            _salva(_a_misura(grande, {"larghezza": misura[0],
+                                                      "altezza": misura[1]}), verso)
+                            break
+                        except Exception as errore:              # noqa: BLE001
+                            from officina.descrittori import torcia
+
+                            manca = torcia.memoria_finita(errore)
+                            if manca:
+                                _segna_la_scheda(Path(uno["cartella"]), nome, tentativo, motore)
+                            if motore is not None:
+                                try:
+                                    motore.spegni()
+                                finally:
+                                    motore = None
+                            if manca and tentativo < TENTATIVI_SE_MANCA_MEMORIA:
+                                motori.spegni_tutti()
+                                _svuota_la_scheda()
+                                continue
+                            _guasto(Path(uno["cartella"]), nome, errore)
+                            break
                 fatti += PEZZI_PER_FOTO
                 al_passo(fatti, totale)
         finally:

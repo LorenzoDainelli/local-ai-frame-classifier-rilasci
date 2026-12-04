@@ -236,17 +236,27 @@ function disegna() {
     if (voto.domande !== domande.length || voto.votate !== domande.filter((d) => d.votata).length) prendiLeDomande();
 }
 
+let firmaDelResoconto = null;
+async function prendiIlResoconto() {
+    const nuovo = (await chiedi("/api/gara-motori/resoconto")).testo || "";
+    if ($("gm-resoconto").textContent !== nuovo) $("gm-resoconto").textContent = nuovo;
+    firmaDelResoconto = JSON.stringify(stato);
+}
 async function aggiorna() {
+    if (document.hidden) return;
     try { stato = await chiedi("/api/gara-motori"); disegna(); } catch (e) { $("gm-adesso").textContent = e.message; }
-    try { $("gm-resoconto").textContent = (await chiedi("/api/gara-motori/resoconto")).testo || ""; } catch (e) { return; }
+    if (!$("gm-resoconto").closest("details").open || JSON.stringify(stato) === firmaDelResoconto) return;
+    try { await prendiIlResoconto(); } catch (e) { return; }
 }
 async function copia() {
     const tasto = $("gm-copia");
     const testo = $("gm-resoconto");
+    const pronto = prendiIlResoconto().then(() => new Blob([testo.textContent], { type: "text/plain" }));
     try {
-        await navigator.clipboard.writeText(testo.textContent);
+        await navigator.clipboard.write([new ClipboardItem({ "text/plain": pronto })]);
         tasto.textContent = "Copiato";
     } catch (e) {
+        try { await pronto; } catch (e2) { dico(e2.message); }
         testo.closest("details").open = true;
         const scelta = document.createRange();
         scelta.selectNodeContents(testo);
@@ -499,6 +509,8 @@ $("gm-svuota-si").addEventListener("click", async () => {
     $("gm-sicuro").hidden = true;
     try { stato = await chiedi("/api/gara-motori/svuota", { method: "POST" }); dico(""); disegna(); await prendiLeDomande(); } catch (e) { dico(e.message); }
 });
+$("gm-resoconto").closest("details").addEventListener("toggle", aggiorna);
+document.addEventListener("visibilitychange", aggiorna);
 aggiorna();
 prendiLeDomande();
 setInterval(aggiorna, 4000);

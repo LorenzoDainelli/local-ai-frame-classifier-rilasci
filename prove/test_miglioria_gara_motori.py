@@ -452,3 +452,63 @@ def test_se_le_persone_non_cambiano_faceme_non_si_rifa(gara):
     prima = gs.file_fatto(g.cartella_di(uno), "3b", "faceme").stat().st_mtime_ns
     g._gira()
     assert gs.file_fatto(g.cartella_di(uno), "3b", "faceme").stat().st_mtime_ns == prima
+
+
+def test_se_manca_la_memoria_della_scheda_riprova_una_volta_con_i_conti_rifatti(gara, monkeypatch):
+    g = gara.gara
+    creati = []
+    cadute = {"lucidflux": 1}
+    letture = iter(range(100))
+    monkeypatch.setattr(gs, "numeri_della_scheda",
+                        lambda: {"libera_mb": 100 + next(letture), "tutta_mb": 12288,
+                                 "nostra_mb": 9000, "usata_mb": 8000})
+
+    def motore_di(nome, opzioni):
+        motore = Ingranditore(nome)
+        motore.dove_stanno = {"scheda": 6.5, "ram": 12.0, "disco": 5.3}
+        vera = motore.foto
+
+        def foto(immagine, larghezza, altezza):
+            if cadute.get(nome, 0) > 0:
+                cadute[nome] -= 1
+                raise RuntimeError("CUDA error: out of memory")
+            return vera(immagine, larghezza, altezza)
+
+        motore.foto = foto
+        creati.append(nome)
+        return motore
+
+    monkeypatch.setattr(gs, "_motore", motore_di)
+    uno = g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+    g._gira()
+    assert creati.count("lucidflux") == 2
+    assert gs.file_base(g.cartella_di(uno), gs.LUCIDFLUX).is_file()
+    righe = g.resoconto().splitlines()
+    assert not any("non riuscito" in r for r in righe)
+    assert ("  scheda lucidflux: libera_mb 100 · tutta_mb 12288 · nostra_mb 9000 · usata_mb 8000"
+            " · blocchi_scheda_gb 6.5 · blocchi_ram_gb 12 · blocchi_disco_gb 5.3 · tentativo 1"
+            in righe)
+
+
+def test_la_memoria_che_manca_due_volte_e_un_guasto_e_gli_altri_guasti_non_si_riprovano(gara, monkeypatch):
+    g = gara.gara
+    creati = []
+    monkeypatch.setattr(gs, "numeri_della_scheda", lambda: None)
+
+    def motore_di(nome, opzioni):
+        motore = Ingranditore(nome)
+        if nome == "lucidflux":
+            motore.foto = lambda *_a: (_ for _ in ()).throw(RuntimeError("CUDA error: out of memory"))
+        if nome == "kandinsky":
+            motore.foto = lambda *_a: (_ for _ in ()).throw(ValueError("rotto"))
+        creati.append(nome)
+        return motore
+
+    monkeypatch.setattr(gs, "_motore", motore_di)
+    g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+    g._gira()
+    assert creati.count("lucidflux") == 2 and creati.count("kandinsky") == 1
+    righe = g.resoconto().splitlines()
+    assert "  non riuscito lucidflux: memoria_scheda_finita" in righe
+    assert "  non riuscito kandinsky: ValueError" in righe
+    assert not any(r.startswith("  scheda ") for r in righe)

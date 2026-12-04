@@ -189,14 +189,13 @@ def test_pagina_nel_browser(archivio, monkeypatch):
         assert all(nome in testo for nome in ("SeedVR2 7B", "SeedVR2 3B", "Ibrido 7B+3B",
                                               "LucidFlux", "Kandinsky"))
         assert "+" not in testo.replace("7B+3B", "")
-        pagina.wait_for_function(
-            "() => document.getElementById('gm-resoconto').textContent.includes('Foto 1:')")
-        resoconto = pagina.locator("#gm-resoconto").text_content()
-        assert resoconto.startswith("Gara dei motori · dettagli tecnici")
-        assert "a.jpg" not in resoconto
+        assert pagina.locator("#gm-resoconto").text_content() == ""
         pagina.click("#gm-copia")
         pagina.wait_for_function(
             "() => document.getElementById('gm-copia').textContent !== 'Copia i dettagli tecnici'")
+        resoconto = pagina.locator("#gm-resoconto").text_content()
+        assert resoconto.startswith("Gara dei motori · dettagli tecnici")
+        assert "Foto 1:" in resoconto and "a.jpg" not in resoconto
         detto = pagina.locator("#gm-copia").inner_text()
         if detto == "Copiato":
             assert pagina.evaluate("() => navigator.clipboard.readText()") == resoconto

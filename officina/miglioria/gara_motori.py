@@ -429,6 +429,7 @@ class GaraMotori(stampa.Stampa):
             cartella.mkdir(parents=True, exist_ok=True)
             (cartella / gs.GUASTI).unlink(missing_ok=True)
             (cartella / gs.PASSI).unlink(missing_ok=True)
+            (cartella / gs.SCHEDA).unlink(missing_ok=True)
             foto.append({"id": uno["id"], "cartella": str(cartella),
                          "originale": str(self.cartella / ORIGINALI / uno["file"]),
                          "larghezza": uno["arrivo"][0], "altezza": uno["arrivo"][1],
@@ -560,6 +561,9 @@ class GaraMotori(stampa.Stampa):
         for chi in sorted(guasti):
             righe.append(f"  non riuscito {rs.parola(chi)}: {rs.parola(guasti[chi])}")
             righe.extend(rs.passi(passi.get(chi), "    "))
+        for chi, volte in sorted(gs.leggi_json(self.cartella_di(uno) / gs.SCHEDA, {}).items()):
+            for numeri in volte if isinstance(volte, list) else []:
+                righe.append(f"  scheda {rs.parola(chi)}: {rs.numeri(numeri)}")
         return righe
 
     def parti(self) -> bool:
