@@ -880,7 +880,7 @@ def test_la_foto_aperta_arriva_dall_archivio_e_non_si_tiene(foto_nell_archivio):
     risposta = pronta.cliente.get(f"/immagine/{pronta.file_id}")
     assert risposta.status_code == 200
     assert risposta.headers["cache-control"] == "no-store"
-    assert "etag" not in risposta.headers
+    assert risposta.headers.get("etag", 'W/"p').startswith('W/"p')
     assert Image.open(io.BytesIO(risposta.content)).size == (96, 64)
     piccola = pronta.cliente.get(f"/immagine/{pronta.file_id}?lato=48")
     assert max(Image.open(io.BytesIO(piccola.content)).size) == 48

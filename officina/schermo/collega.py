@@ -33,10 +33,13 @@ OGNI_QUANTO_GUARDO = 1.0
 RIPOSO_MASSIMO = 90.0
 TENUTE_AL_MASSIMO = 8
 GUARDO_AL_MASSIMO = 3600.0
-MINIATURA = re.compile(r"/miniatura/\d+|/volto/\d+(?:\?lato=\d+)?", re.ASCII)
+MINIATURA = re.compile(r"/miniatura/\d+|/(?:volto|corpo)/\d+(?:\?lato=\d+)?"
+                       r"|/immagine/\d+(?:\?lato=\d+(?:&luce=1)?)?", re.ASCII)
 NON_CAMBIANO_NIENTE = frozenset({"/api/sei-qui"})
 MINIATURE_AL_MASSIMO = 64 * 1024 * 1024
-MINIATURA_AL_MASSIMO = 2 * 1024 * 1024
+MINIATURE_AL_MASSIMO_GRANDE = 512 * 1024 * 1024
+PARTE_DELLA_RAM = 16
+MINIATURA_AL_MASSIMO = 16 * 1024 * 1024
 MINIATURA_DURA = 600.0
 FISSO_SENTITO_DA = 30.0
 SI_POSSONO_RIMANDARE = ("GET", "HEAD", "OPTIONS")
@@ -63,6 +66,19 @@ INTESTAZIONI_DI_PASSAGGIO = {"connection", "keep-alive", "proxy-authenticate",
                              "proxy-authorization", "te", "trailers",
                              "transfer-encoding", "upgrade", "host",
                              "content-length"}
+
+
+def tetto_della_memoria() -> int:
+    from officina.miglioria import ram
+
+    libera = ram.libera()
+    if not libera:
+        return MINIATURE_AL_MASSIMO
+    return min(max(libera // PARTE_DELLA_RAM, MINIATURE_AL_MASSIMO), MINIATURE_AL_MASSIMO_GRANDE)
+
+
+def _segno_di(tenuta: tuple) -> str | None:
+    return next((valore for chiave, valore in tenuta[3] if chiave.lower() == "etag"), None)
 
 
 class NoDalFisso(ErroreOfficina):
@@ -422,6 +438,8 @@ class Ponte:
         self._peso_miniature = 0
         self._lucchetto_miniature = threading.Lock()
         self._sentito = 0.0
+        self._ricontrolla_dal = 0.0
+        self._tetto_miniature = tetto_della_memoria()
         self._nato = time.monotonic()
         self._lucchetto_conti = threading.Lock()
         self._conti: dict[str, int] = {}
@@ -598,20 +616,36 @@ class Ponte:
             self._peso_miniature = 0
             self._sentito = 0.0
 
-    def _miniatura_tenuta(self, percorso: str) -> tuple | None:
+    def _da_ricontrollare(self) -> None:
+        with self._lucchetto_miniature:
+            self._ricontrolla_dal = time.monotonic()
+
+    def _cerca_la_tenuta(self, percorso: str) -> tuple[tuple | None, bool]:
         adesso = time.monotonic()
         with self._lucchetto_miniature:
             if self.chiuso or adesso - self._sentito > FISSO_SENTITO_DA:
-                return None
+                return None, False
             tenuta = self._miniature.get(percorso)
             if tenuta is None:
-                return None
-            if adesso - tenuta[0] > MINIATURA_DURA:
+                return None, False
+            fresca = adesso - tenuta[0] <= MINIATURA_DURA and tenuta[0] > self._ricontrolla_dal
+            if not fresca and _segno_di(tenuta) is None:
                 del self._miniature[percorso]
                 self._peso_miniature -= len(tenuta[4])
-                return None
+                return None, False
             self._miniature.move_to_end(percorso)
-            return tenuta
+            return tenuta, fresca
+
+    def _miniatura_tenuta(self, percorso: str) -> tuple | None:
+        tenuta, fresca = self._cerca_la_tenuta(percorso)
+        return tenuta if fresca else None
+
+    def _rinfresca(self, percorso: str, tenuta: tuple) -> tuple:
+        nuova = (time.monotonic(), *tenuta[1:])
+        with self._lucchetto_miniature:
+            if not self.chiuso and self._miniature.get(percorso) is tenuta:
+                self._miniature[percorso] = nuova
+        return nuova
 
     def _tieni_la_miniatura(self, percorso: str, stato: int, ragione: str,
                             intestazioni: list, corpo: bytes) -> None:
@@ -623,7 +657,7 @@ class Ponte:
                 self._peso_miniature -= len(vecchia[4])
             self._miniature[percorso] = (time.monotonic(), stato, ragione, intestazioni, corpo)
             self._peso_miniature += len(corpo)
-            while self._peso_miniature > MINIATURE_AL_MASSIMO and self._miniature:
+            while self._peso_miniature > self._tetto_miniature and self._miniature:
                 _, uscita = self._miniature.popitem(last=False)
                 self._peso_miniature -= len(uscita[4])
 
@@ -839,14 +873,16 @@ class Ponte:
             return
         if (gestore.command not in ("GET", "HEAD")
                 and gestore.path not in NON_CAMBIANO_NIENTE):
-            self._dimentica_le_miniature()
+            self._da_ricontrollare()
         miniatura = gestore.command == "GET" and MINIATURA.fullmatch(gestore.path) is not None
+        tenuta, segno_tenuto = None, None
         if miniatura:
-            tenuta = self._miniatura_tenuta(gestore.path)
-            if tenuta is not None:
+            tenuta, fresca = self._cerca_la_tenuta(gestore.path)
+            if tenuta is not None and fresca:
                 self._conta("miniature date dalla memoria del portatile")
                 self._manda_la_miniatura(gestore, tenuta)
                 return
+            segno_tenuto = _segno_di(tenuta) if tenuta is not None else None
         lunghezza = int(gestore.headers.get("content-length") or 0)
         corpo = gestore.rfile.read(lunghezza) if lunghezza else None
         intestazioni = {chiave: valore for chiave, valore in gestore.headers.items()
@@ -860,6 +896,8 @@ class Ponte:
         intestazioni[INTESTAZIONE] = self.sessione
         if corpo is not None:
             intestazioni["content-length"] = str(len(corpo))
+        if segno_tenuto is not None:
+            intestazioni["if-none-match"] = segno_tenuto
         partita = time.monotonic()
         risposta, raggiunto = self._al_fisso_per(gestore, corpo, intestazioni)
         if risposta is not None:
@@ -903,6 +941,12 @@ class Ponte:
             with self._lucchetto_miniature:
                 self._sentito = time.monotonic()
         try:
+            if tenuta is not None and segno_tenuto is not None and risposta.status == 304:
+                risposta.read()
+                tenuta = self._rinfresca(gestore.path, tenuta)
+                self._conta("miniature ricontrollate col fisso, non cambiate")
+                self._manda_la_miniatura(gestore, tenuta)
+                return
             if miniatura and risposta.status == 200 and self._da_tenere(risposta):
                 corpo_letto = risposta.read()
                 intestazioni_tenute = [(chiave, valore) for chiave, valore in risposta.getheaders()

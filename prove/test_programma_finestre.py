@@ -269,10 +269,20 @@ def test_sfoglia_su_una_cartella_sbagliata_lo_dice(casa):
     assert "reale" in risposta["errore"]
 
 
-def test_la_password_del_forziere_passa_dal_ponte_e_non_dalla_rete(casa):
-    from officina import forziere
+def test_la_password_del_forziere_passa_dal_ponte_e_non_dalla_rete(casa, monkeypatch):
+    from officina import forziere, registro
     from officina.archivio import accesso
     from officina.impostazioni import REALE, posizione
+
+    errori: list[str] = []
+    vero = registro.Registro.evento
+
+    def tieni(self, codice, livello="info", **dati):
+        if livello != "info":
+            errori.append(f"{codice} {dati}")
+        return vero(self, codice, livello, **dati)
+
+    monkeypatch.setattr(registro.Registro, "evento", tieni)
 
     carta.comincia_da_zero()
     carta.aggiorna(obblighi_sospesi=True, chiave_chiesta=True)
@@ -298,7 +308,7 @@ def test_la_password_del_forziere_passa_dal_ponte_e_non_dalla_rete(casa):
         assert forziere.per(posizione(REALE)).aperto
     finally:
         _chiudi_davvero(programma)
-    assert not forziere.per(posizione(REALE)).aperto
+    assert not forziere.per(posizione(REALE)).aperto, errori
 
 
 def test_chiudere_senza_lavori_mette_al_sicuro_e_se_ne_va(casa):

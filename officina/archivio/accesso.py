@@ -7,6 +7,7 @@ import json
 import sqlite3
 import sys
 import threading
+import time
 from pathlib import Path
 from typing import Iterator
 
@@ -20,6 +21,7 @@ from officina.impostazioni import (PREDEFINITE, REALE, SOLO_QUESTA_MACCHINA,
 
 RICORDI_DELLA_VISTA = ("ultimo_filtro", "ultimo_scatto")
 RICORDI_DEGLI_SCATTI = "ultimo_scatto_"
+RICORDI_OGNI_SECONDI = 60.0
 _MANCANTE = object()
 
 
@@ -51,6 +53,10 @@ class Archivio:
         self._parola: str | None = None
         self._modifiche_all_apertura = 0
         self._solo_ricordi = 0
+        self._in_sospeso: dict[str, str] = {}
+        self._lucchetto_sospesi = threading.Lock()
+        self._sospesi_salvati_il = time.monotonic()
+        self._salva_sospesi: threading.Thread | None = None
         self._di_servizio = 0
         self._cambiato_all_apertura = False
         self._copia_in_sottofondo: Path | None = None
@@ -152,6 +158,7 @@ class Archivio:
         cercatore = sys.modules.get("officina.ricerca")
         if cercatore is not None:
             cercatore.dimentica_le_impronte()
+        self.salva_i_ricordi()
         self._chiudi_i_lettori()
         self._fase("statistiche", con_copia)
         try:
@@ -248,8 +255,8 @@ class Archivio:
             return
         try:
             cassa.chiudi(self._parola)
-        except Exception:
-            registro.errore("forziere.non_richiuso")
+        except Exception as guasto:
+            registro.errore("forziere.non_richiuso", **registro.dove_si_e_rotto(guasto))
 
     def __enter__(self) -> "Archivio":
         return self.apri()
@@ -383,6 +390,10 @@ class Archivio:
         return valori
 
     def stato(self, chiave: str, predefinito=None):
+        with self._lucchetto_sospesi:
+            sospeso = self._in_sospeso.get(chiave)
+        if sospeso is not None:
+            return json.loads(sospeso)
         with self.lettura() as connessione:
             return database.leggi_stato(connessione, chiave, predefinito)
 
@@ -391,7 +402,47 @@ class Archivio:
             self.connessione.execute("VACUUM")
             self.connessione.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
+    def ricorda_presto(self, chiave: str, valore) -> None:
+        if self.di_prova:
+            self.salva_stato(chiave, valore)
+            return
+        scritto = json.dumps(valore)
+        with self._lucchetto_sospesi:
+            self._in_sospeso[chiave] = scritto
+            if time.monotonic() - self._sospesi_salvati_il < RICORDI_OGNI_SECONDI:
+                return
+            if self._salva_sospesi is not None and self._salva_sospesi.is_alive():
+                return
+            self._sospesi_salvati_il = time.monotonic()
+            self._salva_sospesi = threading.Thread(target=self._salva_i_ricordi_in_sottofondo,
+                                                   name="ricordi-della-vista", daemon=True)
+            self._salva_sospesi.start()
+
+    def _salva_i_ricordi_in_sottofondo(self) -> None:
+        try:
+            self.salva_i_ricordi()
+        except Exception as guasto:
+            registro.errore("pagine.ricordo_non_scritto", **registro.dove_si_e_rotto(guasto))
+
+    def salva_i_ricordi(self) -> None:
+        with self._lucchetto_sospesi:
+            da_scrivere, self._in_sospeso = self._in_sospeso, {}
+            self._sospesi_salvati_il = time.monotonic()
+        if not da_scrivere or self._connessione is None:
+            return
+        try:
+            with self.scrittura():
+                for chiave, scritto in da_scrivere.items():
+                    self.salva_stato(chiave, json.loads(scritto))
+        except Exception:
+            with self._lucchetto_sospesi:
+                for chiave, scritto in da_scrivere.items():
+                    self._in_sospeso.setdefault(chiave, scritto)
+            raise
+
     def salva_stato(self, chiave: str, valore) -> None:
+        with self._lucchetto_sospesi:
+            self._in_sospeso.pop(chiave, None)
         with self._lucchetto:
             prima = self.connessione.total_changes
             database.scrivi_stato(self.connessione, chiave, valore)

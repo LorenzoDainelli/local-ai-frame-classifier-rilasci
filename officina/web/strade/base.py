@@ -243,30 +243,8 @@ def barra_di_navigazione(qui: str, totale_scatti: int, conti: dict) -> list[dict
     ]
 
 
-_da_ricordare: dict[str, object] = {}
-_da_ricordare_lucchetto = threading.Lock()
-
-
 def ricorda(archivio, chiave: str, valore) -> None:
-    if archivio.di_prova:
-        archivio.salva_stato(chiave, valore)
-        return
-    with _da_ricordare_lucchetto:
-        _da_ricordare[chiave] = valore
-
-    def salva() -> None:
-        try:
-            with archivio.scrittura():
-                with _da_ricordare_lucchetto:
-                    if chiave not in _da_ricordare:
-                        return
-                    ultimo = _da_ricordare.pop(chiave)
-                archivio.salva_stato(chiave, ultimo)
-        except Exception as guasto:
-            registro.errore("pagine.ricordo_non_scritto", chiave=chiave,
-                            **registro.dove_si_e_rotto(guasto))
-
-    threading.Thread(target=salva, daemon=True).start()
+    archivio.ricorda_presto(chiave, valore)
 
 
 def ricorda_il_filtro(archivio, parametri) -> None:

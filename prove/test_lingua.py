@@ -198,6 +198,10 @@ def test_nessun_filo_puo_morire_in_silenzio():
         "officina/schermo/collega.py":
             "il filo del `Ponte` è `serve_forever` di socketserver, che prende "
             "gli errori di ogni richiesta: una richiesta rotta non ferma il ponte",
+        "officina/archivio/accesso.py":
+            "`_salva_i_ricordi_in_sottofondo` prende dentro qualunque errore e lo "
+            "scrive nel registro; `salva_i_ricordi` rimette in sospeso i ricordi "
+            "non scritti, che si riprovano dopo o alla chiusura",
         "officina/archivio/spazio.py":
             "`_conta_e_ricorda` prende dentro qualunque errore e lo scrive nel "
             "registro: un conto dello spazio mancato non ferma niente",
@@ -245,9 +249,6 @@ def test_nessun_filo_puo_morire_in_silenzio():
         "officina/importazione/miniature.py":
             "`_scrivi_i_colori` prende dentro qualunque errore e lo scrive nel "
             "registro: un colore non salvato si rifà alla prossima pagina",
-        "officina/web/strade/base.py":
-            "il filo che ricorda l'ultimo filtro prende dentro qualunque errore "
-            "e lo scrive nel registro: il filtro dimenticato non rompe la galleria",
         "officina/web/in_disparte.py":
             "il filo `gira` del processo dell'intelligenza prende dentro "
             "qualunque guasto, lo scrive nel registro e lo manda al programma",

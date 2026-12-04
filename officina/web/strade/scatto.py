@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import secrets
 from pathlib import Path
 
 from fastapi import APIRouter, Form, Request
@@ -370,6 +371,24 @@ def segno(*pezzi) -> str:
     return 'W/"' + hashlib.sha256(testo.encode("utf-8")).hexdigest()[:32] + '"'
 
 
+_SEGRETO_DI_PASSAGGIO = secrets.token_bytes(32)
+
+
+def segno_di_passaggio(*pezzi) -> str:
+    import hashlib
+    import hmac
+
+    from officina import VERSIONE
+
+    testo = "#".join(str(pezzo) for pezzo in (VERSIONE, *pezzi))
+    firma = hmac.new(_SEGRETO_DI_PASSAGGIO, testo.encode("utf-8"), hashlib.sha256).hexdigest()
+    return 'W/"p' + firma[:32] + '"'
+
+
+def segno_della_miniatura(nome: str, cifrata: bool) -> str:
+    return segno_di_passaggio("miniatura", nome) if cifrata else segno("miniatura", nome)
+
+
 def combacia(chiesto: str | None, atteso: str) -> bool:
     return any(pezzo.strip() in (atteso, atteso[2:], "*") for pezzo in (chiesto or "").split(","))
 
@@ -378,8 +397,9 @@ def gia_ce_l_ha(richiesta: Request, atteso: str) -> bool:
     return combacia(richiesta.headers.get("if-none-match"), atteso)
 
 
-def non_e_cambiata(atteso: str) -> Response:
-    return Response(status_code=304, headers={"ETag": atteso, "Cache-Control": DA_RICONTROLLARE})
+def non_e_cambiata(atteso: str, da_non_tenere_: bool = False) -> Response:
+    return Response(status_code=304, headers={
+        "ETag": atteso, "Cache-Control": NON_SI_TIENE if da_non_tenere_ else DA_RICONTROLLARE})
 
 
 def da_ricontrollare(dati: bytes, tipo: str, atteso: str) -> Response:
@@ -387,8 +407,11 @@ def da_ricontrollare(dati: bytes, tipo: str, atteso: str) -> Response:
                     headers={"ETag": atteso, "Cache-Control": DA_RICONTROLLARE})
 
 
-def da_non_tenere(dati: bytes, tipo: str) -> Response:
-    return Response(dati, media_type=tipo, headers={"Cache-Control": NON_SI_TIENE})
+def da_non_tenere(dati: bytes, tipo: str, atteso: str | None = None) -> Response:
+    intestazioni = {"Cache-Control": NON_SI_TIENE}
+    if atteso is not None:
+        intestazioni["ETag"] = atteso
+    return Response(dati, media_type=tipo, headers=intestazioni)
 
 
 def _cosa_mostrare(file_id: int, sotto: bool = False) -> tuple | None:
@@ -412,8 +435,8 @@ def _miniatura_pronta(file_id: int, chiesto: str | None = None) -> tuple | None:
     nome = riga["miniatura"]
     if not nome:
         return riga, nome, None
-    if (combacia(chiesto, segno("miniatura", nome))
-            and archivio.cache_delle_miniature()[0] == cache_cifrata.SPENTA):
+    cifrata = archivio.cache_delle_miniature()[0] != cache_cifrata.SPENTA
+    if combacia(chiesto, segno_della_miniatura(nome, cifrata)):
         return riga, nome, None
     return riga, nome, archivio.leggi_miniatura(nome)
 
@@ -444,8 +467,8 @@ async def una_miniatura(richiesta: Request, file_id: int):
         return Response(status_code=404)
     riga, nome, dati = pronta
     cifrata = accesso.aperto().cache_delle_miniature()[0] != cache_cifrata.SPENTA
-    if nome and not cifrata and gia_ce_l_ha(richiesta, segno("miniatura", nome)):
-        return non_e_cambiata(segno("miniatura", nome))
+    if nome and gia_ce_l_ha(richiesta, segno_della_miniatura(nome, cifrata)):
+        return non_e_cambiata(segno_della_miniatura(nome, cifrata), cifrata)
     if dati is None:
         fatta = await consegna.a_parte(richiesta, _miniatura_nuova, riga,
                                        filmato=riga["genere"] == "video")
@@ -455,33 +478,28 @@ async def una_miniatura(richiesta: Request, file_id: int):
     if dati is None:
         return Response(status_code=404, headers={"Cache-Control": NON_SI_TIENE})
     if cifrata:
-        return da_non_tenere(dati, _tipo_della_cache(nome))
+        return da_non_tenere(dati, _tipo_della_cache(nome), segno_della_miniatura(nome, True))
     return da_ricontrollare(dati, _tipo_della_cache(nome), segno("miniatura", nome))
 
 
 def _foto_per_browser(percorso: Path, lato: int | None, luce: bool = False,
                       intera: bool = False) -> tuple[bytes, str]:
-    from officina import schermo
-
     if intera:
         return consegna.con_la_luce(percorso, None)
     if luce and lato:
         return consegna.con_la_luce(percorso, consegna.lato_dello_schermo(lato))
     if not lato:
-        return consegna.con_la_luce(percorso, None if schermo.dal_portatile()
-                                    else consegna.lato_per_guardare(None))
+        return consegna.con_la_luce(percorso, consegna.lato_per_guardare(None))
     return consegna.per_browser(percorso, consegna.lato_per_guardare(lato))
 
 
 def _chiave_della_foto(impronta: str, lato: int | None, luce: bool, intera: bool) -> str:
-    from officina import schermo
-
     if intera:
         return f"foto#{impronta}#intera#luce"
     if luce and lato:
         return f"foto#{impronta}#{consegna.lato_dello_schermo(lato)}#luce"
     if not lato:
-        return f"foto#{impronta}#0#{int(bool(schermo.dal_portatile()))}#luce"
+        return f"foto#{impronta}#0#luce"
     return f"foto#{impronta}#{consegna.lato_per_guardare(lato)}"
 
 
@@ -522,14 +540,16 @@ async def una_immagine(richiesta: Request, file_id: int, lato: int | None = None
     if riga["genere"] == "video":
         return await _manda_un_fotogramma(richiesta, percorso, impronta, 0, None, lato)
     luce, intera = bool(luce), bool(intera)
-    if isinstance(percorso, DallArchivio):
+    dall_archivio_sicuro = isinstance(percorso, DallArchivio)
+    chiave = _chiave_della_foto(impronta, lato, luce, intera)
+    atteso = segno_di_passaggio("immagine", chiave) if dall_archivio_sicuro else segno("immagine", chiave)
+    if gia_ce_l_ha(richiesta, atteso):
+        return non_e_cambiata(atteso, dall_archivio_sicuro)
+    if dall_archivio_sicuro:
         fatta = await consegna.a_parte(richiesta, _foto_pronta, percorso, impronta,
                                        lato, luce, intera)
-        return Response(status_code=404) if fatta is None else da_non_tenere(*fatta)
+        return Response(status_code=404) if fatta is None else da_non_tenere(*fatta, atteso)
 
-    atteso = segno("immagine", _chiave_della_foto(impronta, lato, luce, intera))
-    if gia_ce_l_ha(richiesta, atteso):
-        return non_e_cambiata(atteso)
     fatta = await consegna.a_parte(richiesta, _foto_pronta, percorso, impronta,
                                    lato, luce, intera)
     if fatta is None:

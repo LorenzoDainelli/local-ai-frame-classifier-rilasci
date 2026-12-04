@@ -21,6 +21,7 @@ from officina.volti import riferimento as volti_riferimento
 from officina.web import in_disparte, lavori, sosta, vista
 from officina.web import passi as passi_mod
 from officina.web.strade import base, comune
+from officina.web.strade import scatto as strade_scatto
 
 strada = APIRouter()
 
@@ -121,10 +122,22 @@ def _dove_sta_il_volto(volto_id: int, tabella: str = "volti") -> tuple:
     return riga, percorso, istante
 
 
+ARIA_DEL_VOLTO = 0.18
+ARIA_DEL_CORPO = 0.06
+
+
+def _chiave_del_ritaglio(riga, lato: int, aria: float) -> str:
+    return (f"volto#{riga['impronta']}#{riga['fotogramma'] or 0}#{riga['riquadro']}#{lato}"
+            f"#{aria}")
+
+
+def _segno_del_ritaglio(riga, lato: int, aria: float) -> str:
+    return strade_scatto.segno_di_passaggio(_chiave_del_ritaglio(riga, lato, aria))
+
+
 def _ritaglia_il_volto(riga, percorso: Path, istante: int | None,
-                       lato: int, aria: float = 0.18) -> tuple[bytes, str]:
-    chiave = (f"volto#{riga['impronta']}#{riga['fotogramma'] or 0}#{riga['riquadro']}#{lato}"
-              f"#{aria}")
+                       lato: int, aria: float = ARIA_DEL_VOLTO) -> tuple[bytes, str]:
+    chiave = _chiave_del_ritaglio(riga, lato, aria)
     pronto = consegna.gia_pronte.prendi(chiave)
     if pronto is not None:
         return pronto
@@ -159,14 +172,17 @@ async def un_volto(richiesta: Request, volto_id: int, lato: int = 220):
     if trovato is None:
         return Response(status_code=404)
     riga, percorso, istante = trovato
+    misura = min(max(lato, 16), 1600)
+    atteso = _segno_del_ritaglio(riga, misura, ARIA_DEL_VOLTO)
+    if strade_scatto.gia_ce_l_ha(richiesta, atteso):
+        return Response(status_code=304, headers={"ETag": atteso, "Cache-Control": "no-store"})
     fatto = await consegna.a_parte(richiesta, _ritaglia_il_volto, riga, percorso,
-                                   istante, min(max(lato, 16), 1600),
-                                   filmato=riga["genere"] == "video")
+                                   istante, misura, filmato=riga["genere"] == "video")
     if fatto is None:
         return Response(status_code=404)
     dati, tipo = fatto
     return Response(content=dati, media_type=tipo,
-                    headers={"Cache-Control": "no-store"})
+                    headers={"Cache-Control": "no-store", "ETag": atteso})
 
 
 @strada.get("/corpo/{corpo_id}")
@@ -175,13 +191,18 @@ async def un_corpo(richiesta: Request, corpo_id: int, lato: int = 240):
     if trovato is None:
         return Response(status_code=404)
     riga, percorso, istante = trovato
+    misura = min(max(lato, 16), 1600)
+    atteso = _segno_del_ritaglio(riga, misura, ARIA_DEL_CORPO)
+    if strade_scatto.gia_ce_l_ha(richiesta, atteso):
+        return Response(status_code=304, headers={"ETag": atteso, "Cache-Control": "no-store"})
     fatto = await consegna.a_parte(richiesta, _ritaglia_il_volto, riga, percorso,
-                                   istante, min(max(lato, 16), 1600), 0.06,
+                                   istante, misura, ARIA_DEL_CORPO,
                                    filmato=riga["genere"] == "video")
     if fatto is None:
         return Response(status_code=404)
     dati, tipo = fatto
-    return Response(content=dati, media_type=tipo, headers={"Cache-Control": "no-store"})
+    return Response(content=dati, media_type=tipo,
+                    headers={"Cache-Control": "no-store", "ETag": atteso})
 
 
 @strada.post("/persone/unisci")

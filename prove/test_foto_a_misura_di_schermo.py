@@ -154,3 +154,51 @@ def test_nel_browser_la_foto_e_a_misura_le_vicine_si_preparano_e_lo_zoom_porta_l
             assert errori == []
         finally:
             browser.close()
+
+
+def test_dal_portatile_senza_misura_la_foto_non_arriva_intera(archivio_misurabile, monkeypatch):
+    from officina import schermo
+    from officina.modello import file_media
+    from officina.web.strade import scatto as strada_scatto
+
+    chiesti = []
+    vera = consegna.con_la_luce
+
+    def conta(percorso, lato):
+        chiesti.append(lato)
+        return vera(percorso, lato)
+
+    monkeypatch.setattr(consegna, "con_la_luce", conta)
+    file_id, _ = _file_di(archivio_misurabile, "immagine")
+    with archivio_misurabile.lettura() as connessione:
+        percorso = file_media.percorso_migliore(connessione, file_id)
+    dal_fisso = strada_scatto._chiave_della_foto("abc", None, False, False)
+    segno = schermo.segna_dal_portatile(True)
+    try:
+        strada_scatto._foto_per_browser(percorso, None)
+        dal_portatile = strada_scatto._chiave_della_foto("abc", None, False, False)
+    finally:
+        schermo.smetti(segno)
+    assert chiesti == [consegna.LATO_PER_GUARDARE]
+    assert dal_portatile == dal_fisso
+
+
+def test_senza_biscotto_la_pagina_si_corregge_alla_misura_dello_schermo(archivio_misurabile):
+    import pytest
+
+    sync_api = pytest.importorskip("playwright.sync_api")
+    from prove.test_ritocca_nel_browser import _apri
+
+    file_id, scatto_id = _file_di(archivio_misurabile, "immagine")
+    cliente = _cliente()
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente)
+        try:
+            pagina.context.clear_cookies()
+            pagina.goto(f"http://prova/scatto/{scatto_id}")
+            pagina.wait_for_load_state("load")
+            lato = pagina.evaluate("Math.ceil(Math.max(screen.width, screen.height) * (devicePixelRatio || 1))")
+            assert pagina.locator("#lastra-principale").get_attribute("src") == f"/immagine/{file_id}?lato={lato}&luce=1"
+            assert errori == []
+        finally:
+            browser.close()

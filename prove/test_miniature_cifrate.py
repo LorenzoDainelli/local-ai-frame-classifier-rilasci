@@ -53,7 +53,7 @@ def test_ad_archivio_aperto_la_miniatura_si_scrive_solo_cifrata(cifrate):
     risposta = pronta.cliente.get(f"/miniatura/{pronta.file_id}")
     assert risposta.status_code == 200
     assert risposta.headers["cache-control"] == "no-store"
-    assert "etag" not in risposta.headers
+    assert risposta.headers.get("etag", 'W/"p').startswith('W/"p')
     assert Image.open(io.BytesIO(risposta.content)).size
     nome = _riga(pronta)["miniatura"]
     percorso = pronta.archivio.percorso_miniatura(nome)

@@ -470,9 +470,16 @@ async def app_della_porta(scope, receive, send) -> None:
         if codice_del_programma:
             await _compresso(app)(dentro, receive, manda)
         else:
-            await app(dentro, receive, manda)
+            await _testo_compresso(app)(dentro, receive, manda)
     finally:
         smetti(segno)
+
+
+@functools.lru_cache(maxsize=2)
+def _testo_compresso(app):
+    from officina.schermo.compressione import solo_il_testo_compresso
+
+    return solo_il_testo_compresso(app)
 
 
 @functools.lru_cache(maxsize=2)
