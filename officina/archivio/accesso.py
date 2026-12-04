@@ -13,7 +13,7 @@ from typing import Iterator
 
 from officina import registro
 from officina import forziere
-from officina.archivio import apertura, copie, database, migrazioni
+from officina.archivio import apertura, copie, database, memoria, migrazioni
 from officina.errori import ArchivioChiuso, ErroreOfficina
 from officina.impostazioni import (PREDEFINITE, REALE, SOLO_QUESTA_MACCHINA,
                                    Posizione, chiave_locale, posizione,
@@ -23,6 +23,15 @@ RICORDI_DELLA_VISTA = ("ultimo_filtro", "ultimo_scatto")
 RICORDI_DEGLI_SCATTI = "ultimo_scatto_"
 RICORDI_OGNI_SECONDI = 60.0
 _MANCANTE = object()
+
+
+_impostazioni_tenute = memoria.Ricordo("le impostazioni")
+
+
+def _passo(nome: str) -> None:
+    cronometro = sys.modules.get("officina.programma.cronometro")
+    if cronometro is not None:
+        cronometro.passo(nome)
 
 
 def _metti_se_si_legge(valori: dict, chiave: str, scritto: str) -> None:
@@ -149,7 +158,9 @@ class Archivio:
         from officina.archivio import riserva
 
         riserva.ferma_e_aspetta()
+        _passo("copia di riserva fermata")
         with self._lucchetto_delle_copie:
+            _passo("attesa delle copie in corso")
             self._chiudi(con_copia, prima_del_forziere)
 
     def _chiudi(self, con_copia: bool, prima_del_forziere=None) -> None:
@@ -158,20 +169,25 @@ class Archivio:
         cercatore = sys.modules.get("officina.ricerca")
         if cercatore is not None:
             cercatore.dimentica_le_impronte()
+        _passo("impronte dimenticate")
         self.salva_i_ricordi()
+        _passo("ricordi salvati")
         self._chiudi_i_lettori()
+        _passo("lettori chiusi")
         self._fase("statistiche", con_copia)
         try:
             with self._lucchetto:
                 database.ripassa_com_e_fatto(self._connessione)
         except Exception:
             registro.errore("archivio.statistiche_non_aggiornate")
+        _passo("statistiche del database")
         try:
             if con_copia and self._serve_la_copia():
                 self._fase("copia", con_copia)
                 with self._lucchetto:
                     self._connessione.execute("PRAGMA wal_checkpoint(TRUNCATE)")
                     copie.fai_copia(self._connessione, self.dove, "chiusura")
+                _passo("copia di chiusura")
         except Exception:
             registro.errore("copie.fallita")
         finally:
@@ -179,6 +195,7 @@ class Archivio:
             with self._lucchetto:
                 self._connessione.close()
                 self._connessione = None
+            _passo("database chiuso")
             from officina.archivio import memoria
 
             memoria.chiudi_le_sentinelle(str(self.dove.database))
@@ -189,10 +206,12 @@ class Archivio:
                     chiusura.segna_chiuso(self.dove)
                 except OSError:
                     registro.errore("chiusura.segno_non_tolto")
+            _passo("segno di chiusura")
             registro.evento("archivio.chiuso")
             if prima_del_forziere is not None:
                 prima_del_forziere()
             self._rimetti_nel_forziere()
+            _passo("forziere richiuso")
 
     def _fase(self, fase: str, con_copia: bool) -> None:
         if self.di_prova or not con_copia:
@@ -378,8 +397,10 @@ class Archivio:
         valori = dict(PREDEFINITE)
         macchina = f"@{questa_macchina()}"
         with self.lettura() as connessione:
-            righe = database.tutti(connessione,
-                                   "SELECT chiave, valore FROM impostazioni")
+            righe = _impostazioni_tenute.prendi(connessione, lambda: tuple(
+                (riga["chiave"], riga["valore"]) for riga in database.tutti(
+                    connessione, "SELECT chiave, valore FROM impostazioni")))
+        righe = [{"chiave": chiave, "valore": valore} for chiave, valore in righe]
         for riga in righe:
             if "@" not in riga["chiave"]:
                 _metti_se_si_legge(valori, riga["chiave"], riga["valore"])
@@ -492,11 +513,11 @@ class Archivio:
         cache_cifrata.cifrato(percorso).unlink(missing_ok=True)
         return percorso
 
-    def leggi_miniatura(self, nome: str) -> bytes | None:
+    def leggi_miniatura(self, nome: str, gia_visto: tuple | None = None) -> bytes | None:
         from officina.sicuro import cache_cifrata
 
         percorso = self.percorso_miniatura(nome)
-        stato, chiave = cache_cifrata.stato(self.dove)
+        stato, chiave = gia_visto or cache_cifrata.stato(self.dove)
         if stato == cache_cifrata.CHIUSA:
             return None
         if stato == cache_cifrata.APERTA:

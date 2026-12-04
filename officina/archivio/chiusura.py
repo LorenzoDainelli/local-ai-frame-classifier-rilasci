@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 import os
 import re
@@ -217,9 +218,21 @@ def scrivi(dove: Posizione, esito: dict) -> None:
     os.replace(provvisorio, _esito(dove))
 
 
+_esito_letto: list = [None, None]
+
+
+def _leggi_l_esito(file: Path) -> dict | None:
+    stato = os.stat(file)
+    segno = (str(file), stato.st_ino, stato.st_mtime_ns, stato.st_size)
+    if _esito_letto[0] != segno:
+        _esito_letto[1] = json.loads(file.read_text(encoding="utf-8"))
+        _esito_letto[0] = segno
+    return copy.deepcopy(_esito_letto[1])
+
+
 def da_dire(dove: Posizione) -> dict | None:
     try:
-        esito = json.loads(_esito(dove).read_text(encoding="utf-8"))
+        esito = _leggi_l_esito(_esito(dove))
     except (OSError, ValueError):
         return None
     if not isinstance(esito, dict) or esito.get("archivio") not in (SANO, ROVINATO):

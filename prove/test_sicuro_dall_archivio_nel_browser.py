@@ -42,7 +42,9 @@ def test_la_foto_rovinata_dopo_che_la_pagina_e_aperta_mostra_l_allarme(navigator
         _rovina(pronta.casa, pronta.relativo)
         pagina.evaluate("""() => {
             const foto = document.getElementById("lastra-principale");
-            foto.src = foto.src + "?di-nuovo=1";
+            const indirizzo = new URL(foto.src, location.href);
+            indirizzo.searchParams.set("di-nuovo", "1");
+            foto.src = indirizzo.pathname + indirizzo.search;
         }""")
         pagina.wait_for_selector("#foto-persa", state="visible", timeout=5000)
         visto["persa"] = pagina.locator("#foto-persa").is_visible()

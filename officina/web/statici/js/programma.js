@@ -163,6 +163,7 @@ async function riempi() {
 function seguiIMotori() {
     const barra = dentro("barra-motori");
     const giro = setInterval(async () => {
+        if (document.hidden) return;
         const m = await api().come_vanno_i_motori();
         barra.hidden = !m.totale;
         barra.querySelector(".fatto").style.width = `${m.percento || 0}%`;
@@ -178,16 +179,17 @@ function seguiIMotori() {
             barra.hidden = true;
             if (m.fase !== "guasto") riempi();
         }
-    }, 500);
+    }, 1000);
 }
 
 function seguiLAggiornamento() {
     const giro = setInterval(async () => {
+        if (document.hidden) return;
         const a = await api().aggiornamento();
         mostraLaStriscia(a);
         if (dentro("aggiornamento")) scrivi("aggiornamento", aggiornamentoAParole(a));
         if (a.fase !== "scarico") clearInterval(giro);
-    }, 500);
+    }, 1000);
 }
 
 function mostraLaStriscia(a) {

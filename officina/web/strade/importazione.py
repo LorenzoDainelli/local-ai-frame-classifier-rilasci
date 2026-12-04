@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ipaddress
+import threading
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Form, Request
@@ -25,12 +26,26 @@ qui_o_portatile = [Depends(base.solo_qui_o_dal_portatile)]
 FERMATA_DA_TE = "importazione_fermata_da_te"
 
 
+_UNO_ALLA_VOLTA = threading.Lock()
+
+
+def _in_fila(fai, basta):
+    while not _UNO_ALLA_VOLTA.acquire(timeout=1.0):
+        if basta():
+            return None
+    try:
+        return fai()
+    finally:
+        _UNO_ALLA_VOLTA.release()
+
+
 def raddrizza_i_video_in_sottofondo(archivio) -> bool:
     if accesso.in_prova() or not archivio.stato(raddrizza.FINO_A):
         return False
     comune.raddrizza_basta.clear()
     return comune.lavoro_raddrizza.parti(
-        lambda: raddrizza.tutti_i_video(archivio, comune.raddrizza_basta.is_set),
+        lambda: _in_fila(lambda: raddrizza.tutti_i_video(archivio, comune.raddrizza_basta.is_set),
+                         comune.raddrizza_basta.is_set),
         "raddrizza")
 
 
@@ -39,7 +54,8 @@ def rileggi_le_date_in_sottofondo(archivio) -> bool:
         return False
     comune.date_basta.clear()
     return comune.lavoro_date.parti(
-        lambda: rileggi_date.tutti_i_file(archivio, comune.date_basta.is_set),
+        lambda: _in_fila(lambda: rileggi_date.tutti_i_file(archivio, comune.date_basta.is_set),
+                         comune.date_basta.is_set),
         "rileggi_date")
 
 
@@ -48,7 +64,9 @@ def rileggi_le_macchine_in_sottofondo(archivio) -> bool:
         return False
     comune.macchine_basta.clear()
     return comune.lavoro_macchine.parti(
-        lambda: rileggi_macchine.tutti_i_file(archivio, comune.macchine_basta.is_set),
+        lambda: _in_fila(
+            lambda: rileggi_macchine.tutti_i_file(archivio, comune.macchine_basta.is_set),
+            comune.macchine_basta.is_set),
         "rileggi_macchine")
 
 
@@ -57,7 +75,8 @@ def rileggi_gli_fps_in_sottofondo(archivio) -> bool:
         return False
     comune.fps_basta.clear()
     return comune.lavoro_fps.parti(
-        lambda: rileggi_fps.tutti_i_file(archivio, comune.fps_basta.is_set),
+        lambda: _in_fila(lambda: rileggi_fps.tutti_i_file(archivio, comune.fps_basta.is_set),
+                         comune.fps_basta.is_set),
         "rileggi_fps")
 
 

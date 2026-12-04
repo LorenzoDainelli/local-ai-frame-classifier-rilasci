@@ -44,10 +44,23 @@ def cartella_dati_nuova() -> Path:
     return casa() / "dati"
 
 
+_letta: list = [None, ""]
+
+
+def _testo_della_carta(dove: Path) -> str:
+    stato = os.stat(dove)
+    segno = (str(dove), stato.st_ino, stato.st_mtime_ns, stato.st_size)
+    if _letta[0] == segno:
+        return _letta[1]
+    testo = dove.read_text(encoding="utf-8")
+    _letta[0], _letta[1] = segno, testo
+    return testo
+
+
 def leggi() -> dict:
     with _lucchetto:
         try:
-            testo = file_carta().read_text(encoding="utf-8")
+            testo = _testo_della_carta(file_carta())
         except (FileNotFoundError, NotADirectoryError):
             return {}
         except OSError:
@@ -79,6 +92,7 @@ def scrivi(carta: dict) -> None:
             f.flush()
             os.fsync(f.fileno())
         os.replace(provvisorio, dove)
+        _letta[0] = None
 
 
 def aggiorna(**campi) -> dict:

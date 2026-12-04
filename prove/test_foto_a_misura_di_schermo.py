@@ -101,7 +101,7 @@ def test_la_pagina_chiede_la_foto_a_misura_di_schermo_e_prepara_le_vicine(archiv
     file_id, scatto_id = _file_di(archivio_misurabile, "immagine")
     cliente = _cliente()
     senza = cliente.get(f"/scatto/{scatto_id}").text
-    assert f'<img id="lastra-principale" src="/immagine/{file_id}" alt="">' in senza
+    assert f'<img id="lastra-principale" fetchpriority="high" src="/immagine/{file_id}" alt="">' in senza
     cliente.cookies.set("lato_schermo", "1900")
     pagina = cliente.get(f"/scatto/{scatto_id}").text
     assert (f'src="/immagine/{file_id}?lato=2048&amp;luce=1" '
@@ -120,7 +120,7 @@ def test_un_biscotto_sbagliato_non_cambia_niente(archivio_misurabile):
     cliente = _cliente()
     cliente.cookies.set("lato_schermo", "tanto")
     pagina = cliente.get(f"/scatto/{scatto_id}").text
-    assert f'<img id="lastra-principale" src="/immagine/{file_id}" alt="">' in pagina
+    assert f'<img id="lastra-principale" fetchpriority="high" src="/immagine/{file_id}" alt="">' in pagina
     assert "lato=" not in "".join(__import__("re").findall(r'data-prepara="[^"]*"', pagina))
 
 

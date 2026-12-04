@@ -80,5 +80,5 @@ if (copiaDettagli) {
 
 if (pannello) {
     guardaIlTravaso();
-    setInterval(guardaIlTravaso, 2000);
+    setInterval(guardaIlTravaso, 4000);
 }

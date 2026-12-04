@@ -23,6 +23,7 @@ PASSI = "passi.json"
 RIQUADRO = "volto.json"
 LARGO_DEL_VOLTO = 1.8
 PRIMA_DI_KANDINSKY = (LUCIDFLUX, SETTE, TRE)
+PEZZI_PER_FOTO = 100
 SOLO_KANDINSKY = (KANDINSKY,)
 
 
@@ -155,9 +156,13 @@ def gli_ingranditori(lavoro: dict, al_passo, freno=None, motore_di=None) -> None
     foto = lavoro["foto"]
     opzioni = dict(lavoro.get("opzioni") or {})
     nomi = [n for n in lavoro.get("motori", PRIMA_DI_KANDINSKY) if n in BASI]
-    totale = max(1, len(nomi) * len(foto))
+    totale = max(1, len(nomi) * len(foto)) * PEZZI_PER_FOTO
     fatti = 0
     al_passo(fatti, totale)
+
+    def dentro_la_foto(frazione: float) -> None:
+        al_passo(fatti + min(PEZZI_PER_FOTO - 1, int(frazione * PEZZI_PER_FOTO)), totale)
+
     for nome in nomi:
         if nome == SETTE:
             for uno in foto:
@@ -171,6 +176,9 @@ def gli_ingranditori(lavoro: dict, al_passo, freno=None, motore_di=None) -> None
                     try:
                         if motore is None:
                             motore = (motore_di or _motore)(nome, opzioni)
+                            vero = getattr(motore, "motore", motore)
+                            if hasattr(vero, "al_passo_interno"):
+                                vero.al_passo_interno = dentro_la_foto
                         immagine = metadati.apri(sorgente).immagine
                         partito = time.monotonic()
                         grande = motore.foto(immagine, *misura)
@@ -185,7 +193,7 @@ def gli_ingranditori(lavoro: dict, al_passo, freno=None, motore_di=None) -> None
                                 motore.spegni()
                             finally:
                                 motore = None
-                fatti += 1
+                fatti += PEZZI_PER_FOTO
                 al_passo(fatti, totale)
         finally:
             if motore is not None:

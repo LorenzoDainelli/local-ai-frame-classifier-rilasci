@@ -117,6 +117,7 @@ document.querySelectorAll("[data-scegli]").forEach((zona) => {
 if (document.querySelector("[data-cerca-doppioni]")) {
     const barra = document.querySelector("[data-cerca-doppioni] .barretta > span");
     const orologio = setInterval(async () => {
+        if (document.hidden) return;
         let dati;
         try { dati = await (await fetch("/api/doppioni")).json(); } catch (errore) { return; }
         if (barra && dati.percento != null) barra.style.width = `${dati.percento}%`;

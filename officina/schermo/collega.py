@@ -475,6 +475,9 @@ class Ponte:
             fuori.append("")
             fuori.append("Le ultime cose successe (da quanti secondi fa):")
             fuori += [f"{adesso - quando:.0f} s fa · {fatto}" for quando, fatto in reversed(fatti)]
+        from officina.programma import cronometro
+
+        fuori += ["", cronometro.resoconto()]
         return "\n".join(fuori)
 
     @property
@@ -993,9 +996,12 @@ class Ponte:
                 fisso = ritrova(self.fisso)
             except (ErroreOfficina, OSError, http.client.HTTPException, ssl.SSLError):
                 return False
+            stesso = ((fisso.indirizzo, fisso.porta, fisso.impronta)
+                      == (self.fisso.indirizzo, self.fisso.porta, self.fisso.impronta))
             self.fisso = fisso
             self._butta_la_connessione()
-            self._svuota_le_tenute()
+            if not stesso:
+                self._svuota_le_tenute()
             registro.evento("schermo.fisso_ritrovato")
             self._conta("volte che ha ritrovato il fisso", "fisso ritrovato")
             return True

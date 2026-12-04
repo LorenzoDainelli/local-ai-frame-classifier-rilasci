@@ -108,6 +108,7 @@ function mettiNumeri(dati, chiave) {
 
 if (pagina) {
     const orologio = setInterval(async () => {
+        if (document.hidden) return;
         let dati;
         try { dati = await chiedi("/api/intelligenza?solo_fila=1"); } catch (errore) { return; }
         if (firmaDi(dati) !== firma) {

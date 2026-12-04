@@ -22,11 +22,12 @@ from officina.web import giro, sfoglia
 from officina.modello.scatti import Filtro
 from officina.web import in_prova, statici_timbrati, vista
 from officina import istruzioni
-from officina.programma import aspetto, novita
+from officina.programma import aggiornamenti, aspetto, novita
 
 
 CARTELLA = Path(__file__).parent.parent
 pagine = Jinja2Templates(directory=str(CARTELLA / "templates"))
+pagine.env.auto_reload = aggiornamenti.canale_attuale() == aggiornamenti.SVILUPPO
 
 pagine.env.filters["numero"] = vista.numero_a_parole
 pagine.env.filters["ora_di_qui"] = ora_a_parole

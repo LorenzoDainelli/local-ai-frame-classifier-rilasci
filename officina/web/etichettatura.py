@@ -4,6 +4,7 @@ import json
 import sqlite3
 from pathlib import PureWindowsPath
 
+from officina.archivio import memoria
 from officina.corpi import chi_e
 from officina.volti import gruppi as volti_gruppi
 from officina.modello import posti
@@ -19,6 +20,9 @@ TASTI = "123456789 0".replace(" ", "")
 QUANTE_PROPOSTE = 5
 
 TROPPO_PROFONDO = 4
+
+_nodi_per_cercare = memoria.Ricordo("i nodi per cercare")
+_sotto_per_cercare = memoria.Ricordi("i nodi sotto per cercare", 16)
 
 
 def stato_dello_scatto(connessione: sqlite3.Connection, bottega, scatto_id: int,
@@ -254,7 +258,7 @@ def _dettagli(connessione: sqlite3.Connection, scatto_id: int,
                 "LEFT JOIN persone p ON p.id = v.persona_id AND p.stato = 'attiva' "
                 "WHERE v.scatto_id = ? AND v.fotogramma = 0 "
                 "AND (v.file_id IS NULL OR v.file_id = ?) "
-                "AND v.id NOT IN (SELECT riga_id FROM persone_tolte WHERE dove = 'volto') "
+                "AND NOT EXISTS (SELECT 1 FROM persone_tolte t WHERE t.dove = 'volto' AND t.riga_id = v.id) "
                 "ORDER BY v.id",
                 scatto_id, principale["id"]):
             try:
@@ -318,11 +322,14 @@ def punteggio(nome: str, cercato: str) -> int:
 
 def cerca(connessione: sqlite3.Connection, cercato: str, quanti: int = 5,
           non_dentro: int | None = None) -> list[dict]:
-    vietati: set[int] = set()
+    vietati: frozenset[int] = frozenset()
     if non_dentro is not None:
-        vietati = set(nodi.discendenti(connessione, non_dentro))
+        vietati = _sotto_per_cercare.prendi(
+            connessione, non_dentro,
+            lambda: frozenset(nodi.discendenti(connessione, non_dentro)))
 
-    righe = [riga for riga in nodi.elenco(connessione)
+    righe = [riga for riga in _nodi_per_cercare.prendi(
+                 connessione, lambda: tuple(nodi.elenco(connessione)))
              if riga["id"] not in vietati]
 
     cercato = nomi.pulito(cercato)

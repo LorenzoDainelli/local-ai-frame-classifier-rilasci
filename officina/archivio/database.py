@@ -93,7 +93,11 @@ def impara_com_e_fatto(connessione: sqlite3.Connection) -> None:
     connessione.execute("ANALYZE")
 
 
+RIGHE_PER_LE_STATISTICHE = 1000
+
+
 def ripassa_com_e_fatto(connessione: sqlite3.Connection) -> None:
+    connessione.execute(f"PRAGMA analysis_limit = {RIGHE_PER_LE_STATISTICHE}")
     connessione.execute("PRAGMA optimize")
 
 

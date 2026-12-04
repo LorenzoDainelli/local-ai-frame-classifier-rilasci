@@ -102,11 +102,11 @@
         <video id="lastra-video" {% if si_vede %}src="/originale/{{ principale.id }}"{% else %}data-sorgente="/originale/{{ principale.id }}" hidden{% endif %}
                {% if copia_pronta and not si_riproduce %}data-vero="/originale/{{ principale.id }}?vero=1"{% endif %}
                poster="/miniatura/{{ principale.id }}" data-copertina="/immagine/{{ principale.id }}" controls playsinline autoplay muted preload="auto"></video>
-        <img id="lastra-principale" src="/miniatura/{{ principale.id }}" alt="" {% if si_vede %}hidden{% endif %}>
+        <img id="lastra-principale" fetchpriority="high" src="/miniatura/{{ principale.id }}" alt="" {% if si_vede %}hidden{% endif %}>
         {% elif lato_schermo %}
-        <img id="lastra-principale" src="/immagine/{{ principale.id }}?lato={{ lato_schermo }}&amp;luce=1" data-intera="/immagine/{{ principale.id }}?intera=1" alt="">
+        <img id="lastra-principale" fetchpriority="high" src="/immagine/{{ principale.id }}?lato={{ lato_schermo }}&amp;luce=1" data-intera="/immagine/{{ principale.id }}?intera=1" alt="">
         {% else %}
-        <img id="lastra-principale" src="/immagine/{{ principale.id }}" alt="">
+        <img id="lastra-principale" fetchpriority="high" src="/immagine/{{ principale.id }}" alt="">
         {% endif %}
         {% for vicina in da_preparare %}<span hidden data-prepara="{{ vicina }}"></span>{% endfor %}
         <div class="dentro-la-lastra ft-non-si-vede" id="foto-non-si-vede" hidden>

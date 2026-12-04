@@ -16,6 +16,7 @@ from officina.programma import (
     NOME,
     aggiornamenti,
     carta,
+    cronometro,
     istanza,
     librerie,
     pagine,
@@ -1104,22 +1105,31 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
 
     def _chiudi_con_calma(self, senza_chiedere: bool = False) -> None:
         if self.ponte is not None:
+            cronometro.parti("portatile")
             self._ricorda_la_geometria()
+            cronometro.passo("misura della finestra")
             try:
                 self._esci_dal_fisso()
+                cronometro.passo("uscita dal fisso")
             finally:
                 self._chiusura_consentita = True
                 self.togli_l_icona_degli_avvisi()
+                cronometro.passo("icona degli avvisi")
+                cronometro.finisci()
                 self.principale.destroy()
             return
+        cronometro.parti("fisso")
         domanda = None if senza_chiedere else self.domanda_prima_di_chiudere()
+        cronometro.passo("domanda sui lavori")
         if domanda and self._chiede_la_pagina(domanda):
             self._sta_chiudendo = False
             return
         if domanda and not self.principale.create_confirmation_dialog(NOME, domanda):
             self._sta_chiudendo = False
             return
+        cronometro.passo("risposta alla domanda")
         self._ricorda_la_geometria()
+        cronometro.passo("misura della finestra")
         from officina import forziere
         from officina.archivio import accesso
 
@@ -1140,6 +1150,7 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
             "Non spegnere il computer: si chiude da solo tra un momento."
             if con_forziere else "Si chiude da solo tra un momento.",
             versione=self.versione, passi=passi, fotina="addormenta"))
+        cronometro.passo("pagina d'attesa")
 
         def avanza(quanti: int) -> None:
             if porta is not None and porta.chiusura is not None:
@@ -1152,9 +1163,12 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         try:
             self.spegni_entro(avanza)
             self.fai_uscire(self.principale)
+            cronometro.passo("saluto di Fotina")
         finally:
             self._chiusura_consentita = True
             self.togli_l_icona_degli_avvisi()
+            cronometro.passo("icona degli avvisi")
+            cronometro.finisci()
             self.principale.destroy()
 
     def _porta_per_l_aggiornamento(self):
@@ -1224,8 +1238,11 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         avanza = avanza or (lambda quanti: None)
         partenza = time.monotonic()
         self._fase_dello_spegnimento("lavori")
+        cronometro.passo("segno della fase")
         self.installatore.ferma(aspetta=10.0)
+        cronometro.passo("installatore")
         self._esci_dal_fisso()
+        cronometro.passo("portatile staccato")
         sfoglia = sys.modules.get("officina.web.sfoglia")
         if sfoglia is not None:
             sfoglia.imposta_chi_sceglie(None)
@@ -1235,8 +1252,10 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
                 generale.ferma_tutto()
             except Exception as guasto:
                 registro.errore("programma.lavori_non_fermati", **registro.dove_si_e_rotto(guasto))
+        cronometro.passo("lavori fermati")
         if self.servitore is not None:
             self.servitore.ferma()
+        cronometro.passo("server delle pagine")
         avanza(1)
         if self.sicuro is not None:
             self._fase_dello_spegnimento("sicuro")
@@ -1245,6 +1264,7 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
             except Exception as guasto:
                 registro.errore("programma.sicuro_non_chiuso",
                                 **registro.dove_si_e_rotto(guasto))
+            cronometro.passo("Archivio sicuro")
         try:
             from officina.archivio import accesso
 
@@ -1256,6 +1276,7 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         modulo = sys.modules.get("officina.schermo.porta")
         if modulo is not None and modulo.porta.chiusura is not None:
             modulo.porta.chiudi()
+        cronometro.passo("porta del portatile")
         registro.evento("programma.spento",
                         tutto_ms=round((time.monotonic() - partenza) * 1000))
 

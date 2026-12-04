@@ -351,7 +351,7 @@ SQL_DEGLI_IGNOTI = (
     "LEFT JOIN persone pv ON pv.id = v.persona_id AND pv.stato = 'attiva' "
     "WHERE pv.id IS NULL AND NOT EXISTS (SELECT 1 FROM corpi_delle_persone d "
     "WHERE d.corpo_id = c.id AND d.risposta = 'si') "
-    "AND c.id NOT IN (SELECT riga_id FROM persone_tolte WHERE dove = 'corpo') ORDER BY c.id")
+    "AND NOT EXISTS (SELECT 1 FROM persone_tolte t WHERE t.dove = 'corpo' AND t.riga_id = c.id) ORDER BY c.id")
 
 
 SQL_DEI_CORPI_ETICHETTATI = (
@@ -361,7 +361,7 @@ SQL_DEI_CORPI_ETICHETTATI = (
     "FROM corpi c JOIN scatti s ON s.id = c.scatto_id AND s.genere != 'video' "
     "LEFT JOIN volti v ON v.id = c.volto_id "
     "WHERE c.scatto_id IN (SELECT scatto_id FROM persone_negli_scatti) "
-    "AND c.id NOT IN (SELECT riga_id FROM persone_tolte WHERE dove = 'corpo') "
+    "AND NOT EXISTS (SELECT 1 FROM persone_tolte t WHERE t.dove = 'corpo' AND t.riga_id = c.id) "
     "ORDER BY c.scatto_id, c.id")
 
 SQL_DELLE_ETICHETTE_A_MANO = (
@@ -952,7 +952,7 @@ def quanti_mancano(connessione: sqlite3.Connection) -> int:
         "LEFT JOIN persone pv ON pv.id = v.persona_id AND pv.stato = 'attiva' "
         "WHERE pv.id IS NULL AND NOT EXISTS (SELECT 1 FROM corpi_delle_persone d "
         "WHERE d.corpo_id = c.id AND d.risposta = 'si') "
-        "AND c.id NOT IN (SELECT riga_id FROM persone_tolte WHERE dove = 'corpo')").fetchone()[0]
+        "AND NOT EXISTS (SELECT 1 FROM persone_tolte t WHERE t.dove = 'corpo' AND t.riga_id = c.id)").fetchone()[0]
 
 
 def rispondi(connessione: sqlite3.Connection, corpo_id: int, persona_id: int,

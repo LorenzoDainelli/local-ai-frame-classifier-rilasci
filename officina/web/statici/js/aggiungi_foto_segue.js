@@ -97,7 +97,7 @@ async function guarda() {
 
 if (pagina) {
     guarda();
-    setInterval(guarda, 2500);
+    setInterval(guarda, 4000);
 }
 
 const zonaRaccolta = document.getElementById("avanzamento-raccolta");
@@ -123,5 +123,5 @@ async function guardaLaRaccolta() {
 
 if (zonaRaccolta) {
     guardaLaRaccolta();
-    setInterval(guardaLaRaccolta, 2000);
+    setInterval(guardaLaRaccolta, 4000);
 }

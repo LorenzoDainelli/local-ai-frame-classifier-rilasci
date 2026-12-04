@@ -48,7 +48,8 @@ def raggruppa(connessione: sqlite3.Connection, insieme: float = INSIEME,
         connessione,
         "SELECT id, impronta, scatto_id FROM volti "
         "WHERE persona_id IS NULL AND impronta IS NOT NULL "
-        "AND id NOT IN (SELECT riga_id FROM persone_tolte WHERE dove = 'volto') ORDER BY id")]
+        "AND NOT EXISTS (SELECT 1 FROM persone_tolte t "
+        "WHERE t.dove = 'volto' AND t.riga_id = volti.id) ORDER BY id")]
     if not liberi:
         return fuori
 

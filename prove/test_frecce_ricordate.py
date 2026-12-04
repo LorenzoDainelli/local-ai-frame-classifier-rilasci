@@ -39,3 +39,13 @@ def test_la_pagina_della_galleria_con_una_sola_unione(archivio_pieno):
                 assert riga["file_id"] is None
             else:
                 assert (riga["file_id"], riga["miniatura"], riga["colore"]) == tuple(attesa)
+
+
+def test_le_pagine_lontane_sono_uguali_a_quelle_contate_da_capo(archivio_pieno):
+    with archivio_pieno.lettura() as connessione:
+        for ordine in ("data_giu", "data_su", "casuale"):
+            filtro = Filtro(ordine=ordine)
+            tutti_in_ordine = scatti.soli_numeri(connessione, filtro)
+            for da in (0, 3, 7):
+                pagina = [r["id"] for r in scatti.pagina(connessione, filtro, da, 5)]
+                assert pagina == tutti_in_ordine[da:da + 5]

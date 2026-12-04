@@ -286,13 +286,13 @@ def pagina(connessione: sqlite3.Connection, filtro: Filtro, da: int = 0,
         connessione,
         f"""
         SELECT s.*, f.miniatura AS miniatura, f.id AS file_id, f.colore AS colore
-        FROM scatti s
+        FROM (SELECT s.id FROM scatti s WHERE {dove}
+              ORDER BY {_ordinamento(filtro)} LIMIT ? OFFSET ?) AS scelti
+        JOIN scatti s ON s.id = scelti.id
         LEFT JOIN file_media f ON f.id = (
             SELECT p.id FROM file_media p
             WHERE p.scatto_id = s.id AND p.ruolo = 'principale' LIMIT 1)
-        WHERE {dove}
         ORDER BY {_ordinamento(filtro)}
-        LIMIT ? OFFSET ?
         """,
         *parametri, quanti, da,
     )
@@ -348,7 +348,8 @@ QUANTI_CANDIDATI = 300
 
 
 QUANTI_A_PAROLE = 400
-_gia_cercate: dict[str, list[int]] = {}
+FRASI_TENUTE = 20
+_gia_cercate = memoria.Ricordi("le ricerche a parole", FRASI_TENUTE)
 
 SIMILI_TENUTI = 64
 _simili_tenuti: dict[tuple, list[int]] = {}
@@ -358,16 +359,15 @@ _elenchi_tenuti = memoria.Ricordi("gli elenchi per le frecce", 8)
 
 
 def _cerca_a_parole(connessione: sqlite3.Connection, frase: str) -> list[int]:
-    if frase not in _gia_cercate:
+    def calcola() -> tuple[int, ...]:
         from officina import ricerca
         from officina.archivio import accesso
 
         risposta = ricerca.cerca(connessione, accesso.aperto().dove.modelli, frase,
                                  quanti=QUANTI_A_PAROLE, sicuri=ricerca.TUTTI)
-        if len(_gia_cercate) > 20:
-            _gia_cercate.clear()
-        _gia_cercate[frase] = [t.scatto_id for t in risposta.trovati]
-    return list(_gia_cercate[frase])
+        return tuple(t.scatto_id for t in risposta.trovati)
+
+    return list(_gia_cercate.prendi(connessione, frase, calcola))
 
 
 def risolvi_simili(connessione: sqlite3.Connection, filtro: Filtro) -> Filtro:

@@ -33,5 +33,5 @@ async function guarda() {
 
 if (pannello) {
     guarda();
-    setInterval(guarda, 2000);
+    setInterval(guarda, 4000);
 }

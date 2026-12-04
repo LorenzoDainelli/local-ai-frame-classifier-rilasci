@@ -129,18 +129,53 @@ _CODICI_MESSI: list[str] = []
 def metti_il_codice_in_fondo(casa: Path) -> str:
     codice = str(casa / CODICE)
     altri = [c for c in _CODICI_MESSI if c != codice]
+    if altri:
+        _butta_i_moduli_di(altri)
     for altro in altri:
         while altro in sys.path:
             sys.path.remove(altro)
         _CODICI_MESSI.remove(altro)
-    if altri:
-        _butta_i_moduli_di(altri)
+    _butta_gli_omonimi_di_fuori(Path(codice))
     if codice not in sys.path:
         sys.path.append(codice)
     if codice not in _CODICI_MESSI:
         _CODICI_MESSI.append(codice)
     importlib.invalidate_caches()
     return codice
+
+
+def _nomi_in_cima(radice: Path) -> set[str]:
+    nomi = set()
+    try:
+        for voce in radice.iterdir():
+            if voce.is_dir() and voce.name.isidentifier():
+                nomi.add(voce.name)
+            elif voce.suffix == ".py" and voce.stem.isidentifier():
+                nomi.add(voce.stem)
+    except OSError:
+        pass
+    return nomi
+
+
+def _posti_del_modulo(modulo) -> list[str]:
+    posti = [getattr(modulo, "__file__", None)]
+    try:
+        posti.extend(list(getattr(modulo, "__path__", None) or []))
+    except TypeError:
+        pass
+    return [p for p in posti if p]
+
+
+def _butta_gli_omonimi_di_fuori(radice: Path) -> None:
+    try:
+        cartella = radice.resolve()
+    except (OSError, ValueError):
+        return
+    for cima in _nomi_in_cima(radice):
+        for nome in [n for n in sys.modules if n == cima or n.startswith(cima + ".")]:
+            posti = _posti_del_modulo(sys.modules[nome])
+            if not posti or not all(_sta_in(p, [cartella]) for p in posti):
+                sys.modules.pop(nome, None)
 
 
 def _sta_in(dove: str | None, cartelle: list[Path]) -> bool:
@@ -161,12 +196,7 @@ def _butta_i_moduli_di(codici: list[str]) -> None:
         except (OSError, ValueError):
             continue
     for nome, modulo in list(sys.modules.items()):
-        posti = [getattr(modulo, "__file__", None)]
-        try:
-            posti.extend(list(getattr(modulo, "__path__", None) or []))
-        except TypeError:
-            pass
-        if any(_sta_in(posto, cartelle) for posto in posti):
+        if any(_sta_in(posto, cartelle) for posto in _posti_del_modulo(modulo)):
             sys.modules.pop(nome, None)
 
 

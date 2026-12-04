@@ -20,7 +20,7 @@
     <script src="{{ statico('/statici/js/avvisi_windows.js') }}" defer></script>
     <script src="{{ statico('/statici/js/foto_aperta.js') }}"></script>
     <script src="{{ statico('/statici/js/fotina_scene.js') }}" defer></script>
-    <script type="speculationrules">{"prerender": [{"where": {"and": [{"href_matches": "/*"}, {"not": {"href_matches": ["/fuori*", "/esci*", "/chiudi*", "/giro/*", "/immagine/*", "/video/*", "/api/*", "/prova/*", "/blocco*", "/una-foto*", "/originale/*", "/fotogramma/*", "/live/*", "/schermo/*", "/benvenuto*", "/novita*", "/sincronia*", "/volti/*", "/miniatura/*"]}}, {"not": {"selector_matches": "[data-no-prefetch], [download]"}}]}, "eagerness": "moderate"}]}</script>
+    <script type="speculationrules">{"prerender": [{"where": {"and": [{"href_matches": "/*"}, {"not": {"href_matches": ["/fuori*", "/esci*", "/chiudi*", "/giro/*", "/immagine/*", "/video/*", "/api/*", "/prova/*", "/blocco*", "/una-foto*", "/originale/*", "/fotogramma/*", "/live/*", "/schermo/*", "/benvenuto*", "/novita*", "/sincronia*", "/volti/*", "/miniatura/*"]}}, {"not": {"selector_matches": "[data-no-prefetch], [download]"}}]}, "eagerness": "{{ 'conservative' if sfoglia_nella_pagina else 'moderate' }}"}]}</script>
     <script type="module" src="{{ statico('/statici/js/pagine_pronte.js') }}"></script>
     <script type="module" src="{{ statico('/statici/js/torna.js') }}"></script>
     <script type="module" src="{{ statico('/statici/js/movimenti.js') }}"></script>

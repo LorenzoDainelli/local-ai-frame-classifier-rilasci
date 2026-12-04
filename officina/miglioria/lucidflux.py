@@ -19,6 +19,9 @@ GUIDA = 4.0
 MULTIPLO = 16
 RISERVA = 5 * 2 ** 30
 MARGINE_RAM = 3 * 2 ** 30
+BYTE_PER_STRISCIA = 256 * 2 ** 20
+BORDO_SWINIR = 2
+PARTE_DEI_PASSI = 0.95
 GIGA = 2 ** 30
 
 
@@ -53,7 +56,41 @@ def per_swinir(swinir, unita):
     if basso or destra:
         modo = "reflect" if basso < alto and destra < largo else "replicate"
         dentro = F.pad(unita, (0, destra, 0, basso), mode=modo)
-    return swinir(dentro)[..., :alto, :largo].float().clamp(0.0, 1.0)
+    if getattr(swinir, "upsampler", None) != "nearest+conv" or int(swinir.upscale) != 8:
+        return swinir(dentro)[..., :alto, :largo].float().clamp(0.0, 1.0)
+    return _swinir_a_strisce(swinir, dentro)[..., :alto, :largo].float().clamp(0.0, 1.0)
+
+
+def righe_per_striscia(larghezza_bassa: int, scala: int = 8, canali: int = 64,
+                       byte: int = 4) -> int:
+    per_riga = larghezza_bassa * scala * scala * canali * byte
+    return max(1, BYTE_PER_STRISCIA // per_riga)
+
+
+def _swinir_a_strisce(swinir, dentro):
+    import torch
+    import torch.nn.functional as F
+
+    swinir.mean = swinir.mean.type_as(dentro)
+    x = (dentro - swinir.mean) * swinir.img_range
+    x = swinir.conv_first(x)
+    x = swinir.conv_after_body(swinir.forward_features(x)) + x
+    x = swinir.conv_before_upsample(x)
+    alto = x.shape[-2]
+    passo = righe_per_striscia(x.shape[-1])
+    fuori = torch.empty((x.shape[0], 3, alto * 8, x.shape[-1] * 8), dtype=x.dtype,
+                        device=x.device)
+    for inizio in range(0, alto, passo):
+        fine = min(alto, inizio + passo)
+        da, a = max(0, inizio - BORDO_SWINIR), min(alto, fine + BORDO_SWINIR)
+        y = x[:, :, da:a]
+        for conv in (swinir.conv_up1, swinir.conv_up2, swinir.conv_up3):
+            y = swinir.lrelu(conv(F.interpolate(y, scale_factor=2, mode="nearest")))
+        y = swinir.conv_last(swinir.lrelu(swinir.conv_hr(y)))
+        y = y / swinir.img_range + swinir.mean
+        fuori[:, :, inizio * 8:fine * 8] = y[:, :, (inizio - da) * 8:(fine - da) * 8]
+        del y
+    return fuori
 
 
 def quanti_ne_stanno(pesi: list[int], posto: int) -> int:
@@ -84,6 +121,33 @@ def dove_vanno(pesi: list[int], posto: int, libera: int | None,
         raise RamPoca(f"Per LucidFlux servono almeno {math.ceil(serve / GIGA)} GB di RAM "
                       f"libera e ce ne sono {libera // GIGA}.")
     return dentro, dentro + quanti_ne_stanno(fuori, libera - MARGINE_RAM)
+
+
+def tensori_dal_file(file: Path, nomi) -> dict:
+    import json
+    import struct
+    import warnings
+
+    import numpy as np
+    import torch
+
+    with open(file, "rb") as aperto:
+        lungo = struct.unpack("<Q", aperto.read(8))[0]
+        testa = json.loads(aperto.read(lungo))
+    mappa = np.memmap(file, dtype=np.uint8, mode="r")
+    inizio = 8 + lungo
+    fuori = {}
+    for nome in nomi:
+        voce = testa[nome]
+        if voce["dtype"] != "BF16":
+            raise ValueError(f"{nome} non è BF16")
+        da, a = voce["data_offsets"]
+        crudo = mappa[inizio + da:inizio + a].view(np.int16)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            fuori[nome] = torch.from_numpy(crudo).view(torch.bfloat16).view(
+                tuple(voce["shape"]))
+    return fuori
 
 
 def in_giga(quanti: int) -> float:
@@ -198,6 +262,7 @@ class LucidFlux:
 
     nome = NOME
     versione = "flux-dev-bf16"
+    al_passo_interno = None
 
     def __init__(self, cartella_modelli: str | None = None, tieni: bool = False,
                  **_opzioni) -> None:
@@ -278,10 +343,16 @@ class LucidFlux:
                                     "ram": in_giga(sum(pesi_blocchi[dentro:in_ram])),
                                     "disco": in_giga(sum(pesi_blocchi[in_ram:]))}
             stato = {}
+            dal_file = []
             for n in nomi:
                 indice = next((i for i, p in enumerate(prefissi) if n.startswith(p)), None)
+                if indice is not None and indice >= in_ram:
+                    dal_file.append(n)
+                    continue
                 dove_va = dispositivo if indice is None or indice < dentro else "cpu"
                 stato[n] = file.get_tensor(n).to(torch.bfloat16).to(dove_va)
+        if dal_file:
+            stato.update(tensori_dal_file(self.pesi / lucidflux_pesi.FLUSSO, dal_file))
         modello.load_state_dict(stato, strict=False, assign=True)
         del stato
         self._scambio = Scambiatore(dispositivo)
@@ -402,12 +473,24 @@ class LucidFlux:
 
             tempi = s["sampling"].get_schedule(
                 PASSI, (lavoro_l // 8) * (lavoro_a // 8) // (16 * 16), shift=True)
-            fatto = s["sampling"].denoise_lucidflux(
-                p["flusso"], dual_condition_model=p["ramo"], img=ingresso["img"],
-                img_ids=ingresso["img_ids"], txt=testo, txt_ids=testo_ids,
-                siglip_txt=con_vista, siglip_txt_ids=con_vista_ids, vec=ingresso["vec"],
-                timesteps=tempi, guidance=GUIDA, condition_cond_lq=condizione,
-                condition_cond_pre=condizione_pulita)
+            avvisa = getattr(self, "al_passo_interno", None)
+            contati = [0]
+
+            def un_passo(_modulo, _ingresso, _uscita) -> None:
+                contati[0] += 1
+                if avvisa is not None:
+                    avvisa(min(1.0, contati[0] / PASSI) * PARTE_DEI_PASSI)
+
+            gancio = p["flusso"].register_forward_hook(un_passo)
+            try:
+                fatto = s["sampling"].denoise_lucidflux(
+                    p["flusso"], dual_condition_model=p["ramo"], img=ingresso["img"],
+                    img_ids=ingresso["img_ids"], txt=testo, txt_ids=testo_ids,
+                    siglip_txt=con_vista, siglip_txt_ids=con_vista_ids,
+                    vec=ingresso["vec"], timesteps=tempi, guidance=GUIDA,
+                    condition_cond_lq=condizione, condition_cond_pre=condizione_pulita)
+            finally:
+                gancio.remove()
             self._libera_la_scheda(p)
             latente = s["sampling"].unpack(fatto.float(), lavoro_a, lavoro_l)
             decodificata = self._a_turno(p["ae"], dispositivo,

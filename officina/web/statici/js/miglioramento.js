@@ -81,6 +81,7 @@ const scaricaModelli = document.querySelector('[data-mg-modelli][data-scarica="1
 if (scaricaModelli) {
     let ultimo = "";
     const orologio = setInterval(async () => {
+        if (document.hidden) return;
         let dati;
         try { dati = await (await fetch("/api/miglioramento/modelli")).json(); } catch (errore) { return; }
         const barra = scaricaModelli.querySelector("[data-barra]");

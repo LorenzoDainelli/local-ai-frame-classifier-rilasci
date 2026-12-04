@@ -186,7 +186,7 @@ async function guardaILavori() {
 
 if (riquadro || pillola || anello || document.querySelector("[data-lavori-qui]")) {
     guardaILavori();
-    setInterval(guardaILavori, 3000);
+    setInterval(guardaILavori, 5000);
     document.addEventListener("visibilitychange", guardaILavori);
 }
 

@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import secrets
+import threading
 from pathlib import Path
 
 from fastapi import APIRouter, Form, Request
@@ -125,11 +127,14 @@ def uno_scatto(richiesta: Request, scatto_id: int):
 
         elenco_file = []
         percorsi_in_piu = 0
+        principale_sul_disco = False
         for riga in file_righe:
             percorsi = file_media.percorsi_di(connessione, riga["id"])
             percorsi_in_piu += max(len(percorsi) - 1, 0)
             letto = file_media.percorso_migliore(connessione, riga["id"],
                                                  anche_dall_archivio=True)
+            if riga is principale and isinstance(letto, Path):
+                principale_sul_disco = True
             elenco_file.append({
                 "nome": percorsi[0]["nome"] if percorsi else "?",
                 "formato": riga["formato"],
@@ -156,7 +161,8 @@ def uno_scatto(richiesta: Request, scatto_id: int):
             da_leggere = movimento or principale
             percorso_video = file_media.percorso_da_mostrare(connessione, da_leggere["id"],
                                                              anche_dall_archivio=True)
-        nell_archivio = _come_sta_nell_archivio(connessione, principale)
+        nell_archivio = (None if principale_sul_disco
+                         else _come_sta_nell_archivio(connessione, principale))
 
         miglioria = miglioramento_web.dello_scatto(connessione, scatto_id)
         ritocchi = elenco_ritocchi.quanti_fatti(
@@ -172,7 +178,7 @@ def uno_scatto(richiesta: Request, scatto_id: int):
                     "LEFT JOIN persone p ON p.id = v.persona_id AND p.stato = 'attiva' "
                     "WHERE v.scatto_id = ? AND v.fotogramma = 0 "
                     "AND (v.file_id IS NULL OR v.file_id = ?) "
-                    "AND v.id NOT IN (SELECT riga_id FROM persone_tolte WHERE dove = 'volto') "
+                    "AND NOT EXISTS (SELECT 1 FROM persone_tolte t WHERE t.dove = 'volto' AND t.riga_id = v.id) "
                     "ORDER BY v.id",
                     scatto_id, principale["id"]):
                 try:
@@ -263,15 +269,41 @@ def _impronta_di(riga, percorso) -> str:
     return percorso.blake2b if isinstance(percorso, DallArchivio) else riga["impronta"]
 
 
+CODEC_TENUTI = 4096
+_codec_tenuti: dict[tuple, str | None] = {}
+_lucchetto_dei_codec = threading.Lock()
+
+
+def _chiave_del_codec(percorso) -> tuple | None:
+    if isinstance(percorso, DallArchivio):
+        return ("archivio", percorso.blake2b, percorso.dimensione)
+    try:
+        dati = os.stat(percorso)
+    except (OSError, TypeError, ValueError):
+        return None
+    return ("disco", str(percorso), dati.st_size, dati.st_mtime_ns)
+
+
 def _codec_di(percorso) -> str | None:
     if percorso is None:
         return None
+    chiave = _chiave_del_codec(percorso)
+    if chiave is not None:
+        with _lucchetto_dei_codec:
+            if chiave in _codec_tenuti:
+                return _codec_tenuti[chiave]
     try:
-        return quicktime.codec_video(percorso)
+        codec = quicktime.codec_video(percorso)
     except ErroreOfficina:
         if isinstance(percorso, DallArchivio):
             return None
         raise
+    if chiave is not None:
+        with _lucchetto_dei_codec:
+            _codec_tenuti[chiave] = codec
+            while len(_codec_tenuti) > CODEC_TENUTI:
+                _codec_tenuti.pop(next(iter(_codec_tenuti)))
+    return codec
 
 
 def _come_sta_nell_archivio(connessione, riga) -> dict | None:
@@ -432,13 +464,14 @@ def _miniatura_pronta(file_id: int, chiesto: str | None = None) -> tuple | None:
         riga = file_media.per_id(connessione, file_id)
     if riga is None:
         return None
+    visto = archivio.cache_delle_miniature()
+    cifrata = visto[0] != cache_cifrata.SPENTA
     nome = riga["miniatura"]
     if not nome:
-        return riga, nome, None
-    cifrata = archivio.cache_delle_miniature()[0] != cache_cifrata.SPENTA
+        return riga, nome, None, cifrata
     if combacia(chiesto, segno_della_miniatura(nome, cifrata)):
-        return riga, nome, None
-    return riga, nome, archivio.leggi_miniatura(nome)
+        return riga, nome, None, cifrata
+    return riga, nome, archivio.leggi_miniatura(nome, visto), cifrata
 
 
 def _miniatura_nuova(riga) -> tuple | None:
@@ -465,8 +498,7 @@ async def una_miniatura(richiesta: Request, file_id: int):
                                    richiesta.headers.get("if-none-match"))
     if pronta is None:
         return Response(status_code=404)
-    riga, nome, dati = pronta
-    cifrata = accesso.aperto().cache_delle_miniature()[0] != cache_cifrata.SPENTA
+    riga, nome, dati, cifrata = pronta
     if nome and gia_ce_l_ha(richiesta, segno_della_miniatura(nome, cifrata)):
         return non_e_cambiata(segno_della_miniatura(nome, cifrata), cifrata)
     if dati is None:

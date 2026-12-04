@@ -4,6 +4,7 @@ import json
 import math
 import sqlite3
 import threading
+import time
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -41,6 +42,9 @@ FETTE_DELLA_PROVA = 5
 
 
 TABELLE_DEI_SIMILI = 256
+
+QUIETE_PRIMA_DI_RIADDESTRARE = 2.0
+ATTESA_MASSIMA = 15.0
 
 
 @dataclass
@@ -111,6 +115,8 @@ class Bottega:
         self._sottofondo = sottofondo
         self._filo: threading.Thread | None = None
         self._ancora = False
+        self._ultima_richiesta = 0.0
+        self.quiete = QUIETE_PRIMA_DI_RIADDESTRARE
         self._lucchetto_del_filo = threading.Lock()
         self.esempi_di: dict[int, esempi_mod.Esempi] = {}
         self.luoghi_di: dict[int, dict[int, tuple[int, int]]] = {}
@@ -164,6 +170,7 @@ class Bottega:
 
     def _rifai_in_sottofondo(self) -> None:
         with self._lucchetto_del_filo:
+            self._ultima_richiesta = time.monotonic()
             if self._filo is not None and self._filo.is_alive():
                 self._ancora = True
                 return
@@ -172,8 +179,20 @@ class Bottega:
                                           name="proposte-tipologia", daemon=True)
             self._filo.start()
 
+    def _aspetta_la_quiete(self) -> None:
+        inizio = time.monotonic()
+        while True:
+            with self._lucchetto_del_filo:
+                ultima = self._ultima_richiesta
+            adesso = time.monotonic()
+            resta = min(ultima + self.quiete, inizio + ATTESA_MASSIMA) - adesso
+            if resta <= 0:
+                return
+            time.sleep(resta)
+
     def _in_sottofondo(self) -> None:
         while True:
+            self._aspetta_la_quiete()
             try:
                 with self._sottofondo() as connessione, self._lucchetto:
                     if self.scaduta(connessione):

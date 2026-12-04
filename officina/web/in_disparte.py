@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import contextlib
+import ctypes
 import importlib
 import multiprocessing
+import os
+import sys
 import queue
 import threading
 import time
@@ -258,8 +262,37 @@ def _ubbidisci(comandi) -> None:
             comune.fila_ia["scelti"] = list(comando[1])
 
 
+CORE_PER_LE_PAGINE = 2
+SOTTO_IL_NORMALE = 0x00004000
+GENTILEZZA = 5
+FILI_DA_FISSARE = ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS")
+
+
+def fili_per_i_lavori(quanti_core: int | None = None) -> int:
+    quanti_core = quanti_core or os.cpu_count() or 1
+    return max(1, quanti_core - CORE_PER_LE_PAGINE)
+
+
+def piu_piano() -> None:
+    fili = str(fili_per_i_lavori())
+    for nome in FILI_DA_FISSARE:
+        os.environ.setdefault(nome, fili)
+    torch = sys.modules.get("torch")
+    if torch is not None:
+        with contextlib.suppress(AttributeError, RuntimeError):
+            torch.set_num_threads(int(os.environ["OMP_NUM_THREADS"]))
+    if sys.platform == "win32":
+        with contextlib.suppress(AttributeError, OSError):
+            kernel = ctypes.windll.kernel32
+            kernel.SetPriorityClass(kernel.GetCurrentProcess(), SOTTO_IL_NORMALE)
+        return
+    with contextlib.suppress(AttributeError, OSError):
+        os.nice(GENTILEZZA)
+
+
 def _figlio(nome: str, come: str, scelti: list[str], comandi, notizie,
             linea: tuple | None = None) -> None:
+    piu_piano()
     from officina.archivio import accesso
 
     esito: dict = {}
@@ -379,6 +412,7 @@ def _ponte_di(lavoro, a: str, nome: str, avvio: str, argomenti: list,
 
 def _figlio_di(nome: str, avvio: str, argomenti: list, ferma_con: str, racconta: str,
                ascolta: str, comandi, notizie, linea: tuple | None = None) -> None:
+    piu_piano()
     from officina.archivio import accesso
 
     if linea is not None:

@@ -11,6 +11,7 @@ Cosa = TypeVar("Cosa")
 
 _sentinelle: dict[str, sqlite3.Connection] = {}
 _lucchetto_delle_sentinelle = threading.Lock()
+_giro = [0]
 
 
 def _file_di(connessione: sqlite3.Connection) -> str:
@@ -44,6 +45,7 @@ def chiudi_le_sentinelle(dove: str | None = None) -> None:
         quali = list(_sentinelle) if dove is None else [
             chiave for chiave in _sentinelle if os.path.normcase(os.path.abspath(chiave))
             == os.path.normcase(os.path.abspath(dove))]
+        _giro[0] += 1
         for chiave in quali:
             with contextlib.suppress(sqlite3.Error):
                 _sentinelle.pop(chiave).close()
@@ -55,7 +57,7 @@ def com_e_adesso(connessione: sqlite3.Connection) -> int | tuple:
         if dove:
             versione = _versione_condivisa(dove)
             if versione is not None:
-                return ("archivio", dove, versione)
+                return ("archivio", dove, _giro[0], versione)
     scritte = connessione.total_changes
     altri = connessione.execute("PRAGMA data_version").fetchone()[0]
     return scritte * 1_000_003 + int(altri)

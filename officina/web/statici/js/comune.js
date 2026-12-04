@@ -21,12 +21,13 @@ export async function chiedi(indirizzo, opzioni = {}) {
 export function aspettaLArchivio(fileId) {
     if (!document.getElementById("archivio-si-apre") || !fileId) return;
     setInterval(async () => {
+        if (document.hidden) return;
         let stato;
         try {
             stato = await chiedi(`/api/dall-archivio/${fileId}`);
         } catch (errore) { return; }
         if (stato.perche !== "si_apre") window.location.reload();
-    }, 1500);
+    }, 3000);
 }
 
 export function seLArchivioSiChiude(fileId) {
@@ -164,7 +165,7 @@ export async function mandaInBlocco(corpo) {
         let stato = esito;
         mostraIlBlocco(stato.fatti, stato.totale);
         while (!stato.finito) {
-            await new Promise((pronto) => setTimeout(pronto, 400));
+            await new Promise((pronto) => setTimeout(pronto, 1000));
             stato = await chiedi(`/scatti/in-blocco/${encodeURIComponent(esito.lavoro)}`);
             mostraIlBlocco(stato.fatti, stato.totale);
         }
