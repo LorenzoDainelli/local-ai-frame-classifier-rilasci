@@ -99,7 +99,7 @@ class Archivio:
                 registro.errore("copie.ripristino_fallito")
 
         nuovo = not self.dove.database.exists()
-        self._connessione = database.connetti(self.dove.database)
+        self._connessione = database.connetti(self.dove.database, principale=True)
         if not self.di_prova:
             self._dopo_una_chiusura_di_colpo(nuovo)
 

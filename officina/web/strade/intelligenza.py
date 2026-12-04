@@ -793,8 +793,9 @@ def pagina_delle_parti(richiesta: Request):
                           "SELECT count(DISTINCT scatto_id) AS q FROM corpi")["q"]
         attivi = nodi_mod.elenco(connessione)
         sotto = _quanti_sotto(attivi)
+        percorsi = nodi_mod.tutti_i_percorsi(connessione)
         nodi_da_scegliere = sorted(
-            ({"id": riga["id"], "percorso": nodi_mod.percorso(connessione, riga["id"]),
+            ({"id": riga["id"], "percorso": percorsi[riga["id"]],
               "sotto": sotto[riga["id"]]}
              for riga in attivi),
             key=lambda voce: voce["percorso"].casefold())

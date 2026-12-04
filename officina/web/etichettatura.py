@@ -45,9 +45,10 @@ def stato_dello_scatto(connessione: sqlite3.Connection, bottega, scatto_id: int,
             "mia": riga["origine"] == "utente",
         })
 
+    letto = bottega.lettura_dello_scatto(connessione, scatto_id)
     elenco_proposte = []
     for proposta in bottega.per_scatto(connessione, scatto_id,
-                                       quante=quante_proposte, escludi=gia):
+                                       quante=quante_proposte, escludi=gia, letto=letto):
         if not proposta.ci_crede:
             continue
         elenco_proposte.append({
@@ -65,6 +66,7 @@ def stato_dello_scatto(connessione: sqlite3.Connection, bottega, scatto_id: int,
         pillola["tasto"] = TASTI[indice] if indice < len(TASTI) else ""
 
     intorno = scatti.vicini(connessione, filtro, scatto_id)
+    luoghi_dello_scatto = posti.di_scatto(connessione, scatto_id)
     striscia = [
         {"numero": riga["fotogramma"], "istante": riga["istante_ms"] or 0,
          "quando": scatti.durata_a_parole(riga["istante_ms"] or 0) or "0s"}
@@ -98,9 +100,9 @@ def stato_dello_scatto(connessione: sqlite3.Connection, bottega, scatto_id: int,
         "persone": _chi_c_e(connessione, scatto_id),
         "volti_senza_nome": persone.volti_senza_nome(connessione, scatto_id),
         "perche_nessun_volto": persone.perche_nessun_volto(connessione, scatto_id),
-        "parti": _parti_in_ordine(connessione, bottega, scatto_id, gia),
-        "luoghi": posti.di_scatto(connessione, scatto_id),
-        "proposta_luogo": (None if posti.di_scatto(connessione, scatto_id)
+        "parti": _parti_in_ordine(connessione, bottega, scatto_id, gia, letto),
+        "luoghi": luoghi_dello_scatto,
+        "proposta_luogo": (None if luoghi_dello_scatto
                            else posti.proposta(connessione, scatto_id, bottega)),
         "tre": posti.stato_delle_tre(connessione, scatto_id),
         "dettagli": _dettagli(connessione, scatto_id, principale),
@@ -116,11 +118,11 @@ def stato_dello_scatto(connessione: sqlite3.Connection, bottega, scatto_id: int,
 
 
 def _parti_in_ordine(connessione: sqlite3.Connection, bottega, scatto_id: int,
-                     gia: set[int]) -> list[dict]:
+                     gia: set[int], letto: dict | None = None) -> list[dict]:
     trovate = parti.consigli(connessione, scatto_id)
     for parte in trovate:
         candidati = [voce for voce in parte["nodi"] if voce["nodo_id"] not in gia]
-        probabile = bottega.piu_probabile(connessione, scatto_id, candidati)
+        probabile = bottega.piu_probabile(connessione, scatto_id, candidati, letto)
         parte["probabile"] = probabile
         if probabile is not None:
             parte["nodi"].sort(key=lambda voce: voce["nodo_id"] != probabile)

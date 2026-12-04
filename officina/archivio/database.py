@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import json
 import sqlite3
 from datetime import datetime, timezone
@@ -39,7 +40,31 @@ def ora_a_parole(istante: str | None) -> str:
     return f"{qui.day} {MESI[qui.month - 1]} {qui.year}, {qui:%H:%M}"
 
 
-def connetti(percorso: Path) -> sqlite3.Connection:
+MEGA = 1024 * 1024
+MEMORIA_PRINCIPALE = (64 * MEGA, 512 * MEGA, 32)
+MEMORIA_LETTORE = (16 * MEGA, 128 * MEGA, 256)
+
+
+@functools.lru_cache(maxsize=1)
+def _ram_libera_all_avvio() -> int | None:
+    from officina.miglioria import ram
+
+    try:
+        return ram.libera()
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def memoria_per(principale: bool, libera: int | None = None) -> int:
+    minimo, massimo, parte = MEMORIA_PRINCIPALE if principale else MEMORIA_LETTORE
+    if libera is None:
+        libera = _ram_libera_all_avvio()
+    if not libera:
+        return minimo
+    return max(minimo, min(massimo, libera // parte))
+
+
+def connetti(percorso: Path, principale: bool = False) -> sqlite3.Connection:
     percorso.parent.mkdir(parents=True, exist_ok=True)
     connessione = sqlite3.connect(
         percorso,
@@ -53,6 +78,7 @@ def connetti(percorso: Path) -> sqlite3.Connection:
     connessione.execute("PRAGMA synchronous = FULL")
     connessione.execute("PRAGMA busy_timeout = 30000")
     connessione.execute("PRAGMA temp_store = MEMORY")
+    connessione.execute(f"PRAGMA cache_size = -{memoria_per(principale) // 1024}")
     return connessione
 
 

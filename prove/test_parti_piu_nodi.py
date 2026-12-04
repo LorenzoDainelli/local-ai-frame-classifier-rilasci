@@ -191,7 +191,7 @@ def test_nel_browser_una_pillola_sola_per_parte_e_le_altre_dietro_al_piu(archivi
     _parte_trovata(connessione, scatto_id, ramo["radice"])
     connessione.commit()
     monkeypatch.setattr(proposte.Bottega, "piu_probabile",
-                        lambda self, connessione, scatto, candidati: ramo["chiuso"])
+                        lambda self, connessione, scatto, candidati, letto=None: ramo["chiuso"])
 
     with sync_api.sync_playwright() as p:
         browser, pagina, errori, _ = _apri(p, cliente)

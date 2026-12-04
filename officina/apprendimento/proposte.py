@@ -4,6 +4,7 @@ import json
 import math
 import sqlite3
 import threading
+from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -37,6 +38,9 @@ PEZZI_PER_SCATTO = 2
 COPERTURA = 0.9
 
 FETTE_DELLA_PROVA = 5
+
+
+TABELLE_DEI_SIMILI = 256
 
 
 @dataclass
@@ -122,6 +126,8 @@ class Bottega:
         self._usati_di: dict[int, tuple] = {}
         self._tenuta = memoria.Ricordo("la firma delle etichette")
         self._lucchetto = threading.Lock()
+        self._tabelle_dei_simili: OrderedDict = OrderedDict()
+        self._lucchetto_dei_simili = threading.Lock()
 
 
     def _firma(self, connessione: sqlite3.Connection) -> tuple[int, str | None]:
@@ -261,22 +267,46 @@ class Bottega:
         return any(t.soglia is not None for t in self.tarature.values())
 
 
-    def per_scatto(self, connessione: sqlite3.Connection, scatto_id: int,
-                   quante: int = 5, escludi: set[int] | None = None
-                   ) -> list[Proposta]:
+    def lettura_dello_scatto(self, connessione: sqlite3.Connection, scatto_id: int
+                             ) -> dict:
         self.assicura(connessione)
-        modelli, descrittore, versione = self.modelli, self.descrittore, self.versione
+        descrittore, versione = self.descrittore, self.versione
+        impronta = _impronta_di(connessione, scatto_id, descrittore, versione)
+        return {
+            "scatto_id": scatto_id,
+            "descrittore": descrittore,
+            "versione": versione,
+            "impronta": impronta,
+            "caselle": (_caselle_di(connessione, scatto_id, descrittore, versione)
+                        if impronta is not None else []),
+            "come": str(leggi_impostazione(connessione, "griglia_come_si_somma",
+                                           griglia.MASSIMO)),
+            "nodi": {r["id"]: r for r in tutti(
+                connessione, "SELECT id, nome, stato, soglia, genitore_id FROM nodi")},
+        }
+
+    def _letto(self, connessione: sqlite3.Connection, scatto_id: int,
+               letto: dict | None) -> dict:
+        if (letto is not None and letto.get("scatto_id") == scatto_id
+                and letto.get("descrittore") == self.descrittore
+                and letto.get("versione") == self.versione):
+            return letto
+        return self.lettura_dello_scatto(connessione, scatto_id)
+
+    def per_scatto(self, connessione: sqlite3.Connection, scatto_id: int,
+                   quante: int = 5, escludi: set[int] | None = None,
+                   letto: dict | None = None) -> list[Proposta]:
+        letto = self._letto(connessione, scatto_id, letto)
+        modelli, descrittore = self.modelli, self.descrittore
         esempi_di, luoghi_di, tarature = self.esempi_di, self.luoghi_di, self.tarature
         if not modelli or not descrittore:
             return []
 
-        impronta = _impronta_di(connessione, scatto_id, descrittore, versione)
+        impronta = letto["impronta"]
         if impronta is None:
             return []
 
-        caselle = _caselle_di(connessione, scatto_id, descrittore, versione)
-        come = str(leggi_impostazione(connessione, "griglia_come_si_somma",
-                                      griglia.MASSIMO))
+        caselle, come, righe_dei_nodi = letto["caselle"], letto["come"], letto["nodi"]
 
         luogo_id, nome_del_luogo = _dove_e_stato_preso(connessione, scatto_id)
 
@@ -285,7 +315,7 @@ class Bottega:
         for nodo_id, modello in modelli.items():
             if nodo_id in gia:
                 continue
-            riga = nodi.per_id(connessione, nodo_id)
+            riga = righe_dei_nodi.get(nodo_id)
             if riga is None or riga["stato"] != "attivo":
                 continue
             punteggio = _punteggio(modello, impronta, caselle, come)
@@ -293,7 +323,7 @@ class Bottega:
             proposta = Proposta(
                 nodo_id=nodo_id,
                 nome=riga["nome"],
-                percorso=_percorso_del_genitore(connessione, riga),
+                percorso="",
                 punteggio=punteggio,
                 soglia=float(riga["soglia"]),
                 esempi=gli_esempi.quanti if gli_esempi else 0,
@@ -310,16 +340,18 @@ class Bottega:
         fuori = fuori[:quante]
 
         for proposta in fuori:
+            proposta.percorso = _percorso_del_genitore(
+                connessione, righe_dei_nodi[proposta.nodo_id])
             proposta.simili = self.simili_confermati(
                 connessione, scatto_id, proposta.nodo_id, impronta)
         return fuori
 
     def piu_probabile(self, connessione: sqlite3.Connection, scatto_id: int,
-                      candidati: list[dict]) -> int | None:
+                      candidati: list[dict], letto: dict | None = None) -> int | None:
         if len(candidati) < 2:
             return None
-        self.assicura(connessione)
-        modelli, descrittore, versione = self.modelli, self.descrittore, self.versione
+        letto = self._letto(connessione, scatto_id, letto)
+        modelli, descrittore = self.modelli, self.descrittore
         tarature = self.tarature
         if not modelli or not descrittore:
             return None
@@ -328,15 +360,13 @@ class Bottega:
                        and tarature[voce["nodo_id"]].soglia is not None]
         if not con_modello:
             return None
-        impronta = _impronta_di(connessione, scatto_id, descrittore, versione)
+        impronta = letto["impronta"]
         if impronta is None:
             return None
-        caselle = _caselle_di(connessione, scatto_id, descrittore, versione)
-        come = str(leggi_impostazione(connessione, "griglia_come_si_somma",
-                                      griglia.MASSIMO))
+        caselle, come, righe_dei_nodi = letto["caselle"], letto["come"], letto["nodi"]
         margini: dict[int, float] = {}
         for voce in con_modello:
-            riga = nodi.per_id(connessione, voce["nodo_id"])
+            riga = righe_dei_nodi.get(voce["nodo_id"])
             if riga is None or riga["stato"] != "attivo":
                 continue
             punteggio = _punteggio(modelli[voce["nodo_id"]], impronta, caselle, come)
@@ -370,18 +400,34 @@ class Bottega:
         if impronta is None or gli_esempi is None or not gli_esempi.si:
             return []
 
-        candidati = [x for x in gli_esempi.si if x != scatto_id]
-        if not candidati:
+        if not any(x != scatto_id for x in gli_esempi.si):
             return []
-        elenco, dati = impronte_mod.passata(
-            connessione, self.descrittore, self.versione, "intera",
-            solo_scatti=candidati)
+        elenco, tabella = self._tabella_dei_simili(connessione, nodo_id, gli_esempi)
         if not elenco:
             return []
-        vicini = vettori.piu_simili(vettori.matrice(dati), impronta,
-                                    quante=quanti)
+        vicini = vettori.piu_simili(tabella, impronta, quante=quanti + 1)
         return [elenco[indice] for indice, punteggio in vicini
-                if punteggio >= VICINO]
+                if punteggio >= VICINO and elenco[indice] != scatto_id][:quanti]
+
+    def _tabella_dei_simili(self, connessione: sqlite3.Connection, nodo_id: int,
+                            gli_esempi: esempi_mod.Esempi) -> tuple[list[int], object]:
+        chiave = (nodo_id, self.descrittore, self.versione, self.impronte,
+                  tuple(gli_esempi.si))
+        with self._lucchetto_dei_simili:
+            pronta = self._tabelle_dei_simili.get(nodo_id)
+            if pronta is not None and pronta[0] == chiave:
+                self._tabelle_dei_simili.move_to_end(nodo_id)
+                return pronta[1], pronta[2]
+        elenco, dati = impronte_mod.passata(
+            connessione, self.descrittore, self.versione, "intera",
+            solo_scatti=list(gli_esempi.si))
+        tabella = vettori.matrice(dati) if elenco else None
+        with self._lucchetto_dei_simili:
+            self._tabelle_dei_simili[nodo_id] = (chiave, elenco, tabella)
+            self._tabelle_dei_simili.move_to_end(nodo_id)
+            while len(self._tabelle_dei_simili) > TABELLE_DEI_SIMILI:
+                self._tabelle_dei_simili.popitem(last=False)
+        return elenco, tabella
 
 
 def _punteggio(modello: classificatore.Modello, impronta: bytes, caselle: list[bytes],

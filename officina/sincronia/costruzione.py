@@ -145,8 +145,7 @@ class Fatto:
 
 
 def _sentieri(connessione: sqlite3.Connection) -> dict[int, str]:
-    return {r["id"]: nodi.percorso(connessione, r["id"])
-            for r in tutti(connessione, "SELECT id FROM nodi")}
+    return nodi.tutti_i_percorsi(connessione)
 
 
 def _capi(connessione: sqlite3.Connection) -> dict[int, str]:

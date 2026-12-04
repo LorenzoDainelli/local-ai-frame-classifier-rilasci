@@ -79,13 +79,46 @@ def antenati(connessione: sqlite3.Connection, nodo_id: int,
 
 
 def percorso(connessione: sqlite3.Connection, nodo_id: int) -> str:
-    nomi = []
-    corrente = per_id(connessione, nodo_id)
-    while corrente is not None:
-        nomi.append(corrente["nome"])
-        corrente = (per_id(connessione, corrente["genitore_id"])
-                    if corrente["genitore_id"] else None)
-    return SEPARATORE.join(reversed(nomi))
+    righe = tutti(
+        connessione,
+        """
+        WITH RECURSIVE catena(id, nome, genitore_id, livello) AS (
+            SELECT id, nome, genitore_id, 0 FROM nodi WHERE id = ?
+            UNION ALL
+            SELECT n.id, n.nome, n.genitore_id, c.livello + 1
+            FROM nodi n JOIN catena c ON n.id = c.genitore_id
+            WHERE c.livello < 1000
+        )
+        SELECT nome FROM catena ORDER BY livello DESC
+        """,
+        nodo_id,
+    )
+    return SEPARATORE.join(r["nome"] for r in righe)
+
+
+def tutti_i_percorsi(connessione: sqlite3.Connection) -> dict[int, str]:
+    righe = tutti(connessione, "SELECT id, nome, genitore_id FROM nodi")
+    nome_di = {r["id"]: r["nome"] for r in righe}
+    genitore_di = {r["id"]: r["genitore_id"] for r in righe}
+    fatti: dict[int, str] = {}
+
+    def di(nodo_id: int) -> str:
+        catena = []
+        corrente = nodo_id
+        while corrente is not None and corrente in nome_di and corrente not in fatti:
+            catena.append(corrente)
+            if len(catena) > 1000:
+                break
+            corrente = genitore_di[corrente]
+        sopra = fatti.get(corrente, "") if corrente is not None else ""
+        for numero in reversed(catena):
+            sopra = f"{sopra}{SEPARATORE}{nome_di[numero]}" if sopra else nome_di[numero]
+            fatti[numero] = sopra
+        return fatti.get(nodo_id, "")
+
+    for nodo_id in nome_di:
+        di(nodo_id)
+    return fatti
 
 
 def albero(connessione: sqlite3.Connection, con_esempi: bool = True) -> list[Nodo]:

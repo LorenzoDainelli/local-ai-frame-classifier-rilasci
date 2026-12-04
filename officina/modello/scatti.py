@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
 from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 
+from officina.archivio import memoria
 from officina.archivio.database import adesso, inserisci, tutti, uno
 from officina.modello import nodi, persone, posti
 from officina.modello.luoghi import coordinate_valide
@@ -283,14 +285,11 @@ def pagina(connessione: sqlite3.Connection, filtro: Filtro, da: int = 0,
     righe = tutti(
         connessione,
         f"""
-        SELECT s.*,
-               (SELECT f.miniatura FROM file_media f
-                 WHERE f.scatto_id = s.id AND f.ruolo = 'principale' LIMIT 1) AS miniatura,
-               (SELECT f.id FROM file_media f
-                 WHERE f.scatto_id = s.id AND f.ruolo = 'principale' LIMIT 1) AS file_id,
-               (SELECT f.colore FROM file_media f
-                 WHERE f.scatto_id = s.id AND f.ruolo = 'principale' LIMIT 1) AS colore
+        SELECT s.*, f.miniatura AS miniatura, f.id AS file_id, f.colore AS colore
         FROM scatti s
+        LEFT JOIN file_media f ON f.id = (
+            SELECT p.id FROM file_media p
+            WHERE p.scatto_id = s.id AND p.ruolo = 'principale' LIMIT 1)
         WHERE {dove}
         ORDER BY {_ordinamento(filtro)}
         LIMIT ? OFFSET ?
@@ -351,6 +350,12 @@ QUANTI_CANDIDATI = 300
 QUANTI_A_PAROLE = 400
 _gia_cercate: dict[str, list[int]] = {}
 
+SIMILI_TENUTI = 64
+_simili_tenuti: dict[tuple, list[int]] = {}
+_lucchetto_dei_simili = threading.Lock()
+
+_elenchi_tenuti = memoria.Ricordi("gli elenchi per le frecce", 8)
+
 
 def _cerca_a_parole(connessione: sqlite3.Connection, frase: str) -> list[int]:
     if frase not in _gia_cercate:
@@ -371,7 +376,6 @@ def risolvi_simili(connessione: sqlite3.Connection, filtro: Filtro) -> Filtro:
     if filtro.simili_a is None:
         return filtro
 
-    from officina.descrittori import vettori
     from officina.modello import impronte as magazzino
 
     presenti = magazzino.modelli_presenti(connessione)
@@ -379,9 +383,32 @@ def risolvi_simili(connessione: sqlite3.Connection, filtro: Filtro) -> Filtro:
         return filtro.copia_con(simili_ids=[])
 
     quale, versione = presenti[0]
+    firma = uno(connessione,
+                "SELECT count(*) AS quante, max(rowid) AS ultima FROM impronte "
+                "WHERE descrittore = ? AND versione = ? AND inquadratura = 'intera'",
+                quale, versione)
+    chiave = (filtro.simili_a, filtro.simili_larghi, quale, versione,
+              firma["quante"], firma["ultima"])
+    with _lucchetto_dei_simili:
+        pronti = _simili_tenuti.get(chiave)
+    if pronti is not None:
+        return filtro.copia_con(simili_ids=list(pronti))
+    vicini = _cerca_i_simili(connessione, filtro, quale, versione)
+    with _lucchetto_dei_simili:
+        _simili_tenuti[chiave] = vicini
+        while len(_simili_tenuti) > SIMILI_TENUTI:
+            _simili_tenuti.pop(next(iter(_simili_tenuti)))
+    return filtro.copia_con(simili_ids=list(vicini))
+
+
+def _cerca_i_simili(connessione: sqlite3.Connection, filtro: Filtro, quale: str,
+                    versione: str) -> list[int]:
+    from officina.descrittori import vettori
+    from officina.modello import impronte as magazzino
+
     mia = magazzino.una(connessione, filtro.simili_a, quale, versione, "intera")
     if mia is None:
-        return filtro.copia_con(simili_ids=[])
+        return []
 
     ids, dati = magazzino.passata(connessione, quale, versione, "intera")
     tabella = vettori.matrice(dati)
@@ -395,7 +422,7 @@ def risolvi_simili(connessione: sqlite3.Connection, filtro: Filtro) -> Filtro:
             break
         vicini.append(ids[posizione])
 
-    return filtro.copia_con(simili_ids=vicini)
+    return vicini
 
 
 def campione_sparso(connessione: sqlite3.Connection, filtro: Filtro,
@@ -448,12 +475,24 @@ def vicini(connessione: sqlite3.Connection, filtro: Filtro, scatto_id: int) -> d
         return {"prima": None, "dopo": None, "posizione": None, "totale": 0}
 
     dove, parametri = _condizioni(connessione, filtro)
-    totale = conta(connessione, filtro)
-    c_e_dentro = uno(
-        connessione, f"SELECT 1 FROM scatti s WHERE ({dove}) AND s.id = ?",
-        *parametri, scatto_id) is not None
 
     if filtro.ordine in ("casuale", "somiglianza"):
+        ordine = _ordinamento(filtro)
+        elenco = _elenchi_tenuti.prendi(
+            connessione, (dove, tuple(parametri), ordine),
+            lambda: [riga[0] for riga in connessione.execute(
+                f"SELECT s.id FROM scatti s WHERE {dove} ORDER BY {ordine}",
+                parametri)])
+        posto = {numero: indice for indice, numero in enumerate(elenco)}
+        if scatto_id in posto:
+            indice = posto[scatto_id]
+            return {
+                "prima": elenco[indice - 1] if indice > 0 else None,
+                "dopo": elenco[indice + 1] if indice + 1 < len(elenco) else None,
+                "posizione": indice + 1,
+                "totale": len(elenco),
+            }
+        totale = len(elenco)
         numeri = [riga["id"] for riga in tutti(
             connessione,
             f"SELECT s.id FROM scatti s WHERE ({dove}) OR s.id = ? "
@@ -466,10 +505,14 @@ def vicini(connessione: sqlite3.Connection, filtro: Filtro, scatto_id: int) -> d
         return {
             "prima": numeri[indice - 1] if indice > 0 else None,
             "dopo": numeri[indice + 1] if indice + 1 < len(numeri) else None,
-            "posizione": indice + 1 if c_e_dentro else None,
+            "posizione": None,
             "totale": totale,
         }
 
+    totale = conta(connessione, filtro)
+    c_e_dentro = uno(
+        connessione, f"SELECT 1 FROM scatti s WHERE ({dove}) AND s.id = ?",
+        *parametri, scatto_id) is not None
     giu = filtro.ordine != "data_su"
     vicino = _chi_confina(connessione, dove, parametri, mio, giu)
     quanti_prima = _quanti_vengono_prima(connessione, dove, parametri, mio, giu)
