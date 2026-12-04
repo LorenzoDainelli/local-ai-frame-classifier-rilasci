@@ -112,8 +112,6 @@ document.addEventListener("keydown", (evento) => { if (evento.key === "Escape" &
 
 
 const riquadro = document.getElementById("in-corso");
-const pillola = document.getElementById("in-corso-pillola");
-const anello = document.getElementById("in-corso-anello");
 
 function unLavoro(l) {
     const a = document.createElement("a");
@@ -161,19 +159,6 @@ function disegnaLavori(lavori) {
             ? `Nel frattempo sto lavorando a ${PAROLE[quanti] || `${quanti} cose`}:`
             : "Nel frattempo non sto facendo niente di lungo.";
     });
-    if (pillola) {
-        pillola.hidden = quanti === 0;
-        pillola.querySelector("[data-quanti]").textContent =
-            quanti === 1 ? "1 lavoro in corso" : `${quanti} lavori in corso`;
-        pillola.title = lavori.map((l) => l.nome).join(" · ");
-    }
-    if (anello) {
-        anello.hidden = quanti === 0;
-        const primo = lavori.find((l) => l.percento != null);
-        anello.querySelector(".anello").style.setProperty("--p", primo ? primo.percento : 30);
-        anello.href = lavori[0]?.dove || "#";
-        anello.title = lavori.map((l) => l.nome).join(" · ");
-    }
 }
 
 async function guardaILavori() {
@@ -184,75 +169,10 @@ async function guardaILavori() {
     } catch { }
 }
 
-if (riquadro || pillola || anello || document.querySelector("[data-lavori-qui]")) {
+if (riquadro || document.querySelector("[data-lavori-qui]")) {
     guardaILavori();
     setInterval(guardaILavori, 5000);
     document.addEventListener("visibilitychange", guardaILavori);
-}
-
-const tastoVai = document.querySelector("[data-apri-vai]");
-if (tastoVai) {
-    const velo = document.createElement("div");
-    velo.className = "velo-vai";
-    velo.hidden = true;
-    velo.innerHTML = '<div class="vai-pannello" role="dialog" aria-label="Vai a"><div class="vai-su">'
-        + '<input type="text" autocomplete="off" spellcheck="false" placeholder="Scrivi dove vuoi andare"><kbd>Esc</kbd></div>'
-        + '<div class="vai-elenco"></div></div>';
-    document.body.append(velo);
-    const campo = velo.querySelector("input");
-    const elenco = velo.querySelector(".vai-elenco");
-    const posti = [...document.querySelectorAll(".nav-c a[href], .linguette-sezione a[href]")]
-        .filter((a) => a.getAttribute("href") !== "#")
-        .map((a) => ({ nome: a.textContent.trim().replace(/\s+\d[\d.]*$/, ""), dove: a.getAttribute("href") }));
-    const noti = [
-        { nome: "Galleria", dove: "/" }, { nome: "Persone", dove: "/persone" }, { nome: "Luoghi", dove: "/luoghi" },
-        { nome: "Etichetta", dove: "/officina" }, { nome: "Da sistemare", dove: "/sistemare" }, { nome: "Doppioni", dove: "/doppioni" }, { nome: "Intelligenza artificiale", dove: "/intelligenza" },
-        { nome: "Miglioramento", dove: "/miglioramento" }, { nome: "Aggiungi scatti", dove: "/importazione" },
-        { nome: "Stato", dove: "/stato" }, { nome: "Telefono", dove: "/fuori" }, { nome: "Altro computer", dove: "/fuori?dove=computer" }, { nome: "Portatile", dove: "/fuori?dove=portatile" },
-        { nome: "Impostazioni", dove: "/impostazioni" }, { nome: "Aspetto", dove: "/impostazioni#aspetto" },
-    ];
-    const tutti = [...new Map([...noti, ...posti].map((p) => [p.dove, p])).values()];
-    let scelto = 0;
-    const disegna = () => {
-        const cosa = campo.value.trim().toLowerCase();
-        const trovati = tutti.filter((p) => !cosa || p.nome.toLowerCase().includes(cosa)).slice(0, 9);
-        scelto = Math.min(scelto, Math.max(0, trovati.length - 1));
-        const righe = () => elenco.replaceChildren(...trovati.map((p, i) => {
-            const a = document.createElement("a");
-            a.className = "vai-riga" + (i === scelto ? " su-questa" : "");
-            a.href = p.dove;
-            const dove = cosa ? p.nome.toLowerCase().indexOf(cosa) : -1;
-            if (dove < 0) a.textContent = p.nome;
-            else {
-                const acceso = document.createElement("b");
-                acceso.className = "vai-acceso";
-                acceso.textContent = p.nome.slice(dove, dove + cosa.length);
-                const nome = document.createElement("span");
-                nome.append(p.nome.slice(0, dove), acceso, p.nome.slice(dove + cosa.length));
-                a.append(nome);
-            }
-            return a;
-        }));
-        if (lettere !== cosa && window.movimenti?.riordina) window.movimenti.riordina(elenco, righe);
-        else righe();
-        lettere = cosa;
-    };
-    let lettere = null;
-    const apri = () => { velo.hidden = false; campo.value = ""; scelto = 0; lettere = null; disegna(); campo.focus(); };
-    const chiudi = () => { velo.hidden = true; };
-    tastoVai.addEventListener("click", apri);
-    velo.addEventListener("click", (e) => { if (e.target === velo) chiudi(); });
-    campo.addEventListener("input", () => { scelto = 0; disegna(); });
-    campo.addEventListener("keydown", (e) => {
-        const righe = elenco.querySelectorAll(".vai-riga");
-        if (e.key === "Escape") { chiudi(); }
-        else if (e.key === "ArrowDown") { scelto = Math.min(righe.length - 1, scelto + 1); disegna(); e.preventDefault(); }
-        else if (e.key === "ArrowUp") { scelto = Math.max(0, scelto - 1); disegna(); e.preventDefault(); }
-        else if (e.key === "Enter" && righe[scelto]) { righe[scelto].click(); }
-    });
-    document.addEventListener("keydown", (e) => {
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); velo.hidden ? apri() : chiudi(); }
-    });
 }
 
 document.addEventListener("toggle", (evento) => {

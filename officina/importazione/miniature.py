@@ -140,11 +140,8 @@ def colora(archivio: Archivio, file_ids: list[int], secondi: float = 0.15) -> di
         if colore:
             fatti[riga["id"]] = colore
     if fatti:
-        if archivio.di_prova:
-            _scrivi_i_colori(archivio, fatti)
-        else:
-            threading.Thread(target=_scrivi_i_colori, args=(archivio, dict(fatti)),
-                             daemon=True).start()
+        threading.Thread(target=_scrivi_i_colori, args=(archivio, dict(fatti)),
+                         daemon=True).start()
     return fatti
 
 

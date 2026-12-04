@@ -66,7 +66,8 @@
             <span class="ia-icona">{{ icona('persona', 20) }}</span>
             <div class="pdc-carta-dice">
                 <h2>Imparate dalle tue sagome</h2>
-                <p class="piccolo tenue">Il programma impara a cercare una parte da solo con almeno {{ imparate_minimo }} sagome, oppure con almeno {{ imparate_minimo_foto }} foto col suo nodo e {{ imparate_minimo_foto }} che non lo hanno.{% call spiega("Come funziona") %}
+                <p class="piccolo tenue">Il programma impara a cercare una parte da solo con almeno {{ imparate_minimo }} sagome o {{ imparate_minimo_foto }} foto col nodo.{% call spiega("Come funziona") %}
+                    <p>Con le foto ne servono anche {{ imparate_minimo_foto }} che il nodo non lo hanno.</p>
                     <p>Funziona anche se la parola in inglese non trova la parte.</p>
                     <p>Le sagome gli dicono dove sta la parte; le foto col nodo gli dicono solo che c'è, e il punto lo cerca lui.</p>
                     <p>Le foto «senza» sono quelle dove hai detto no a quel nodo o hai scelto un nodo che lo esclude.</p>

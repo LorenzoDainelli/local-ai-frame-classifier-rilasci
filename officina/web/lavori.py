@@ -6,7 +6,6 @@ from collections import deque
 from typing import Callable
 
 from officina import avvisi, registro
-from officina.archivio import accesso
 from officina.errori import ErroreOfficina
 from officina.web.avanzamento import Avanzamento
 
@@ -191,8 +190,6 @@ class Lavoro:
             self.numeri.pop(chiave, None)
 
     def parti(self, funzione: Callable[[], None], nome: str = "lavoro") -> bool:
-        if accesso.in_prova():
-            raise ErroreOfficina(accesso.NELLA_PROVA_NO, codice="nella_prova")
         with self._lucchetto:
             if self.sta_lavorando:
                 return False

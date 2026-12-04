@@ -84,11 +84,10 @@
     </div>
 
     {% set corre = misura_lavoro.sta_lavorando %}
-    {% set nel_lavori = (aspetto.misura == "B") %}
     <div class="riquadro lm-parte" id="lm-confronto" data-corre="{{ 1 if corre else 0 }}">
         <div class="riga-fra">
             <h3>3 · Il confronto</h3>
-            {% if corre and not nel_lavori %}
+            {% if corre %}
             <span class="bollino attenzione">Sta misurando</span>
             {% elif not corre %}
             <form method="post" action="/misura/esegui">
@@ -96,9 +95,7 @@
             </form>
             {% endif %}
         </div>
-        {% if corre and nel_lavori %}
-        <p class="piccolo">La misura lavora in sottofondo, insieme agli altri lavori in corso. Puoi usare il programma: quando finisce, il rapporto compare qui.</p>
-        {% elif corre %}
+        {% if corre %}
         <div class="lm-corre">
             <span class="barretta lm-scorre"><span></span></span>
             <p class="minuscolo tenue" data-misura-riga>{{ misura_lavoro.righe[-1] if misura_lavoro.righe else "Comincio." }}</p>

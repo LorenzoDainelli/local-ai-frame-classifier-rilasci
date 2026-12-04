@@ -4,7 +4,6 @@ import ipaddress
 import sqlite3
 import time
 from html import escape
-from urllib.parse import urlencode
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -17,7 +16,7 @@ from officina.errori import ErroreOfficina
 from officina.schermo import STRADA as STRADA_AL_PORTATILE
 from officina.schermo import dal_portatile
 from officina.web import blocco, origine
-from officina.web import in_prova, statici_timbrati, tempi
+from officina.web import statici_timbrati, tempi
 
 from officina.web.strade import (albero, aspetto, banco_prove, base, benvenuto, chiavi,
                                  copia_esterna,
@@ -190,17 +189,7 @@ async def _chi_puo_entrare(richiesta: Request, prosegui):
         if blocco.e_attivita(percorso):
             blocco.guardia.visto_qualcuno(chi)
 
-    prova = in_prova.dal_biscotto(richiesta.cookies.get(in_prova.BISCOTTO))
-    if prova is None:
-        return await prosegui(richiesta)
-    with accesso.al_posto_del_vero(prova.archivio):
-        no = in_prova.perche_no(richiesta.method, percorso)
-        if no is None:
-            return await prosegui(richiesta)
-    if richiesta.headers.get("accept", "").startswith("application/json"):
-        return JSONResponse({"messaggio": no}, status_code=409)
-    return RedirectResponse("/prova/qui-no?" + urlencode({"da": percorso}),
-                            status_code=303)
+    return await prosegui(richiesta)
 
 
 @app.middleware("http")

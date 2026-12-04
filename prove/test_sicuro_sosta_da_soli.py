@@ -205,14 +205,6 @@ def test_senza_la_copia_chi_parte_da_solo_parte_subito(per_la_copia, finti, a_pa
 
 
 @pytest.mark.parametrize("nome", DA_SOLI)
-def test_nella_prova_chi_parte_da_solo_non_aspetta(per_la_copia, finti, a_parte, nome):
-    per_la_copia.giro(True)
-    assert PARTENZE[nome](_aperto(di_prova=True)) is True
-    assert finti.lavori[nome].partiti == [FILI[a_parte][nome]]
-    assert per_la_copia.sosta.in_attesa() == []
-
-
-@pytest.mark.parametrize("nome", DA_SOLI)
 def test_chi_lavora_gia_non_aspetta(per_la_copia, finti, nome):
     finti.lavori[nome].sta_lavorando = True
     per_la_copia.giro(True)
@@ -662,7 +654,6 @@ def test_i_doppioni_ripartono_come_erano_stati_chiesti(vera, finti, monkeypatch,
 
 def test_i_doppioni_dopo_l_importazione_aspettano_la_copia(per_la_copia, finti,
                                                            monkeypatch):
-    monkeypatch.setattr(accesso, "in_prova", lambda: False)
     monkeypatch.setattr(accesso, "aperto", _aperto)
     per_la_copia.giro(True)
     doppioni.doppioni_dopo_l_importazione()

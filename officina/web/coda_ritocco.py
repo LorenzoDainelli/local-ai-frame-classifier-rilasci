@@ -119,10 +119,6 @@ def il_ritoccatore(archivio):
     global _ritoccatore
     from officina.ritocco import lavoro
 
-    if archivio.di_prova:
-        if _ritoccatore is not None and _ritoccatore.archivio is archivio:
-            return _ritoccatore
-        return lavoro.Ritoccatore(archivio, Seguitore(archivio))
     if _ritoccatore is not None and _ritoccatore.archivio is not archivio:
         _ritoccatore.ferma()
         _ritoccatore = None
@@ -143,14 +139,13 @@ def avvia(archivio) -> bool:
     ritoccatore = il_ritoccatore(archivio)
     with archivio.scrittura() as connessione:
         scrivi_stato(connessione, ACCESA, True)
-    if not archivio.di_prova and sosta.per_la_copia.aspetta(sosta.RITOCCO):
+    if sosta.per_la_copia.aspetta(sosta.RITOCCO):
         return False
     return ritoccatore.parti()
 
 
 def ferma_dall_utente(archivio, aspetta: float = 2.0) -> None:
-    if not archivio.di_prova:
-        sosta.per_la_copia.fermato_da_te(sosta.RITOCCO)
+    sosta.per_la_copia.fermato_da_te(sosta.RITOCCO)
     with archivio.scrittura() as connessione:
         scrivi_stato(connessione, ACCESA, False)
     il_ritoccatore(archivio).ferma(aspetta)
@@ -176,14 +171,13 @@ def ferma(aspetta: float = 0.0) -> None:
 
 
 def parti_la_gara(archivio) -> bool:
-    if not archivio.di_prova and sosta.per_la_copia.aspetta(sosta.GARA):
+    if sosta.per_la_copia.aspetta(sosta.GARA):
         return False
     return la_gara(archivio).parti()
 
 
 def ferma_la_gara_dall_utente(archivio, aspetta: float = 2.0) -> None:
-    if not archivio.di_prova:
-        sosta.per_la_copia.fermato_da_te(sosta.GARA)
+    sosta.per_la_copia.fermato_da_te(sosta.GARA)
     la_gara(archivio).ferma(aspetta)
 
 
@@ -206,7 +200,7 @@ def riparti_se_accesa(archivio) -> bool:
         in_coda = coda.conteggi(connessione)[coda.IN_CODA]
     if not accesa or not in_coda:
         return False
-    if not archivio.di_prova and sosta.per_la_copia.aspetta(sosta.RITOCCO):
+    if sosta.per_la_copia.aspetta(sosta.RITOCCO):
         return False
     return il_ritoccatore(archivio).parti()
 

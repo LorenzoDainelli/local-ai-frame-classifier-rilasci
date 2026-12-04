@@ -32,14 +32,6 @@ export function acceso() {
     return !matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-const PARTENZA = { etichetta: "A", numeri: "B", archivio: "A", filtri: "A", tema: "B", tasto: "A",
-                   primadopo: "A", volti: "A", ramo: "C", avvisi: "C", doppioni: "A",
-                   pillola: "A", molte: "A", sfoglia: "A", prendi: "A", rivedi: "C", codice: "A", sfida: "C" };
-
-export function versione(chiave) {
-    return R.getAttribute(`data-mv-${chiave}`) || PARTENZA[chiave] || "A";
-}
-
 function opz(o) {
     if (typeof o === "number") o = { d: o };
     const m = MOLLE[o.e];
@@ -177,33 +169,7 @@ function pop(el, r = 0) {
 export async function etichetta(nodoId, prima, nome = "") {
     if (!acceso() || !prima) return;
     const pill = document.querySelector(`#confermate [data-nodo="${nodoId}"]`);
-    const v = versione("etichetta");
-    if (v === "B") {
-        const palco = document.getElementById("palco");
-        const timbro = nuovo(`<span class="mv-timbro"></span>`);
-        timbro.textContent = nome || (pill ? (pill.querySelector("span:not([class])") || pill).textContent.trim() : "");
-        Object.assign(timbro.style, { left: `${prima.r.left + prima.r.width / 2}px`, top: `${prima.r.top + prima.r.height / 2}px` });
-        document.body.append(timbro);
-        await finito(anima(timbro, [{ opacity: 0, transform: "translate(-50%,-50%) scale(1.9) rotate(-16deg)" },
-                                    { opacity: 1, transform: "translate(-50%,-50%) scale(1) rotate(-7deg)" }],
-                           { d: 240, e: "cubic-bezier(.5,0,.9,.5)" }));
-        anima(palco, [{ transform: "scale(1)" }, { transform: "scale(.985)" }, { transform: "scale(1)" }], { d: 320 });
-        pop(pill);
-        await aspetta(650);
-        await finito(anima(timbro, [{ opacity: 1 }, { opacity: 0, transform: "translate(-50%,-50%) scale(1.05) rotate(-7deg)" }], { d: 260 }));
-        timbro.remove();
-        return;
-    }
     const g = fantasma(prima);
-    if (v === "C") {
-        const img = document.querySelector("#palco .immagine-grande");
-        anima(img, [{ transform: "translateY(10px) scale(.95)", opacity: .7 }, { transform: "none", opacity: 1 }], { e: "viva", r: 120 });
-        await finito(anima(g, [{ transform: "none", opacity: 1 }, { transform: "translate(-40%,-4%) rotate(-24deg) scale(.7)", opacity: 0 }],
-                           { d: 560, e: "cubic-bezier(.35,0,.65,.5)" }));
-        g.remove();
-        pop(pill);
-        return;
-    }
     if (!pill) { g.remove(); return; }
     const b = pill.getBoundingClientRect();
     const dx = b.left + b.width / 2 - (prima.r.left + prima.r.width / 2);
@@ -220,12 +186,6 @@ export async function etichetta(nodoId, prima, nome = "") {
     pop(pill);
 }
 
-
-function rulli(testo) {
-    return [...testo].map((ch) => (/\d/.test(ch)
-        ? `<span class="mv-rullo"><span class="mv-nastro" style="transform:translateY(${-ch * 10}%)">${"0123456789".split("").map((d) => `<span>${d}</span>`).join("")}</span></span>`
-        : `<span class="mv-sep">${ch}</span>`)).join("");
-}
 
 function ricordato(chiave, valore) {
     if (!chiave) return null;
@@ -244,45 +204,16 @@ export function numero(el, nuovo_, testo = punti(nuovo_), chiave = el.dataset.nu
         : (memoria ?? nuovo_);
     el.dataset.mvNumero = String(nuovo_);
     if (!acceso() || vecchio === nuovo_ || !/^[\d.]+$/.test(testo)) { el.textContent = testo; return; }
-    const v = versione("numeri");
     el.classList.add("mv-lampo");
     setTimeout(() => el.classList.remove("mv-lampo"), 500);
-    if (v === "B") {
-        const t0 = performance.now(), d = 900;
-        const passo = (ora) => {
-            if (el.dataset.mvNumero !== String(nuovo_)) return;
-            const u = cl((ora - t0) / d), e = u >= 1 ? 1 : 1 - Math.pow(2, -10 * u);
-            el.textContent = punti(Math.round(vecchio + (nuovo_ - vecchio) * e));
-            if (u < 1) requestAnimationFrame(passo);
-        };
-        requestAnimationFrame(passo);
-        return;
-    }
-    const da = punti(vecchio).padStart(testo.length, " ");
-    if (v === "A") {
-        el.innerHTML = `<span class="mv-rulli">${rulli(testo)}</span>`;
-        const nastri = [...el.querySelectorAll(".mv-nastro")];
-        let j = 0, ultima = null;
-        [...testo].forEach((ch, i) => {
-            if (!/\d/.test(ch)) return;
-            const n = nastri[j++], era = /\d/.test(da[i]) ? da[i] : "0";
-            if (era === ch) return;
-            ultima = anima(n, [{ transform: `translateY(${-era * 10}%)` }, { transform: `translateY(${-ch * 10}%)` }], { e: "viva", r: i * 45 });
-        });
-        finito(ultima).then(() => { if (el.dataset.mvNumero === String(nuovo_)) el.textContent = testo; });
-        return;
-    }
-    el.innerHTML = [...testo].map((ch, i) => `<span class="mv-pala${/\d/.test(ch) && da[i] !== ch ? " cambia" : ""}">${ch}</span>`).join("");
-    let ultima = null;
-    [...el.querySelectorAll(".mv-pala.cambia")].forEach((p, i) => {
-        const ch = p.textContent, idx = [...el.children].indexOf(p), era = da[idx].trim() || "0";
-        p.textContent = era;
-        const r = i * 70;
-        anima(p, [{ transform: "rotateX(0deg)" }, { transform: "rotateX(-90deg)" }], { d: 170, r, e: "in" });
-        setTimeout(() => { p.textContent = ch; }, r + 170);
-        ultima = anima(p, [{ transform: "rotateX(90deg)" }, { transform: "rotateX(0deg)" }], { d: 230, r: r + 170, e: "cubic-bezier(.2,.9,.3,1.25)" });
-    });
-    finito(ultima).then(() => { if (el.dataset.mvNumero === String(nuovo_)) el.textContent = testo; });
+    const t0 = performance.now(), d = 900;
+    const passo = (ora) => {
+        if (el.dataset.mvNumero !== String(nuovo_)) return;
+        const u = cl((ora - t0) / d), e = u >= 1 ? 1 : 1 - Math.pow(2, -10 * u);
+        el.textContent = punti(Math.round(vecchio + (nuovo_ - vecchio) * e));
+        if (u < 1) requestAnimationFrame(passo);
+    };
+    requestAnimationFrame(passo);
 }
 
 
@@ -298,18 +229,6 @@ export async function apriArchivio() {
     }
     await aspetta(480);
     const velo = blocco.closest(".schermo-coperto") || blocco;
-    if (versione("archivio") === "B") {
-        const dx = velo.cloneNode(true);
-        velo.style.clipPath = "inset(0 50% 0 0)";
-        dx.style.clipPath = "inset(0 0 0 50%)";
-        dx.setAttribute("aria-hidden", "true");
-        velo.after(dx);
-        Object.assign(dx.style, { position: "fixed", inset: "0" });
-        Object.assign(velo.style, { position: "fixed", inset: "0" });
-        anima(velo, [{ transform: "none" }, { transform: "translateX(-52%)" }], { d: 700, e: "io" });
-        await finito(anima(dx, [{ transform: "none" }, { transform: "translateX(52%)" }], { d: 700, e: "io" }));
-        return;
-    }
     await finito(anima(velo, [{ opacity: 1, transform: "none", filter: "blur(0px)" },
                               { opacity: 0, transform: "scale(1.06)", filter: "blur(8px)" }], { d: 520 }));
 }
@@ -412,93 +331,58 @@ export function grigliaArrivata(zona) {
     });
     if (!schede.length) return false;
     schede.forEach((s) => { s.classList.remove("in-onda"); });
-    const v = versione("filtri");
     schede.forEach((s, k) => {
         const r = s.getBoundingClientRect();
-        if (v === "B") {
-            anima(s, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { d: 320, r: Math.min(k, 30) * 42 });
-        } else if (v === "C") {
-            const riga = Math.round((r.top - schede[0].getBoundingClientRect().top) / Math.max(40, r.height));
-            const col = k % 8;
-            s.style.transformOrigin = "50% 50%";
-            anima(s, [{ transform: "perspective(600px) rotateY(-90deg)", opacity: .4 }, { transform: "perspective(600px) rotateY(0deg)", opacity: 1 }],
-                  { d: 360, r: (riga + col) * 55, e: "out" });
+        const era = prima.dove[s.dataset.id];
+        if (era) {
+            const [x, y, w, h] = era;
+            const dx = x - r.left, dy = y - r.top, sx = w / r.width, sy = h / r.height;
+            if (Math.abs(dx) + Math.abs(dy) < 1 && Math.abs(sx - 1) < .01) return;
+            s.style.transformOrigin = "0 0";
+            anima(s, [{ transform: `translate(${f(dx)}px,${f(dy)}px) scale(${f(sx)},${f(sy)})` }, { transform: "none" }],
+                  { e: "viva", r: 60 + Math.min(k, 24) * 22 });
         } else {
-            const era = prima.dove[s.dataset.id];
-            if (era) {
-                const [x, y, w, h] = era;
-                const dx = x - r.left, dy = y - r.top, sx = w / r.width, sy = h / r.height;
-                if (Math.abs(dx) + Math.abs(dy) < 1 && Math.abs(sx - 1) < .01) return;
-                s.style.transformOrigin = "0 0";
-                anima(s, [{ transform: `translate(${f(dx)}px,${f(dy)}px) scale(${f(sx)},${f(sy)})` }, { transform: "none" }],
-                      { e: "viva", r: 60 + Math.min(k, 24) * 22 });
-            } else {
-                anima(s, [{ transform: "scale(.8)", opacity: 0 }, { transform: "none", opacity: 1 }], { e: "viva", r: 170 + Math.min(k, 24) * 26 });
-            }
+            anima(s, [{ transform: "scale(.8)", opacity: 0 }, { transform: "none", opacity: 1 }], { e: "viva", r: 170 + Math.min(k, 24) * 26 });
         }
     });
     return true;
 }
 
 
-export function cambiaTema(metti, bottone) {
+export function cambiaTema(metti) {
     const vt = document.startViewTransition;
     if (!acceso() || !vt) { metti(); return; }
     R.classList.remove("cambia-colori");
-    const v = versione("tema");
-    R.classList.add("mv-tema-" + v);
+    R.classList.add("mv-tema-B");
     const passaggio = document.startViewTransition(metti);
     passaggio.ready.then(() => {
-        if (v === "A") {
-            const r = bottone ? bottone.getBoundingClientRect() : { left: innerWidth / 2, top: 0, width: 0, height: 0 };
-            const x = r.left + r.width / 2, y = r.top + r.height / 2;
-            const raggio = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
-            R.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${raggio}px at ${x}px ${y}px)`] },
-                      { duration: 800, easing: "cubic-bezier(.7,0,.3,1)", pseudoElement: "::view-transition-new(root)" });
-        } else {
-            R.animate({ opacity: [0, 1] }, { duration: 560, easing: CURVE.io, pseudoElement: "::view-transition-new(root)" });
-        }
+        R.animate({ opacity: [0, 1] }, { duration: 560, easing: CURVE.io, pseudoElement: "::view-transition-new(root)" });
     }).catch(() => {});
-    passaggio.finished.finally(() => R.classList.remove("mv-tema-" + v));
+    passaggio.finished.finally(() => R.classList.remove("mv-tema-B"));
 }
 
 
 export function tastoLavora(tasto) {
     const fatto = { chiudi: () => {}, bene: async () => {}, via: () => {} };
     if (!tasto || !acceso() || tasto.classList.contains("mv-lavora")) return fatto;
-    const v = versione("tasto");
     const larga = tasto.getBoundingClientRect().width;
     const testo = tasto.innerHTML;
-    tasto.classList.add("mv-lavora", `mv-lavora-${v}`);
+    tasto.classList.add("mv-lavora", "mv-lavora-A");
     tasto.style.width = `${larga}px`;
     tasto.setAttribute("aria-busy", "true");
-    let giro = null, riempi = null, orologio = null;
-    if (v === "A") {
-        const alta = tasto.getBoundingClientRect().height;
-        tasto.innerHTML = `<span class="mv-testo">${testo}</span>`;
-        anima(tasto.firstChild, [{ opacity: 1 }, { opacity: 0 }], { d: 120 });
-        giro = nuovo('<svg class="mv-giro" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="14 100"/></svg>');
-        tasto.append(giro);
-        anima(giro, [{ opacity: 0 }, { opacity: 1 }], { d: 150, r: 150 });
-        anima(giro, [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], { d: 760, n: Infinity, e: "linear", f: "none" });
-        anima(giro.firstChild, [{ strokeDasharray: "10 100" }, { strokeDasharray: "38 100" }, { strokeDasharray: "10 100" }],
-              { d: 1300, n: Infinity, e: "io", f: "none" });
-        anima(tasto, [{ width: `${larga}px` }, { width: `${alta}px` }], { e: "morbida", r: 60 });
-    } else {
-        riempi = nuovo('<span class="mv-riempi"></span>');
-        tasto.prepend(riempi);
-        let p = 0;
-        const avanza = () => {
-            p += (.92 - p) * .08;
-            riempi.style.transform = `scaleX(${f(p)})`;
-            orologio = setTimeout(avanza, 120);
-        };
-        avanza();
-    }
+    const alta = tasto.getBoundingClientRect().height;
+    tasto.innerHTML = `<span class="mv-testo">${testo}</span>`;
+    anima(tasto.firstChild, [{ opacity: 1 }, { opacity: 0 }], { d: 120 });
+    const giro = nuovo('<svg class="mv-giro" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="14 100"/></svg>');
+    tasto.append(giro);
+    anima(giro, [{ opacity: 0 }, { opacity: 1 }], { d: 150, r: 150 });
+    anima(giro, [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], { d: 760, n: Infinity, e: "linear", f: "none" });
+    anima(giro.firstChild, [{ strokeDasharray: "10 100" }, { strokeDasharray: "38 100" }, { strokeDasharray: "10 100" }],
+          { d: 1300, n: Infinity, e: "io", f: "none" });
+    anima(tasto, [{ width: `${larga}px` }, { width: `${alta}px` }], { e: "morbida", r: 60 });
     const pulisci = () => {
-        clearTimeout(orologio);
         tasto.getAnimations({ subtree: true }).forEach((x) => x.cancel());
-        tasto.classList.remove("mv-lavora", `mv-lavora-${v}`, "mv-fatto");
+        tasto.classList.remove("mv-lavora", "mv-lavora-A", "mv-fatto");
         tasto.removeAttribute("aria-busy");
     };
     const allarga = (html) => {
@@ -511,13 +395,8 @@ export function tastoLavora(tasto) {
     const via = () => { pulisci(); allarga(testo); };
     fatto.via = via;
     fatto.bene = async (scritta = "Fatto") => {
-        clearTimeout(orologio);
         tasto.classList.add("mv-fatto");
-        if (riempi) {
-            riempi.style.transform = "scaleX(1)";
-            anima(riempi, [{ opacity: 1 }, { opacity: 0 }], { d: 260, r: 120 });
-        }
-        if (giro) anima(giro, [{ opacity: 1 }, { opacity: 0 }], { d: 140 });
+        anima(giro, [{ opacity: 1 }, { opacity: 0 }], { d: 140 });
         const sp = nuovo(`<span class="mv-spunta">${SPUNTA}</span>`);
         tasto.append(sp);
         anima(tasto, [{ transform: "scale(1)" }, { transform: "scale(1.1)" }, { transform: "scale(1)" }], { d: 380, r: 100 });
@@ -527,7 +406,7 @@ export function tastoLavora(tasto) {
         const larga = tasto.getBoundingClientRect().width;
         tasto.getAnimations({ subtree: true }).forEach((x) => x.cancel());
         tasto.style.width = `${larga}px`;
-        tasto.classList.remove("mv-lavora", `mv-lavora-${v}`);
+        tasto.classList.remove("mv-lavora", "mv-lavora-A");
         const segno = `<span class="mv-fatto-testo">${SPUNTA.replace('stroke-dashoffset="1"', 'stroke-dashoffset="0"')}</span>`;
         allarga(segno + scritta);
         anima(tasto.querySelector(".mv-fatto-testo"), [{ transform: "scale(0)" }, { transform: "scale(1)" }], { e: "elastica" });
@@ -575,40 +454,7 @@ function primaEDopo() {
                                      width: `${r.width}px`, height: `${r.height}px`, margin: "0" });
         cornice.append(sopra);
         const pulisci = () => { sopra.remove(); cornice.querySelectorAll(".mv-pd").forEach((e) => e.remove()); cornice.style.overflow = aperta; };
-        const v = versione("primadopo");
         const W = r.width, H = r.height;
-        if (v === "B") {
-            const mir = nuovo('<span class="mv-pd mv-mirino"><i></i><i></i><i></i><i></i></span>');
-            Object.assign(mir.style, { left: `${r.left - rc.left + W / 2}px`, top: `${r.top - rc.top + H / 2}px` });
-            cornice.append(mir);
-            anima(mir, [{ opacity: 0, transform: "translate(-50%,-50%) scale(1.35)" }, { opacity: 1, transform: "translate(-50%,-50%) scale(1)" }], { e: "viva", r: 200 });
-            anima(dopo, [{ transform: "scale(1.045)" }, { transform: "scale(1)" }], { d: 1100, r: 600 });
-            anima(mir, [{ opacity: 1 }, { opacity: 0, transform: "translate(-50%,-50%) scale(.85)" }], { d: 300, r: 1400, f: "forwards" });
-            finito(anima(sopra, [{ opacity: 1 }, { opacity: 0 }], { d: 1000, r: 600, e: "io" })).then(() => setTimeout(pulisci, 400));
-            return;
-        }
-        if (v === "C") {
-            const pts = [];
-            for (let k = 0; k <= 20; k++) {
-                const u = k / 20;
-                pts.push([f(W * (.15 + .7 * u)), f(H * (.5 - .18 * Math.sin(u * Math.PI * 2) + .06 * u))]);
-            }
-            const [x1, y1] = pts[20], rr = Math.max(28, Math.min(W, H) * .16);
-            const lente = nuovo('<span class="mv-pd mv-lente"></span>');
-            Object.assign(lente.style, { left: `${r.left - rc.left - rr}px`, top: `${r.top - rc.top - rr}px`, width: `${rr * 2}px`, height: `${rr * 2}px` });
-            cornice.append(lente);
-            const buco = (x, y, q) => `path(evenodd, "M0 0H${f(W)}V${f(H)}H0Z M${f(x - q)} ${f(y)}a${f(q)} ${f(q)} 0 1 0 ${f(2 * q)} 0a${f(q)} ${f(q)} 0 1 0 ${f(-2 * q)} 0Z")`;
-            const cammino = pts.map(([x, y]) => ({ clipPath: buco(x, y, rr) }));
-            anima(lente, [{ transform: `translate(${pts[0][0]}px,${pts[0][1]}px) scale(0)` }, { transform: `translate(${pts[0][0]}px,${pts[0][1]}px) scale(1)` }], { e: "viva", r: 300 });
-            anima(sopra, [{ clipPath: buco(pts[0][0], pts[0][1], .1) }, { clipPath: buco(pts[0][0], pts[0][1], rr) }], { e: "viva", r: 300 });
-            anima(sopra, cammino, { d: 2100, r: 300 + MOLLE.viva.d, e: "io", f: "forwards" });
-            anima(lente, pts.map(([x, y]) => ({ transform: `translate(${x}px,${y}px) scale(1)` })), { d: 2100, r: 300 + MOLLE.viva.d, e: "io", f: "forwards" });
-            const fine = 300 + MOLLE.viva.d + 2100;
-            const grande = Math.hypot(W, H);
-            anima(lente, [{ transform: `translate(${x1}px,${y1}px) scale(1)`, opacity: 1 }, { transform: `translate(${x1}px,${y1}px) scale(4)`, opacity: 0 }], { d: 600, r: fine, e: "io", f: "forwards" });
-            finito(anima(sopra, [{ clipPath: buco(x1, y1, rr) }, { clipPath: buco(x1, y1, grande) }], { d: 680, r: fine, e: "io", f: "forwards" })).then(pulisci);
-            return;
-        }
         const linea = nuovo('<span class="mv-pd mv-linea"></span>');
         Object.assign(linea.style, { left: `${r.left - rc.left}px`, top: `${r.top - rc.top}px`, height: `${H}px` });
         cornice.append(linea);
@@ -644,36 +490,22 @@ function volti() {
         const strato = nuovo('<span class="mv-volti" aria-hidden="true"></span>');
         Object.assign(strato.style, { left: `${ox}px`, top: `${oy}px`, width: `${vw}px`, height: `${vh}px` });
         cornice.append(strato);
-        const v = versione("volti");
         const muovi = acceso();
-        const D = 1300;
-        let banda = null;
-        if (v === "B" && muovi) {
-            banda = nuovo('<span class="mv-banda"></span>');
-            strato.append(banda);
-            anima(banda, [{ transform: "translateY(-40px)", opacity: 1 }, { transform: `translateY(${vh}px)`, opacity: 1, offset: .92 },
-                          { transform: `translateY(${vh}px)`, opacity: 0 }], { d: D, e: "linear", r: 300 });
-        }
         elenco.forEach((volto, i) => {
             const [x, y, w, h] = volto.riquadro;
             const lato = Math.max(w * vw, h * vh) * 1.15;
             const cx = (x + w / 2) * vw, cy = (y + h / 2) * vh;
             const nuovoVolto = !volto.nome;
-            const q = nuovo(v === "B"
-                ? `<span class="mv-riquadro${nuovoVolto ? " nuovo" : ""}"></span>`
-                : `<span class="mv-mirino-volto${nuovoVolto ? " nuovo" : ""}"><i></i><i></i><i></i><i></i></span>`);
+            const q = nuovo(`<span class="mv-mirino-volto${nuovoVolto ? " nuovo" : ""}"><i></i><i></i><i></i><i></i></span>`);
             Object.assign(q.style, { left: `${cx - lato / 2}px`, top: `${cy - lato / 2}px`, width: `${lato}px`, height: `${lato}px` });
             const nome = nuovo(`<span class="mv-nome-volto${nuovoVolto ? " nuovo" : ""}"></span>`);
             nome.textContent = volto.nome || "Chi è?";
             Object.assign(nome.style, { left: `${cx}px`, top: `${cy + lato / 2 + 5}px` });
             strato.append(q, nome);
             if (!muovi) return;
-            const rit = v === "B" ? 300 + (cy / vh) * D * .92 : 300 + i * 200;
-            anima(q, v === "B"
-                ? [{ opacity: 0, transform: "scale(.85)" }, { opacity: 1, transform: "scale(1)" }]
-                : [{ opacity: 0, transform: "scale(1.7)" }, { opacity: 1, transform: "scale(1)" }], { e: "viva", r: rit });
+            anima(q, [{ opacity: 0, transform: "scale(1.7)" }, { opacity: 1, transform: "scale(1)" }], { e: "viva", r: 300 + i * 200 });
             anima(nome, [{ opacity: 0, transform: "translate(-50%,4px) scale(.85)" }, { opacity: 1, transform: "translate(-50%,0) scale(1)" }],
-                  { e: "viva", r: (v === "B" ? 300 + D : 900) + i * 120 });
+                  { e: "viva", r: 900 + i * 120 });
         });
         setTimeout(() => strato.classList.add("riposa"), muovi ? 5200 : 0);
     };
@@ -703,58 +535,33 @@ function figliDelRamo(id, prefisso = "") {
 export function ramoAperto(id, prefisso = "") {
     if (!acceso()) return;
     const { nodi, fili } = figliDelRamo(id, prefisso);
-    const v = versione("ramo");
-    if (v === "C") {
-        fili.forEach((p, i) => {
-            p.setAttribute("pathLength", "1");
-            p.style.strokeDasharray = "1";
-            finito(anima(p, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { d: 300, r: 60 + i * 110, e: "io" }))
-                .then(() => { p.style.strokeDasharray = ""; p.removeAttribute("pathLength"); });
-        });
-        nodi.forEach((n, i) => anima(n, [{ opacity: 0, transform: "translateX(-4px)" }, { opacity: 1, transform: "none" }], { d: 240, r: 260 + i * 110 }));
-        return;
-    }
-    fili.forEach((p, i) => anima(p, [{ opacity: 0 }, { opacity: 1 }], { d: 280, r: 40 + i * 55 }));
-    nodi.forEach((n, i) => anima(n, [{ opacity: 0, transform: "translateX(-8px)" }, { opacity: 1, transform: "none" }], { d: 280, r: 70 + i * 55 }));
+    fili.forEach((p, i) => {
+        p.setAttribute("pathLength", "1");
+        p.style.strokeDasharray = "1";
+        finito(anima(p, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { d: 300, r: 60 + i * 110, e: "io" }))
+            .then(() => { p.style.strokeDasharray = ""; p.removeAttribute("pathLength"); });
+    });
+    nodi.forEach((n, i) => anima(n, [{ opacity: 0, transform: "translateX(-4px)" }, { opacity: 1, transform: "none" }], { d: 240, r: 260 + i * 110 }));
 }
 
 export async function ramoChiuso(id, prefisso = "") {
     if (!acceso()) return;
     const { nodi, fili } = figliDelRamo(id, prefisso);
     if (!nodi.length) return;
-    const v = versione("ramo");
-    [...nodi].reverse().forEach((n, i) => anima(n, [{ opacity: 1 }, { opacity: 0, transform: "translateX(-6px)" }], { d: v === "C" ? 130 : 150, r: i * (v === "C" ? 40 : 30) }));
+    [...nodi].reverse().forEach((n, i) => anima(n, [{ opacity: 1 }, { opacity: 0, transform: "translateX(-6px)" }], { d: 130, r: i * 40 }));
     fili.reverse().forEach((p, i) => {
-        if (v === "C") {
-            p.setAttribute("pathLength", "1");
-            p.style.strokeDasharray = "1";
-            anima(p, [{ strokeDashoffset: 0 }, { strokeDashoffset: 1 }], { d: 200, r: 60 + i * 50 });
-        } else {
-            anima(p, [{ opacity: 1 }, { opacity: 0 }], { d: 200, r: 60 });
-        }
+        p.setAttribute("pathLength", "1");
+        p.style.strokeDasharray = "1";
+        anima(p, [{ strokeDashoffset: 0 }, { strokeDashoffset: 1 }], { d: 200, r: 60 + i * 50 });
     });
     await aspetta(Math.min(600, 230 + nodi.length * 30));
 }
 
 
-const pila = [];
-
-function pilaSistema() {
-    pila.forEach((el, d) => {
-        el.classList.toggle("dietro", d > 0);
-        anima(el, [{ transform: el._tr || "none", opacity: el._op ?? 1 },
-                   { transform: `translateY(${-10 * d}px) scale(${1 - .05 * d})`, opacity: d > 2 ? 0 : 1 - .25 * d }], { e: "viva" });
-        el._tr = `translateY(${-10 * d}px) scale(${1 - .05 * d})`;
-        el._op = d > 2 ? 0 : 1 - .25 * d;
-    });
-}
-
 export function avviso(testo, { icona = "", sotto = "", dura = 3400, id = "" } = {}) {
-    const v = versione("avvisi");
     if (id) document.getElementById(id)?._togli?.();
-    const el = nuovo(`<div class="mv-avviso ${v === "C" ? "pillola" : "pila"}" role="status">
-        <span class="mv-avviso-icona">${icona}</span><span class="mv-avviso-testo"><b></b>${sotto ? "<small></small>" : ""}</span>
-        ${v === "A" ? '<i class="mv-avviso-tempo"></i>' : ""}</div>`);
+    const el = nuovo(`<div class="mv-avviso pillola" role="status">
+        <span class="mv-avviso-icona">${icona}</span><span class="mv-avviso-testo"><b></b>${sotto ? "<small></small>" : ""}</span></div>`);
     if (id) el.id = id;
     el.querySelector("b").textContent = testo;
     if (sotto) el.querySelector("small").textContent = sotto;
@@ -764,46 +571,24 @@ export function avviso(testo, { icona = "", sotto = "", dura = 3400, id = "" } =
     const togli = async () => {
         if (via) return;
         via = true;
-        if (v === "C") {
-            const tx = el.querySelector(".mv-avviso-testo");
-            if (acceso()) {
-                anima(tx, [{ opacity: 1 }, { opacity: 0 }], { d: 120 });
-                await finito(anima(el, [{ width: `${el.offsetWidth}px` }, { width: `${el.offsetHeight}px` }], { e: "morbida", r: 60 }));
-                await finito(anima(el, [{ transform: "translateX(-50%) scale(1)", opacity: 1 }, { transform: "translateX(-50%) scale(0)", opacity: 0 }], { d: 200, e: "in" }));
-            }
-            el.remove();
-            return;
-        }
-        const i = pila.indexOf(el);
-        if (i >= 0) pila.splice(i, 1);
+        const tx = el.querySelector(".mv-avviso-testo");
         if (acceso()) {
-            await finito(anima(el, [{ opacity: 1, transform: el._tr || "none" }, { opacity: 0, transform: "translateX(56px)" }], { d: 260, e: "in" }));
+            anima(tx, [{ opacity: 1 }, { opacity: 0 }], { d: 120 });
+            await finito(anima(el, [{ width: `${el.offsetWidth}px` }, { width: `${el.offsetHeight}px` }], { e: "morbida", r: 60 }));
+            await finito(anima(el, [{ transform: "translateX(-50%) scale(1)", opacity: 1 }, { transform: "translateX(-50%) scale(0)", opacity: 0 }], { d: 200, e: "in" }));
         }
         el.remove();
-        pilaSistema();
     };
     el._togli = togli;
     el.addEventListener("click", togli);
-    if (v === "C") {
-        if (acceso()) {
-            const tx = el.querySelector(".mv-avviso-testo");
-            const larga = el.offsetWidth, alta = el.offsetHeight;
-            tx.style.opacity = "0";
-            anima(el, [{ transform: "translateX(-50%) scale(0)" }, { transform: "translateX(-50%) scale(1)" }], { e: "elastica" });
-            anima(el, [{ width: `${alta}px` }, { width: `${larga}px` }], { e: "morbida", r: MOLLE.elastica.d * .5 });
-            anima(tx, [{ opacity: 0 }, { opacity: 1 }], { d: 220, r: MOLLE.elastica.d * .5 + 160 });
-            setTimeout(() => { tx.style.opacity = ""; }, MOLLE.elastica.d + 400);
-        }
-    } else {
-        pila.unshift(el);
-        el._tr = "translateY(18px) scale(.96)";
-        el._op = 0;
-        if (acceso()) {
-            pilaSistema();
-            anima(el.querySelector(".mv-avviso-tempo"), [{ transform: "scaleX(1)" }, { transform: "scaleX(0)" }], { d: dura, e: "linear" });
-        } else {
-            pila.forEach((e, d) => e.classList.toggle("dietro", d > 0));
-        }
+    if (acceso()) {
+        const tx = el.querySelector(".mv-avviso-testo");
+        const larga = el.offsetWidth, alta = el.offsetHeight;
+        tx.style.opacity = "0";
+        anima(el, [{ transform: "translateX(-50%) scale(0)" }, { transform: "translateX(-50%) scale(1)" }], { e: "elastica" });
+        anima(el, [{ width: `${alta}px` }, { width: `${larga}px` }], { e: "morbida", r: MOLLE.elastica.d * .5 });
+        anima(tx, [{ opacity: 0 }, { opacity: 1 }], { d: 220, r: MOLLE.elastica.d * .5 + 160 });
+        setTimeout(() => { tx.style.opacity = ""; }, MOLLE.elastica.d + 400);
     }
     setTimeout(togli, dura);
     return el;
@@ -812,66 +597,8 @@ export function avviso(testo, { icona = "", sotto = "", dura = 3400, id = "" } =
 
 export async function doppione(tenuta, tolte, conto) {
     if (!acceso() || !tenuta) return;
-    const v = versione("doppioni");
     const via = tolte.filter(Boolean);
     const rt = tenuta.getBoundingClientRect();
-    if (v === "B") {
-        const ces = nuovo(`<span class="mv-cestino" aria-hidden="true"><svg viewBox="0 0 34 40" width="34" height="40"><g class="mv-coperchio"><rect x="3" y="6" width="28" height="3.5" rx="1.75" fill="currentColor"/><rect x="13" y="2.5" width="8" height="4" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/></g><path d="M6 12h22l-1.8 24a2.5 2.5 0 0 1-2.5 2.3H10.3A2.5 2.5 0 0 1 7.8 36z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M13 17v15M17 17v15M21 17v15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>`);
-        const base = via[0] ? via[0].getBoundingClientRect() : rt;
-        const cx = Math.min(innerWidth - 40, base.right + 24), cy = Math.min(innerHeight - 50, base.bottom - 10);
-        Object.assign(ces.style, { left: `${cx}px`, top: `${cy}px` });
-        document.body.append(ces);
-        const cop = ces.querySelector(".mv-coperchio");
-        anima(ces, [{ opacity: 0, transform: "translateY(8px) scale(.7)" }, { opacity: 1, transform: "none" }], { e: "viva" });
-        await aspetta(220);
-        await finito(anima(cop, [{ transform: "rotate(0deg)" }, { transform: "rotate(-32deg)" }], { d: 220 }));
-        await Promise.all(via.map((el, n) => {
-            const r = el.getBoundingClientRect();
-            const g = fantasmaDi(el, r);
-            el.style.visibility = "hidden";
-            const dx = cx + 17 - (r.left + r.width / 2), dy = cy + 20 - (r.top + r.height / 2), kf = [];
-            for (let k = 0; k <= 20; k++) {
-                const u = k / 20, [x, y] = bezier([0, 0], [dx * .5, Math.min(dy, 0) - 60], [dx, dy], u);
-                kf.push({ transform: `translate(${f(x)}px,${f(y)}px) scale(${f(1 - .9 * u)}) rotate(${f(16 * u)}deg)`, opacity: u > .85 ? f((1 - u) / .15) : 1 });
-            }
-            return finito(anima(g, kf, { d: 620, r: n * 120, e: "cubic-bezier(.4,0,.6,1)" })).then(() => g.remove());
-        }));
-        anima(cop, [{ transform: "rotate(-32deg)" }, { transform: "rotate(0deg)" }], { e: "elastica" });
-        anima(ces, [{ transform: "rotate(0deg)" }, { transform: "rotate(-7deg)" }, { transform: "rotate(5deg)" }, { transform: "rotate(-2deg)" }, { transform: "rotate(0deg)" }], { d: 560, r: 60 });
-        anima(tenuta, [{ transform: "scale(1)" }, { transform: "scale(1.04)" }, { transform: "scale(1)" }], { d: 360, r: 100 });
-        finito(anima(ces, [{ opacity: 1 }, { opacity: 0 }], { d: 300, r: 900 })).then(() => ces.remove());
-        await aspetta(400);
-        return;
-    }
-    if (v === "C") {
-        await Promise.all(via.map((el) => {
-            const r = el.getBoundingClientRect();
-            const img = el.querySelector("img");
-            const C = 10, Rg = 7;
-            const tessere = nuovo('<div class="mv-tessere" aria-hidden="true"></div>');
-            Object.assign(tessere.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
-            const src = img ? (img.currentSrc || img.src) : "";
-            const ir = img ? img.getBoundingClientRect() : r;
-            for (let n = 0; n < C * Rg; n++) {
-                const x = (n % C) * r.width / C, y = Math.floor(n / C) * r.height / Rg;
-                const t = document.createElement("i");
-                Object.assign(t.style, { left: `${f(x)}px`, top: `${f(y)}px`, width: `${f(r.width / C + .5)}px`, height: `${f(r.height / Rg + .5)}px`,
-                                         backgroundImage: src ? `url("${src}")` : "", backgroundSize: `${f(ir.width)}px ${f(ir.height)}px`,
-                                         backgroundPosition: `${f(ir.left - r.left - x)}px ${f(ir.top - r.top - y)}px` });
-                tessere.append(t);
-            }
-            document.body.append(tessere);
-            el.style.visibility = "hidden";
-            const pezzi = [...tessere.children];
-            return Promise.all(pezzi.map((t, n) => {
-                const col = n % C, a = rnd(n), b = rnd(n + 99);
-                return finito(anima(t, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: `translate(${f(14 + a * 38)}px,${f(-26 + b * 30)}px) rotate(${f((a - .5) * 120)}deg) scale(.3)` }],
-                                    { d: 620, r: col * 32 + a * 140, e: "in" }));
-            })).then(() => tessere.remove());
-        }));
-        anima(tenuta, [{ transform: "scale(1)" }, { transform: "scale(1.04)" }, { transform: "scale(1)" }], { d: 360 });
-        return;
-    }
     await Promise.all(via.map((el) => {
         const r = el.getBoundingClientRect();
         const g = fantasmaDi(el, r);
@@ -943,12 +670,12 @@ function fotinaDiPassaggio() {
 
 export { nuovo, bezier, aspetta, f, cl, rnd, punti, SPUNTA, MOLLE, CURVE };
 
-window.movimenti = { acceso, versione, anima, etichetta, fotoDelPalco, numero, apriArchivio, passwordSbagliata, scuoti, cuore, daParte,
+window.movimenti = { acceso, anima, etichetta, fotoDelPalco, numero, apriArchivio, passwordSbagliata, scuoti, cuore, daParte,
                      grigliaArrivata, cambiaTema, tastoLavora, ramoAperto, ramoChiuso, avviso, doppione, lavoriCambiati,
                      volti, primaEDopo };
 
 function contiDellaBarra() {
-    document.querySelectorAll(".voce .conto.numeri, .nav-b-voci .conto.numeri, .linguette-sezione .conto.numeri").forEach((el) => {
+    document.querySelectorAll(".voce .conto.numeri").forEach((el) => {
         const a = el.closest("a");
         if (!a) return;
         const quanti = Number(el.textContent.replace(/\D/g, ""));

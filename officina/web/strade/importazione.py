@@ -40,7 +40,7 @@ def _in_fila(fai, basta):
 
 
 def raddrizza_i_video_in_sottofondo(archivio) -> bool:
-    if accesso.in_prova() or not archivio.stato(raddrizza.FINO_A):
+    if not archivio.stato(raddrizza.FINO_A):
         return False
     comune.raddrizza_basta.clear()
     return comune.lavoro_raddrizza.parti(
@@ -50,7 +50,7 @@ def raddrizza_i_video_in_sottofondo(archivio) -> bool:
 
 
 def rileggi_le_date_in_sottofondo(archivio) -> bool:
-    if accesso.in_prova() or not archivio.stato(rileggi_date.FINO_A):
+    if not archivio.stato(rileggi_date.FINO_A):
         return False
     comune.date_basta.clear()
     return comune.lavoro_date.parti(
@@ -60,7 +60,7 @@ def rileggi_le_date_in_sottofondo(archivio) -> bool:
 
 
 def rileggi_le_macchine_in_sottofondo(archivio) -> bool:
-    if accesso.in_prova() or not archivio.stato(rileggi_macchine.FINO_A):
+    if not archivio.stato(rileggi_macchine.FINO_A):
         return False
     comune.macchine_basta.clear()
     return comune.lavoro_macchine.parti(
@@ -71,7 +71,7 @@ def rileggi_le_macchine_in_sottofondo(archivio) -> bool:
 
 
 def rileggi_gli_fps_in_sottofondo(archivio) -> bool:
-    if accesso.in_prova() or not archivio.stato(rileggi_fps.FINO_A):
+    if not archivio.stato(rileggi_fps.FINO_A):
         return False
     comune.fps_basta.clear()
     return comune.lavoro_fps.parti(
@@ -81,10 +81,6 @@ def rileggi_gli_fps_in_sottofondo(archivio) -> bool:
 
 
 def motore_attuale() -> Motore:
-    if accesso.in_prova():
-        if comune.lavoro is not None:
-            return comune.lavoro.motore
-        raise ErroreOfficina(accesso.NELLA_PROVA_NO, codice="nella_prova")
     if comune.lavoro is not None and comune.lavoro.motore.archivio is not accesso.aperto():
         comune.lavoro.ferma()
         comune.lavoro = None
@@ -128,8 +124,6 @@ def _perche_non_riparte(archivio, rimasta: dict) -> str | None:
 
 
 def riprendi_l_importazione_in_sottofondo(archivio) -> bool:
-    if accesso.in_prova():
-        return False
     rimasta = _rimasta_a_meta(archivio)
     if rimasta is None:
         return False

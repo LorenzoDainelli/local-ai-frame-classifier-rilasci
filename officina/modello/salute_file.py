@@ -205,8 +205,6 @@ def _scrivi_tutti(archivio, esiti: list[dict]) -> None:
 
 def un_giro(archivio, secondi: float = 10.0, freno=None,
             byte_massimi: int = BYTE_PER_GIRO) -> Giro:
-    if archivio.di_prova:
-        return Giro()
     with archivio.lettura() as connessione:
         righe = da_guardare(connessione)
     giro, esiti = _guarda_entro(righe, secondi, byte_massimi, freno or _mai_fermo)
@@ -216,8 +214,6 @@ def un_giro(archivio, secondi: float = 10.0, freno=None,
 
 def ricontrolla_quelli_da_riparare(archivio, secondi: float = 5.0,
                                    byte_massimi: int = BYTE_PER_GIRO) -> Giro:
-    if archivio.di_prova:
-        return Giro()
     with archivio.lettura() as connessione:
         righe = tutti(
             connessione,
@@ -334,8 +330,6 @@ def _nome_da_parte(percorso_id: int, nome: str) -> str:
 
 
 def ripara(archivio, percorso_id: int) -> str:
-    if archivio.di_prova:
-        raise RiparazioneFerma("Durante una prova i file veri non si toccano.")
     with archivio.lettura() as connessione:
         riga = _quello_da_riparare(connessione, percorso_id)
         compagni = [Path(altro["percorso"]) for altro in tutti(

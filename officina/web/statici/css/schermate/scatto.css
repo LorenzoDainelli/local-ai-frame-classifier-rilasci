@@ -3,9 +3,6 @@
     max-height: calc(100vh - var(--barra-vera) - 160px);
     object-fit: contain;
 }
-
-
-.foto-c .visore .lastra { min-height: 0; }
 .pagina-foto .visore .lastra { min-height: 280px; }
 .pagina-foto .ft-non-si-apre { text-align: center; max-width: 360px; display: grid; gap: 10px; justify-items: center; }
 .pagina-foto .ft-non-si-apre p { margin: 0; }
@@ -45,8 +42,6 @@
 
 .ft-tasti form { display: contents; }
 .ft-tasti-destra { margin-left: auto; }
-
-.foto-c .ft-scheda .ft-scheda-testa { grid-column: 1 / -1; }
 
 .ft-dati dt { color: var(--tenue); }
 .ft-dati dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }

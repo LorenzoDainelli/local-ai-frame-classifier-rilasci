@@ -109,9 +109,6 @@ def test_la_barra_puo_andare_a_capo():
         "la riga della barra è tornata fissa: la barra andata a capo si "
         f"taglia invece di farsi posto: {guscio}")
 
-    telaio = (FOGLIO.parent / "telaio.css").read_text(encoding="utf-8")
-    assert ".nav-b { flex-wrap: wrap;" in telaio, (
-        "la barra non va più a capo quando la finestra è stretta")
 
     assert "calc(100dvh - var(--barra-alta))" not in css, (
         "qualcuno è tornato a misurare l'altezza della barra a mano: quel "

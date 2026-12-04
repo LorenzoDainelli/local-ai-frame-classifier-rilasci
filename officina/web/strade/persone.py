@@ -299,7 +299,7 @@ def trova_i_volti_in(archivio) -> bool:
         raise ErroreOfficina(manca)
     if comune.lavoro_volti.sta_lavorando:
         return False
-    if not archivio.di_prova and sosta.per_la_copia.aspetta(sosta.VOLTI):
+    if sosta.per_la_copia.aspetta(sosta.VOLTI):
         return False
     if not in_disparte.A_PARTE:
         parti_i_volti(archivio)
@@ -442,7 +442,7 @@ def insegna_le_facce(archivio, persona_id: int, cartella: str) -> bool:
     if comune.lavoro_riferimento.sta_lavorando:
         return False
     dove = Path(cartella)
-    if not archivio.di_prova and sosta.per_la_copia.aspetta(
+    if sosta.per_la_copia.aspetta(
             sosta.FACCE, persona_id=persona_id, cartella=str(dove)):
         return False
     comune.facce_chieste = {"persona_id": persona_id, "cartella": str(dove)}

@@ -263,6 +263,18 @@ def _rimpicciolita(quadro, lato: int | None = None) -> tuple[object, float]:
     return quadrato, scala
 
 
+def in_tela_intera(quadro, numpy):
+    passo = max(GRADINI)
+    altezza, larghezza = quadro.shape[:2]
+    alta = -(-altezza // passo) * passo
+    larga = -(-larghezza // passo) * passo
+    if (alta, larga) == (altezza, larghezza):
+        return quadro
+    tela = numpy.zeros((alta, larga) + tuple(quadro.shape[2:]), dtype=quadro.dtype)
+    tela[:altezza, :larghezza] = quadro
+    return tela
+
+
 def _preparata_per_scrfd(quadro, numpy):
     pixel = (numpy.asarray(quadro, dtype=numpy.float32) - 127.5) / 128.0
     return numpy.ascontiguousarray(pixel.transpose(2, 0, 1)[None, ...],

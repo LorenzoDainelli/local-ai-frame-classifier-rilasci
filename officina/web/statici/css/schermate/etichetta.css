@@ -53,21 +53,9 @@
 .pagina-doppioni { display: grid; gap: 14px; align-content: start; }
 .dp-testa { display: grid; gap: 4px; }
 
-.aspetto-righe { display: grid; gap: 10px; }
-
-.aspetto-versioni { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-
-.casa-fila { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
-
-.casa-fila img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 5px; background: var(--carta-sopra); }
-
-.casa-ultime { display: grid; gap: 10px; }
-
 .nv-apre-testo { display: grid; gap: 6px; }
 
 .nv-righe { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-
-.imp-sei { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 26px; }
 
 .pagina-controllare { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; }
 

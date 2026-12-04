@@ -84,7 +84,7 @@ class Rifacimento:
             archivio = self._archivio()
         except Exception:
             return None
-        if archivio is None or getattr(archivio, "di_prova", False):
+        if archivio is None:
             return None
         nome = da_rifare(archivio)
         if nome is None or self._occupata():

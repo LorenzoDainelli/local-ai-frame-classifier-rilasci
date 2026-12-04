@@ -554,11 +554,6 @@ def test_la_lettura_in_sottofondo_parte_solo_se_c_e_da_fare(archivio, monkeypatc
     comune.fps_basta.set()
     assert partiti[0][0]() == ("letti", archivio, True)
     comune.fps_basta.clear()
-    from officina.archivio import accesso
-
-    monkeypatch.setattr(accesso, "in_prova", lambda: True)
-    assert importazione.rileggi_gli_fps_in_sottofondo(archivio) is False
-    assert len(partiti) == 1
 
 
 def test_chiudendo_la_lettura_degli_fps_si_ferma(archivio, monkeypatch):

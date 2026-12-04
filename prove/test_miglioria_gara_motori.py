@@ -512,3 +512,24 @@ def test_la_memoria_che_manca_due_volte_e_un_guasto_e_gli_altri_guasti_non_si_ri
     assert "  non riuscito lucidflux: memoria_scheda_finita" in righe
     assert "  non riuscito kandinsky: ValueError" in righe
     assert not any(r.startswith("  scheda ") for r in righe)
+
+
+def test_se_il_cercavolti_non_parte_i_volti_si_rifanno_al_giro_dopo(gara, monkeypatch):
+    g = gara.gara
+
+    def non_parte(_cartella):
+        raise ErroreOfficina("mancano i modelli dei volti", codice="mancano_modelli_volti")
+
+    monkeypatch.setattr(gs, "_il_rilevatore", non_parte)
+    uno = g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+    g._gira()
+    cartella = g.cartella_di(uno)
+    assert gs.leggi_json(cartella / gs.GUASTI, {}) == {gs.RILEVATORE: "mancano_modelli_volti"}
+    assert not (cartella / gs.FACCE).exists()
+    assert not (cartella / gs.RIQUADRO).exists()
+    assert not gs.file_fatto(cartella, "3b", "faceme").exists()
+    monkeypatch.setattr(gs, "_il_rilevatore", lambda _c: Occhio())
+    g._gira()
+    assert gs.leggi_json(cartella / gs.GUASTI, {}) == {}
+    assert len(gs.leggi_json(cartella / gs.RIQUADRO, [])) == 4
+    assert g.come_va()["foto"][0]["fatte"] == {"intera": 5, "volto": 15}

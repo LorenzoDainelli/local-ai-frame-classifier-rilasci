@@ -203,30 +203,3 @@ tutti("[data-aspetto]").forEach((gruppo) => {
         }
     });
 });
-
-function leLinguetteDellAspetto() {
-    const fila = document.querySelector(".asp-linguette");
-    if (!fila) return;
-    const tasti = [...fila.querySelectorAll("[data-linguetta]")].filter((tasto) => getComputedStyle(tasto).display !== "none");
-    const pannelli = [...document.querySelectorAll(".asp-pannello")];
-    const apri = (quale, ricorda = true) => {
-        if (!tasti.some((tasto) => tasto.dataset.linguetta === quale)) quale = tasti[0]?.dataset.linguetta;
-        tasti.forEach((tasto) => tasto.setAttribute("aria-selected", tasto.dataset.linguetta === quale ? "true" : "false"));
-        pannelli.forEach((pannello) => { pannello.hidden = pannello.dataset.pannello !== quale; });
-        if (!ricorda) return;
-        try { localStorage.setItem("aspetto.linguetta", quale); } catch {}
-    };
-    tasti.forEach((tasto) => tasto.addEventListener("click", () => apri(tasto.dataset.linguetta)));
-    fila.addEventListener("keydown", (evento) => {
-        if (evento.key !== "ArrowRight" && evento.key !== "ArrowLeft") return;
-        const ora = tasti.findIndex((tasto) => tasto.getAttribute("aria-selected") === "true");
-        const dopo = tasti[(ora + (evento.key === "ArrowRight" ? 1 : tasti.length - 1)) % tasti.length];
-        apri(dopo.dataset.linguetta);
-        dopo.focus();
-    });
-    let ricordata = null;
-    try { ricordata = localStorage.getItem("aspetto.linguetta"); } catch {}
-    apri(fila.dataset.inProva || ricordata || "colori", false);
-}
-
-leLinguetteDellAspetto();

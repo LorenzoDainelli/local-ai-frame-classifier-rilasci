@@ -324,7 +324,7 @@ def parti_le_impronte_per(archivio, descrittore: str = "") -> bool:
     quali = _quali_in_coda(descrittore, archivio)
     if not quali:
         return False
-    if not archivio.di_prova and sosta.per_la_copia.aspetta(sosta.IMPRONTE,
+    if sosta.per_la_copia.aspetta(sosta.IMPRONTE,
                                                             descrittore=descrittore):
         return False
     comune.descrittore_chiesto = descrittore

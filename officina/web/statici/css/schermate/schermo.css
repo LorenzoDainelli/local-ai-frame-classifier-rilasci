@@ -20,5 +20,3 @@
 @media (max-width: 520px) { .sp-cifre span { width: 44px; height: 60px; font-size: 32px; } }
 
 .sp-cifre > span { overflow: hidden; }
-.sp-cifre .sp-rullo { align-self: start; justify-self: stretch; display: flex; flex-direction: column; width: auto; height: auto; border: 0; border-radius: 0; background: none; }
-.sp-cifre .sp-rullo > span { width: auto; border: 0; border-radius: 0; background: none; }

@@ -46,12 +46,6 @@ _miglioratore = None
 
 def il_miglioratore(archivio):
     global _miglioratore
-    if archivio.di_prova:
-        from officina.miglioria import lavoro
-
-        if _miglioratore is not None:
-            return _miglioratore
-        return lavoro.Miglioratore(archivio)
     if _miglioratore is not None and _miglioratore.archivio is not archivio:
         _miglioratore.ferma()
         _miglioratore = None

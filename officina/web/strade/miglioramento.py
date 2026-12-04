@@ -170,10 +170,10 @@ def avvia_il_miglioramento(archivio) -> None:
         raise ErroreOfficina(
             "Per migliorare serve il suo modello, che non è ancora sul computer: "
             "si scarica da Stato, nella parte «La salute».")
-    if not archivio.di_prova and sosta.per_la_copia.aspetta(sosta.MIGLIORAMENTO):
+    if sosta.per_la_copia.aspetta(sosta.MIGLIORAMENTO):
         return
     miglioratore = miglioramento_web.il_miglioratore(archivio)
-    if in_disparte.A_PARTE and not archivio.di_prova:
+    if in_disparte.A_PARTE:
         in_disparte.lancia(miglioratore.lavoro, "miglioramento", archivio.dove.nome,
                            "officina.web.miglioramento:miglioramento_di_la",
                            ferma_con="officina.web.miglioramento:ferma_di_la",
@@ -405,7 +405,7 @@ def api_qualita_controlla():
 def controlla_la_qualita_in(archivio) -> bool:
     if comune.lavoro_qualita.sta_lavorando:
         return False
-    if not archivio.di_prova and sosta.per_la_copia.aspetta(sosta.QUALITA):
+    if sosta.per_la_copia.aspetta(sosta.QUALITA):
         return False
     comune.ferma_la_qualita.clear()
     comune.lavoro_qualita.numeri = {"fatti": 0, "totale": 0, "corretti": 0, "non_si_aprono": 0}

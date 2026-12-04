@@ -1,5 +1,4 @@
-{% set vq = aspetto.qualita %}
-<section class="carta qa qa-{{ vq|lower }}" id="qualita" data-versione="{{ vq }}">
+<section class="carta qa qa-a" id="qualita">
     <div class="qa-testa">
         <div>
             <h2>Controllo qualità{% call spiega("Come si decide") %}
@@ -25,14 +24,6 @@
         <button class="tasto-comando piccolo" type="button" data-controllo-ferma>Ferma</button>
     </div>
 
-    {% if vq == 'C' %}
-    <div class="qa-legenda piccolo attenuato" aria-hidden="true">
-        <span><i class="qa-pallino qa-bassa"></i>Bassa</span>
-        <span><i class="qa-pallino qa-media"></i>Media</span>
-        <span><i class="qa-pallino qa-alta"></i>Alta</span>
-    </div>
-    <div class="qa-barre" data-barre></div>
-    {% else %}
     <div class="qa-tabella">
         <table>
             <thead><tr>
@@ -45,7 +36,6 @@
             <tbody data-tabella></tbody>
         </table>
     </div>
-    {% endif %}
 
     <div class="qa-filtri">
         <div class="qa-gruppo"><span class="qa-etichetta">Da dove viene</span><span class="qa-pillole" data-fonti></span></div>

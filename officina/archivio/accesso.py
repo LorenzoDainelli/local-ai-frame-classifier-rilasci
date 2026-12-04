@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import contextlib
-import contextvars
 import hashlib
 import json
 import sqlite3
@@ -14,7 +13,7 @@ from typing import Iterator
 from officina import registro
 from officina import forziere
 from officina.archivio import apertura, copie, database, memoria, migrazioni
-from officina.errori import ArchivioChiuso, ErroreOfficina
+from officina.errori import ArchivioChiuso
 from officina.impostazioni import (PREDEFINITE, REALE, SOLO_QUESTA_MACCHINA,
                                    Posizione, chiave_locale, posizione,
                                    questa_macchina, valore_ammesso)
@@ -49,11 +48,8 @@ def _metti_se_si_legge(valori: dict, chiave: str, scritto: str) -> None:
 
 class Archivio:
 
-    di_prova = False
-
-    def __init__(self, dove: Posizione, tiene_il_registro: bool = True):
+    def __init__(self, dove: Posizione):
         self.dove = dove
-        self._tiene_il_registro = tiene_il_registro
         self._connessione: sqlite3.Connection | None = None
         self._lucchetto = threading.RLock()
         self._lucchetto_dei_lettori = threading.Lock()
@@ -94,23 +90,20 @@ class Archivio:
 
         self.dove.prepara()
         self._registro = registro.Registro(self.dove.registro)
-        if self._tiene_il_registro:
-            registro.imposta(self._registro)
+        registro.imposta(self._registro)
 
-        if not self.di_prova:
-            try:
-                copie.pulisci_i_resti(self.dove)
-            except Exception:
-                registro.errore("copie.resti_non_tolti")
-            try:
-                copie.rimetti_se_prenotata(self.dove)
-            except Exception:
-                registro.errore("copie.ripristino_fallito")
+        try:
+            copie.pulisci_i_resti(self.dove)
+        except Exception:
+            registro.errore("copie.resti_non_tolti")
+        try:
+            copie.rimetti_se_prenotata(self.dove)
+        except Exception:
+            registro.errore("copie.ripristino_fallito")
 
         nuovo = not self.dove.database.exists()
         self._connessione = database.connetti(self.dove.database, principale=True)
-        if not self.di_prova:
-            self._dopo_una_chiusura_di_colpo(nuovo)
+        self._dopo_una_chiusura_di_colpo(nuovo)
 
         apertura.comincia()
         try:
@@ -199,13 +192,12 @@ class Archivio:
             from officina.archivio import memoria
 
             memoria.chiudi_le_sentinelle(str(self.dove.database))
-            if not self.di_prova:
-                from officina.archivio import chiusura
+            from officina.archivio import chiusura
 
-                try:
-                    chiusura.segna_chiuso(self.dove)
-                except OSError:
-                    registro.errore("chiusura.segno_non_tolto")
+            try:
+                chiusura.segna_chiuso(self.dove)
+            except OSError:
+                registro.errore("chiusura.segno_non_tolto")
             _passo("segno di chiusura")
             registro.evento("archivio.chiuso")
             if prima_del_forziere is not None:
@@ -214,7 +206,7 @@ class Archivio:
             _passo("forziere richiuso")
 
     def _fase(self, fase: str, con_copia: bool) -> None:
-        if self.di_prova or not con_copia:
+        if not con_copia:
             return
         from officina.archivio import chiusura
 
@@ -228,8 +220,6 @@ class Archivio:
         return fatte > 0
 
     def copia_se_fermo(self) -> bool:
-        if self.di_prova:
-            return False
         with self._lucchetto_delle_copie:
             with self._lucchetto:
                 if self._connessione is None:
@@ -336,7 +326,7 @@ class Archivio:
             yield self.connessione
 
     def _lettore_a_parte(self) -> tuple[sqlite3.Connection, threading.RLock] | None:
-        if self.di_prova or self._connessione is None or self._lucchetto._is_owned():
+        if self._connessione is None or self._lucchetto._is_owned():
             return None
         lettori = self._lettori
         lettore = getattr(lettori, "coppia", None)
@@ -424,9 +414,6 @@ class Archivio:
             self.connessione.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
     def ricorda_presto(self, chiave: str, valore) -> None:
-        if self.di_prova:
-            self.salva_stato(chiave, valore)
-            return
         scritto = json.dumps(valore)
         with self._lucchetto_sospesi:
             self._in_sospeso[chiave] = scritto
@@ -580,69 +567,7 @@ class Archivio:
         return copie.elenco(self.dove)
 
 
-class ArchivioDiProva(Archivio):
-
-    di_prova = True
-
-    def __init__(self, dove: Posizione, da: "Archivio | Path"):
-        super().__init__(dove, tiene_il_registro=False)
-        self._da = da
-
-    def apri(self, password: str | None = None) -> "Archivio":
-        if self._connessione is not None:
-            return self
-        copia = sqlite3.connect(":memory:", check_same_thread=False,
-                                isolation_level=None)
-        if isinstance(self._da, Archivio):
-            with self._da._lucchetto:
-                self._da.connessione.backup(copia)
-        else:
-            sorgente = database.connetti(Path(self._da))
-            try:
-                sorgente.backup(copia)
-            finally:
-                sorgente.close()
-        copia.row_factory = sqlite3.Row
-        copia.execute("PRAGMA foreign_keys = ON")
-        copia.execute("PRAGMA temp_store = MEMORY")
-        migrazioni.aggiorna(copia)
-        self._connessione = copia
-        self._modifiche_all_apertura = copia.total_changes
-        return self
-
-    def chiudi(self, con_copia: bool = True, prima_del_forziere=None) -> None:
-        with self._lucchetto:
-            if self._connessione is not None:
-                self._connessione.close()
-                self._connessione = None
-
-    def copia_adesso(self, motivo: str = "manuale") -> copie.Copia:
-        raise ErroreOfficina(NELLA_PROVA_NO)
-
-    def svuota_miniature(self) -> int:
-        raise ErroreOfficina(NELLA_PROVA_NO)
-
-
-NELLA_PROVA_NO = (
-    "Questo, nella prova, non si fa: tocca i file veri o fa partire un lavoro "
-    "lungo. Esci dalla prova e rifallo sul programma vero.")
-
 _aperto: Archivio | None = None
-_al_posto = contextvars.ContextVar("archivio_al_posto_del_vero", default=None)
-
-
-@contextlib.contextmanager
-def al_posto_del_vero(archivio: Archivio) -> Iterator[Archivio]:
-    segno = _al_posto.set(archivio)
-    try:
-        yield archivio
-    finally:
-        _al_posto.reset(segno)
-
-
-def in_prova() -> bool:
-    sostituto = _al_posto.get()
-    return sostituto is not None and sostituto.di_prova
 
 
 def vero() -> Archivio:
@@ -662,11 +587,6 @@ def apri(nome: str = REALE, password: str | None = None) -> Archivio:
 
 
 def aperto() -> Archivio:
-    sostituto = _al_posto.get()
-    if sostituto is not None:
-        if not sostituto.e_aperto:
-            raise ArchivioChiuso("La prova è finita: ricarica la pagina.")
-        return sostituto
     return vero()
 
 

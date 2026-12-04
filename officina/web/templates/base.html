@@ -20,7 +20,7 @@
     <script src="{{ statico('/statici/js/avvisi_windows.js') }}" defer></script>
     <script src="{{ statico('/statici/js/foto_aperta.js') }}"></script>
     <script src="{{ statico('/statici/js/fotina_scene.js') }}" defer></script>
-    <script type="speculationrules">{"prerender": [{"where": {"and": [{"href_matches": "/*"}, {"not": {"href_matches": ["/fuori*", "/esci*", "/chiudi*", "/giro/*", "/immagine/*", "/video/*", "/api/*", "/prova/*", "/blocco*", "/una-foto*", "/originale/*", "/fotogramma/*", "/live/*", "/schermo/*", "/benvenuto*", "/novita*", "/sincronia*", "/volti/*", "/miniatura/*"]}}, {"not": {"selector_matches": "[data-no-prefetch], [download]"}}]}, "eagerness": "{{ 'conservative' if sfoglia_nella_pagina else 'moderate' }}"}]}</script>
+    <script type="speculationrules">{"prerender": [{"where": {"and": [{"href_matches": "/*"}, {"not": {"href_matches": ["/fuori*", "/esci*", "/chiudi*", "/giro/*", "/immagine/*", "/video/*", "/api/*", "/blocco*", "/una-foto*", "/originale/*", "/fotogramma/*", "/live/*", "/schermo/*", "/benvenuto*", "/novita*", "/sincronia*", "/volti/*", "/miniatura/*"]}}, {"not": {"selector_matches": "[data-no-prefetch], [download]"}}]}, "eagerness": "{{ 'conservative' if sfoglia_nella_pagina else 'moderate' }}"}]}</script>
     <script type="module" src="{{ statico('/statici/js/pagine_pronte.js') }}"></script>
     <script type="module" src="{{ statico('/statici/js/torna.js') }}"></script>
     <script type="module" src="{{ statico('/statici/js/movimenti.js') }}"></script>
@@ -29,41 +29,16 @@
 
 </head>
 
-<body class="nav-{{ aspetto.navigazione }} {% if not impostazioni.movimento %}senza-movimento{% endif %} {{ 'in-prova' if sto_provando }}"
+<body class="nav-A {% if not impostazioni.movimento %}senza-movimento{% endif %}"
 
       style="--gesto: {{ impostazioni.durata_gesto_ms }}ms; --scena: {{ impostazioni.durata_scena_ms }}ms"
       data-dove="{{ voce_attiva }}" data-qui="{{ qui }}"
       {% if forziere_acceso and impostazioni.blocco_dopo_minuti %}
       data-blocco-dopo="{{ impostazioni.blocco_dopo_minuti }}"{% endif %}>
 {% from "_icone.html" import icona, fotina %}
-{% if sto_provando %}{% include "_prova.html" %}{% endif %}
-<div class="guscio {{ 'guscio-guida' if guida or pieno else 'guscio-' ~ aspetto.navigazione }}">
-    {% if aspetto.navigazione != 'B' and not guida and not pieno %}{% include "_navigazione.html" %}{% endif %}
+<div class="guscio {{ 'guscio-guida' if guida or pieno else 'guscio-A' }}">
+    {% if not guida and not pieno %}{% include "_navigazione.html" %}{% endif %}
     <div class="colonna-app">
-        {% if aspetto.navigazione == 'B' and not guida and not pieno %}{% include "_navigazione.html" %}{% endif %}
-        {% if aspetto.lavoro == 'C' and aspetto.navigazione == 'A' and not guida and not pieno %}
-        {% for sez in barra if sez.chiave == 'officina' and sez.qui %}
-        <nav class="linguette-sezione" aria-label="{{ sez.nome }}">
-            {% for s in sez.stanze %}
-            <a href="{{ s.dove }}" class="{{ 'qui' if s.qui }}">{{ s.nome }}
-                {% if s.conto and s.chiama %}<span class="conto chiama numeri">{{ s.conto|numero }}</span>{% endif %}</a>
-            {% endfor %}
-        </nav>
-        {% endfor %}
-        {% endif %}
-        {% if aspetto.navigazione == 'C' and not guida and not pieno %}
-        <div class="nav-c-testa">
-            {% for sez in barra if sez.qui and sez.stanze %}
-            <nav class="linguette-sezione" aria-label="{{ sez.nome }}">
-                {% for s in sez.stanze %}
-                <a href="{{ s.dove }}" class="{{ 'qui' if s.qui }}" {% if s.dove == '/albero' %}data-apri-albero{% endif %}>{{ s.nome }}
-                    {% if s.conto and s.chiama %}<span class="conto chiama numeri">{{ s.conto|numero }}</span>{% endif %}</a>
-                {% endfor %}
-            </nav>
-            {% endfor %}
-            <button class="campo vai-a" type="button" data-apri-vai>{{ icona('cerca', 15) }}<span>Cerca o vai a…</span><kbd>Ctrl K</kbd></button>
-        </div>
-        {% endif %}
 
         <div class="avviso forte striscia-aggiornamento" id="striscia-aggiornamento" hidden>
             <span data-aggiornamento="testo"></span>

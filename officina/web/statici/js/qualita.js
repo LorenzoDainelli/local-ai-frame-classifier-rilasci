@@ -157,40 +157,6 @@ function disegnaTabella(tabella) {
     }));
 }
 
-function disegnaBarre(tabella) {
-    const barre = trova("data-barre");
-    if (!barre) return;
-    const massimo = Math.max(1, ...tabella.righe.map((r) => r.totale));
-    barre.replaceChildren(...tabella.righe.map((riga) => {
-        const fila = document.createElement("div");
-        fila.className = "qa-fila";
-        const nome = document.createElement("span");
-        nome.textContent = riga.nome;
-        const pila = document.createElement("div");
-        pila.className = "qa-pila";
-        pila.style.width = `${Math.max(riga.totale / massimo * 100, riga.totale ? 3 : 0)}%`;
-        riga.conti.forEach((quanti, i) => {
-            if (!quanti) return;
-            const [voto, nomeVoto] = VOTI[i];
-            const pezzo = document.createElement("button");
-            pezzo.type = "button";
-            pezzo.className = `qa-pezzo qa-${voto}`;
-            const acceso = scelta.fonti.has(riga.fonte) && scelta.voti.has(voto);
-            pezzo.classList.toggle("spento", scelta.fonti.size > 0 && !acceso);
-            pezzo.style.width = `${quanti / riga.totale * 100}%`;
-            pezzo.title = `${riga.nome} · ${nomeVoto}: ${numeroAParole(quanti)}`;
-            pezzo.setAttribute("aria-label", pezzo.title);
-            pezzo.addEventListener("click", () => soloQuesti(riga.fonte, voto));
-            pila.append(pezzo);
-        });
-        const totale = document.createElement("span");
-        totale.className = "numeri tenue";
-        totale.textContent = numeroAParole(riga.totale);
-        fila.append(nome, pila, totale);
-        return fila;
-    }));
-}
-
 function disegnaGriglia(voci) {
     const griglia = trova("data-griglia");
     griglia.replaceChildren(...voci.map((voce) => {
@@ -244,7 +210,6 @@ async function aggiorna() {
     }
     disegnaPillole(ultimaTabella);
     disegnaTabella(ultimaTabella);
-    disegnaBarre(ultimaTabella);
     disegnaGriglia(risposta.voci);
     const quanti = risposta.quanti;
     trova("data-quanti").textContent = quanti === 1

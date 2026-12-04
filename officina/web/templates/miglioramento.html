@@ -306,8 +306,9 @@
     {% if non_rifatte %}
     <section class="carta mg-non-rifatte" id="non-rifatte" aria-labelledby="mg-non-rifatte-titolo">
         <h2 id="mg-non-rifatte-titolo">Restano fatti con la versione vecchia <span class="tenue numeri">{{ non_rifatte|length }}</span></h2>
-        <p class="piccolo attenuato">Il motore del miglioramento è passato a una versione più precisa e il programma rifà da solo i file migliorati con quella vecchia.
-        Questi li ha lasciati com'erano, per il motivo scritto accanto.</p>
+        <p class="piccolo attenuato">Questi li ha lasciati com'erano, per il motivo scritto accanto.{% call spiega("Perché si rifanno") %}
+            <p>Il motore del miglioramento è passato a una versione più precisa e il programma rifà da solo i file migliorati con quella vecchia.</p>
+        {% endcall %}</p>
         <ul class="mg-non-rifatte-elenco minuscolo">
             {% for voce in non_rifatte %}<li>{{ voce }}</li>{% endfor %}
         </ul>

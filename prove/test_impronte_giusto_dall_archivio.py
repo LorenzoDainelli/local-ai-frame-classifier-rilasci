@@ -24,8 +24,6 @@ def rotta_nell_archivio(tmp_path, archivio_pieno, monkeypatch):
     pronta = _prepara(tmp_path, archivio_pieno, monkeypatch, "s/foto.jpg", ROTTA,
                       "immagine", "jpeg", ripara={"luoghi": lambda: []},
                       riparatore={"ogni": 0.05})
-    monkeypatch.setattr(type(archivio_pieno), "di_prova", property(lambda _sé: False),
-                        raising=False)
     pronta.cartella = tmp_path
     yield pronta
     pronta.casa.chiudi()

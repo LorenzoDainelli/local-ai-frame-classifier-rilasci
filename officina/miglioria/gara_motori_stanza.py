@@ -24,6 +24,7 @@ SCHEDA = "scheda.json"
 TENTATIVI_SE_MANCA_MEMORIA = 2
 MEGA = 2 ** 20
 RIQUADRO = "volto.json"
+RILEVATORE = "rilevatore"
 LARGO_DEL_VOLTO = 1.8
 PRIMA_DI_KANDINSKY = (LUCIDFLUX, SETTE, TRE)
 PEZZI_PER_FOTO = 100
@@ -262,8 +263,8 @@ def _le_facce(uno: dict, rilevatore) -> list:
     posto = cartella / FACCE
     if posto.is_file():
         return [tuple(f) for f in leggi_json(posto, [])]
-    facce = [] if rilevatore is None else [
-        tuple(float(v) for v in f.riquadro) for f in rilevatore.guarda(_apri(uno["originale"]))]
+    facce = [tuple(float(v) for v in f.riquadro)
+             for f in rilevatore.guarda(_apri(uno["originale"]))]
     _scrivi_json([list(f) for f in facce], posto)
     return facce
 
@@ -350,11 +351,13 @@ def i_volti(lavoro: dict, al_passo, rilevatore_di=None, volti_di=None) -> None:
     totale = max(1, len(foto) * (2 + len(VOLTI)))
     fatti = 0
     al_passo(fatti, totale)
-    rilevatore = None
     try:
         rilevatore = (rilevatore_di or _il_rilevatore)(opzioni.get("cartella_modelli", ""))
-    except ErroreOfficina:
-        rilevatore = None
+    except ErroreOfficina as errore:
+        for uno in foto:
+            _guasto(Path(uno["cartella"]), RILEVATORE, errore)
+        al_passo(totale, totale)
+        return
     facce = {}
     try:
         for uno in foto:
@@ -363,8 +366,7 @@ def i_volti(lavoro: dict, al_passo, rilevatore_di=None, volti_di=None) -> None:
             fatti += 1
             al_passo(fatti, totale)
     finally:
-        if rilevatore is not None:
-            rilevatore.spegni()
+        rilevatore.spegni()
     for volti in VOLTI:
         motore = None
         try:

@@ -23,7 +23,6 @@ def _dati_della_pagella() -> dict:
     return {"pagella": conto.a_dizionario()}
 
 
-PAGINE_DELLO_STATO = {"A": "stato.html", "B": "stato-b.html", "C": "stato-c.html"}
 
 
 def _la_macchina_in_breve(scheda_video: str | None, capacita: list) -> str:
@@ -53,17 +52,7 @@ def stato(richiesta: Request):
         "scheda_video": scheda_video,
         "macchina_in_breve": _la_macchina_in_breve(scheda_video, salute["capacita"]),
     }
-    quale = insieme["aspetto"]["stato"]
-    if quale == "B":
-        titolo, sotto = stato_a_parole.titolo(numeri.get("Scatti", 0), sistemare)
-        quanti = len(lavori_adesso)
-        dati["lettera"] = {
-            "titolo": titolo, "sotto": sotto,
-            "albero": stato_a_parole.l_albero(pagella["pagella"]),
-            "resto": stato_a_parole.il_resto(numeri.get("Scatti", 0), salute),
-            "quanti_lavori": "una cosa" if quanti == 1 else f"{stato_a_parole.in_lettere(quanti)} cose",
-        }
-    return base.pagine.TemplateResponse(richiesta, PAGINE_DELLO_STATO[quale], dati)
+    return base.pagine.TemplateResponse(richiesta, "stato.html", dati)
 
 
 def _quante_scritte() -> dict:

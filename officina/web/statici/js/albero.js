@@ -443,12 +443,10 @@ function cominciaTrascino(chi, evento) {
     disegna();
     const preso = mv() && $("albero-mondo").querySelector(`.nodo[data-nodo="${chi.id}"]`);
     if (preso) {
-        const v = window.movimenti.versione("prendi");
-        window.movimenti.anima(preso, v === "B"
-            ? [{ opacity: 1 }, { opacity: .45 }]
-            : [{ transform: "none", boxShadow: "0 1px 2px rgba(0,0,0,.06)" },
-               { transform: "translateY(-4px) rotate(-3deg) scale(1.06)", boxShadow: "0 12px 24px rgba(0,0,0,.2)" }],
-            { e: v === "B" ? "uscita" : "viva", d: 200, f: "none" });
+        window.movimenti.anima(preso,
+            [{ transform: "none", boxShadow: "0 1px 2px rgba(0,0,0,.06)" },
+             { transform: "translateY(-4px) rotate(-3deg) scale(1.06)", boxShadow: "0 12px 24px rgba(0,0,0,.2)" }],
+            { e: "viva", d: 200, f: "none" });
     }
     window.addEventListener("mousemove", mentreTrascino);
     window.addEventListener("mouseup", finitoTrascino);

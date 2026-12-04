@@ -1,4 +1,4 @@
-import { acceso, versione, anima, finito, nuovo, bezier, aspetta, f, SPUNTA, MOLLE } from "/statici/js/movimenti.js";
+import { acceso, anima, finito, nuovo, bezier, aspetta, f, SPUNTA, MOLLE } from "/statici/js/movimenti.js";
 
 const R = document.documentElement;
 const CHIAVE_NAV = "mv.nav";
@@ -102,9 +102,6 @@ export function riordina(cont, cambia, chiave = (el) => el.dataset.chiave ?? el.
 
 const NAV = [
     { sel: ".nav-a", asse: "y", dx: -6, dentro: 8 },
-    { sel: ".nav-c", asse: "y", dx: 0, dentro: 14 },
-    { sel: ".nav-b-voci", asse: "x", sotto: 10, dentro: 10, fondo: true },
-    { sel: ".linguette-sezione", asse: "x", sotto: -1.5, dentro: 0 },
 ];
 
 function ricordaLaVoce() {
@@ -181,16 +178,16 @@ function laVoceScivola() {
 
 
 function numeroDi(el) {
-    return el.classList.contains("punto-accento") ? 1 : Number(el.textContent.replace(/\D/g, "")) || 0;
+    return Number(el.textContent.replace(/\D/g, "")) || 0;
 }
 
 function chiamano() {
     const viste = new Set();
-    document.querySelectorAll(".conto.chiama, .nav-c .punto-accento").forEach((el) => {
+    document.querySelectorAll(".conto.chiama").forEach((el) => {
         const a = el.closest("a[href]");
         if (!a) return;
         const dove = a.getAttribute("href");
-        const chiave = `mv.chiama.${el.closest(".nav-c, .nav-a, .nav-b-voci, .linguette-sezione")?.className.split(" ")[0] || "x"}.${dove}`;
+        const chiave = `mv.chiama.${el.closest(".nav-a")?.className.split(" ")[0] || "x"}.${dove}`;
         viste.add(chiave);
         const adesso = numeroDi(el);
         const era = leggi(chiave, localStorage);
@@ -207,8 +204,8 @@ function chiamano() {
             saltello(el, 1.3, 500);
         }
     });
-    document.querySelectorAll(".nav-a a.voce[href], .nav-b-voci a[href], .linguette-sezione a[href], .nav-c > a[href]").forEach((a) => {
-        const gruppo = a.closest(".nav-c, .nav-a, .nav-b-voci, .linguette-sezione")?.className.split(" ")[0] || "x";
+    document.querySelectorAll(".nav-a a.voce[href]").forEach((a) => {
+        const gruppo = a.closest(".nav-a")?.className.split(" ")[0] || "x";
         const chiave = `mv.chiama.${gruppo}.${a.getAttribute("href")}`;
         if (!viste.has(chiave)) scrivi(chiave, "0", localStorage);
     });
@@ -292,13 +289,10 @@ function pilloleDeiFiltri() {
         const dove = via.href;
         const altre = [...via.parentElement.querySelectorAll("a.pillola.piena")].filter((a) => a !== via);
         const larga = via.offsetWidth;
-        const fatto = versione("pillola") === "B"
-            ? anima(via, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(-10px)" }], { d: 240 })
-            : anima(via, [{ opacity: 1, transform: "scale(1)", maxWidth: `${larga}px` },
-                          { opacity: 0, transform: "scale(.5)", maxWidth: "0px", paddingLeft: "0px", paddingRight: "0px", marginRight: "-6px" }], { d: 280 });
+        const fatto = anima(via, [{ opacity: 1, transform: "scale(1)", maxWidth: `${larga}px` },
+                                  { opacity: 0, transform: "scale(.5)", maxWidth: "0px", paddingLeft: "0px", paddingRight: "0px", marginRight: "-6px" }], { d: 280 });
         const prima = altre.map((a) => rett(a));
         finito(fatto).then(() => {
-            if (versione("pillola") === "B") via.style.display = "none";
             altre.forEach((a, i) => {
                 const r = rett(a), q = prima[i];
                 if (Math.abs(q.left - r.left) > .5) anima(a, [{ transform: `translateX(${q.left - r.left}px)` }, { transform: "none" }], { e: "viva" });
@@ -320,12 +314,6 @@ function pilloleDeiFiltri() {
         const appena = dato && Date.now() - dato.quando < 8000 && nome.startsWith(dato.testo.slice(0, 12));
         if (!appena && viste.includes(nome)) return;
         if (!appena && !viste.length) return;
-        if (appena && versione("pillola") === "B") {
-            const b = rett(pillola);
-            anima(pillola, [{ transform: `translate(${f(dato.r.x - b.left)}px,${f(dato.r.y - b.top)}px)`, opacity: .3 },
-                            { transform: "none", opacity: 1 }], { e: "morbida", r: 60 });
-            return;
-        }
         anima(pillola, [{ opacity: 0, transform: "scale(.5)" }, { opacity: 1, transform: "none" }], { e: "elastica", r: 80 });
     });
 }
@@ -343,56 +331,26 @@ export function striscia(mesi) {
 }
 
 
-const TIMBRO_PICCOLO = "font-size:11px;padding:3px 7px;border-width:2px;border-radius:6px";
-
 export async function molteEtichettate(schede, nome) {
     if (!acceso() || !schede.length) return;
-    const v = versione("molte");
     const visibili = schede.filter((s) => { const r = rett(s); return r.bottom > 0 && r.top < innerHeight; }).slice(0, 40);
-    if (v === "C") {
-        const timbri = [];
-        for (const scheda of visibili) {
-            const r = rett(scheda.querySelector(".immagine") || scheda);
-            const t = nuovo(`<span class="mv-timbro" style="${TIMBRO_PICCOLO}"></span>`);
-            t.textContent = nome;
-            Object.assign(t.style, { left: `${r.left + r.width / 2}px`, top: `${r.top + r.height / 2}px` });
-            document.body.append(t);
-            timbri.push(t);
-            anima(t, [{ opacity: 0, transform: "translate(-50%,-50%) scale(1.9) rotate(-16deg)" },
-                      { opacity: 1, transform: "translate(-50%,-50%) scale(1) rotate(-7deg)" }], { d: 240, e: "cubic-bezier(.5,0,.9,.5)" });
-            await aspetta(130);
-        }
-        await aspetta(700);
-        timbri.forEach((t) => t.remove());
-        return;
-    }
-    const passo = v === "B" ? 120 : 110;
+    const passo = 110;
     visibili.forEach((scheda, i) => {
         const zona = scheda.querySelector(".immagine") || scheda;
         const pillola = nuovo('<span class="mv-etichetta-nuova"></span>');
         pillola.textContent = nome;
         zona.append(pillola);
-        if (v === "B") {
-            const segno = nuovo('<span class="mv-spunta-grande"></span>');
-            segno.append(spunta(22));
-            segno.querySelector("path").style.strokeDashoffset = 0;
-            zona.append(segno);
-            anima(segno, [{ transform: "translate(-50%,-50%) scale(0)", opacity: 1 }, { transform: "translate(-50%,-50%) scale(1.1)", opacity: 1, offset: .4 },
-                          { transform: "translate(-50%,-50%) scale(1)", opacity: 0 }], { d: 700, r: i * passo });
-            anima(pillola, [{ opacity: 0 }, { opacity: 1 }], { d: 200, r: i * passo + 300 });
-        } else {
-            anima(scheda, [{ transform: "none" }, { transform: "translateY(-6px)", offset: .4 }, { transform: "none" }], { d: 380, e: "io", r: i * passo, f: "none" });
-            anima(pillola, [{ opacity: 0, transform: "scale(.4)" }, { opacity: 1, transform: "scale(1)" }], { e: "elastica", r: i * passo + 120 });
-        }
+        anima(scheda, [{ transform: "none" }, { transform: "translateY(-6px)", offset: .4 }, { transform: "none" }], { d: 380, e: "io", r: i * passo, f: "none" });
+        anima(pillola, [{ opacity: 0, transform: "scale(.4)" }, { opacity: 1, transform: "scale(1)" }], { e: "elastica", r: i * passo + 120 });
     });
-    await aspetta(visibili.length * passo + (v === "B" ? 800 : 600));
+    await aspetta(visibili.length * passo + 600);
 }
 
 
 function laVoce(dove) {
     return [...document.querySelectorAll(`a[href="${dove}"]`)].find((a) => {
         const r = rett(a);
-        return r.width > 0 && r.height > 0 && a.closest(".nav-a, .nav-b, .nav-c, .linguette-sezione");
+        return r.width > 0 && r.height > 0 && a.closest(".nav-a");
     }) || null;
 }
 
@@ -724,47 +682,15 @@ export async function decisoInRevisione(come) {
     const coppia = document.getElementById("rivedi-due");
     if (!coppia || !acceso() || come === "dopo") return;
     scrivi("mv.rivedi", "1");
-    if (versione("rivedi") !== "A") {
-        await finito(anima(coppia, [{ opacity: 1 }, { opacity: 0 }], { d: 250, f: "forwards" }));
-        return;
-    }
-    const tiene = come === "approva";
-    if (tiene) {
-        const segno = nuovo('<span class="mv-spunta-grande mv-spunta-angolo"></span>');
-        segno.append(spunta(22));
-        segno.querySelector("path").style.strokeDashoffset = 0;
-        coppia.append(segno);
-        anima(segno, [{ transform: "scale(0)" }, { transform: "scale(1)" }], { e: "elastica" });
-        await aspetta(300);
-    }
-    await finito(anima(coppia, [{ transform: "none", opacity: 1, filter: "none" },
-                                { transform: `translateX(${tiene ? 90 : -90}px) rotate(${tiene ? 6 : -6}deg)`, opacity: 0, filter: tiene ? "none" : "grayscale(1)" }],
-                       { d: 420, e: "in", f: "forwards" }));
+    await finito(anima(coppia, [{ opacity: 1 }, { opacity: 0 }], { d: 250, f: "forwards" }));
 }
 
 export async function votoInSfida(voto) {
     const tre = document.getElementById("rivedi-tre");
     if (!tre || !acceso()) return;
-    scrivi("mv.sfida", versione("sfida"));
+    scrivi("mv.sfida", "1");
     const lato = [...tre.querySelectorAll(".rivedi-lato")].find((l) => l.querySelector(".lettera-sfida")?.textContent.trim() === voto);
     const quadro = lato && lato.querySelector(".rivedi-quadro");
-    if (versione("sfida") === "A") {
-        if (quadro) {
-            const r = rett(quadro);
-            const bordo = nuovo(`<svg class="mv-volante" style="left:${r.left - 5}px;top:${r.top - 5}px;width:${r.width + 10}px;height:${r.height + 10}px;overflow:visible"><rect x="1.5" y="1.5" width="${r.width + 7}" height="${r.height + 7}" rx="10" fill="none" stroke="var(--accento)" stroke-width="3" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/></svg>`);
-            document.body.append(bordo);
-            await finito(anima(bordo.firstElementChild, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { d: 380, e: "io", f: "forwards" }));
-            const segno = nuovo('<span class="mv-spunta-grande mv-spunta-angolo"></span>');
-            segno.append(spunta(22));
-            quadro.append(segno);
-            anima(segno, [{ transform: "scale(0)" }, { transform: "scale(1)" }], { e: "elastica" });
-            disegnaSpunta(segno.querySelector("svg"), 80);
-            await aspetta(380);
-            bordo.remove();
-        }
-        await finito(anima(tre, [{ transform: "none", opacity: 1 }, { transform: "translateX(-60px)", opacity: 0 }], { d: 260, e: "in", f: "forwards" }));
-        return;
-    }
     const conto = document.querySelector(".rv-titolo .numeri");
     if (quadro && conto) {
         const r = rett(quadro);
@@ -784,8 +710,7 @@ function sfidaArriva() {
     const come = leggi("mv.sfida");
     togli("mv.sfida");
     if (!tre || !come || !acceso()) return;
-    if (come === "A") anima(tre, [{ transform: "translateX(60px)", opacity: 0 }, { transform: "none", opacity: 1 }], { e: "viva" });
-    else anima(tre, [{ opacity: 0 }, { opacity: 1 }], { d: 220 });
+    anima(tre, [{ opacity: 0 }, { opacity: 1 }], { d: 220 });
 }
 
 function revisioneArriva() {
@@ -802,7 +727,7 @@ function revisioneArriva() {
 
 export function barreDellaQualita(riquadro) {
     if (!riquadro || !acceso()) return;
-    const righe = [...riquadro.querySelectorAll(".qa-pila, .qa-tabella tbody tr")];
+    const righe = [...riquadro.querySelectorAll(".qa-tabella tbody tr")];
     righe.forEach((riga, i) => anima(riga, [{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)" }],
                                      { d: 700, r: 200 + i * 180, e: "io", f: "backwards" }));
 }

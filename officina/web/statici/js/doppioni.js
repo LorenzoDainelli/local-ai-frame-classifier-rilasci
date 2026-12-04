@@ -9,13 +9,11 @@ const dati = leggiDatiIncorporati("dati-doppioni")
 
 const elenco = document.getElementById("elenco-doppioni");
 const scrittaConto = document.getElementById("scritta-conto");
-const apertura = elenco && elenco.dataset.apertura === "B" ? "B" : "A";
 
 const gruppi = dati.gruppi.slice();
 const giaDecisi = (dati.decisi || []).slice();
 const decisi = new Map();
 const scelte = new Map();
-const duelli = new Map();
 let conto = dati.conto;
 let aperto = dati.aperto || "";
 let vista = "da-decidere";
@@ -151,85 +149,6 @@ function apertoA(gruppo) {
     return dentro;
 }
 
-function duello(gruppo) {
-    if (!duelli.has(gruppo.firma)) duelli.set(gruppo.firma, { sinistra: 0, destra: 1 });
-    return duelli.get(gruppo.firma);
-}
-
-function apertoB(gruppo) {
-    const stato = duello(gruppo);
-    const dentro = pezzo("div", "dp-aperto dp-aperto-b");
-
-    const su = pezzo("div", "dp-b-su");
-    su.append(pezzo("span", "piccolo tenue numeri", gruppo.quante > 2
-        ? `Confronto ${stato.destra} di ${gruppo.quante - 1}: chi vince resta per il prossimo`
-        : "Due copie"));
-    dentro.append(su);
-
-    const coppia = pezzo("div", "dp-b-conf");
-    [["sinistra", stato.sinistra], ["destra", stato.destra]].forEach(([lato, posto]) => {
-        const copia = gruppo.copie[posto];
-        const scheda = pezzo("button", "dp-b-lato");
-        scheda.type = "button";
-        scheda.append(figura(copia, true));
-        scheda.append(pezzo("span", "piccolo numeri", sulCopia(copia)));
-        scheda.addEventListener("click", () => scegli(gruppo, lato));
-        coppia.append(scheda);
-    });
-    dentro.append(coppia);
-
-    const giu = pezzo("div", "dp-b-giu");
-    giu.append(tasto("Tieni quella a sinistra", () => scegli(gruppo, "sinistra"), "tasto-comando", "←"));
-    giu.append(tasto("Tieni quella a destra", () => scegli(gruppo, "destra"), "tasto-comando", "→"));
-    giu.append(tasto("Sono diverse", () => diverse(gruppo), "tasto-comando nudo", "D"));
-    giu.append(tasto("Dopo", () => dopo(gruppo), "tasto-comando nudo", "Spazio"));
-    dentro.append(giu);
-    return dentro;
-}
-
-function scegli(gruppo, lato) {
-    const stato = duello(gruppo);
-    const vince = lato === "sinistra" ? stato.sinistra : stato.destra;
-    const prossimo = Math.max(stato.sinistra, stato.destra) + 1;
-    if (prossimo >= gruppo.quante) {
-        duelli.delete(gruppo.firma);
-        tieni(gruppo, gruppo.copie[vince].file_id);
-        return;
-    }
-    const mv = window.movimenti;
-    const lati = [...document.querySelectorAll(".dp-aperto-b .dp-b-lato")];
-    const vincitore = lati[lato === "sinistra" ? 0 : 1];
-    const primaV = vincitore ? vincitore.getBoundingClientRect() : null;
-    const perdente = lati[lato === "sinistra" ? 1 : 0];
-    const via = perdente && mv?.acceso() ? mv.copiaVolante(perdente) : null;
-    duelli.set(gruppo.firma, { sinistra: vince, destra: prossimo });
-    aggiorna(gruppo);
-    if (!mv?.acceso()) return;
-    const nuovi = [...document.querySelectorAll(".dp-aperto-b .dp-b-lato")];
-    if (nuovi[0] && primaV) {
-        mv.daQui(nuovi[0], primaV, { scala: false, e: "viva" });
-        mv.saltello(nuovi[0].querySelector("img"), 1.04, 120);
-    }
-    if (via) mv.finito(mv.anima(via, [{ transform: "none", opacity: 1 }, { transform: "translateX(60px)", opacity: 0 }], { d: 260, e: "in" })).then(() => via.remove());
-    if (nuovi[1]) mv.anima(nuovi[1], [{ transform: "translateX(60px)", opacity: 0 }, { transform: "none", opacity: 1 }], { e: "viva", r: 200 });
-}
-
-function ilProssimo(gruppo) {
-    const dove = gruppi.indexOf(gruppo);
-    const dopoDiLui = gruppi.slice(dove + 1).concat(gruppi.slice(0, dove));
-    return dopoDiLui.find((altro) => !decisi.has(altro.firma)) || null;
-}
-
-function dopo(gruppo) {
-    const prossimo = ilProssimo(gruppo);
-    if (prossimo) apri(prossimo, true);
-    else apri(gruppo, false);
-}
-
-function dettaglio(gruppo) {
-    return apertura === "B" ? apertoB(gruppo) : apertoA(gruppo);
-}
-
 let pieno = null;
 let pienoDi = "";
 
@@ -324,7 +243,6 @@ function chiudiPieno(gruppo) {
 }
 
 function pienoAggiornato() {
-    if (apertura !== "A") return;
     const gruppo = gruppi.find((g) => g.firma === aperto);
     const vale = gruppo && vista === "da-decidere" && !decisi.has(gruppo.firma);
     if (!vale) {
@@ -366,14 +284,6 @@ function scriviIlConto() {
     }
 }
 
-function mettiIlFuoco(gruppo) {
-    if (apertura !== "B" || !elenco) return;
-    const riquadro = elenco.querySelector(`[data-firma="${gruppo.firma}"]`);
-    if (riquadro && riquadro.scrollIntoView) {
-        riquadro.scrollIntoView({ block: "start", behavior: comeSiScorre() });
-    }
-}
-
 function aggiorna(gruppo) {
     if (!elenco || vista !== "da-decidere") {
         disegna();
@@ -389,10 +299,7 @@ function aggiorna(gruppo) {
 
     const nuova = riga(gruppo);
     vecchia.replaceWith(nuova);
-    if (aperto === gruppo.firma && !decisi.has(gruppo.firma)) {
-        nuova.classList.add("aperta");
-        if (apertura === "B") nuova.after(dettaglio(gruppo));
-    }
+    if (aperto === gruppo.firma && !decisi.has(gruppo.firma)) nuova.classList.add("aperta");
     pienoAggiornato();
     scriviIlConto();
 }
@@ -406,7 +313,6 @@ function apri(gruppo, verso) {
         if (altro) aggiorna(altro);
     }
     aggiorna(gruppo);
-    if (vuole) mettiIlFuoco(gruppo);
 }
 
 function disegnaIDecisi() {
@@ -457,10 +363,7 @@ function disegna() {
     gruppi.forEach((gruppo) => {
         const questa = riga(gruppo);
         elenco.append(questa);
-        if (aperto === gruppo.firma && !decisi.has(gruppo.firma)) {
-            questa.classList.add("aperta");
-            if (apertura === "B") elenco.append(dettaglio(gruppo));
-        }
+        if (aperto === gruppo.firma && !decisi.has(gruppo.firma)) questa.classList.add("aperta");
     });
     pienoAggiornato();
 
@@ -482,10 +385,8 @@ function guasto(messaggio) {
 }
 
 function dopoLaScelta(gruppo) {
-    const prossimo = apertura === "B" && aperto === gruppo.firma ? ilProssimo(gruppo) : null;
     aperto = "";
     aggiorna(gruppo);
-    if (prossimo) apri(prossimo, true);
 }
 
 async function tieni(gruppo, fileId) {
@@ -568,21 +469,6 @@ document.addEventListener("keydown", (evento) => {
             apri(gruppo, false);
         }
     }
-});
-
-document.addEventListener("keydown", (evento) => {
-    if (apertura !== "B" || !aperto || vista !== "da-decidere") return;
-    if (evento.ctrlKey || evento.metaKey || evento.altKey) return;
-    if (evento.target.closest && evento.target.closest("input, textarea, select, [contenteditable]")) return;
-    const gruppo = gruppi.find((g) => g.firma === aperto);
-    if (!gruppo || decisi.has(gruppo.firma)) return;
-    const cosa = { ArrowLeft: () => scegli(gruppo, "sinistra"),
-                   ArrowRight: () => scegli(gruppo, "destra"),
-                   d: () => diverse(gruppo), D: () => diverse(gruppo),
-                   " ": () => dopo(gruppo) }[evento.key];
-    if (!cosa) return;
-    evento.preventDefault();
-    cosa();
 });
 
 const rimettiTutto = document.getElementById("rimetti-tutto");

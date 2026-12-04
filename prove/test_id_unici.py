@@ -16,15 +16,6 @@ PAGINE = ["/", "/scatto/1", "/officina", "/importazione", "/elenchi", "/sistemar
           "/senza-data/perche", "/stato?vista=b"]
 
 
-GIRI = {
-    "a": {},
-    "b": {"navigazione": "B", "stato": "B", "lavoro": "B", "impostazioni": "B", "foto": "C",
-          "doppioni": "B",
-          "impronte": "C", "qualita": "C", "misura": "B"},
-    "c": {"navigazione": "C", "stato": "C", "lavoro": "C", "impostazioni": "C"},
-}
-
-
 def _pulisci_l_aspetto():
     from officina.programma import carta
 
@@ -42,13 +33,8 @@ def cliente(archivio_pieno):
     _pulisci_l_aspetto()
 
 
-@pytest.mark.parametrize("giro", GIRI)
 @pytest.mark.parametrize("pagina", PAGINE)
-def test_nessun_id_compare_due_volte_nella_stessa_pagina(cliente, pagina, giro):
-    from officina.programma import aspetto
-
-    for chiave, valore in GIRI[giro].items():
-        aspetto.imposta(chiave, valore)
+def test_nessun_id_compare_due_volte_nella_stessa_pagina(cliente, pagina):
     risposta = cliente.get(pagina)
     senza_modelli = re.sub(r"<template\b.*?</template>", "", risposta.text, flags=re.S)
     contati = Counter(re.findall(r'\sid="([^"{}]+)"', senza_modelli))

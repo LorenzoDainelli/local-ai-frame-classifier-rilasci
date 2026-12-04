@@ -341,7 +341,7 @@ def _rifai_chi_e_con_calma() -> None:
 def rifai_chi_e(archivio) -> bool:
     if comune.lavoro_chi_e.sta_lavorando or comune.lavoro_corpi.sta_lavorando:
         return False
-    if not archivio.di_prova and sosta.per_la_copia.aspetta(sosta.CHI_E):
+    if sosta.per_la_copia.aspetta(sosta.CHI_E):
         return False
     basta = comune.chi_e_basta
     basta.clear()

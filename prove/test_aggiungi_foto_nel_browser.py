@@ -506,7 +506,7 @@ def test_mentre_lavora_i_numeri_si_aggiornano_e_ricarica_quando_puo(apri, lavora
     assert pagina.locator(".ag-arrivo").is_visible()
     assert _testo(pagina, "guasto-importazione") == "Disco pieno"
     finta.risposta = {**API, "fatti": 2000, "ultime": [{"file_id": 3}, {"file_id": 1}]}
-    finta.passo(2500)
+    finta.passo(4000)
     assert _testo(pagina, "numero-fatti") == "2.000"
     assert pagina.evaluate("() => [...document.querySelectorAll('#mosaico img')]"
                            ".map((f) => f.getAttribute('src'))") == [
@@ -515,12 +515,12 @@ def test_mentre_lavora_i_numeri_si_aggiornano_e_ricarica_quando_puo(apri, lavora
     assert pagina.locator("#mosaico img").first.get_attribute("alt") == ""
     finta.risposta = {**finta.risposta,
                       "ultime": [{"file_id": 100 + numero} for numero in range(130)]}
-    finta.passo(2500)
+    finta.passo(4000)
     assert pagina.locator("#mosaico img").count() == 120
     assert pagina.locator("#mosaico img").first.get_attribute("src") == "/miniatura/229"
     pagina.evaluate("() => document.querySelector('dialog.finestra').showModal()")
     finta.risposta = {**finta.risposta, "sta_lavorando": False, "percentuale": 50}
-    finta.passo(2500)
+    finta.passo(4000)
     finta.passo(400)
     pagina.wait_for_timeout(800)
     assert finta.ricariche == 0
@@ -547,10 +547,10 @@ def test_l_arrivo_resta_nascosto_finche_non_arriva_niente(apri, lavora):
     arrivo = pagina.locator(".ag-arrivo")
     figure = pagina.locator("#mosaico img")
     assert not arrivo.is_visible() and figure.count() == 0
-    finta.passo(2500)
+    finta.passo(4000)
     assert not arrivo.is_visible() and figure.count() == 0
     finta.risposta = {**finta.risposta, "ultime": [{"file_id": 1}]}
-    finta.passo(2500)
+    finta.passo(4000)
     assert arrivo.is_visible() and figure.count() == 1
 
 
@@ -559,7 +559,7 @@ def test_quando_finisce_aspetta_il_riepilogo_prima_di_ricaricare(apri, lavora):
     apri("/importazione", prima=finta)
     finta.conta_le_ricariche()
     finta.risposta = {**API, "sta_lavorando": False, "percentuale": 100}
-    finta.passo(2500)
+    finta.passo(4000)
     finta.passo(1000)
     assert finta.ricariche == 0
     finta.passo(700)
@@ -583,8 +583,8 @@ def test_finita_mostra_le_ultime_arrivate_una_volta(apri, cliente, foto):
     assert pagina.locator("#mosaico img").count() == 3
     assert pagina.locator(".ag-arrivo").is_visible()
     finta.risposta = {**finta.risposta, "ultime": [{"file_id": 4}, {"file_id": 3}]}
-    finta.passo(2500)
-    finta.passo(2500)
+    finta.passo(4000)
+    finta.passo(4000)
     assert pagina.locator("#mosaico img").count() == 3
     assert (finta.chiamate, finta.ricariche) == (3, 0)
     assert pagina.locator("#guasto-importazione").count() == 0
@@ -600,12 +600,12 @@ def test_pronta_ricarica_se_l_importazione_parte_altrove(apri, archivio, tmp_pat
     pagina.evaluate("() => Object.defineProperty(document, 'hidden', "
                     "{ value: true, configurable: true })")
     finta.risposta = {**finta.risposta, "sta_lavorando": True}
-    finta.passo(2500)
-    finta.passo(2500)
+    finta.passo(4000)
+    finta.passo(4000)
     assert (finta.chiamate, finta.ricariche) == (1, 0)
     pagina.evaluate("() => Object.defineProperty(document, 'hidden', "
                     "{ value: false, configurable: true })")
-    finta.passo(2500)
+    finta.passo(4000)
     finta.passo(300)
     assert finta.ricariche == 0
     finta.passo(100)
@@ -627,11 +627,11 @@ def test_la_raccolta_mostra_come_va(apri, archivio, tmp_path):
     assert riga.text_content() == "Copio 3 di 10"
     assert "forte" not in riga.get_attribute("class")
     finta.risposta = {**finta.risposta, "guasto": "Il disco è pieno."}
-    finta.passo(2000)
+    finta.passo(4000)
     assert riga.text_content() == "Il disco è pieno."
     assert "forte" in riga.get_attribute("class")
     finta.risposta = {"finito": True, "righe": [], "numeri": {}, "guasto": ""}
-    finta.passo(2000)
+    finta.passo(4000)
     assert zona.evaluate("(z) => z.hidden")
 
 

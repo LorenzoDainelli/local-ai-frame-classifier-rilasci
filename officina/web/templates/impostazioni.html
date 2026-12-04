@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% from "_spiega.html" import spiega %}
-{% from "_aspetto.html" import sezione as sezione_aspetto, segmenti %}
+{% from "_aspetto.html" import sezione as sezione_aspetto %}
 {% from "_icone.html" import icona %}
 {% block titolo %}Impostazioni — Local AI Frame Classifier{% endblock %}
 
 {% block corpo %}
 <div class="corpo">
 <main class="zona-principale">
-<div class="pagina impostazioni con-indice imp-{{ aspetto.impostazioni|lower }}" id="pagina-impostazioni">
+<div class="pagina impostazioni con-indice imp-a" id="pagina-impostazioni">
 
     <div class="due-colonne">
 
@@ -38,9 +38,7 @@
             l'archivio</b>, quindi su tutti e due i PC.</p>
         {% endcall %}</h1>
         <p class="sottotitolo">
-            {% if aspetto.impostazioni == 'A' %}Un gruppo alla volta: a sinistra scegli quale. Ogni modifica è salvata subito.
-            {% elif aspetto.impostazioni == 'B' %}Scrivi cosa cerchi e restano solo le voci che c'entrano. Ogni modifica è salvata subito.
-            {% else %}In cima le sei cose di tutti i giorni, sotto gli altri gruppi chiusi. Ogni modifica è salvata subito.{% endif %}
+            Un gruppo alla volta: a sinistra scegli quale. Ogni modifica è salvata subito.
         </p>
 
         <p class="sd">
@@ -62,32 +60,11 @@
             posto. Le foto non si sono mosse.</div>
         {% endif %}
 
-        {% if aspetto.impostazioni in ('A', 'B') %}
         <label class="imp-cerca">{{ icona('cerca', 17) }}
             <input type="text" id="imp-cerca" autocomplete="off" spellcheck="false"
-                   placeholder="{{ 'Cerca in tutte le impostazioni: «copia», «schermo», «volti»…' if aspetto.impostazioni == 'A' else 'Cerca un\'impostazione: «buio», «copia», «password»…' }}"
+                   placeholder="Cerca in tutte le impostazioni: «copia», «schermo», «volti»…"
                    aria-label="Cerca un'impostazione"></label>
         <p class="piccolo tenue" id="imp-niente" hidden>Niente per «<span></span>». Prova con un'altra parola.</p>
-        {% elif aspetto.impostazioni == 'C' %}
-        <div class="imp-sei" aria-label="Le sei di tutti i giorni">
-            <div class="carta imp-una"><span class="etichetta">Tema</span>
-                {{ segmenti('tema', aspetto.tema, [('scuro', 'Scuro'), ('chiaro', 'Chiaro'), ('sistema', 'Come Windows')]) }}</div>
-            <div class="carta imp-una"><span class="etichetta">Accento</span>
-                {{ segmenti('accento', aspetto.accento, [('arancio', 'Arancio'), ('bianco', 'Bianco')]) }}</div>
-            <a class="carta imp-una" href="#c3" data-apri-gruppo><span class="etichetta">Grandezza delle foto</span>
-                <b>{{ {110: 'piccole', 150: 'medie', 220: 'grandi'}.get(impostazioni.griglia_altezza_riga, impostazioni.griglia_altezza_riga) }}</b>
-                <span class="minuscolo tenue">nella galleria, su questo computer</span></a>
-            <a class="carta imp-una" href="#c1" data-apri-gruppo><span class="etichetta">Scheda video</span>
-                <b class="numeri">{{ impostazioni.intensita_scheda }}%</b>
-                <span class="minuscolo tenue">quanta ne usa al massimo mentre elabora</span></a>
-            <a class="carta imp-una" href="#c6" data-apri-gruppo><span class="etichetta">Password</span>
-                <b>{{ 'accesa' if forziere_acceso else 'spenta' }}</b>
-                <span class="minuscolo tenue">{{ "l'archivio è nel forziere cifrato" if forziere_acceso else "l'archivio non è nel forziere" }}</span></a>
-            <div class="carta imp-una"><span class="etichetta">Copia dell'archivio</span>
-                <b class="imp-quando">{{ copie[0].quando if copie else 'nessuna, ancora' }}</b>
-                <form method="post" action="/impostazioni/copia"><button class="tasto-comando piccolo" type="submit">Falla adesso</button></form></div>
-        </div>
-        {% endif %}
 
         <section id="programma" data-solo-nel-programma hidden>
             <h2>Il programma</h2>
@@ -152,7 +129,7 @@
             </div>
         </section>
 
-        {{ sezione_aspetto(aspetto, aspetto_vero, voci_aspetto, versioni_pronte, sto_provando, versione_tenuta) }}
+        {{ sezione_aspetto(aspetto) }}
 
         <section id="c1">
             <h2>Questo computer</h2>
@@ -374,7 +351,9 @@
                 <div class="riga" data-al-banco-prove>
                     <div class="lato">
                         <div class="nome">Gare e prove dei modelli</div>
-                        <p class="ds">Le gare dei video per «Togli», dei 120 FPS, della pelle e dei motori, la prova di velocità, la sfida alla cieca e il laboratorio di misura: stanno tutte nel Banco prove. Qui restano solo le scelte.</p>
+                        <p class="ds">Le gare e le prove stanno tutte nel Banco prove: qui restano solo le scelte.{% call spiega("Cosa c'è nel Banco prove") %}
+                            <p>Le gare dei video per «Togli», dei 120 FPS, della pelle e dei motori, la prova di velocità, la sfida alla cieca e il laboratorio di misura.</p>
+                        {% endcall %}</p>
                     </div>
                     <div class="in-fila">
                         <a class="tasto-comando" href="/banco-prove">Apri il Banco prove</a>

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from markupsafe import Markup, escape
 
 from officina.archivio.database import ora_a_parole
 from officina.web import vista
@@ -136,51 +135,3 @@ def semaforo(problemi: list) -> dict:
                 "testo": (problemi[0]["titolo"] + "." if len(problemi) == 1
                           else f"{in_lettere(len(problemi)).capitalize()} cose piccole da sistemare.")}
     return {"colore": "verde", "parola": "Tutto bene", "testo": "Non c'è niente da sistemare."}
-
-
-def titolo(scatti: int, problemi: list) -> tuple[str, str]:
-    if not scatti:
-        return "L'archivio è ancora vuoto.", "Aggiungi le prime foto e ti racconto come va."
-    if not problemi:
-        return "Il tuo archivio sta bene.", "Non c'è niente da sistemare."
-    if len(problemi) == 1:
-        return "Il tuo archivio sta bene.", "Una cosa sola va sistemata."
-    return "Il tuo archivio sta bene.", f"{in_lettere(len(problemi)).capitalize()} cose vanno sistemate."
-
-
-def l_albero(pagella: dict) -> Markup:
-    if pagella.get("motivo_vuota"):
-        return Markup(escape(pagella["motivo_vuota"]))
-    righe = pagella["righe"]
-    if not righe:
-        return Markup("Nell'albero non ci sono ancora nodi da misurare: nascono mentre etichetti.")
-    salute = len(pagella["corsie"]["salute"])
-    crescita = len(pagella["corsie"]["crescita"])
-    nutrire = len(pagella["corsie"]["nutrire"])
-    frase = Markup("L'albero ci prende bene su <b>{} {} su {}</b>.").format(
-        vista.numero_a_parole(salute), "nodo" if salute == 1 else "nodi",
-        vista.numero_a_parole(len(righe)))
-    pezzi = []
-    if crescita:
-        pezzi.append(f"{in_lettere(crescita)} {'sta' if crescita == 1 else 'stanno'} crescendo")
-    if nutrire:
-        pezzi.append(f"{in_lettere(nutrire)} {'ha' if nutrire == 1 else 'hanno'} fame")
-    if not pezzi:
-        return frase + Markup(" Tutti in salute: etichettarne altri non servirebbe.")
-    detto = ", ".join(pezzi)
-    detto = detto[0].upper() + detto[1:]
-    if pagella["coda"]:
-        return frase + Markup(" ") + escape(detto) + Markup(": se hai dieci minuti, ecco da dove partirei.")
-    return frase + Markup(" ") + escape(detto) + Markup(".")
-
-
-def il_resto(scatti: int, salute: dict) -> Markup:
-    pezzi = [Markup("<b>{} scatti</b>").format(vista.numero_a_parole(scatti))]
-    persi = _numero(salute["numeri"], "File non trovati sul disco")
-    pezzi.append(Markup("nessun file perso") if not persi
-                 else Markup("{} file non trovati").format(vista.numero_a_parole(persi)))
-    if salute["copie"]:
-        pezzi.append(Markup("l'ultima copia è del {}").format(salute["copie"][0]["quando"]))
-    in_casa = sum(1 for modello in salute["modelli"] if modello["in_casa"])
-    pezzi.append(Markup("{} modelli su {} in casa").format(in_casa, len(salute["modelli"])))
-    return Markup("Il resto in una riga: ") + Markup(", ").join(pezzi[:-1]) + Markup(" e ") + pezzi[-1] + Markup(".")

@@ -98,11 +98,10 @@ def cerca_i_doppioni(archivio, come: str = GUARDA) -> bool:
         raise ValueError(come)
     if comune.lavoro_doppioni.sta_lavorando:
         return False
-    if not archivio.di_prova:
-        if come == CONTA and sosta.per_la_copia.aspetta_la_copia(sosta.DOPPIONI):
-            return False
-        if sosta.per_la_copia.aspetta(sosta.DOPPIONI, come=come):
-            return False
+    if come == CONTA and sosta.per_la_copia.aspetta_la_copia(sosta.DOPPIONI):
+        return False
+    if sosta.per_la_copia.aspetta(sosta.DOPPIONI, come=come):
+        return False
     comune.doppioni_come = come
     if come == CONTA:
         return _conta(archivio)
@@ -143,8 +142,6 @@ def _cerca_qui(archivio) -> None:
 
 
 def doppioni_dopo_l_importazione() -> None:
-    if accesso.in_prova():
-        return
     try:
         cerca_i_doppioni(accesso.aperto())
     except Exception as guasto:

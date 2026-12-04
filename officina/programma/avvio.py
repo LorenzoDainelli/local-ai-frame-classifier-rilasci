@@ -1215,8 +1215,7 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
             aperto = accesso.aperto()
         except ErroreOfficina:
             return
-        if not aperto.di_prova:
-            chiusura.segna_la_fase(aperto.dove, fase)
+        chiusura.segna_la_fase(aperto.dove, fase)
 
     def spegni_entro(self, avanza=None, secondi: float = ATTESA_DELLO_SPEGNIMENTO) -> bool:
         lavoro = threading.Thread(target=self.spegni, args=(avanza,),

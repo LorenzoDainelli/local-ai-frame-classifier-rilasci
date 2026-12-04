@@ -292,3 +292,56 @@ def test_un_volto_piccolo_si_rimette_senza_scalini(finto, monkeypatch):
     dentro = dopo[cy - 10:cy + 10, cx - 10:cx + 10]
     assert abs(dentro.mean() - 127.5) < 3
     assert dentro.std() < 3
+
+
+class _ReteCheVuoleIl32:
+
+    def __init__(self, volto_in):
+        self.volto_in = volto_in
+        self.viste = []
+
+    def get_inputs(self):
+        from types import SimpleNamespace
+
+        return [SimpleNamespace(name="ingresso")]
+
+    def run(self, _uscite, ingressi):
+        import numpy as np
+
+        _, _, alta, larga = ingressi["ingresso"].shape
+        self.viste.append((alta, larga))
+        if alta % 32 or larga % 32:
+            raise RuntimeError("le misure non tornano fra i piani della rete")
+        sicurezze, distanze, punti = [], [], []
+        for gradino in (8, 16, 32):
+            quante = (alta // gradino) * (larga // gradino) * 2
+            s = np.zeros((quante, 1), np.float32)
+            d = np.zeros((quante, 4), np.float32)
+            p = np.zeros((quante, 10), np.float32)
+            if gradino == 16:
+                cx, cy = self.volto_in
+                riga = ((cy // 16) * (larga // 16) + cx // 16) * 2
+                s[riga] = 0.95
+                d[riga] = 3.0
+            sicurezze.append(s)
+            distanze.append(d)
+            punti.append(p)
+        return sicurezze + distanze + punti
+
+
+@pytest.mark.parametrize("larghezza, altezza", [(2160, 3840), (1957, 4239), (2494, 3326)])
+def test_il_volto_si_trova_anche_con_misure_non_tonde(finto, monkeypatch, larghezza, altezza):
+    pytest.importorskip("cv2")
+    import numpy as np
+
+    motore = _pronto(finto, monkeypatch)
+    rete = _ReteCheVuoleIl32((320, 480))
+    monkeypatch.setattr(motore, "_cercatore", lambda: rete)
+    volti = motore.trova(np.zeros((altezza, larghezza, 3), np.uint8))
+    assert all(a % 32 == 0 and b % 32 == 0 for a, b in rete.viste)
+    assert len(volti) == 1
+    scala = min(1.0, codeformer.LATO_PER_CERCARE / max(altezza, larghezza))
+    x, y, w, _ = volti[0].riquadro
+    assert x * larghezza * scala == pytest.approx(320 - 48, abs=1)
+    assert y * altezza * scala == pytest.approx(480 - 48, abs=1)
+    assert w * larghezza * scala == pytest.approx(96, abs=1)

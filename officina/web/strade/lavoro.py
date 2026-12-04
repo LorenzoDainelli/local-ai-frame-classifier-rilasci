@@ -1,18 +1,16 @@
 from __future__ import annotations
 
-import shutil
-from datetime import datetime
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse
 
 from officina.archivio import accesso
-from officina.archivio.database import tutti, uno
+from officina.archivio.database import uno
 from officina.modello import scatti
 from officina.volti import rilevatore as volti_rilevatore
 from officina.corpi import rilevatore as corpi_rilevatore
 from officina.modello.scatti import Filtro
-from officina.web import coda_ritocco, vista
+from officina.web import coda_ritocco
 
 from officina.web.strade import base, comune, intelligenza
 from officina.web.strade.etichetta import scatto_dove_eri
@@ -29,8 +27,6 @@ def casa_del_lavoro(richiesta: Request):
     from officina.ritocco import coda as ritocco_coda
 
     insieme = base.comune(richiesta, "lavoro")
-    if insieme["aspetto"]["lavoro"] != "A":
-        return RedirectResponse("/officina", status_code=303)
     archivio = accesso.aperto()
     conti_barra = _conti_della_barra_aperta(archivio)
     with archivio.lettura() as connessione:
@@ -179,37 +175,3 @@ def _conti_della_barra_aperta(archivio) -> dict:
         return base.conti_della_barra(connessione)
 
 
-def _saluto(ora: int) -> str:
-    if 5 <= ora < 13:
-        return "Buongiorno"
-    if 13 <= ora < 18:
-        return "Buon pomeriggio"
-    return "Buonasera"
-
-
-@strada.get("/casa", response_class=HTMLResponse)
-def casa_della_fotina(richiesta: Request):
-    archivio = accesso.aperto()
-    with archivio.lettura() as connessione:
-        prossimi = scatti.pagina(
-            connessione, Filtro(senza_etichetta=True, senza_evidenziati=True), 0, 5)
-        recenti = tutti(
-            connessione,
-            "SELECT s.id, (SELECT f.id FROM file_media f WHERE f.scatto_id = s.id "
-            "AND f.ruolo = 'principale' LIMIT 1) AS file_id FROM scatti s "
-            "WHERE s.fuori_archivio = 0 ORDER BY s.id DESC LIMIT 10")
-    copie_fatte = archivio.copie_esistenti()
-    try:
-        libero = shutil.disk_usage(archivio.dove.radice).free
-    except OSError:
-        libero = None
-    pochi_gb = libero is not None and libero < 5 * 1024 ** 3
-    return base.pagine.TemplateResponse(richiesta, "casa.html", {
-        **base.comune(richiesta, "casa"),
-        "saluto": _saluto(datetime.now().hour),
-        "prossimi": [s for s in prossimi if s.get("file_id")],
-        "recenti": [dict(r) for r in recenti if r["file_id"]],
-        "ultima_copia": copie_fatte[0] if copie_fatte else None,
-        "libero": vista.peso_a_parole(libero) if libero is not None else "",
-        "va_bene": bool(copie_fatte) and not pochi_gb,
-    })

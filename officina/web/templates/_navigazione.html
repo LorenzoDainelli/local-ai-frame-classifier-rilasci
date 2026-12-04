@@ -20,7 +20,7 @@
 </div>
 {%- endmacro %}
 {% macro bande() -%}
-{% set e_finto = archivio_nome == 'finto' and not sto_provando %}
+{% set e_finto = archivio_nome == 'finto' %}
 {% if (not forziere_acceso and qui not in ('', 'casa')) or e_finto %}
 <div class="bande">
     {% if not forziere_acceso and qui not in ('', 'casa') %}
@@ -30,11 +30,6 @@
     <span class="archivio-finto" title="Stai lavorando sull'archivio finto">{{ icona('foto', 14) }}<span>archivio finto</span></span>
     {% endif %}
 </div>
-{% endif %}
-{%- endmacro %}
-{% macro novita_punto() -%}
-{% if novita_da_leggere %}
-<a class="tasto tondo novita-punto" href="/novita" data-apri-novita title="Novità: {{ novita_da_leggere }} da leggere">{{ icona('scintilla', 18) }}<span class="punto-accento"></span></a>
 {% endif %}
 {%- endmacro %}
 {% macro novita_carta() -%}
@@ -47,53 +42,6 @@
 {% endif %}
 {%- endmacro %}
 
-{% set nav = aspetto.navigazione %}
-{% if nav == 'B' %}
-<header class="nav-b">
-    <a class="marchio" href="/casa">{{ fotina_sbuca() }}<b>Frame Classifier</b></a>
-    <nav class="nav-b-voci" aria-label="Le parti del programma">
-        <a href="/casa" class="{{ 'qui' if qui == 'casa' }}">{{ icona('casa', 16) }} Casa</a>
-        {% for sez in barra if sez.chiave not in ('impostazioni', 'collegamenti') %}
-        <a href="{{ sez.dove }}" class="{{ 'qui' if sez.qui }}">{{ icona(sez.icona, 16) }} {{ sez.nome }}
-            {% set chiama = sez.stanze|selectattr('chiama')|list %}
-            {% if chiama %}<span class="conto chiama numeri">{{ chiama|sum(attribute='conto')|numero }}</span>{% endif %}
-        </a>
-        {% endfor %}
-    </nav>
-    <div class="nav-b-destra">
-        <span class="pillola in-corso-pillola" id="in-corso-pillola" hidden><span class="gira-poco"></span><span data-quanti></span></span>
-        {{ bande() }}
-        {{ novita_punto() }}
-        {{ cerca('stretto') }}
-        {% for sez in barra if sez.chiave in ('collegamenti', 'impostazioni') %}
-        <a class="tasto nudo tondo {{ 'qui' if sez.qui }}" href="{{ sez.dove }}" title="{{ sez.nome }}">{{ icona(sez.icona) }}</a>
-        {% endfor %}
-    </div>
-</header>
-{% for sez in barra if sez.qui and sez.stanze %}
-<nav class="linguette-sezione" aria-label="{{ sez.nome }}">
-    {% for s in sez.stanze %}
-    <a href="{{ s.dove }}" class="{{ 'qui' if s.qui }}" {% if s.dove == '/albero' %}data-apri-albero{% endif %}>{{ s.nome }}
-        {% if s.conto and s.chiama %}<span class="conto chiama numeri">{{ s.conto|numero }}</span>{% endif %}</a>
-    {% endfor %}
-</nav>
-{% endfor %}
-{% elif nav == 'C' %}
-<nav class="nav-c" aria-label="Le parti del programma">
-    <a class="marchio" href="/" title="Frame Classifier">{{ fotina_sbuca() }}</a>
-    {% for sez in barra if sez.chiave != 'impostazioni' %}
-    <a href="{{ sez.dove }}" class="{{ 'qui' if sez.qui }}">{{ icona(sez.icona, 21) }}<span>{{ sez.nome }}</span>
-        {% if sez.chiama %}<i class="punto-accento"></i>{% endif %}</a>
-    {% endfor %}
-    <span class="nav-c-giu"></span>
-    {{ novita_punto() }}
-    {{ bande() }}
-    <a href="#" class="nav-c-corso" id="in-corso-anello" hidden><span class="anello" style="--p:0"></span><span>In corso</span></a>
-    {% for sez in barra if sez.chiave == 'impostazioni' %}
-    <a href="{{ sez.dove }}" class="{{ 'qui' if sez.qui }}">{{ icona(sez.icona, 21) }}<span>Imposta</span></a>
-    {% endfor %}
-</nav>
-{% else %}
 <aside class="nav-a" aria-label="Le parti del programma">
     <a class="marchio" href="/">{{ fotina_sbuca() }}<b>Frame Classifier</b></a>
     {{ cerca() }}
@@ -112,4 +60,3 @@
         {{ novita_carta() }}
     </div>
 </aside>
-{% endif %}

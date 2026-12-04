@@ -64,14 +64,10 @@ def test_tabella_e_filtri_contano_giusto():
     assert qualita.tabella(voci, "video")["totale"] == 1
 
 
-def test_la_pagina_ha_le_due_versioni_e_l_api_risponde(cliente, archivio_pieno):
-    from officina.programma import aspetto
-
+def test_la_pagina_ha_la_tabella_e_l_api_risponde(cliente, archivio_pieno):
     pagina = cliente.get("/miglioramento").text
     assert 'class="carta qa qa-a"' in pagina and "data-tabella" in pagina
-    aspetto.imposta("qualita", "C")
-    pagina = cliente.get("/miglioramento").text
-    assert 'class="carta qa qa-c"' in pagina and "data-barre" in pagina
+    assert "data-barre" not in pagina
 
     dati = cliente.get("/api/miglioramento/qualita").json()
     assert dati["tabella"]["totale"] == sum(r["totale"] for r in dati["tabella"]["righe"])

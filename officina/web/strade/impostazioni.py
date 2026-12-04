@@ -81,8 +81,6 @@ def impostazioni(richiesta: Request):
                          "ORDER BY percorso")
     return base.pagine.TemplateResponse(richiesta, "impostazioni.html", {
         **base.comune(richiesta, "impostazioni"),
-        "voci_aspetto": aspetto.VOCI,
-        "versioni_pronte": aspetto.PRONTE,
         "scorciatoie": SCORCIATOIE,
         "quante_miniature": spazio_usato.get("quante", 0),
         "peso_miniature": spazio_usato.get("miniature", "le sto contando"),
@@ -101,7 +99,6 @@ def impostazioni(richiesta: Request):
         "quante_cartelle": len(cartelle),
         "copie": copie_esistenti(),
         "copia_esterna": copia_esterna.com_e(),
-        "versione_tenuta": _versione_tenuta(richiesta.query_params.get("tenuta")),
         "nodi_rimessi": _nodi_rimessi(richiesta.query_params.get("rimesso")),
         "motore_120_gara": centoventi.dalla_gara(archivio),
         "nomi_120": fluido.NOMI,
@@ -113,12 +110,6 @@ def _versione_del_programma() -> str:
     from officina.programma import aggiornamenti
 
     return f"{aggiornamenti.versione_attuale()} · {aggiornamenti.canale_attuale()}"
-
-
-def _versione_tenuta(chiesta: str | None) -> str | None:
-    nomi = {versione[0] for voce in aspetto.VOCI.values()
-            for versione in voce["versioni"].values()}
-    return chiesta if chiesta in nomi else None
 
 
 def _nodi_rimessi(chiesto: str | None) -> int | None:
@@ -140,8 +131,7 @@ def dopo_la_chiusura_visto(richiesta: Request):
     from officina.archivio import chiusura
 
     archivio = accesso.aperto()
-    if not archivio.di_prova:
-        chiusura.visto(archivio.dove)
+    chiusura.visto(archivio.dove)
     return RedirectResponse(base.dove_torna(richiesta, "/"), status_code=303)
 
 

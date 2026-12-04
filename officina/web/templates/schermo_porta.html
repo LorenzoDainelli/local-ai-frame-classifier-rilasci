@@ -60,7 +60,6 @@
     const titolo = zona.querySelector("[data-titolo]");
     const fermo = document.body.classList.contains("senza-movimento")
         || matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const versione = document.documentElement.getAttribute("data-mv-codice") || "A";
     const cambiaIlCodice = (codice) => {
         const vecchie = [...cifre.children];
         const adesso = vecchie.map((pezzo) => pezzo.textContent).join("");
@@ -75,20 +74,6 @@
         }
         vecchie.forEach((pezzo, i) => {
             const nuova = codice[i];
-            if (versione === "C") {
-                const alto = pezzo.getBoundingClientRect().height;
-                const rullo = document.createElement("span");
-                rullo.className = "sp-rullo";
-                rullo.innerHTML = "<span></span><span></span>";
-                rullo.children[0].textContent = pezzo.textContent;
-                rullo.children[1].textContent = nuova;
-                [...rullo.children].forEach((riga) => { riga.style.height = `${alto}px`; });
-                pezzo.replaceChildren(rullo);
-                rullo.animate([{ transform: "none" }, { transform: `translateY(${-alto}px)` }],
-                              { duration: 520, delay: i * 60, easing: "cubic-bezier(.2,.9,.3,1.15)", fill: "both" })
-                    .finished.then(() => { pezzo.textContent = nuova; }).catch(() => {});
-                return;
-            }
             pezzo.animate([{ transform: "perspective(200px) rotateX(0)" }, { transform: "perspective(200px) rotateX(-90deg)" }],
                           { duration: 160, delay: i * 80, easing: "cubic-bezier(.55,0,1,.45)", fill: "both" })
                 .finished.then(() => {

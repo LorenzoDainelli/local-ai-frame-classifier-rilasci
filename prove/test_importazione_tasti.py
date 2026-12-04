@@ -6,7 +6,6 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from officina.archivio import accesso
 from officina.archivio.database import uno
 from officina.importazione import motore as il_motore
 from officina.importazione import scansione
@@ -383,13 +382,6 @@ def test_mentre_corre_gia_non_riparte_due_volte(cliente, foto, archivio, monkeyp
     pagina = cliente.get("/importazione").text
     assert 'data-sta-lavorando="si"' in pagina and 'data-momento="lavora"' in pagina
     assert 'action="/importazione/prepara"' not in pagina
-
-
-def test_nella_prova_non_riparte(cliente, foto, archivio, monkeypatch):
-    _a_meta(foto)
-    monkeypatch.setattr(accesso, "in_prova", lambda: True)
-    assert importazione.riprendi_l_importazione_in_sottofondo(archivio) is False
-    assert _ultima(archivio)[0] == "interrotta"
 
 
 def test_senza_importazioni_non_c_e_niente_da_riprendere(cliente, archivio):

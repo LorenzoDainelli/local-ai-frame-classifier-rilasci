@@ -51,8 +51,6 @@ def _segna(connessione, riga, mancano: int | None) -> bool:
 
 
 def un_giro(archivio, secondi: float = 5.0, freno=None) -> int:
-    if archivio.di_prova:
-        return 0
     chiave = str(archivio.dove.radice)
     with archivio.lettura() as connessione:
         righe = da_guardare(connessione, dopo=_fin_qui.get(chiave, 0))

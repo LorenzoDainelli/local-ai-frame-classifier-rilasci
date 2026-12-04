@@ -13,7 +13,7 @@ from officina.errori import ArchivioChiuso, ErroreOfficina
 from officina.programma import archivio_sicuro, avvio, carta
 from officina.sicuro.custode import COPIA
 from officina.sicuro.sottofondo import SPAZIO_FINITO
-from officina.web import blocco, coda_ritocco, in_disparte, in_prova, sosta
+from officina.web import blocco, coda_ritocco, in_disparte, sosta
 from officina.web import miglioramento as miglioramento_web
 from officina.web.sosta import GARA, IA, MIGLIORAMENTO, NOMI, ORDINE, RITOCCO, Sosta
 from officina.web.strade import comune, generale, intelligenza
@@ -845,14 +845,6 @@ def test_l_intelligenza_parte_se_non_c_e_la_copia(per_la_copia, monkeypatch, a_p
                               "fermata": False, "dove_guasto": ""}
 
 
-def test_nella_prova_l_intelligenza_non_aspetta(per_la_copia, monkeypatch):
-    finto = LavoroFinto()
-    monkeypatch.setattr(comune, "lavoro_ia", finto)
-    per_la_copia.giro(True)
-    assert intelligenza.parti_la_fila(_archivio(di_prova=True), ["volti"]) is True
-    assert finto.partiti == ["intelligenza"] and per_la_copia.sosta.in_attesa() == []
-
-
 def test_il_miglioramento_aspetta_la_copia_ma_prima_dice_se_manca_seedvr2(
         per_la_copia, monkeypatch):
     from officina.miglioria import preparazione
@@ -874,10 +866,6 @@ def test_il_miglioramento_aspetta_la_copia_ma_prima_dice_se_manca_seedvr2(
     per_la_copia.giro(False)
     strade_miglioramento.avvia_il_miglioramento(archivio)
     assert partiti == [1]
-    per_la_copia.giro(True)
-    archivio.di_prova = True
-    strade_miglioramento.avvia_il_miglioramento(archivio)
-    assert partiti == [1, 1] and per_la_copia.sosta.in_attesa() == []
 
 
 def test_fermare_il_miglioramento_ferma_anche_quello_a_parte(monkeypatch):
@@ -950,22 +938,6 @@ def test_la_coda_riparte_solo_se_era_accesa_e_ha_da_fare(
     assert fatto["ripartita"] is False and ritoccatore.partenze == 2
 
 
-def test_la_coda_nella_prova_non_aspetta(archivio_pieno, per_la_copia, ritoccatore,
-                                         monkeypatch):
-    from officina.ritocco import coda
-
-    monkeypatch.setattr(archivio_pieno, "di_prova", True, raising=False)
-    monkeypatch.setattr(coda, "conteggi", lambda connessione: {coda.IN_CODA: 1})
-    per_la_copia.giro(True)
-    assert coda_ritocco.avvia(archivio_pieno) is True
-    assert coda_ritocco.riparti_se_accesa(archivio_pieno) is True
-    assert per_la_copia.sosta.in_attesa() == []
-    assert ritoccatore.partenze == 2
-    per_la_copia.sosta.aspetta(RITOCCO)
-    coda_ritocco.ferma_dall_utente(archivio_pieno, aspetta=0.0)
-    assert per_la_copia.sosta.in_attesa() == [RITOCCO]
-
-
 def test_la_gara_aspetta_la_copia(per_la_copia, monkeypatch):
     partite, fermate = [], []
     gara = SimpleNamespace(parti=lambda: partite.append(1) or True,
@@ -976,14 +948,12 @@ def test_la_gara_aspetta_la_copia(per_la_copia, monkeypatch):
     assert partite == [] and per_la_copia.sosta.in_attesa() == [GARA]
     coda_ritocco.ferma_la_gara_dall_utente(_archivio(), aspetta=0.5)
     assert fermate == [0.5] and per_la_copia.sosta.in_attesa() == []
-    assert coda_ritocco.parti_la_gara(_archivio(di_prova=True)) is True
-    assert partite == [1]
     per_la_copia.giro(False)
-    assert coda_ritocco.parti_la_gara(_archivio()) is True and partite == [1, 1]
+    assert coda_ritocco.parti_la_gara(_archivio()) is True and partite == [1]
     per_la_copia.giro(True)
     per_la_copia.sosta.aspetta(GARA)
-    coda_ritocco.ferma_la_gara_dall_utente(_archivio(di_prova=True))
-    assert fermate == [0.5, 2.0] and per_la_copia.sosta.in_attesa() == [GARA]
+    coda_ritocco.ferma_la_gara_dall_utente(_archivio())
+    assert fermate == [0.5, 2.0] and per_la_copia.sosta.in_attesa() == []
 
 
 def test_le_strade_del_ritocco_dicono_se_si_aspetta_la_copia(per_la_copia, monkeypatch):
@@ -1065,10 +1035,6 @@ def test_sei_qui_segna_che_stai_usando_il_programma(cliente, monkeypatch):
         assert visti == [archivio_sicuro.USATO_DA_POCO] == [30.0]
     finally:
         blocco.guardia.dimentica_tutti()
-
-
-def test_sei_qui_si_puo_dire_anche_nella_prova():
-    assert in_prova.perche_no("POST", "/api/sei-qui") is None
 
 
 def test_la_guardia_conta_solo_gli_ultimi_secondi(monkeypatch):

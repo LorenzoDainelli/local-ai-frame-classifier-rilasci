@@ -76,14 +76,6 @@
 .qa-tabella thead th { font-size: var(--testo-minore); color: var(--tenue); font-weight: 500; }
 
 .qa-calda .qa-cella:not(.accesa) { color: var(--male); font-weight: 600; }
-
-.qa-legenda span { display: inline-flex; gap: 6px; align-items: center; }
-.qa-barre { display: grid; gap: var(--s2); }
-
-.qa-fila > .numeri { text-align: right; font-size: var(--testo-minore); }
-
-.qa-pezzo.spento { opacity: 0.35; }
-.qa-pezzo:hover, .qa-pezzo:focus-visible { opacity: 1; filter: brightness(1.12); }
 .qa-filtri { display: grid; gap: var(--s2); }
 
 .qa-griglia { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--s2); }
@@ -94,7 +86,7 @@
 .qa-scheda .qa-fonte { left: 6px; top: 6px; }
 .qa-scheda .qa-video { right: 6px; top: 6px; }
 .qa-scheda .qa-voto { left: 6px; bottom: 6px; }
-.qa-cella:focus-visible, .qa-pezzo:focus-visible, .qa-scheda:focus-visible { outline: 2px solid var(--accento); outline-offset: 2px; }
+.qa-cella:focus-visible, .qa-scheda:focus-visible { outline: 2px solid var(--accento); outline-offset: 2px; }
 
 .mg-carta p, .mg-sfida p { margin: 0; }
 .mg-sfida > .tasto-comando { justify-self: start; }

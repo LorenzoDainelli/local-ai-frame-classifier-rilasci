@@ -20,7 +20,7 @@ from officina.doppioni import decisioni as doppioni_decisioni
 from officina.modello import etichette, scatti, segnalazioni
 from officina.web import giro, sfoglia
 from officina.modello.scatti import Filtro
-from officina.web import in_prova, statici_timbrati, vista
+from officina.web import statici_timbrati, vista
 from officina import istruzioni
 from officina.programma import aggiornamenti, aspetto, novita
 
@@ -81,11 +81,9 @@ def comune(richiesta: Request, qui: str = "") -> dict:
     with archivio.lettura() as connessione:
         conti_barra = conti_della_barra(connessione)
     quanti_scatti = conti_barra["totale"]
-    prova = in_prova.adesso() if archivio.di_prova else None
-    vere = aspetto.leggi()
-    scelte = {**vere, **prova.scelte} if prova else vere
+    scelte = aspetto.leggi()
     da_leggere = novita.da_leggere()
-    apri_le_novita = bool(da_leggere) and not prova and not _novita_aperte.is_set()
+    apri_le_novita = bool(da_leggere) and not _novita_aperte.is_set()
     if apri_le_novita:
         _novita_aperte.set()
     return {
@@ -93,15 +91,13 @@ def comune(richiesta: Request, qui: str = "") -> dict:
         "qui": qui,
         "laboratorio": laboratorio_visibile(),
         "aspetto": scelte,
-        "aspetto_vero": vere,
-        "sto_provando": prova,
         "attributi_aspetto": aspetto.attributi_html(scelte),
         "novita_da_leggere": len(da_leggere),
         "novita_voci": novita.per_la_pagina(da_leggere),
         "novita_apri": apri_le_novita,
         "impostazioni": archivio.tutte_le_impostazioni(),
         "archivio_nome": archivio.dove.nome,
-        "dopo_la_chiusura": None if archivio.di_prova else chiusura.da_dire(archivio.dove),
+        "dopo_la_chiusura": chiusura.da_dire(archivio.dove),
         "totale_scatti": quanti_scatti,
         "barra": barra_di_navigazione(qui, quanti_scatti, conti_barra),
         "voce_attiva": _DOVE_STA.get(qui, ""),
@@ -270,7 +266,7 @@ def torna_a(dove_torno: str, altrimenti: str) -> str:
 
 def dove_torna(richiesta: Request, altrimenti: str) -> str:
     da = urlsplit(richiesta.headers.get("referer", ""))
-    if not da.path or da.path.startswith("/prova/"):
+    if not da.path:
         return altrimenti
     return percorso_interno(da.path + (f"?{da.query}" if da.query else ""), altrimenti)
 

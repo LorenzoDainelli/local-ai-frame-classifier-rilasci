@@ -12,7 +12,6 @@ import pytest
 def test_le_pagine_non_aspettano_chi_scrive(archivio_pieno, pagina):
     from officina.web import server
 
-    assert not archivio_pieno.di_prova
     cliente = TestClient(server.app, client=("127.0.0.1", 51000))
     cliente.get("/?persona=1")
     preso, lascia = threading.Event(), threading.Event()

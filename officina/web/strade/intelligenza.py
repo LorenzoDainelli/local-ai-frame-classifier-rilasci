@@ -40,7 +40,7 @@ def leggi_le_scritte_in(archivio) -> bool:
             "Stato, nella carta «I modelli».")
     if comune.lavoro_parole.sta_lavorando:
         return False
-    if not archivio.di_prova and sosta.per_la_copia.aspetta(sosta.SCRITTE):
+    if sosta.per_la_copia.aspetta(sosta.SCRITTE):
         return False
     if not in_disparte.A_PARTE:
         _parti_le_scritte(archivio)
@@ -921,7 +921,7 @@ def parti_la_fila(archivio, scelti) -> bool:
     voluti = [chiave for chiave in IA_IN_FILA if chiave in (scelti or [])]
     if not voluti or comune.lavoro_ia.sta_lavorando:
         return False
-    if not archivio.di_prova and sosta.per_la_copia.aspetta(sosta.IA, scelti=voluti):
+    if sosta.per_la_copia.aspetta(sosta.IA, scelti=voluti):
         return False
     if impronte_da_sole():
         misura.ferma_le_impronte(aspetta=0)

@@ -116,11 +116,11 @@ class CodeFormer:
             quadro, (max(1, int(larghezza * scala)), max(1, int(altezza * scala))),
             interpolation=cv2.INTER_AREA)
         cercatore = self._cercatore()
-        ingresso = insight._preparata_per_scrfd(
-            np.ascontiguousarray(piccolo[:, :, ::-1]), np)
+        tela = insight.in_tela_intera(np.ascontiguousarray(piccolo[:, :, ::-1]), np)
+        ingresso = insight._preparata_per_scrfd(tela, np)
         uscite = cercatore.run(None, {cercatore.get_inputs()[0].name: ingresso})
         proposte = [p for p in insight.leggi_le_uscite(
-                        uscite, piccolo.shape[1], piccolo.shape[0], np)
+                        uscite, tela.shape[1], tela.shape[0], np)
                     if p[2] >= SICUREZZA_MINIMA]
         volti = []
         for riquadro, punti, _sicurezza in insight._togli_i_doppioni(

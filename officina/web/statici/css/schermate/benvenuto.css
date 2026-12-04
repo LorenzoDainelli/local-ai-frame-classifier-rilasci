@@ -83,26 +83,12 @@
 .im .bollino.corso::before { background: var(--accento); box-shadow: 0 0 0 3px var(--alone); }
 
 .im-saltati p { margin: 6px 0 0; }
-.im-saltati summary, .im-numeri summary { width: max-content; cursor: pointer; font-size: var(--testo-minore); color: var(--tenue); }
-.im-saltati summary:hover, .im-numeri summary:hover { color: var(--ink); }
+.im-saltati summary { width: max-content; cursor: pointer; font-size: var(--testo-minore); color: var(--tenue); }
+.im-saltati summary:hover { color: var(--ink); }
 
 .im-guasto p { margin: 0; }
-
-.im-racconto { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s4); align-items: center; }
-.im-racconto-testo { display: grid; gap: 4px; }
-.im-racconto .prosa { margin: 0; max-width: none; font-size: 17px; line-height: 1.55; color: var(--ink); }
-.im-racconto .prosa b { font-weight: 600; }
-.im-pct { display: grid; justify-items: end; gap: 4px; }
-.im-pct b { font: 400 44px/1 var(--serif); letter-spacing: -0.015em; color: var(--ink); }
-.im .im-sottile { height: 4px; }
-.im-pillole { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.im-pillole .etichetta { margin-right: 4px; }
-.im-pillole .icona { color: var(--bene); }
-.im-numeri[open] summary { margin-bottom: var(--s2); }
 @media (max-width: 760px) {
     .im-riga { grid-template-columns: minmax(0, 1fr) auto; }
     .im-riga .barretta, .im-num, .im-dettaglio { grid-column: 1 / -1; }
     .im-num { justify-items: start; }
-    .im-racconto { grid-template-columns: auto minmax(0, 1fr); }
-    .im-pct { grid-column: 1 / -1; justify-items: start; }
 }

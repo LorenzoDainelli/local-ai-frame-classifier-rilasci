@@ -79,14 +79,6 @@ def test_fermato_da_te_non_riparte_da_solo(mondo):
     assert mondo.giro.un_giro() is None and mondo.partiti == []
 
 
-def test_archivio_di_prova_o_chiuso_non_parte(mondo):
-    mondo.archivio.di_prova = True
-    assert mondo.giro.un_giro() is None
-    chiuso = rifacimento.Rifacimento(archivio=lambda: (_ for _ in ()).throw(RuntimeError()),
-                                     occupata=lambda: False, parti=lambda *_: True)
-    assert chiuso.un_giro() is None
-
-
 def test_la_scheda_e_occupata_durante_la_prima_copia(monkeypatch):
     from officina.web import sosta
 

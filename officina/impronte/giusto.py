@@ -408,8 +408,6 @@ def _nell_archivio(archivio, scatto_id: int, guasto: dict, esito: dict, file: Pa
 
 
 def salva(archivio) -> dict:
-    if archivio.di_prova:
-        raise SostituzioneFerma("Durante una prova i file veri non si toccano.")
     fatti, fermi = [], []
     for scatto_id, scheda in sorted(caricati(archivio).items()):
         if scheda.get("esito") != GIUSTO:

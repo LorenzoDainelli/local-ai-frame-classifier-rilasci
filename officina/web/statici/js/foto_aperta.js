@@ -60,8 +60,7 @@
         if (sfoglia && !fermo() && laLastra()) {
             const lastra = laLastra();
             const radice = document.documentElement;
-            const versione = radice.getAttribute("data-mv-sfoglia") || "A";
-            const classi = [`mv-sfoglia-${versione}`, sfoglia.verso > 0 ? "mv-sfoglia-avanti" : "mv-sfoglia-indietro"];
+            const classi = ["mv-sfoglia-A", sfoglia.verso > 0 ? "mv-sfoglia-avanti" : "mv-sfoglia-indietro"];
             radice.classList.add(...classi);
             lastra.style.viewTransitionName = "foto-sfoglia";
             evento.viewTransition.finished.finally(() => {

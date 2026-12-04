@@ -14,11 +14,10 @@ def _pulisci_l_aspetto():
 
 @pytest.fixture
 def cliente(archivio_pieno):
-    from officina.web import in_prova, server
+    from officina.web import server
 
     _pulisci_l_aspetto()
     yield TestClient(server.app, client=("127.0.0.1", 51000))
-    in_prova.finisci()
     _pulisci_l_aspetto()
 
 
@@ -27,9 +26,7 @@ def _uno_scatto(archivio) -> int:
         "SELECT id FROM scatti ORDER BY id LIMIT 1").fetchone()[0]
 
 
-def test_la_foto_aperta_ha_le_sue_due_versioni(cliente, archivio_pieno):
-    from officina.programma import aspetto
-
+def test_la_foto_aperta_mostra_solo_la_foto(cliente, archivio_pieno):
     scatto = _uno_scatto(archivio_pieno)
     pagina = cliente.get(f"/scatto/{scatto}").text
     assert 'class="pagina pagina-foto foto-a"' in pagina
@@ -37,12 +34,6 @@ def test_la_foto_aperta_ha_le_sue_due_versioni(cliente, archivio_pieno):
 
     assert 'id="ft-info" hidden' in pagina, "aperta si vede solo la foto"
     assert "data-apri-info" in pagina and "data-apri-nota" in pagina
-
-    aspetto.imposta("foto", "C")
-    pagina = cliente.get(f"/scatto/{scatto}").text
-    assert 'class="pagina pagina-foto foto-c"' in pagina
-    assert 'id="ft-info" hidden' in pagina
-    assert 'class="ft-nota" data-nota-da-sola' in pagina
 
 
 def test_la_nota_si_salva_anche_senza_cambiare_pagina(cliente, archivio_pieno):
@@ -77,17 +68,13 @@ def test_il_miglioramento_ha_la_fila_e_le_quattro_corsie(cliente):
     assert "Avvia</button>" in pagina
 
 
-def test_i_doppioni_sanno_come_si_apre_un_gruppo(cliente, archivio_pieno):
+def test_i_doppioni_hanno_anche_i_gia_decisi(cliente, archivio_pieno):
     from officina.doppioni import decisioni
-    from officina.programma import aspetto
 
     decisioni.conta_e_scrivi(archivio_pieno)
     pagina = cliente.get("/doppioni").text
-    assert 'data-apertura="A"' in pagina
+    assert 'id="elenco-doppioni" class="dp-elenco"' in pagina
     assert 'data-vista="decisi"' in pagina
-
-    aspetto.imposta("doppioni", "B")
-    assert 'data-apertura="B"' in cliente.get("/doppioni").text
 
 
 def test_i_gruppi_decisi_si_rileggono(archivio_pieno):
@@ -172,35 +159,13 @@ def test_i_tasti_premuti_da_telefono_e_computer_tornano_li(cliente, tmp_path):
     assert risposta.headers["location"] == "/fuori?dove=computer"
 
 
-def test_le_versioni_nuove_si_provano(cliente):
-    from officina.programma import aspetto
-    from officina.web import in_prova
-
-    for chiave in ("foto", "doppioni"):
-        ultima = list(aspetto.VOCI[chiave]["versioni"])[-1]
-        risposta = cliente.post("/prova/comincia", data={
-            "chiave": chiave, "valore": ultima, "con": "copia"}, follow_redirects=False)
-        assert risposta.status_code == 303, chiave
-        assert risposta.headers["location"] == aspetto.VOCI[chiave]["dove"]
-        assert cliente.get(risposta.headers["location"]).status_code == 200, chiave
-        assert in_prova.adesso().scelte[chiave] == ultima
-    assert aspetto.leggi()["foto"] == "A", "provare non cambia la scelta vera"
-
-
-def test_le_impronte_hanno_le_loro_due_versioni(cliente):
-    from officina.programma import aspetto
-
+def test_le_impronte_hanno_una_riga_per_modello(cliente):
     pagina = cliente.get("/benvenuto/lavoro").text
     assert 'class="riquadro im im-a"' in pagina
     assert 'data-riga="disegnato"' in pagina
     assert 'name="descrittore"' not in pagina
     assert "data-calcola" in pagina and "data-ferma" in pagina
-
-    aspetto.imposta("impronte", "C")
-    pagina = cliente.get("/benvenuto/lavoro").text
-    assert 'class="riquadro im im-c"' in pagina
-    assert "data-racconto" in pagina
-    assert 'data-pillola="disegnato"' in pagina
+    assert "data-racconto" not in pagina and "data-pillola=" not in pagina
 
 
 def test_la_guida_usa_lo_stesso_riquadro_delle_impronte(cliente):

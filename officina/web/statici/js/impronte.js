@@ -10,11 +10,6 @@ function segui(riquadro) {
     const fermando = $("[data-fermando]");
     const saltati = $("[data-saltati]");
     const guasto = $("[data-guasto]");
-    const racconto = $("[data-racconto]");
-    const dove = $("[data-dove]");
-    const pct = $("[data-pct]");
-    const pctDi = $("[data-pct-di]");
-    const barraGrande = $("[data-barra-grande]");
 
     const PAROLE = {
         fatte: ["bene", "fatte"],
@@ -23,8 +18,6 @@ function segui(riquadro) {
         apre: ["corso", "sta aprendo"],
         ferma: ["attenzione", "si ferma"],
     };
-    const ORDINALI = ["il primo", "il secondo", "il terzo", "il quarto", "il quinto"];
-    const QUANTI = ["", "uno", "due", "tre", "quattro", "cinque"];
     const QUANTI_NOMI = 12;
     const CALMO = 2000;
     const IN_ATTESA = 500;
@@ -32,9 +25,6 @@ function segui(riquadro) {
     let stavaLavorando = riquadro.dataset.lavora === "1";
     let ritmo = CALMO;
     const impronteAllInizio = new Map();
-
-    const titoloCorto = (titolo) => (titolo || "").split(" (")[0];
-    const virgola = (numero) => String(Math.round(numero * 10) / 10).replace(".", ",");
 
     function righe(nome) {
         return riquadro.querySelectorAll(`[data-riga="${nome}"]`);
@@ -50,14 +40,6 @@ function segui(riquadro) {
             }
             riga.classList.toggle("ora", ["calcola", "apre", "ferma"].includes(quale));
         });
-        const pillola = riquadro.querySelector(`[data-pillola="${nome}"]`);
-        if (pillola) {
-            pillola.classList.toggle("accesa", ["calcola", "apre", "ferma"].includes(quale));
-            const spunta = pillola.querySelector("[data-pillola-spunta]");
-            if (spunta) spunta.hidden = quale !== "fatte";
-            const stato = pillola.querySelector("[data-pillola-stato]");
-            if (stato && quale !== "calcola") stato.textContent = parola;
-        }
     }
 
     function mettiNumeri(nome, fatto, totale, impronte) {
@@ -72,9 +54,6 @@ function segui(riquadro) {
             const quante = riga.querySelector("[data-impronte]");
             if (quante && impronte !== null) quante.textContent = numeroAParole(impronte);
         });
-        const pillola = riquadro.querySelector(`[data-pillola="${nome}"] [data-pillola-stato]`);
-        if (pillola) pillola.textContent = virgola(percento) + "%";
-        return percento;
     }
 
     function dettaglio(nome, testo) {
@@ -87,25 +66,6 @@ function segui(riquadro) {
         riquadro.querySelectorAll("[data-dettaglio]").forEach((zona) => {
             if (zona.closest("[data-riga]").dataset.riga !== nome) zona.hidden = true;
         });
-    }
-
-    function frase(stato, titolo, fatto, totale) {
-        if (stato.sta_fermando) {
-            const perche = stato.perche_ci_mette || "mi sto fermando";
-            return perche.charAt(0).toUpperCase() + perche.slice(1) + ".";
-        }
-        if (stato.sta_aprendo) {
-            return `Sto aprendo <b>${titolo}</b>. La prima volta ci mette qualche minuto, poi comincio a guardare le foto.`;
-        }
-        const quanti = stato.quanti_modelli || 1;
-        const quale = quanti > 1
-            ? `, ${ORDINALI[stato.passo - 1] || "uno"} di ${QUANTI[quanti] || quanti} modelli` : "";
-        const manca = stato.adesso_quanto_manca || "";
-        let coda = ".";
-        if (manca.startsWith("circa") || manca === "un istante") coda = `: mi servono ancora ${manca}.`;
-        else if (manca === "sto ancora misurando") coda = ". Sto ancora misurando quanto ci vuole.";
-        return `Sto guardando le tue foto con <b>${titolo}</b>${quale}. Ne ho fatte `
-            + `<b class="numeri">${numeroAParole(fatto)}</b> su <b class="numeri">${numeroAParole(totale)}</b>${coda}`;
     }
 
     function mostraSaltati(stato) {
@@ -173,9 +133,8 @@ function segui(riquadro) {
                 + (stato.adesso_impronte || 0) - impronteAllInizio.get(nome);
         }
         mettiStato(nome, stato.sta_fermando ? "ferma" : (stato.sta_aprendo ? "apre" : "calcola"));
-        const percento = mettiNumeri(nome, fatto, totale, impronte);
+        mettiNumeri(nome, fatto, totale, impronte);
 
-        const titolo = titoloCorto(stato.titolo);
         const pezzi = [];
         if (stato.sta_fermando) {
             pezzi.push(stato.perche_ci_mette || "mi sto fermando");
@@ -189,16 +148,6 @@ function segui(riquadro) {
         }
         dettaglio(nome, pezzi.join(" · "));
 
-        if (racconto) {
-            racconto.innerHTML = frase(stato, titolo, fatto, totale);
-            if (dove) {
-                dove.textContent = stato.sta_fermando || stato.sta_aprendo ? "" : (stato.dove_gira || "");
-                dove.hidden = !dove.textContent;
-            }
-            if (pct) pct.textContent = virgola(percento);
-            if (pctDi) pctDi.textContent = "di " + titolo;
-            if (barraGrande) barraGrande.style.width = percento + "%";
-        }
         mostraSaltati(stato);
     }
 
