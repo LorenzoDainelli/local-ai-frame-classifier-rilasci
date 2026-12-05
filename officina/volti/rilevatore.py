@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from officina import istruzioni
@@ -67,6 +67,50 @@ def si_puo_usare(cartella_modelli: Path) -> bool:
 
 
 LATO_MASSIMO = 1280
+
+GIRATE = (90, 180, 270)
+
+
+def girato(riquadro, gradi: int) -> tuple[float, float, float, float]:
+    x, y, larga, alta = riquadro
+    if gradi == 90:
+        nuovo = (y, 1.0 - x - larga, alta, larga)
+    elif gradi == 180:
+        nuovo = (1.0 - x - larga, 1.0 - y - alta, larga, alta)
+    else:
+        nuovo = (1.0 - y - alta, x, alta, larga)
+    return (max(0.0, nuovo[0]), max(0.0, nuovo[1]), nuovo[2], nuovo[3])
+
+
+def gira(immagine, gradi: int):
+    from PIL import Image
+
+    return immagine.transpose({90: Image.Transpose.ROTATE_90,
+                               180: Image.Transpose.ROTATE_180,
+                               270: Image.Transpose.ROTATE_270}[gradi])
+
+
+def guarda_anche_girata(rilevatore, immagine) -> list:
+    facce = rilevatore.guarda(immagine)
+    if facce:
+        return facce
+    migliori, punti = [], (0, 0.0)
+    diario = getattr(rilevatore, "scartate", None)
+    if diario is not None:
+        rilevatore.scartate = None
+    try:
+        for gradi in GIRATE:
+            queste = rilevatore.guarda(gira(immagine, gradi))
+            ora = (len(queste), sum(faccia.sicurezza for faccia in queste))
+            if ora > punti:
+                ritorno = (360 - gradi) % 360
+                migliori = [replace(faccia, riquadro=girato(faccia.riquadro, ritorno))
+                            for faccia in queste]
+                punti = ora
+    finally:
+        if diario is not None:
+            rilevatore.scartate = diario
+    return migliori
 
 
 @dataclass

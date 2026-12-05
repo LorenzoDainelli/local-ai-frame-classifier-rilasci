@@ -655,16 +655,22 @@ function fotinaDiPassaggio() {
         const scena = window.FotinaScena.monta(el, "B", { fermaA: 4.6 });
         const ancora = () => {
             if (!el.isConnected) return;
+            if (document.hidden) {
+                document.addEventListener("visibilitychange", ancora, { once: true });
+                return;
+            }
             scena.gioca(0, scena.def.durata, () => setTimeout(ancora, 14000));
         };
         ancora();
     };
-    document.querySelectorAll(".fotina-passa").forEach(monta);
-    new MutationObserver((cambi) => cambi.forEach((c) => c.addedNodes.forEach((n) => {
-        if (n.nodeType !== 1) return;
-        if (n.matches(".fotina-passa")) monta(n);
-        n.querySelectorAll?.(".fotina-passa").forEach(monta);
-    }))).observe(document.body, { childList: true, subtree: true });
+    const nuove = () => document.querySelectorAll(".fotina-passa:not([data-mv-montata])").forEach(monta);
+    nuove();
+    let inAttesa = false;
+    new MutationObserver((cambi) => {
+        if (inAttesa || !cambi.some((c) => c.addedNodes.length)) return;
+        inAttesa = true;
+        queueMicrotask(() => { inAttesa = false; nuove(); });
+    }).observe(document.body, { childList: true, subtree: true });
 }
 
 

@@ -230,13 +230,15 @@ def test_dopo_la_lettura_il_file_non_resta_aperto(tmp_path):
     assert not percorso.exists()
 
 
-def test_le_immagini_enormi_si_decodificano_una_alla_volta(tmp_path, monkeypatch):
+@pytest.mark.parametrize("posti", [1, 2])
+def test_le_immagini_enormi_si_decodificano_a_turno(tmp_path, monkeypatch, posti):
     percorsi = []
-    for numero in range(4):
+    for numero in range(5):
         percorso = tmp_path / f"grande_{numero}.png"
         Image.new("RGB", (60, 60), (numero, 0, 0)).save(percorso)
         percorsi.append(percorso)
     monkeypatch.setattr(lettura, "PIXEL_GRANDI", 100)
+    monkeypatch.setattr(lettura, "GRANDI_A_TURNO", threading.Semaphore(posti))
     dentro = []
     massimo = []
     lucchetto = threading.Lock()
@@ -259,4 +261,4 @@ def test_le_immagini_enormi_si_decodificano_una_alla_volta(tmp_path, monkeypatch
         filo.start()
     for filo in fili:
         filo.join()
-    assert max(massimo) == 1
+    assert max(massimo) <= posti

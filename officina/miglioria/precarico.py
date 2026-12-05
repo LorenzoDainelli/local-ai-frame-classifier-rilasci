@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from concurrent.futures import ThreadPoolExecutor
 
 ALLINEA = 256
@@ -177,7 +178,20 @@ class Precarico:
         if self._fondo is not None:
             self._fondo.shutdown(wait=True)
             self._fondo = None
-        self._appoggio = None
+        if self._appoggio is not None:
+            self._appoggio = None
+            _rendi_la_ram_bloccata()
+
+
+def _rendi_la_ram_bloccata() -> None:
+    torch = sys.modules.get("torch")
+    svuota = getattr(getattr(torch, "_C", None), "_host_emptyCache", None)
+    if svuota is None:
+        return
+    try:
+        svuota()
+    except RuntimeError:
+        return
 
 
 __all__ = ["ALLINEA", "Precarico"]

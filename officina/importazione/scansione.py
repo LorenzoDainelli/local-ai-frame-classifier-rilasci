@@ -62,37 +62,47 @@ def _sta_dentro(percorso: Path, radice: Path) -> bool:
 def _tutti_i_file(cartella: Path, trovati: Trovati) -> list[tuple[Path, os.stat_result]]:
     radice = Path(os.path.realpath(cartella))
     fuori = []
-    for dove, sottocartelle, nomi in os.walk(cartella, followlinks=False):
-        sottocartelle[:] = [
-            nome for nome in sottocartelle
-            if nome.casefold() not in CARTELLE_DA_SALTARE
-        ]
-        veri = []
-        for nome in sottocartelle:
-            try:
-                stato = os.lstat(os.path.join(dove, nome))
-            except OSError:
-                continue
-            if e_un_rimando(stato):
-                trovati.collegamenti += 1
-                continue
-            veri.append(nome)
-        sottocartelle[:] = veri
-        if not _sta_dentro(Path(dove), radice):
-            sottocartelle[:] = []
+    da_guardare = [os.fspath(cartella)]
+    while da_guardare:
+        dove = da_guardare.pop()
+        try:
+            with os.scandir(dove) as elenco:
+                voci = list(elenco)
+        except OSError:
             continue
-        for nome in nomi:
-            if nome.casefold() in CARTELLE_DA_SALTARE:
-                continue
-            percorso = Path(dove) / nome
+        cartelle, nomi = [], []
+        for voce in voci:
             try:
-                stato = os.lstat(percorso)
+                e_cartella = voce.is_dir()
+            except OSError:
+                e_cartella = False
+            (cartelle if e_cartella else nomi).append(voce)
+        dentro = []
+        for voce in cartelle:
+            if voce.name.casefold() in CARTELLE_DA_SALTARE:
+                continue
+            try:
+                stato = voce.stat(follow_symlinks=False)
             except OSError:
                 continue
             if e_un_rimando(stato):
                 trovati.collegamenti += 1
                 continue
-            fuori.append((percorso, stato))
+            dentro.append(voce.path)
+        if not _sta_dentro(Path(dove), radice):
+            continue
+        for voce in nomi:
+            if voce.name.casefold() in CARTELLE_DA_SALTARE:
+                continue
+            try:
+                stato = voce.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            if e_un_rimando(stato):
+                trovati.collegamenti += 1
+                continue
+            fuori.append((Path(voce.path), stato))
+        da_guardare.extend(reversed(dentro))
     return fuori
 
 

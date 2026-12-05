@@ -15,6 +15,7 @@ from officina.immagini import lettura
 from officina.modello import file_media, segnalazioni
 from officina.sicuro import dall_archivio
 from officina.volti import rilevatore as rilevatore_mod
+from officina.volti import specchio
 
 LATO_DI_LAVORO = 1280
 
@@ -99,7 +100,7 @@ class Passata:
                     principale, trovati = None, []
                     for principale, (numero, quadro) in pezzi:
                         trovati.extend((numero, faccia)
-                                       for faccia in self.rilevatore.guarda(quadro))
+                                       for faccia in self._guarda(principale, quadro))
                     self._salva(scatto_id, principale, trovati)
                     self.avanzamento.fatti += 1
                     for pesante in memoria.riuscito():
@@ -135,8 +136,13 @@ class Passata:
         principale, quadri = self._leggi(scatto_id)
         trovati: list[tuple[int, object]] = []
         for numero, quadro in quadri:
-            trovati.extend((numero, faccia) for faccia in self.rilevatore.guarda(quadro))
+            trovati.extend((numero, faccia) for faccia in self._guarda(principale, quadro))
         self._salva(scatto_id, principale, trovati)
+
+    def _guarda(self, principale, quadro) -> list:
+        if principale["genere"] == "immagine":
+            return rilevatore_mod.guarda_anche_girata(self.rilevatore, quadro)
+        return self.rilevatore.guarda(quadro)
 
     def _leggi(self, scatto_id: int):
         with self.archivio.lettura() as connessione:
@@ -192,8 +198,29 @@ class Passata:
                 connessione.execute(
                     "DELETE FROM volti WHERE scatto_id = ? AND modello = ? "
                     "AND versione = ? AND deciso_da = 'sistema'", chi)
-            for numero, faccia in trovati:
-                connessione.execute(
+            gia = [specchio.Volto(r["fotogramma"], r["area"], r["nitidezza"],
+                                  r["impronta"], r["id"]) for r in tutti(
+                connessione, "SELECT id, fotogramma, area, nitidezza, impronta FROM volti "
+                "WHERE scatto_id = ? AND modello = ? AND versione = ? ORDER BY id", *chi)]
+            impronte = [vettori.a_byte(faccia.impronta) if faccia.impronta else None
+                        for _numero, faccia in trovati]
+            volti = gia + [specchio.Volto(numero, faccia.area, faccia.nitidezza, impronta)
+                           for (numero, faccia), impronta in zip(trovati, impronte,
+                                                                 strict=True)]
+            di_chi = specchio.di_chi_e_riflesso(volti)
+            ordine = sorted(range(len(trovati)), key=lambda i: di_chi[len(gia) + i] is not None)
+            riflessi = 0
+            for i in ordine:
+                numero, faccia = trovati[i]
+                padrone = di_chi[len(gia) + i]
+                if padrone is not None:
+                    specchio.salva_riflesso(
+                        connessione, volti[padrone].id, scatto_id, principale["id"], numero,
+                        faccia.riquadro, faccia.area, faccia.nitidezza, faccia.sicurezza,
+                        impronte[i], self._modello(), self._versione(), adesso())
+                    riflessi += 1
+                    continue
+                volti[len(gia) + i].id = connessione.execute(
                     """
                     INSERT INTO volti (scatto_id, file_id, fotogramma, riquadro,
                                        area, nitidezza, sicurezza, impronta,
@@ -202,10 +229,9 @@ class Passata:
                     """,
                     (scatto_id, principale["id"], numero,
                      json.dumps(list(faccia.riquadro)), faccia.area,
-                     faccia.nitidezza, faccia.sicurezza,
-                     vettori.a_byte(faccia.impronta) if faccia.impronta else None,
+                     faccia.nitidezza, faccia.sicurezza, impronte[i],
                      self._modello(), self._versione(), adesso()),
-                )
+                ).lastrowid
             connessione.execute(
                 "INSERT OR REPLACE INTO volti_guardati "
                 "(scatto_id, modello, versione, quanti, guardato_il) VALUES (?,?,?,?,?)",
@@ -217,7 +243,7 @@ class Passata:
             corpi_mod.ricollega(connessione, scatto_id)
             if trovati:
                 self.avanzamento.scatti_con_volti += 1
-            self.avanzamento.volti += len(trovati)
+            self.avanzamento.volti += len(trovati) - riflessi
 
     def _rimanda(self, codice: str) -> None:
         self.avanzamento.saltati += 1

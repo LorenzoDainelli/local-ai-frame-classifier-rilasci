@@ -37,7 +37,7 @@ MINIATURA = re.compile(r"/miniatura/\d+|/(?:volto|corpo)/\d+(?:\?lato=\d+)?"
                        r"|/immagine/\d+(?:\?lato=\d+(?:&luce=1)?)?", re.ASCII)
 NON_CAMBIANO_NIENTE = frozenset({"/api/sei-qui"})
 MINIATURE_AL_MASSIMO = 64 * 1024 * 1024
-MINIATURE_AL_MASSIMO_GRANDE = 512 * 1024 * 1024
+MINIATURE_AL_MASSIMO_GRANDE = 2 * 1024 * 1024 * 1024
 PARTE_DELLA_RAM = 16
 MINIATURA_AL_MASSIMO = 16 * 1024 * 1024
 MINIATURA_DURA = 600.0

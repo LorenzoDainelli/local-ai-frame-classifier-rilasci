@@ -22,9 +22,15 @@ LATO_FACCIA = 112
 
 LATO_DEL_QUADRATO = 640
 LATI_DEL_QUADRATO = (640, 1280)
+LATO_PER_I_VOLTI_GRANDI = 320
 SICUREZZA_SOLO_GRANDE = 0.80
 SICUREZZA_CONFERMA = 0.30
 STESSO_VOLTO = 0.40
+
+SCARTO_SICUREZZA = "sicurezza"
+SCARTO_CONFERMA = "conferma"
+SCARTO_PICCOLO = "piccolo"
+SCARTO_RADDRIZZA = "raddrizza"
 
 __all__ = ["FILE_RICONOSCITORE", "FILE_RILEVATORE", "NOME", "VERSIONE",
            "ci_sono_i_modelli", "dove_stanno", "si_puo_usare"]
@@ -47,6 +53,7 @@ class Rilevatore:
         self.conteggio = Conteggio()
         self._trova = None
         self._riconosce = None
+        self.scartate: list | None = None
 
     @property
     def versione(self) -> str:
@@ -100,37 +107,80 @@ class Rilevatore:
         conferme = _conferme(per_lato)
 
         facce = []
+        tenuti_qui: list = []
         for riquadro, punti, sicurezza in tenute:
+            larga = (riquadro[2] - riquadro[0]) / larghezza
+            alta = (riquadro[3] - riquadro[1]) / altezza
             if sicurezza < self.sicurezza_minima:
                 self.conteggio.poco_sicure += 1
+                self._scarta(riquadro, larghezza, altezza, sicurezza, SCARTO_SICUREZZA)
                 continue
             if conferme is not None and sicurezza < SICUREZZA_SOLO_GRANDE and not any(
                     _quanto_si_sovrappongono(riquadro, altro) >= STESSO_VOLTO
                     for altro in conferme):
                 self.conteggio.poco_sicure += 1
+                self._scarta(riquadro, larghezza, altezza, sicurezza, SCARTO_CONFERMA)
                 continue
 
-            larga = (riquadro[2] - riquadro[0]) / larghezza
-            alta = (riquadro[3] - riquadro[1]) / altezza
             if min(larga, alta) < LATO_MINIMO or larga <= 0 or alta <= 0:
                 self.conteggio.troppo_piccole += 1
+                self._scarta(riquadro, larghezza, altezza, sicurezza, SCARTO_PICCOLO)
                 continue
 
             dritta = self._raddrizza(immagine, intera, punti, numpy)
             if dritta is None:
                 self.conteggio.non_raddrizzate += 1
+                self._scarta(riquadro, larghezza, altezza, sicurezza, SCARTO_RADDRIZZA)
                 continue
 
+            tenuti_qui.append(riquadro)
+            facce.append(self._faccia(riquadro, sicurezza, larga, alta, larghezza, altezza,
+                                      dritta, numpy))
+        for riquadro, punti, sicurezza in self._volti_grandi(intera):
+            if any(_quanto_si_sovrappongono(riquadro, gia) >= STESSO_VOLTO
+                   for gia in tenuti_qui):
+                continue
+            larga = (riquadro[2] - riquadro[0]) / larghezza
+            alta = (riquadro[3] - riquadro[1]) / altezza
+            if min(larga, alta) < LATO_MINIMO or larga <= 0 or alta <= 0:
+                continue
+            dritta = self._raddrizza(immagine, intera, punti, numpy)
+            if dritta is None:
+                continue
             self.conteggio.tenute += 1
-            facce.append(Faccia(
-                riquadro=(max(0.0, riquadro[0] / larghezza),
-                          max(0.0, riquadro[1] / altezza),
-                          min(1.0, larga), min(1.0, alta)),
-                sicurezza=float(sicurezza),
-                nitidezza=nitidezza_di(dritta),
-                impronta=self._impronta_di(dritta, numpy),
-            ))
+            tenuti_qui.append(riquadro)
+            facce.append(self._faccia(riquadro, sicurezza, larga, alta, larghezza, altezza,
+                                      dritta, numpy))
         return facce
+
+    def _faccia(self, riquadro, sicurezza: float, larga: float, alta: float,
+                larghezza: int, altezza: int, dritta, numpy) -> Faccia:
+        return Faccia(
+            riquadro=(max(0.0, riquadro[0] / larghezza),
+                      max(0.0, riquadro[1] / altezza),
+                      min(1.0, larga), min(1.0, alta)),
+            sicurezza=float(sicurezza),
+            nitidezza=nitidezza_di(dritta),
+            impronta=self._impronta_di(dritta, numpy),
+        )
+
+    def _volti_grandi(self, intera) -> list:
+        piccola, scala = _rimpicciolita(intera, LATO_PER_I_VOLTI_GRANDI)
+        proposte = [([valore / scala for valore in riquadro],
+                     [(x / scala, y / scala) for x, y in punti], sicurezza)
+                    for riquadro, punti, sicurezza in self._proposte(piccola)]
+        self.conteggio.proposte += len(proposte)
+        return [voce for voce in _togli_i_doppioni(proposte, SOVRAPPOSIZIONE_MASSIMA)
+                if voce[2] >= self.sicurezza_minima]
+
+    def _scarta(self, riquadro, larghezza: int, altezza: int, sicurezza: float,
+                motivo: str) -> None:
+        if self.scartate is None:
+            return
+        self.scartate.append(((riquadro[0] / larghezza, riquadro[1] / altezza,
+                               (riquadro[2] - riquadro[0]) / larghezza,
+                               (riquadro[3] - riquadro[1]) / altezza),
+                              float(sicurezza), motivo))
 
 
     def _proposte(self, quadro) -> list:

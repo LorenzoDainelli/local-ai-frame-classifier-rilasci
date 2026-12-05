@@ -39,7 +39,23 @@ ORIENTAMENTO_EXIF = 0x0112
 
 PIXEL_GRANDI = 40_000_000
 
-UNA_GRANDE_ALLA_VOLTA = threading.Semaphore(1)
+RAM_PER_UNA_GRANDE = 2 * 1024 * 1024 * 1024
+GRANDI_INSIEME_AL_MASSIMO = 3
+
+
+def grandi_insieme(libera: int | None) -> int:
+    if not libera:
+        return 1
+    return max(1, min(GRANDI_INSIEME_AL_MASSIMO, libera // (2 * RAM_PER_UNA_GRANDE)))
+
+
+def _grandi_insieme_all_avvio() -> int:
+    from officina.miglioria import ram
+
+    return grandi_insieme(ram.libera_all_avvio())
+
+
+GRANDI_A_TURNO = threading.Semaphore(_grandi_insieme_all_avvio())
 
 
 @functools.cache
@@ -234,7 +250,7 @@ def senza_exif_pesante(immagine: Image.Image) -> bool:
 @contextlib.contextmanager
 def _a_turno_se_grande(immagine: Image.Image) -> Iterator[None]:
     if immagine.width * immagine.height > PIXEL_GRANDI:
-        with UNA_GRANDE_ALLA_VOLTA:
+        with GRANDI_A_TURNO:
             yield
     else:
         yield
@@ -271,7 +287,25 @@ def apri(percorso: Path, lato_massimo: int | None = None) -> Image.Image:
 
 
 def copia_di_lavoro(percorso: Path, lato_massimo: int | None = None) -> Image.Image:
+    return _lavora(intestazione(percorso), percorso, lato_massimo)
+
+
+def intera_se_non_si_riduce(percorso: Path) -> Image.Image | None:
     immagine = intestazione(percorso)
+    if immagine.format in FORMATI_A_BLOCCHI:
+        immagine.close()
+        return None
+    return _lavora(immagine, percorso, None)
+
+
+def ridotta(intera: Image.Image, lato_massimo: int) -> Image.Image:
+    copia = intera.copy()
+    if max(copia.size) > lato_massimo:
+        copia.thumbnail((lato_massimo, lato_massimo), Image.Resampling.LANCZOS)
+    return copia
+
+
+def _lavora(immagine: Image.Image, percorso: Path, lato_massimo: int | None) -> Image.Image:
     with _a_turno_se_grande(immagine):
         immagine = _carica(immagine, percorso, lato_massimo)
         try:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
 from collections import Counter
 from datetime import datetime
 
@@ -21,14 +22,27 @@ SALITA_MASSIMA = 2
 
 SIMILE = 0.6
 
+MEGA = 1024 * 1024
+
+IMPRONTE_TENUTE_MASSIMO = 512 * MEGA
+
+PARTE_DELLA_RAM_PER_LE_IMPRONTE = 32
+
+_impronte_tenute: dict[tuple, dict] = {}
+_lucchetto_delle_impronte = threading.Lock()
+
 
 def per_id(connessione: sqlite3.Connection, posto_id: int) -> sqlite3.Row | None:
     return uno(connessione, "SELECT * FROM posti WHERE id = ?", posto_id)
 
 
+_ATTIVI = memoria.Ricordo("posti.attivi")
+
+
 def attivi(connessione: sqlite3.Connection) -> list[sqlite3.Row]:
-    return tutti(connessione,
-                 "SELECT * FROM posti WHERE stato = 'attivo' ORDER BY nome COLLATE NOCASE")
+    return list(_ATTIVI.prendi(connessione, lambda: tutti(
+        connessione,
+        "SELECT * FROM posti WHERE stato = 'attivo' ORDER BY nome COLLATE NOCASE")))
 
 
 def antenati(connessione: sqlite3.Connection, posto_id: int) -> list[int]:
@@ -367,7 +381,6 @@ def _dall_aspetto(connessione: sqlite3.Connection, scatto_id: int,
                   bottega) -> dict | None:
     from officina.apprendimento import proposte as proposte_mod
     from officina.descrittori import vettori
-    from officina.modello import impronte as impronte_mod
 
     if bottega is None or not getattr(bottega, "descrittore", None):
         return None
@@ -382,9 +395,8 @@ def _dall_aspetto(connessione: sqlite3.Connection, scatto_id: int,
         scatto_id)}
     if not dove:
         return None
-    elenco, dati = impronte_mod.passata(connessione, bottega.descrittore,
-                                        bottega.versione, "intera",
-                                        solo_scatti=list(dove))
+    elenco, dati = impronte_con_luogo(connessione, bottega.descrittore,
+                                      bottega.versione, list(dove))
     if not elenco:
         return None
     vicini = vettori.piu_simili(vettori.matrice(dati), impronta, quante=7)
@@ -395,6 +407,64 @@ def _dall_aspetto(connessione: sqlite3.Connection, scatto_id: int,
     return {"posto_id": posto_id, "da": "aspetto",
             "perche": (f"somiglia a {quante} scatti che hai messo qui" if quante > 1
                        else "somiglia a uno scatto che hai messo qui")}
+
+
+def peso_delle_impronte_tenute() -> int:
+    from officina.miglioria import ram
+
+    libera = ram.libera_all_avvio()
+    if not libera:
+        return IMPRONTE_TENUTE_MASSIMO // 4
+    return min(IMPRONTE_TENUTE_MASSIMO, libera // PARTE_DELLA_RAM_PER_LE_IMPRONTE)
+
+
+def _giro_delle_impronte(connessione: sqlite3.Connection, descrittore: str,
+                         versione: str) -> int | None:
+    try:
+        riga = uno(connessione, "SELECT giro FROM giri_delle_impronte "
+                   "WHERE descrittore = ? AND versione = ?", descrittore, versione)
+    except sqlite3.OperationalError:
+        return None
+    return riga["giro"] if riga else 0
+
+
+def _di_quale_archivio(connessione: sqlite3.Connection):
+    riga = connessione.execute("PRAGMA database_list").fetchone()
+    return (riga[2] if riga and riga[2] else id(connessione)), memoria.giro_delle_sentinelle()
+
+
+def impronte_con_luogo(connessione: sqlite3.Connection, descrittore: str, versione: str,
+                       scatti: list[int]) -> tuple[list[int], list[bytes]]:
+    from officina.modello import impronte as impronte_mod
+
+    giro = _giro_delle_impronte(connessione, descrittore, versione)
+    if giro is None:
+        return impronte_mod.passata(connessione, descrittore, versione, "intera",
+                                    solo_scatti=sorted(set(scatti)))
+    chiave = (_di_quale_archivio(connessione), descrittore, versione)
+    with _lucchetto_delle_impronte:
+        tenute = _impronte_tenute.get(chiave)
+        if tenute is None or tenute["giro"] != giro:
+            tenute = {"giro": giro, "righe": {}, "senza": set(), "peso": 0}
+            _impronte_tenute.clear()
+            _impronte_tenute[chiave] = tenute
+        righe, senza = dict(tenute["righe"]), set(tenute["senza"])
+    servono = sorted({s for s in scatti if s not in righe and s not in senza})
+    if servono:
+        elenco, dati = impronte_mod.passata(connessione, descrittore, versione, "intera",
+                                            solo_scatti=servono)
+        nuove = dict(zip(elenco, dati, strict=True))
+        righe.update(nuove)
+        senza.update(set(servono) - set(nuove))
+        with _lucchetto_delle_impronte:
+            if _impronte_tenute.get(chiave) is tenute:
+                tenute["righe"].update(nuove)
+                tenute["senza"].update(set(servono) - set(nuove))
+                tenute["peso"] += sum(len(d) for d in nuove.values())
+                if tenute["peso"] > peso_delle_impronte_tenute():
+                    _impronte_tenute.pop(chiave, None)
+    elenco = sorted(s for s in set(scatti) if s in righe)
+    return elenco, [righe[s] for s in elenco]
 
 
 def proposta(connessione: sqlite3.Connection, scatto_id: int,

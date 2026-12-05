@@ -7,6 +7,8 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
+from PIL import Image
+
 from officina import avvisi, registro
 from officina.archivio import database
 from officina.archivio.accesso import Archivio
@@ -14,6 +16,7 @@ from officina.archivio.database import adesso, inserisci, tutti, uno
 from officina.doppioni import motore as doppioni_motore
 from officina.doppioni import occhio
 from officina.errori import ErroreOfficina, FileNonLeggibile
+from officina.immagini import lettura
 from officina.importazione import abbinamento, metadati, miniature, scansione
 from officina.importazione import impronta as impronta_file
 from officina.miglioria import coda as miglioria_coda
@@ -74,6 +77,7 @@ class Motore:
         self.importazione_id: int | None = None
         self._fermati = threading.Event()
         self._misure: list[float] = []
+        self._copertine: list[tuple[str, Path]] = []
 
 
     def prepara(self, cartelle: list[Path]) -> dict:
@@ -108,6 +112,7 @@ class Motore:
             )
 
         self._misure = []
+        self._copertine = []
 
         registro.evento("importazione.preparata", file=trovati.quanti,
                         byte=trovati.byte, spazio_ok=spazio.basta,
@@ -191,6 +196,7 @@ class Motore:
             for futuro in avviati.values():
                 futuro.cancel()
 
+        self._fai_le_copertine()
         stato = self.stato()
         if stato.resta == 0:
             self._chiudi("finita")
@@ -228,6 +234,15 @@ class Motore:
             registro.errore("archivio.statistiche_non_aggiornate")
         registro.evento("importazione.chiusa", esito=stato)
 
+    def _fai_le_copertine(self) -> None:
+        while self._copertine and not self._fermati.is_set():
+            impronta, percorso = self._copertine.pop(0)
+            try:
+                miniature.copertina_grande(self.archivio, impronta, percorso)
+            except Exception as errore:                 # noqa: BLE001
+                registro.avviso("importazione.copertina_non_fatta",
+                                **registro.dove_si_e_rotto(errore))
+
     def _media_misurata(self) -> float | None:
         if len(self._misure) < 3:
             return None
@@ -248,14 +263,33 @@ class Motore:
             if gia_noto:
                 return pronto
             pronto.dati = metadati.leggi(percorso)
+            intera = None
             if pronto.dati.genere == "immagine":
                 try:
-                    pronto.occhio = occhio.del_percorso(percorso)
+                    intera = lettura.intera_se_non_si_riduce(percorso)
+                    pronto.occhio = (occhio.dell_intera(intera) if intera is not None
+                                     else occhio.del_percorso(percorso))
                 except Exception as errore:             # noqa: BLE001
                     pronto.guasto = errore
+            try:
+                self._miniatura_in_anticipo(segno, percorso, pronto.dati.genere, intera)
+            finally:
+                if intera is not None:
+                    intera.close()
             return pronto
         except Exception:                               # noqa: BLE001
             return None
+
+    def _lato_della_miniatura(self) -> int:
+        return int(self.archivio.impostazione("miniatura_lato") or 640)
+
+    def _miniatura_in_anticipo(self, segno: str, percorso: Path, genere: str,
+                               intera: Image.Image | None = None) -> None:
+        try:
+            miniature.fai(self.archivio, segno, percorso, genere, self._lato_della_miniatura(),
+                          intera)
+        except Exception:                               # noqa: BLE001
+            return
 
     def _lavora_una(self, riga_coda: sqlite3.Row,
                     pronto: Preparato | None = None) -> None:
@@ -365,12 +399,12 @@ class Motore:
         with self.archivio.lettura() as connessione:
             riga_file = file_media.per_id(connessione, file_id)
         try:
-            miniature.per_file(self.archivio, riga_file,
-                               int(self.archivio.impostazione("miniatura_lato") or 640),
-                               con_la_copertina=True)
+            miniature.per_file(self.archivio, riga_file, self._lato_della_miniatura())
         except Exception as errore:                     # noqa: BLE001
             registro.avviso("importazione.miniatura_non_fatta",
                             **registro.dove_si_e_rotto(errore))
+        if riga_file["genere"] == "video":
+            self._copertine.append((riga_file["impronta"], percorso))
 
         self._impronta_dell_occhio(file_id, dati.genere, percorso,
                                    pronto if pronto and pronto.dati else None)

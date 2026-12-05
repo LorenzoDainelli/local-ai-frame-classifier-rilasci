@@ -806,9 +806,9 @@ def proposta_di_data(connessione: sqlite3.Connection, scatto_id: int,
     cartella = str(Path(riga["percorso"]).parent)
     da, a = _intervallo_di_cartella(riga["percorso"], cartella)
     if vicinato is not None and da in vicinato:
-        vicini = vicinato[da]
+        preparata = vicinato[da]
     else:
-        vicini = tutti(
+        preparata = _fila_preparata(tutti(
             connessione,
             """
             SELECT p.nome, s.id AS scatto_id, s.data_locale, s.fuso_minuti, s.giorno
@@ -819,17 +819,17 @@ def proposta_di_data(connessione: sqlite3.Connection, scatto_id: int,
             ORDER BY p.nome COLLATE NOCASE
             """,
             da, a,
-        )
+        ))
         if vicinato is not None:
-            vicinato[da] = vicini
+            vicinato[da] = preparata
 
-    fila = [v for v in vicini if str(Path(v["nome"]).parent) in ("", ".")] or vicini
-    posizione = next((i for i, v in enumerate(fila) if v["scatto_id"] == scatto_id), None)
+    fila, dove, datata_prima, datata_dopo = preparata
+    posizione = dove.get(scatto_id)
     if posizione is None:
         return None
 
-    prima = next((fila[i] for i in range(posizione - 1, -1, -1) if fila[i]["data_locale"]), None)
-    dopo = next((fila[i] for i in range(posizione + 1, len(fila)) if fila[i]["data_locale"]), None)
+    prima = fila[datata_prima[posizione]] if datata_prima[posizione] >= 0 else None
+    dopo = fila[datata_dopo[posizione]] if datata_dopo[posizione] >= 0 else None
 
     fonte = prima or dopo
     if fonte is None:
@@ -846,6 +846,24 @@ def proposta_di_data(connessione: sqlite3.Connection, scatto_id: int,
         "dopo": dict(dopo) if dopo else None,
         "perche": _perche_la_data(prima, dopo, concordi),
     }
+
+
+def _fila_preparata(vicini: list) -> tuple[list, dict, list[int], list[int]]:
+    fila = [v for v in vicini if str(Path(v["nome"]).parent) in ("", ".")] or vicini
+    dove: dict = {}
+    for i, v in enumerate(fila):
+        dove.setdefault(v["scatto_id"], i)
+    datata_prima, ultima = [], -1
+    for i, v in enumerate(fila):
+        datata_prima.append(ultima)
+        if v["data_locale"]:
+            ultima = i
+    datata_dopo, prossima = [-1] * len(fila), -1
+    for i in range(len(fila) - 1, -1, -1):
+        datata_dopo[i] = prossima
+        if fila[i]["data_locale"]:
+            prossima = i
+    return fila, dove, datata_prima, datata_dopo
 
 
 def _perche_la_data(prima, dopo, concordi: bool) -> str:

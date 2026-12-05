@@ -5,6 +5,7 @@ import secrets
 import threading
 import time
 import weakref
+from collections import OrderedDict
 from pathlib import Path
 
 from officina import registro
@@ -24,6 +25,9 @@ RICONTROLLO = 2.0
 _serratura = threading.Lock()
 _chiavi: dict[str, tuple] = {}
 _c_e: dict[str, tuple[float, bool]] = {}
+PESO_DELLE_DECIFRATE = 64 * 1024 * 1024
+_decifrate: OrderedDict[str, tuple[bytes, str, tuple, bytes]] = OrderedDict()
+_peso_decifrate = 0
 
 
 def cifrato(percorso: Path) -> Path:
@@ -93,11 +97,61 @@ def dimentica() -> None:
     with _serratura:
         _chiavi.clear()
         _c_e.clear()
+    dimentica_le_decifrate()
 
 
 def dimentica_le_chiavi() -> None:
     with _serratura:
         _chiavi.clear()
+    dimentica_le_decifrate()
+
+
+def dimentica_le_decifrate(percorso: Path | None = None) -> None:
+    global _peso_decifrate
+    with _serratura:
+        if percorso is None:
+            _decifrate.clear()
+            _peso_decifrate = 0
+            return
+        tolta = _decifrate.pop(str(percorso), None)
+        if tolta is not None:
+            _peso_decifrate -= len(tolta[3])
+
+
+def _impronta_sul_disco(sicuro: Path) -> tuple | None:
+    try:
+        visto = sicuro.stat()
+    except OSError:
+        return None
+    return visto.st_size, visto.st_mtime_ns, visto.st_ino
+
+
+def _gia_decifrata(percorso: Path, nome: str, chiave: bytes,
+                   sul_disco: tuple | None) -> bytes | None:
+    if sul_disco is None:
+        return None
+    with _serratura:
+        trovata = _decifrate.get(str(percorso))
+        if trovata is None or trovata[:3] != (chiave, nome, sul_disco):
+            return None
+        _decifrate.move_to_end(str(percorso))
+        return trovata[3]
+
+
+def _tieni_decifrata(percorso: Path, nome: str, chiave: bytes, sul_disco: tuple | None,
+                     dati: bytes) -> None:
+    global _peso_decifrate
+    if sul_disco is None or len(dati) > PESO_DELLE_DECIFRATE:
+        return
+    with _serratura:
+        vecchia = _decifrate.pop(str(percorso), None)
+        if vecchia is not None:
+            _peso_decifrate -= len(vecchia[3])
+        _decifrate[str(percorso)] = (chiave, nome, sul_disco, bytes(dati))
+        _peso_decifrate += len(dati)
+        while _peso_decifrate > PESO_DELLE_DECIFRATE:
+            _, (_, _, _, tolta) = _decifrate.popitem(last=False)
+            _peso_decifrate -= len(tolta)
 
 
 def _vero(dove) -> bool:
@@ -138,12 +192,28 @@ def scrivi(percorso: Path, nome: str, dati: bytes, chiave: bytes, uso: str = USO
         temporaneo.unlink(missing_ok=True)
         raise
     percorso.unlink(missing_ok=True)
+    dimentica_le_decifrate(percorso)
     return destinazione
 
 
 def leggi(percorso: Path, nome: str, chiave: bytes, uso: str = USO,
           butta_se_rovinata: bool = True) -> bytes | None:
     sicuro = cifrato(percorso)
+    if uso != USO:
+        return _leggi_dal_disco(percorso, sicuro, nome, chiave, uso, butta_se_rovinata)
+    prima = _impronta_sul_disco(sicuro)
+    gia = _gia_decifrata(percorso, nome, chiave, prima)
+    if gia is not None:
+        return gia
+    dati = _leggi_dal_disco(percorso, sicuro, nome, chiave, uso, butta_se_rovinata)
+    dopo = _impronta_sul_disco(sicuro)
+    if dati is not None and prima is not None and prima == dopo:
+        _tieni_decifrata(percorso, nome, chiave, dopo, dati)
+    return dati
+
+
+def _leggi_dal_disco(percorso: Path, sicuro: Path, nome: str, chiave: bytes, uso: str,
+                     butta_se_rovinata: bool) -> bytes | None:
     try:
         blob = sicuro.read_bytes()
     except FileNotFoundError:
@@ -174,6 +244,7 @@ def c_e(percorso: Path) -> bool:
 
 
 def butta(percorso: Path) -> None:
+    dimentica_le_decifrate(percorso)
     for uno in (percorso, cifrato(percorso)):
         try:
             uno.unlink(missing_ok=True)

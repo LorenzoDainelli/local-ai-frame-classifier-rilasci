@@ -177,7 +177,8 @@ async def un_volto(richiesta: Request, volto_id: int, lato: int = 220):
     if strade_scatto.gia_ce_l_ha(richiesta, atteso):
         return Response(status_code=304, headers={"ETag": atteso, "Cache-Control": "no-store"})
     fatto = await consegna.a_parte(richiesta, _ritaglia_il_volto, riga, percorso,
-                                   istante, misura, filmato=riga["genere"] == "video")
+                                   istante, misura, filmato=riga["genere"] == "video",
+                                   piccola=True)
     if fatto is None:
         return Response(status_code=404)
     dati, tipo = fatto
@@ -197,7 +198,7 @@ async def un_corpo(richiesta: Request, corpo_id: int, lato: int = 240):
         return Response(status_code=304, headers={"ETag": atteso, "Cache-Control": "no-store"})
     fatto = await consegna.a_parte(richiesta, _ritaglia_il_volto, riga, percorso,
                                    istante, misura, ARIA_DEL_CORPO,
-                                   filmato=riga["genere"] == "video")
+                                   filmato=riga["genere"] == "video", piccola=True)
     if fatto is None:
         return Response(status_code=404)
     dati, tipo = fatto

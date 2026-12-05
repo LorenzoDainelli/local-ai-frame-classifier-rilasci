@@ -275,6 +275,20 @@ def test_l_appoggio_e_allineato_e_ha_un_po_di_spazio_in_piu(torcia):
     assert pre.fai_appoggio(10) and len(torcia.appoggi) == 1
 
 
+def test_lasciando_l_appoggio_la_ram_fissata_torna_a_windows(torcia, monkeypatch):
+    rese = []
+    monkeypatch.setattr(torcia, "_C", SimpleNamespace(_host_emptyCache=lambda: rese.append(1)),
+                        raising=False)
+    pre = _acceso()
+    pre.lascia()
+    assert rese == []
+    assert pre.fai_appoggio(1000)
+    pre.lascia()
+    assert rese == [1] and not pre.ha_appoggio()
+    pre.lascia()
+    assert rese == [1]
+
+
 class _Dato:
 
     def __init__(self, byte: int) -> None:

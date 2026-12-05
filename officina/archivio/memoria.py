@@ -51,6 +51,10 @@ def chiudi_le_sentinelle(dove: str | None = None) -> None:
                 _sentinelle.pop(chiave).close()
 
 
+def giro_delle_sentinelle() -> int:
+    return _giro[0]
+
+
 def com_e_adesso(connessione: sqlite3.Connection) -> int | tuple:
     if not connessione.in_transaction:
         dove = _file_di(connessione)

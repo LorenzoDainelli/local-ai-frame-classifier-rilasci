@@ -660,3 +660,56 @@ def test_la_ricerca_trova_un_anno_e_una_nota(archivio_pieno, telefono,
         note = pacchetto.cerca("scritta a mano")["note"]
         assert [r for r in note if r["nota"] == "scritta a mano sul PC"]
         assert not pacchetto.cerca("una frase che non c'è")["note"]
+
+
+def test_miniature_e_volti_preparati_insieme_escono_identici(archivio_pieno, telefono,
+                                                             tmp_path, monkeypatch):
+    from officina.telefono import cifratura
+
+    vera = cifratura.Chiave.scrivi_byte
+    insieme = []
+    vera_prepara = costruzione.Travaso._prepara_insieme
+
+    def prepara(self, compito):
+        insieme.append(compito.posto)
+        return vera_prepara(self, compito)
+
+    monkeypatch.setattr(costruzione.Travaso, "_prepara_insieme", prepara)
+    usciti = {}
+    for aiutanti in (1, 4):
+        scritti = usciti[aiutanti] = {}
+
+        def scrivi(self, dati, destinazione, posto, scritti=scritti):
+            scritti[posto] = dati
+            return vera(self, dati, destinazione, posto)
+
+        monkeypatch.setattr(cifratura.Chiave, "scrivi_byte", scrivi)
+        monkeypatch.setattr(costruzione, "aiutanti_per_preparare", lambda a=aiutanti: a)
+        assert _fai(archivio_pieno, telefono if aiutanti == 1 else _altro(archivio_pieno),
+                    tmp_path / f"con-{aiutanti}").completo
+    def immagini(scritti):
+        return sorted(dati for posto, dati in scritti.items() if posto.startswith(("mini/", "volti/")))
+
+    assert insieme and immagini(usciti[1]) and immagini(usciti[1]) == immagini(usciti[4])
+
+
+def _altro(archivio):
+    with archivio.scrittura() as connessione:
+        return telefoni.crea(connessione, "iPhone due", "ios")
+
+
+def test_quanti_aiutanti_preparano_il_pacchetto():
+    assert [costruzione.aiutanti_per_preparare(p) for p in (1, 2, 4, 8, 16, 32)] == \
+        [1, 1, 2, 4, 4, 4]
+
+
+def test_i_file_a_blocchi_sono_quelli_letti_uno_per_uno(archivio_pieno, monkeypatch):
+    connessione = archivio_pieno.connessione
+    scelti = [r["id"] for r in tutti(connessione, "SELECT id FROM scatti ORDER BY id DESC")]
+    monkeypatch.setattr(costruzione, "A_BLOCCHI", 3)
+    a_blocchi = [(scatto_id, [dict(r) for r in righe])
+                 for scatto_id, righe in costruzione._file_a_blocchi(connessione, scelti)]
+    uno_per_uno = [(scatto_id, [dict(r) for r in tutti(
+        connessione, "SELECT * FROM file_media WHERE scatto_id = ? "
+        "ORDER BY ruolo IS NULL, ruolo", scatto_id)]) for scatto_id in scelti]
+    assert len(scelti) > 3 and a_blocchi == uno_per_uno

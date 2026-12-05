@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from officina.archivio import accesso, copie
+from officina.archivio import accesso, copie, memoria
 from officina.archivio.database import tutti, uno
 from officina.immagini import consegna
 from officina.modello import etichette, salute_file
@@ -117,47 +117,60 @@ def _permessi_in_attesa() -> list[str]:
     return modelli_in_casa.permessi_in_attesa()
 
 
+_CONTI = memoria.Ricordo("stato.conti")
+_DOVE_LE_MINIATURE = 12
+
+
+def _conta(connessione) -> tuple:
+    def conto(sql: str) -> int:
+        riga = uno(connessione, sql)
+        return riga["q"] if riga else 0
+
+    numeri = (
+        ("Scatti", conto("SELECT count(*) AS q FROM scatti WHERE fuori_archivio = 0")),
+        ("Fuori archivio", conto("SELECT count(*) AS q FROM scatti WHERE fuori_archivio = 1")),
+        ("File", conto("SELECT count(*) AS q FROM file_media")),
+        ("Percorsi", conto("SELECT count(*) AS q FROM percorsi")),
+        ("File non trovati sul disco", conto("SELECT count(*) AS q FROM percorsi WHERE presente = 0")),
+        ("File rovinati", salute_file.quanti_rovinati(connessione)),
+        ("Coppie live", conto("SELECT count(*) AS q FROM scatti WHERE genere = 'live'")),
+        ("Video autonomi", conto("SELECT count(*) AS q FROM scatti WHERE genere = 'video'")),
+        ("Senza data", conto("SELECT count(*) AS q FROM scatti WHERE data_locale IS NULL")),
+        ("Nodi attivi", conto("SELECT count(*) AS q FROM nodi WHERE stato = 'attivo'")),
+        ("Etichette messe da te", conto("SELECT count(*) AS q FROM etichette WHERE origine = 'utente'")),
+        ("Non importati", conto("SELECT count(*) AS q FROM non_importati")),
+        ("Impronte", conto("SELECT count(*) AS q FROM impronte")),
+        ("Peso delle impronte",
+         vista.peso_a_parole(magazzino_impronte.peso(connessione))),
+        ("Misure fatte", conto("SELECT count(*) AS q FROM misure")),
+    )
+    in_breve = {
+        "foto": conto("SELECT count(*) AS q FROM scatti WHERE fuori_archivio = 0 AND genere != 'video'"),
+        "video": conto("SELECT count(*) AS q FROM scatti WHERE fuori_archivio = 0 AND genere = 'video'"),
+        "cartelle": conto("SELECT count(*) AS q FROM cartelle_sorgente "
+                          "WHERE attiva = 1 OR conclusa_da IS NOT NULL"),
+        "con_impronta": conto("SELECT count(DISTINCT i.scatto_id) AS q FROM impronte i "
+                              "JOIN scatti s ON s.id = i.scatto_id WHERE s.fuori_archivio = 0"),
+    }
+    modelli_usati = magazzino_impronte.avanzamento(connessione)
+    ultima = uno(connessione, "SELECT fatta_il, scatti FROM misure ORDER BY id DESC LIMIT 1")
+    ultima = dict(ultima) if ultima else None
+    return numeri, in_breve, modelli_usati, (ultima, _quanti_decisi(connessione))
+
+
 def _dati_della_salute() -> dict:
     archivio = accesso.aperto()
     spazio_usato = base.dati_dello_spazio(archivio)
     copia_prenotata = copie.prenotata(archivio.dove)
     with archivio.lettura() as connessione:
-        def conto(sql: str) -> int:
-            riga = uno(connessione, sql)
-            return riga["q"] if riga else 0
-
-        numeri = [
-            ("Scatti", conto("SELECT count(*) AS q FROM scatti WHERE fuori_archivio = 0")),
-            ("Fuori archivio", conto("SELECT count(*) AS q FROM scatti WHERE fuori_archivio = 1")),
-            ("File", conto("SELECT count(*) AS q FROM file_media")),
-            ("Percorsi", conto("SELECT count(*) AS q FROM percorsi")),
-            ("File non trovati sul disco", conto("SELECT count(*) AS q FROM percorsi WHERE presente = 0")),
-            ("File rovinati", salute_file.quanti_rovinati(connessione)),
-            ("Coppie live", conto("SELECT count(*) AS q FROM scatti WHERE genere = 'live'")),
-            ("Video autonomi", conto("SELECT count(*) AS q FROM scatti WHERE genere = 'video'")),
-            ("Senza data", conto("SELECT count(*) AS q FROM scatti WHERE data_locale IS NULL")),
-            ("Nodi attivi", conto("SELECT count(*) AS q FROM nodi WHERE stato = 'attivo'")),
-            ("Etichette messe da te", conto("SELECT count(*) AS q FROM etichette WHERE origine = 'utente'")),
-            ("Non importati", conto("SELECT count(*) AS q FROM non_importati")),
-            ("Miniature", (f"{vista.numero_a_parole(spazio_usato['quante'])} · {spazio_usato['miniature']}"
-                           if spazio_usato["pronto"] else "le sto contando")),
-            ("Impronte", conto("SELECT count(*) AS q FROM impronte")),
-            ("Peso delle impronte",
-             vista.peso_a_parole(magazzino_impronte.peso(connessione))),
-            ("Misure fatte", conto("SELECT count(*) AS q FROM misure")),
-        ]
-        in_breve = {
-            "foto": conto("SELECT count(*) AS q FROM scatti WHERE fuori_archivio = 0 AND genere != 'video'"),
-            "video": conto("SELECT count(*) AS q FROM scatti WHERE fuori_archivio = 0 AND genere = 'video'"),
-            "cartelle": conto("SELECT count(*) AS q FROM cartelle_sorgente "
-                              "WHERE attiva = 1 OR conclusa_da IS NOT NULL"),
-            "con_impronta": conto("SELECT count(DISTINCT i.scatto_id) AS q FROM impronte i "
-                                  "JOIN scatti s ON s.id = i.scatto_id WHERE s.fuori_archivio = 0"),
-        }
-        modelli_usati = magazzino_impronte.avanzamento(connessione)
-        misura_vecchia = stato_a_parole.misura_da_rifare(
-            uno(connessione, "SELECT fatta_il, scatti FROM misure ORDER BY id DESC LIMIT 1"),
-            _quanti_decisi(connessione))
+        contati, in_breve, modelli_usati, (ultima, decisi) = _CONTI.prendi(
+            connessione, lambda: _conta(connessione))
+    misura_vecchia = stato_a_parole.misura_da_rifare(ultima, decisi)
+    in_breve = dict(in_breve)
+    numeri = list(contati)
+    numeri.insert(_DOVE_LE_MINIATURE, (
+        "Miniature", (f"{vista.numero_a_parole(spazio_usato['quante'])} · {spazio_usato['miniature']}"
+                      if spazio_usato["pronto"] else "le sto contando")))
 
     capacita = consegna.capacita()
     tutti_gli_scatti = in_breve["foto"] + in_breve["video"]

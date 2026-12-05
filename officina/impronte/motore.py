@@ -33,6 +33,7 @@ INSIEME = ("jpg", "jpeg", "png")
 CHIAVE_VELOCE = "veloce_acceso"
 IDEA_DEI_FILI = "impronte_fili"
 _FATTA, _ROTTA, _FERMA = "fatta", "rotta", "ferma"
+_MURO = object()
 
 
 @dataclass
@@ -188,33 +189,41 @@ class Passata:
     def _gira(self, descrittore: Descrittore, freno: torcia.Freno,
               al_passo, quanti_al_massimo: int | None) -> None:
         fatti_in_tutto = 0
+        gruppi = self._gruppi_in_fila(quanti_al_massimo)
         with ThreadPoolExecutor(max_workers=1,
                                 thread_name_prefix="impronte-prepara") as cucina:
-            for righe in self._da_fare(quanti_al_massimo):
-                gruppi = self._a_gruppi(righe)
-                in_arrivo = cucina.submit(self._prepara_gruppo, gruppi[0])
-                for indice, gruppo in enumerate(gruppi):
-                    if self.fermata:
-                        if in_arrivo is not None:
-                            in_arrivo.cancel()
-                        return
-                    if quanti_al_massimo and fatti_in_tutto >= quanti_al_massimo:
-                        if in_arrivo is not None:
-                            in_arrivo.cancel()
-                        return
-                    cominciato = time.perf_counter()
-                    pronto = in_arrivo.result()
-                    in_arrivo = (
-                        cucina.submit(self._prepara_gruppo, gruppi[indice + 1])
-                        if indice + 1 < len(gruppi) else None
-                    )
-                    fatti_in_tutto += self._fai_un_gruppo(descrittore, pronto)
-                    durata = time.perf_counter() - cominciato
-                    self._segna_tempo(durata, len(gruppo))
-                    if al_passo:
-                        al_passo(self.avanzamento)
-                    freno.cambia(self._intensita_ora())
-                    freno.riposa(durata)
+            in_arrivo = None
+            gruppo = next(gruppi, None)
+            while True:
+                while gruppo is _MURO:
+                    gruppo = next(gruppi, None)
+                if gruppo is None:
+                    return
+                if in_arrivo is None:
+                    in_arrivo = cucina.submit(self._prepara_gruppo, gruppo)
+                if self.fermata or (quanti_al_massimo and fatti_in_tutto >= quanti_al_massimo):
+                    in_arrivo.cancel()
+                    return
+                cominciato = time.perf_counter()
+                pronto = in_arrivo.result()
+                seguente = next(gruppi, None)
+                in_arrivo = (cucina.submit(self._prepara_gruppo, seguente)
+                             if seguente is not None and seguente is not _MURO else None)
+                fatti_in_tutto += self._fai_un_gruppo(descrittore, pronto)
+                durata = time.perf_counter() - cominciato
+                self._segna_tempo(durata, len(gruppo))
+                if al_passo:
+                    al_passo(self.avanzamento)
+                freno.cambia(self._intensita_ora())
+                freno.riposa(durata)
+                gruppo = seguente
+
+    def _gruppi_in_fila(self, quanti_al_massimo: int | None):
+        for righe in self._da_fare(quanti_al_massimo):
+            if righe is _MURO:
+                yield _MURO
+            else:
+                yield from self._a_gruppi(righe)
 
     def _da_fare(self, quanti_al_massimo: int | None):
         while not self.fermata:
@@ -234,6 +243,7 @@ class Passata:
                         quanti=QUANTI_ALLA_VOLTA, fra=coda[dove:dove + QUANTI_ALLA_VOLTA])
                 if righe:
                     yield righe
+            yield _MURO
 
     def _a_gruppi(self, righe) -> list[list]:
         gruppi, corrente, quante = [], [], 0

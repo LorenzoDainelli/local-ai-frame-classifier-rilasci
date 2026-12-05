@@ -306,3 +306,31 @@ def test_chiudere_aspetta_la_copia_in_sottofondo(archivio, monkeypatch):
     assert esiti == {"copia": True, "chiuso": True}
     assert not archivio.e_aperto
     assert any(c.motivo == "in_sottofondo" for c in copie.elenco(archivio.dove))
+
+
+def test_le_statistiche_si_ripassano_ogni_tanto_a_programma_fermo(archivio, monkeypatch):
+    from officina.archivio import accesso, database
+
+    fatti = []
+    monkeypatch.setattr(database, "ripassa_com_e_fatto", lambda c: fatti.append(c))
+    assert archivio.ripassa_se_fermo() is False
+    archivio._ultimo_ripasso -= accesso.RIPASSO_OGNI_SECONDI
+    assert archivio.ripassa_se_fermo() is True
+    assert archivio.ripassa_se_fermo() is False
+    assert len(fatti) == 1
+
+
+def test_alla_chiusura_non_si_ripassa_se_e_appena_stato_fatto(tmp_path, monkeypatch):
+    from officina.archivio import accesso, database
+
+    monkeypatch.setenv("OFFICINA_ARCHIVIO", str(tmp_path / "archivio"))
+    accesso.chiudi(con_copia=False)
+    aperto = accesso.apri("finto")
+    fatti = []
+    monkeypatch.setattr(database, "ripassa_com_e_fatto", lambda c: fatti.append(c))
+    accesso.chiudi(con_copia=False)
+    assert fatti == []
+    aperto = accesso.apri("finto")
+    aperto._ultimo_ripasso -= accesso.RIPASSO_FRESCO_SECONDI
+    accesso.chiudi(con_copia=False)
+    assert len(fatti) == 1

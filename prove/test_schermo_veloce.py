@@ -250,7 +250,9 @@ def test_la_memoria_del_ponte_si_calcola_dalla_ram_libera(monkeypatch):
     for libera, attesa in ((None, collega.MINIATURE_AL_MASSIMO),
                            (512 * 1024 ** 2, collega.MINIATURE_AL_MASSIMO),
                            (4 * giga, 256 * 1024 ** 2),
-                           (16 * giga, collega.MINIATURE_AL_MASSIMO_GRANDE)):
+                           (16 * giga, giga),
+                           (20 * giga, 1280 * 1024 ** 2),
+                           (64 * giga, collega.MINIATURE_AL_MASSIMO_GRANDE)):
         monkeypatch.setattr(ram, "libera", lambda quanta=libera: quanta)
         assert collega.tetto_della_memoria() == attesa
 

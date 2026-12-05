@@ -5,6 +5,7 @@ import json
 import sqlite3
 import threading
 import time
+from collections import OrderedDict
 from pathlib import Path
 
 from PIL import Image
@@ -17,8 +18,27 @@ from officina.modello import file_media
 from officina.sicuro.cache_cifrata import CHIUSA
 from officina.sicuro.dall_archivio import DallArchivio
 
-
 RICETTA_DEI_VIDEO = "chiara:colori:finestra"
+
+COLORI_TENUTI = 256
+
+_colori_appena_fatti: OrderedDict[str, str | None] = OrderedDict()
+_lucchetto_dei_colori = threading.Lock()
+
+
+def _tieni_il_colore(nome: str, dati: bytes) -> None:
+    colore = colore_di(dati)
+    with _lucchetto_dei_colori:
+        _colori_appena_fatti[nome] = colore
+        while len(_colori_appena_fatti) > COLORI_TENUTI:
+            _colori_appena_fatti.popitem(last=False)
+
+
+def _colore_appena_fatto(nome: str) -> tuple[bool, str | None]:
+    with _lucchetto_dei_colori:
+        if nome in _colori_appena_fatti:
+            return True, _colori_appena_fatti.pop(nome)
+    return False, None
 
 
 def formato_in_cache() -> tuple[str, str]:
@@ -26,7 +46,7 @@ def formato_in_cache() -> tuple[str, str]:
 
 
 def fai(archivio: Archivio, impronta: str, percorso: Path, genere: str,
-        lato: int = 640) -> str | None:
+        lato: int = 640, intera: Image.Image | None = None) -> str | None:
     coda, formato = formato_in_cache()
     nome = archivio.nome_miniatura(impronta if genere == "immagine" else f"{impronta}:{RICETTA_DEI_VIDEO}",
                                    lato, coda)
@@ -36,7 +56,9 @@ def fai(archivio: Archivio, impronta: str, percorso: Path, genere: str,
     if archivio.cache_delle_miniature()[0] == CHIUSA:
         return None
 
-    if genere == "immagine":
+    if genere == "immagine" and intera is not None:
+        immagine = lettura.ridotta(intera, lato)
+    elif genere == "immagine":
         immagine = lettura.copia_di_lavoro(percorso, lato)
     else:
         immagine = fotogrammi.copertina(percorso, lato, scansa_il_buio=True,
@@ -55,6 +77,7 @@ def fai(archivio: Archivio, impronta: str, percorso: Path, genere: str,
 
     if archivio.scrivi_miniatura(nome, appoggio.getvalue()) is None:
         return None
+    _tieni_il_colore(nome, appoggio.getvalue())
     return nome
 
 
@@ -98,8 +121,10 @@ def per_file(archivio: Archivio, riga: sqlite3.Row, lato: int = 640, *,
         registro.avviso("miniature.fallita", genere=riga["genere"])
         return None
     if nome:
-        dati = archivio.leggi_miniatura(nome)
-        colore = colore_di(dati) if dati else None
+        trovato, colore = _colore_appena_fatto(nome)
+        if not trovato:
+            dati = archivio.leggi_miniatura(nome)
+            colore = colore_di(dati) if dati else None
         with archivio.scrittura() as connessione:
             file_media.imposta_miniatura(connessione, riga["id"], nome, colore)
     if con_la_copertina and riga["genere"] == "video":

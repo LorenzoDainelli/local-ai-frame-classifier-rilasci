@@ -121,6 +121,10 @@ RACCOLTE = {
     "UPDATE file_media SET miniatura = NULL WHERE genere = 'video'":
         "una volta sola, nella migrazione 32: ripara le foto live e le copertine dei video già nell'archivio.",
     "SELECT * FROM scatti": "il pacchetto per il telefono: è l'archivio.",
+    "SELECT scatto_id FROM volti WHERE impronta IS NOT NULL "
+    "GROUP BY scatto_id, fotogramma, modello, versione HAVING count(*) > 1":
+        "una volta sola, nella migrazione dello specchio: cerca le foto con due volti "
+        "uguali in tutto l'archivio.",
     "SELECT id, giorno, data_locale, istante_utc, origine_data, larghezza, altezza, "
     "durata_ms, latitudine, longitudine, luogo_id, nota FROM scatti ORDER BY id":
         "legge il database del pacchetto in memoria, non l'archivio: serve a dire "

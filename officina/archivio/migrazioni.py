@@ -2103,6 +2103,75 @@ def _versione_101(connessione: sqlite3.Connection) -> None:
         "ALTER TABLE migliorie ADD COLUMN dal_taglio INTEGER NOT NULL DEFAULT 0")
 
 
+def _versione_102(connessione: sqlite3.Connection) -> None:
+    from officina.volti import specchio
+
+    connessione.execute(
+        """
+        CREATE TABLE volti_riflessi (
+            id            INTEGER PRIMARY KEY,
+            volto_id      INTEGER NOT NULL REFERENCES volti(id) ON DELETE CASCADE,
+            scatto_id     INTEGER NOT NULL REFERENCES scatti(id) ON DELETE CASCADE,
+            file_id       INTEGER REFERENCES file_media(id) ON DELETE SET NULL,
+            fotogramma    INTEGER NOT NULL DEFAULT 0,
+            riquadro      TEXT NOT NULL,
+            area          REAL NOT NULL,
+            nitidezza     REAL NOT NULL,
+            sicurezza     REAL NOT NULL,
+            impronta      BLOB,
+            modello       TEXT NOT NULL,
+            versione      TEXT NOT NULL,
+            persona_prima INTEGER,
+            trovato_il    TEXT NOT NULL,
+            spostato_il   TEXT NOT NULL
+        )
+        """
+    )
+    connessione.execute("CREATE INDEX volti_riflessi_per_volto ON volti_riflessi(volto_id)")
+    connessione.execute(
+        "CREATE INDEX volti_riflessi_per_scatto ON volti_riflessi(scatto_id)")
+    connessione.execute(
+        "CREATE INDEX volti_riflessi_per_file ON volti_riflessi(file_id)")
+    specchio.sistema_gli_scatti(connessione)
+
+
+def _versione_103(connessione: sqlite3.Connection) -> None:
+    connessione.execute(
+        "UPDATE volti_guardati SET da_riguardare = 1 WHERE da_riguardare != 1")
+
+
+def _giro_delle_impronte(chi: str) -> str:
+    return ("INSERT INTO giri_delle_impronte (descrittore, versione, giro) "
+            f"VALUES ({chi}.descrittore, {chi}.versione, 1) "
+            "ON CONFLICT(descrittore, versione) DO UPDATE SET giro = giro + 1;")
+
+
+def _versione_104(connessione: sqlite3.Connection) -> None:
+    connessione.execute(
+        """
+        CREATE TABLE giri_delle_impronte (
+            descrittore   TEXT NOT NULL,
+            versione      TEXT NOT NULL,
+            giro          INTEGER NOT NULL,
+            PRIMARY KEY (descrittore, versione)
+        )
+        """
+    )
+    for nome, quando, chi in (
+            ("impronte_giro_nuova", "AFTER INSERT ON impronte", ("NEW",)),
+            ("impronte_giro_cambiata",
+             ("AFTER UPDATE OF valori, scatto_id, descrittore, versione, inquadratura, "
+              "fotogramma ON impronte"), ("NEW", "OLD")),
+            ("impronte_giro_tolta", "AFTER DELETE ON impronte", ("OLD",))):
+        connessione.execute(
+            f"CREATE TRIGGER {nome} {quando} BEGIN "
+            + " ".join(_giro_delle_impronte(c) for c in chi) + " END")
+
+
+def _versione_105(connessione: sqlite3.Connection) -> None:
+    connessione.execute("DROP INDEX IF EXISTS scritte_da_cercare")
+
+
 MIGRAZIONI: list[Migrazione] = [
     Migrazione(1, "schema iniziale: file, scatti, percorsi, nodi, etichette", _versione_1),
     Migrazione(2, "i dispositivi autorizzati sulla rete di casa", _versione_2),
@@ -2288,6 +2357,14 @@ MIGRAZIONI: list[Migrazione] = [
                _versione_99),
     Migrazione(100, "i video uniti ricordano dove hai scelto la dissolvenza", _versione_100),
     Migrazione(101, "i tagli di un video migliorato nascono già migliorati", _versione_101),
+    Migrazione(102, "il volto riflesso in uno specchio non è una persona in più",
+               _versione_102),
+    Migrazione(103, "si riguardano le foto per i volti che riempiono la foto",
+               _versione_103),
+    Migrazione(104, "si sa quando cambiano le impronte, per tenerle pronte in memoria",
+               _versione_104),
+    Migrazione(105, "via un indice delle scritte che la ricerca non usa mai",
+               _versione_105),
 ]
 
 

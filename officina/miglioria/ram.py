@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ctypes
+import functools
 import sys
 from pathlib import Path
 
@@ -59,4 +60,12 @@ def libera() -> int | None:
     return _di_linux()
 
 
-__all__ = ["MEMINFO", "libera"]
+@functools.lru_cache(maxsize=1)
+def libera_all_avvio() -> int | None:
+    try:
+        return libera()
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+__all__ = ["MEMINFO", "libera", "libera_all_avvio"]

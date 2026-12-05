@@ -15,6 +15,8 @@ QUANTE_CIFRE = QUANTI_BIT // 4
 
 QUASI_UGUALI = 5
 
+LATO = 256
+
 
 def dell_immagine(immagine: Image.Image) -> str:
     piccola = immagine.convert("L").resize(
@@ -34,7 +36,12 @@ def dell_immagine(immagine: Image.Image) -> str:
 
 
 def del_percorso(percorso: Path) -> str:
-    with lettura.copia_di_lavoro(percorso, lato_massimo=256) as immagine:
+    with lettura.copia_di_lavoro(percorso, lato_massimo=LATO) as immagine:
+        return dell_immagine(immagine)
+
+
+def dell_intera(intera: Image.Image) -> str:
+    with lettura.ridotta(intera, LATO) as immagine:
         return dell_immagine(immagine)
 
 

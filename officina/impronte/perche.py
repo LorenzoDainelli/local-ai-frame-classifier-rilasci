@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import os
+from concurrent.futures import ThreadPoolExecutor
+
 from PIL import ImageStat
 
 from officina import registro
@@ -14,6 +17,8 @@ from officina.modello import file_media, inizi, segnalazioni
 from officina.sicuro import dall_archivio
 
 QUANTI = 60
+
+PROVE_INSIEME_AL_MASSIMO = 8
 FOTOGRAMMI_DI_PROVA = 2
 LAVORI = (
     ("volti", "SELECT 1 FROM volti_guardati WHERE scatto_id = ? LIMIT 1",
@@ -157,6 +162,11 @@ def _riga(voce: dict) -> str:
             f" | {lavori} | doppione={doppio} | prova: {prova_a_parole}")
 
 
+def prove_insieme(quante: int, processori: int | None = None) -> int:
+    processori = processori or os.cpu_count() or 2
+    return max(1, min(quante, PROVE_INSIEME_AL_MASSIMO, processori // 2))
+
+
 def guarda(archivio, quanti: int = QUANTI) -> dict:
     nomi = pronti(archivio.dove.modelli)
     if not nomi:
@@ -167,9 +177,11 @@ def guarda(archivio, quanti: int = QUANTI) -> dict:
         nel_gruppo = gruppi.clausola(connessione, "intelligenza")
         voci = [_uno(connessione, scatto_id, senza[scatto_id], nel_gruppo)
                 for scatto_id in sorted(senza)[:quanti]]
-    for voce in voci:
-        voce["prova"] = prova(archivio, voce["scatto"], lato)
-        esito = voce["prova"]
+    with ThreadPoolExecutor(max_workers=prove_insieme(len(voci)),
+                            thread_name_prefix="perche-mancano") as aiutanti:
+        esiti = list(aiutanti.map(lambda voce: prova(archivio, voce["scatto"], lato), voci))
+    for voce, esito in zip(voci, esiti, strict=True):
+        voce["prova"] = esito
         registro.evento(
             "impronte.perche_manca", scatto=voce["scatto"],
             esito=registro.Parola(esito["esito"]),

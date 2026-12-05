@@ -462,6 +462,9 @@ def test_se_manca_la_memoria_della_scheda_riprova_una_volta_con_i_conti_rifatti(
     monkeypatch.setattr(gs, "numeri_della_scheda",
                         lambda: {"libera_mb": 100 + next(letture), "tutta_mb": 12288,
                                  "nostra_mb": 9000, "usata_mb": 8000})
+    monkeypatch.setattr(gs, "numeri_della_ram",
+                        lambda: {"ram_libera_mb": 900, "ram_tutta_mb": 32000,
+                                 "scambio_usato_mb": 4000})
 
     def motore_di(nome, opzioni):
         motore = Ingranditore(nome)
@@ -486,8 +489,22 @@ def test_se_manca_la_memoria_della_scheda_riprova_una_volta_con_i_conti_rifatti(
     righe = g.resoconto().splitlines()
     assert not any("non riuscito" in r for r in righe)
     assert ("  scheda lucidflux: libera_mb 100 · tutta_mb 12288 · nostra_mb 9000 · usata_mb 8000"
+            " · finita_la_scheda 1 · ram_libera_mb 900 · ram_tutta_mb 32000"
+            " · scambio_usato_mb 4000"
             " · blocchi_scheda_gb 6.5 · blocchi_ram_gb 12 · blocchi_disco_gb 5.3 · tentativo 1"
             in righe)
+
+
+@pytest.mark.parametrize("errore, quale", [
+    (RuntimeError("CUDA error: out of memory"), "scheda"),
+    (type("OutOfMemoryError", (RuntimeError,), {})("Tried to allocate 2.00 GiB"), "scheda"),
+    (RuntimeError("[enforce fail at alloc_cpu.cpp:117] DefaultCPUAllocator: "
+                  "not enough memory: you tried to allocate 3221225472 bytes."), "ram"),
+    (MemoryError(), "ram"),
+    (None, ""),
+])
+def test_si_sa_quale_memoria_e_finita(errore, quale):
+    assert gs.quale_memoria(errore) == quale
 
 
 def test_la_memoria_che_manca_due_volte_e_un_guasto_e_gli_altri_guasti_non_si_riprovano(gara, monkeypatch):
@@ -533,3 +550,31 @@ def test_se_il_cercavolti_non_parte_i_volti_si_rifanno_al_giro_dopo(gara, monkey
     assert gs.leggi_json(cartella / gs.GUASTI, {}) == {}
     assert len(gs.leggi_json(cartella / gs.RIQUADRO, [])) == 4
     assert g.come_va()["foto"][0]["fatte"] == {"intera": 5, "volto": 15}
+
+
+def test_il_resoconto_dice_quanti_secondi_ha_preso_ogni_motore(gara):
+    g = gara.gara
+    uno = g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+    g._gira()
+    tempi = gs.leggi_json(g.cartella_di(uno) / gs.TEMPI, {})
+    for chi in ("carica_lucidflux", "carica_7b", "carica_3b", "carica_kandinsky",
+                "lucidflux-mezzo", "7b", "3b", "kandinsky",
+                "volti_niente", "volti_faceme", "volti_codeformer"):
+        assert isinstance(tempi.get(chi), float), chi
+    riga = next(r for r in g.resoconto().splitlines() if r.startswith("  secondi: "))
+    assert "carica_7b " in riga and "volti_faceme " in riga
+
+
+def test_l_originale_si_vede_dritto_come_le_versioni_dei_motori(gara):
+    caso = np.random.default_rng(3)
+    pixel = np.clip(caso.normal(128, 30, (240, 320, 3)), 0, 255).astype(np.uint8)
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    fuori = io.BytesIO()
+    Image.fromarray(pixel).save(fuori, "JPEG", quality=95, exif=exif.tobytes())
+    fuori.seek(0)
+    g = gara.gara
+    uno = g.aggiungi("girata.jpg", fuori)
+    assert (uno["larghezza"], uno["altezza"]) == (240, 320)
+    with Image.open(g.immagine(uno["id"], "intera", "originale")) as vista:
+        assert vista.size == (240, 320)

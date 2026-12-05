@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 from typing import Sequence
 
 from officina.importazione import gruppi
+from officina.archivio import memoria
 from officina.archivio.database import adesso, tutti, uno
 from officina.descrittori import vettori
 from officina.modello import segnalazioni
@@ -100,30 +102,61 @@ def quanti_da_fare(connessione: sqlite3.Connection, descrittore: str,
     return riga["quanti"] if riga else 0
 
 
+_conti_tenuti: dict = {}
+_lucchetto_dei_conti = threading.Lock()
+
+
+def _giri(connessione: sqlite3.Connection) -> tuple | None:
+    try:
+        righe = connessione.execute(
+            "SELECT descrittore, versione, giro FROM giri_delle_impronte "
+            "ORDER BY descrittore, versione").fetchall()
+    except sqlite3.OperationalError:
+        return None
+    archivio = connessione.execute("PRAGMA database_list").fetchone()
+    return ((archivio[2] if archivio and archivio[2] else id(connessione)),
+            memoria.giro_delle_sentinelle(), tuple(tuple(r) for r in righe))
+
+
+def _conti_per_descrittore(connessione: sqlite3.Connection) -> list[dict]:
+    return [dict(riga) for riga in tutti(connessione,
+                                         """
+                                         SELECT descrittore, versione, count(*) AS impronte,
+                                                count(DISTINCT scatto_id) AS scatti,
+                                                max(calcolata_il) AS ultima,
+                                                max(dimensione) AS dimensione
+                                         FROM impronte GROUP BY descrittore, versione
+                                         ORDER BY descrittore
+                                         """)]
+
+
+def _conti(connessione: sqlite3.Connection) -> list[dict]:
+    segno = _giri(connessione)
+    if segno is None:
+        return _conti_per_descrittore(connessione)
+    with _lucchetto_dei_conti:
+        if _conti_tenuti.get("segno") == segno:
+            return _conti_tenuti["conti"]
+    conti = _conti_per_descrittore(connessione)
+    with _lucchetto_dei_conti:
+        _conti_tenuti.clear()
+        _conti_tenuti.update(segno=segno, conti=conti)
+    return conti
+
+
 def avanzamento(connessione: sqlite3.Connection) -> list[dict]:
     totale = uno(connessione,
                  "SELECT count(*) AS q FROM scatti WHERE fuori_archivio = 0")
     quanti_scatti = totale["q"] if totale else 0
-    fuori = []
-    for riga in tutti(connessione,
-                      """
-                      SELECT descrittore, versione, count(*) AS impronte,
-                             count(DISTINCT scatto_id) AS scatti,
-                             max(calcolata_il) AS ultima,
-                             max(dimensione) AS dimensione
-                      FROM impronte GROUP BY descrittore, versione
-                      ORDER BY descrittore
-                      """):
-        fuori.append({
-            "descrittore": riga["descrittore"],
-            "versione": riga["versione"],
-            "impronte": riga["impronte"],
-            "scatti": riga["scatti"],
-            "mancano": max(0, quanti_scatti - riga["scatti"]),
-            "ultima": riga["ultima"],
-            "dimensione": riga["dimensione"],
-        })
-    return fuori
+    return [{
+        "descrittore": riga["descrittore"],
+        "versione": riga["versione"],
+        "impronte": riga["impronte"],
+        "scatti": riga["scatti"],
+        "mancano": max(0, quanti_scatti - riga["scatti"]),
+        "ultima": riga["ultima"],
+        "dimensione": riga["dimensione"],
+    } for riga in _conti(connessione)]
 
 
 def peso(connessione: sqlite3.Connection) -> int:

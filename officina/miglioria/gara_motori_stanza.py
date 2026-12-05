@@ -21,6 +21,7 @@ FACCE = "facce.json"
 GUASTI = "guasti.json"
 PASSI = "passi.json"
 SCHEDA = "scheda.json"
+TEMPI = "tempi.json"
 TENTATIVI_SE_MANCA_MEMORIA = 2
 MEGA = 2 ** 20
 RIQUADRO = "volto.json"
@@ -79,9 +80,42 @@ def numeri_della_scheda() -> dict | None:
         libera, tutta = torch.cuda.mem_get_info()
         return {"libera_mb": libera // MEGA, "tutta_mb": tutta // MEGA,
                 "nostra_mb": torch.cuda.memory_reserved() // MEGA,
-                "usata_mb": torch.cuda.memory_allocated() // MEGA}
+                "usata_mb": torch.cuda.memory_allocated() // MEGA,
+                "picco_mb": torch.cuda.max_memory_reserved() // MEGA}
     except Exception:                                            # noqa: BLE001
         return None
+
+
+def numeri_della_ram() -> dict:
+    try:
+        import psutil
+
+        ram = psutil.virtual_memory()
+        scambio = psutil.swap_memory()
+    except Exception:                                            # noqa: BLE001
+        return {}
+    return {"ram_libera_mb": int(ram.available) // MEGA, "ram_tutta_mb": int(ram.total) // MEGA,
+            "scambio_usato_mb": int(scambio.used) // MEGA}
+
+
+def quale_memoria(errore: BaseException | None) -> str:
+    if errore is None:
+        return ""
+    testo = str(errore).lower()
+    if (type(errore).__name__ == "OutOfMemoryError" or "cuda" in testo
+            or "cublas" in testo):
+        return "scheda"
+    return "ram"
+
+
+def _azzera_il_picco() -> None:
+    import contextlib
+
+    with contextlib.suppress(Exception):
+        import torch
+
+        if torch.cuda.is_available():
+            torch.cuda.reset_peak_memory_stats()
 
 
 def _svuota_la_scheda() -> None:
@@ -96,10 +130,19 @@ def _svuota_la_scheda() -> None:
             torch.cuda.empty_cache()
 
 
-def _segna_la_scheda(cartella: Path, chi: str, tentativo: int, motore) -> None:
+def segna_il_tempo(cartella: Path, chi: str, secondi: float) -> None:
+    tempi = leggi_json(Path(cartella) / TEMPI, {})
+    tempi[chi] = round(float(tempi.get(chi) or 0) + secondi, 1)
+    _scrivi_json(tempi, Path(cartella) / TEMPI)
+
+
+def _segna_la_scheda(cartella: Path, chi: str, tentativo: int, motore,
+                     errore: BaseException | None = None) -> None:
     numeri = numeri_della_scheda()
     if numeri is None:
         return
+    numeri["finita_la_scheda"] = int(quale_memoria(errore) == "scheda")
+    numeri.update(numeri_della_ram())
     vero = getattr(motore, "motore", motore)
     posti = getattr(vero, "dove_stanno", None)
     if isinstance(posti, dict):
@@ -221,13 +264,19 @@ def gli_ingranditori(lavoro: dict, al_passo, freno=None, motore_di=None) -> None
                     for tentativo in range(1, TENTATIVI_SE_MANCA_MEMORIA + 1):
                         try:
                             if motore is None:
+                                caricato = time.monotonic()
                                 motore = (motore_di or _motore)(nome, opzioni)
+                                segna_il_tempo(Path(uno["cartella"]), f"carica_{nome}",
+                                               time.monotonic() - caricato)
                                 vero = getattr(motore, "motore", motore)
                                 if hasattr(vero, "al_passo_interno"):
                                     vero.al_passo_interno = dentro_la_foto
                             immagine = metadati.apri(sorgente).immagine
+                            _azzera_il_picco()
                             partito = time.monotonic()
                             grande = motore.foto(immagine, *misura)
+                            segna_il_tempo(Path(uno["cartella"]), verso.stem,
+                                           time.monotonic() - partito)
                             if freno is not None:
                                 freno.riposa(time.monotonic() - partito)
                             _salva(_a_misura(grande, {"larghezza": misura[0],
@@ -238,7 +287,8 @@ def gli_ingranditori(lavoro: dict, al_passo, freno=None, motore_di=None) -> None
 
                             manca = torcia.memoria_finita(errore)
                             if manca:
-                                _segna_la_scheda(Path(uno["cartella"]), nome, tentativo, motore)
+                                _segna_la_scheda(Path(uno["cartella"]), nome, tentativo, motore,
+                                                 errore)
                             if motore is not None:
                                 try:
                                     motore.spegni()
@@ -374,8 +424,11 @@ def i_volti(lavoro: dict, al_passo, rilevatore_di=None, volti_di=None) -> None:
                 nome = motori.FACEME if volti == FACEME else motori.CODEFORMER
                 motore = (volti_di or (lambda n: motori.apri(motori.VOLTI, n, **opzioni)))(nome)
             for uno in foto:
+                partito = time.monotonic()
                 try:
                     _con_i_volti(uno, volti, motore, facce[uno["id"]])
+                    segna_il_tempo(Path(uno["cartella"]), f"volti_{volti}",
+                                   time.monotonic() - partito)
                 except Exception as errore:                      # noqa: BLE001
                     _guasto(Path(uno["cartella"]), volti, errore)
                 fatti += 1

@@ -981,7 +981,9 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
             if self._sta_chiudendo or self._spento or self.lavori_in_corso():
                 continue
             try:
-                accesso.aperto().copia_se_fermo()
+                aperto = accesso.aperto()
+                aperto.copia_se_fermo()
+                aperto.ripassa_se_fermo()
             except ErroreOfficina:
                 continue
             except Exception as guasto:

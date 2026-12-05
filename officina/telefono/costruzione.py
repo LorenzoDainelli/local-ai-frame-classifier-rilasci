@@ -3,7 +3,9 @@ from __future__ import annotations
 import errno
 import io
 import json
+import os
 import threading
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -22,6 +24,48 @@ LATO_VOLTO = 320
 QUALITA = 84
 MINIATURE_DEI_VIDEO = "pacchetto-come-il-fisso"
 A_GRUPPI = 64
+A_BLOCCHI = 500
+AIUTANTI_AL_MASSIMO = 4
+IN_ANTICIPO_PER_AIUTANTE = 2
+INSIEME = (".jpg", ".jpeg", ".png")
+
+
+def _file_a_blocchi(connessione, scelti):
+    scelti = list(scelti)
+    for inizio in range(0, len(scelti), A_BLOCCHI):
+        blocco = scelti[inizio:inizio + A_BLOCCHI]
+        per_scatto: dict[int, list] = {scatto_id: [] for scatto_id in blocco}
+        for riga in tutti(
+                connessione,
+                "SELECT * FROM file_media WHERE scatto_id IN "
+                f"({','.join('?' * len(blocco))}) ORDER BY ruolo IS NULL, ruolo, rowid",
+                *blocco):
+            per_scatto[riga["scatto_id"]].append(riga)
+        for scatto_id in blocco:
+            yield scatto_id, per_scatto[scatto_id]
+
+
+def aiutanti_per_preparare(processori: int | None = None) -> int:
+    return max(1, min(AIUTANTI_AL_MASSIMO, (processori or os.cpu_count() or 2) // 2))
+
+
+def si_prepara_insieme(compito: Compito) -> bool:
+    if compito.genere == "miniatura":
+        return bool(compito.cache)
+    return (compito.genere == "volto" and not compito.e_video
+            and isinstance(compito.sorgente, Path)
+            and compito.sorgente.suffix.lower() in INSIEME)
+
+
+def _in_jpeg(immagine) -> bytes:
+    from PIL import Image
+
+    immagine.thumbnail((LATO_MINIATURA, LATO_MINIATURA), Image.Resampling.LANCZOS)
+    if immagine.mode not in ("RGB", "L"):
+        immagine = immagine.convert("RGB")
+    appoggio = io.BytesIO()
+    immagine.save(appoggio, "JPEG", quality=QUALITA, optimize=True)
+    return appoggio.getvalue()
 DIVERSA = ("nell'Archivio sicuro c'è solo una versione cambiata dopo l'importazione: "
            "non va sul telefono")
 ROVINATA = "nell'Archivio sicuro il file è rovinato: lo riprovo al prossimo travaso"
@@ -208,11 +252,7 @@ class Travaso:
         miniature: dict[str, Compito] = {}
         da_cercare: set[int] = set()
 
-        for scatto_id in scelti:
-            righe = tutti(
-                connessione,
-                "SELECT * FROM file_media WHERE scatto_id = ? "
-                "ORDER BY ruolo IS NULL, ruolo", scatto_id)
+        for scatto_id, righe in _file_a_blocchi(connessione, scelti):
 
             principale = None
             movimento = None
@@ -439,21 +479,41 @@ class Travaso:
 
     def _scrivi_tutti(self, piano: Piano, esito: Esito, in_attesa: list[tuple],
                       travaso_id: int) -> None:
-        quanti = len(piano.da_scrivere)
         pesa = sum(unita(c.dimensione) for c in piano.da_scrivere)
-        pesato = 0
         self.quanto_pesa("scrivo", 0, pesa)
+        fili = aiutanti_per_preparare()
+        with ThreadPoolExecutor(max_workers=fili,
+                                thread_name_prefix="pacchetto-prepara") as aiutanti:
+            try:
+                self._scrivi_in_fila(piano, esito, in_attesa, travaso_id,
+                                     aiutanti, fili * IN_ANTICIPO_PER_AIUTANTE, pesa)
+            finally:
+                aiutanti.shutdown(wait=True, cancel_futures=True)
+
+    def _scrivi_in_fila(self, piano: Piano, esito: Esito, in_attesa: list[tuple],
+                        travaso_id: int, aiutanti: ThreadPoolExecutor, avanti: int,
+                        pesa: int) -> None:
+        quanti = len(piano.da_scrivere)
+        pesato = 0
+        pronti: dict[int, Future] = {}
+        mandati = 0
         for numero, compito in enumerate(piano.da_scrivere, start=1):
             if self.fermati.is_set():
                 esito.interrotto = True
                 return
+            while mandati < min(quanti, numero + avanti):
+                prossimo = piano.da_scrivere[mandati]
+                if si_prepara_insieme(prossimo):
+                    pronti[mandati] = aiutanti.submit(self._prepara_insieme, prossimo)
+                mandati += 1
+            pronto = pronti.pop(numero - 1, None)
             self.quando_cambia("scrivo", numero, quanti)
             if numero > 1:
                 pesato += unita(piano.da_scrivere[numero - 2].dimensione)
                 self.quanto_pesa("scrivo", pesato, pesa)
             try:
                 with dall_archivio.attento(compito.sorgente):
-                    scritto = self._scrivi_uno(compito)
+                    scritto = self._scrivi_uno(compito, pronto)
             except DaRifare as guaio:
                 if guaio.codice != dall_archivio.PERSA:
                     esito.interrotto = True
@@ -480,24 +540,30 @@ class Travaso:
             if len(in_attesa) >= A_GRUPPI:
                 self._segna(in_attesa, travaso_id, esito)
 
-    def _scrivi_uno(self, compito: Compito) -> cifratura.Scritto:
+    def _scrivi_uno(self, compito: Compito, pronto=None) -> cifratura.Scritto:
         dove = formato.dentro(self.cartella, compito.posto)
         if compito.genere == "originale":
             return self._chiave.cifra_file(compito.sorgente, dove, compito.posto)
+        dati = pronto.result() if pronto is not None else None
+        if dati is None:
+            dati = (self._miniatura(compito) if compito.genere == "miniatura"
+                    else self._volto(compito))
+        return self._chiave.scrivi_byte(dati, dove, compito.posto)
+
+    def _prepara_insieme(self, compito: Compito) -> bytes | None:
+        if self.fermati.is_set():
+            return None
         if compito.genere == "miniatura":
-            return self._chiave.scrivi_byte(self._miniatura(compito), dove, compito.posto)
-        return self._chiave.scrivi_byte(self._volto(compito), dove, compito.posto)
+            return self._miniatura_dalla_cache(compito)
+        return self._volto(compito)
 
     def _miniatura(self, compito: Compito) -> bytes:
-        from PIL import Image
-
         from officina.immagini import colori_video, fotogrammi, lettura
 
-        grezzo = (self.archivio.leggi_miniatura(compito.cache)
-                  if compito.cache else None)
-        if grezzo:
-            immagine = Image.open(io.BytesIO(grezzo), formats=lettura.formati_aperti())
-        elif compito.e_video:
+        pronta = self._miniatura_dalla_cache(compito) if compito.cache else None
+        if pronta is not None:
+            return pronta
+        if compito.e_video:
             immagine = fotogrammi.copertina(compito.sorgente, LATO_MINIATURA, scansa_il_buio=True,
                                             resa=colori_video.FINESTRA)
             if immagine is None:
@@ -508,13 +574,18 @@ class Travaso:
         else:
             immagine = lettura.copia_di_lavoro(compito.sorgente, LATO_MINIATURA)
 
-        immagine.thumbnail((LATO_MINIATURA, LATO_MINIATURA),
-                           Image.Resampling.LANCZOS)
-        if immagine.mode not in ("RGB", "L"):
-            immagine = immagine.convert("RGB")
-        appoggio = io.BytesIO()
-        immagine.save(appoggio, "JPEG", quality=QUALITA, optimize=True)
-        return appoggio.getvalue()
+        return _in_jpeg(immagine)
+
+    def _miniatura_dalla_cache(self, compito: Compito) -> bytes | None:
+        from PIL import Image
+
+        from officina.immagini import lettura
+
+        grezzo = (self.archivio.leggi_miniatura(compito.cache)
+                  if compito.cache else None)
+        if not grezzo:
+            return None
+        return _in_jpeg(Image.open(io.BytesIO(grezzo), formats=lettura.formati_aperti()))
 
     def _volto(self, compito: Compito) -> bytes:
         from PIL import Image

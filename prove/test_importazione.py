@@ -129,3 +129,45 @@ def test_le_vecchie_schermate_senza_prove_tornano_foto(archivio_pieno):
         rimaste = [r[0] for r in connessione.execute(
             "SELECT id FROM scatti WHERE sembra_schermata = 1")]
         assert rimaste == vere and vere
+
+
+def test_la_miniatura_si_prepara_negli_aiutanti(archivio, cartella_foto, monkeypatch):
+    import threading
+
+    from officina.importazione import miniature
+
+    fili = []
+    vera = miniature.fai
+
+    def segnata(*argomenti, **chiavi):
+        fili.append(threading.current_thread().name)
+        return vera(*argomenti, **chiavi)
+
+    monkeypatch.setattr(miniature, "fai", segnata)
+    motore = Motore(archivio)
+    motore.prepara([cartella_foto])
+    assert motore.esegui().stato == "finita"
+    aiutanti = [nome for nome in fili if nome.startswith("importazione")]
+    assert aiutanti
+    senza = _conto(archivio.connessione,
+                   "SELECT count(*) AS q FROM file_media WHERE miniatura IS NULL "
+                   "AND genere = 'immagine'")
+    assert senza == 0
+
+
+def test_le_copertine_grandi_si_fanno_a_importazione_finita_e_non_se_si_ferma(monkeypatch):
+    from pathlib import Path
+
+    from officina.importazione import miniature, motore
+
+    fatte = []
+    monkeypatch.setattr(miniature, "copertina_grande",
+                        lambda archivio, impronta, percorso: fatte.append(impronta))
+    lavoro = motore.Motore(archivio=None)
+    lavoro._copertine = [("a", Path("a.mov")), ("b", Path("b.mov"))]
+    lavoro._fai_le_copertine()
+    assert fatte == ["a", "b"] and lavoro._copertine == []
+    lavoro._copertine = [("c", Path("c.mov"))]
+    lavoro.ferma()
+    lavoro._fai_le_copertine()
+    assert fatte == ["a", "b"]

@@ -107,18 +107,77 @@ export class Griglia {
 
     aggiungi(scatti) {
         const primaVolta = this.scatti.length === 0;
+        const da = this.scatti.length;
         this.scatti.push(...scatti);
         if (scatti.length === 0) this.finito = true;
-        this.disegna();
+        if (scatti.length && !this._allunga(da)) this.disegna();
         if (primaVolta && this.scatti.length && window.movimenti) window.movimenti.grigliaArrivata(this.elemento);
     }
 
-    disegna() {
-
+    _larghezza() {
         const stile = getComputedStyle(this.elemento);
-        const larghezza = this.elemento.clientWidth
+        return this.elemento.clientWidth
             - parseFloat(stile.paddingLeft || 0)
             - parseFloat(stile.paddingRight || 0);
+    }
+
+    _allunga(da) {
+        const fatto = this._disegnato;
+        if (!fatto || da === 0 || fatto.mosaico !== this.mosaico
+                || fatto.altezzaRiga !== this.altezzaRiga || !fatto.ultima?.isConnected) return false;
+        const larghezza = this._larghezza();
+        if (larghezza !== fatto.larghezza) return false;
+        const nuove = [];
+        if (!this.mosaico) {
+            for (let indice = da; indice < this.scatti.length; indice += 1) {
+                const scheda = this._scheda(this.scatti[indice], indice);
+                fatto.ultima.append(scheda);
+                nuove.push(scheda);
+            }
+        } else {
+            fatto.ultima.remove();
+            this._mettiInRighe(fatto.inizioUltima, larghezza, nuove);
+        }
+        this._stringi(nuove);
+        return true;
+    }
+
+    _mettiInRighe(da, larghezza, nuove = null) {
+        let riga = [];
+        let sommaProporzioni = 0;
+        let inizio = da;
+        let ultima = null;
+        const metti = (elemento) => {
+            this.elemento.append(elemento);
+            if (nuove) nuove.push(...elemento.children);
+            ultima = elemento;
+        };
+        for (let indice = da; indice < this.scatti.length; indice += 1) {
+            const scatto = this.scatti[indice];
+            riga.push({ scatto, indice });
+            sommaProporzioni += scatto.proporzione;
+
+            const larghezzaStimata = sommaProporzioni * this.altezzaRiga
+                                     + (riga.length - 1) * SPAZIO;
+            if (larghezzaStimata >= larghezza) {
+                metti(this._riga(riga, sommaProporzioni, larghezza, false));
+                riga = [];
+                sommaProporzioni = 0;
+                inizio = indice + 1;
+            }
+        }
+        if (riga.length) {
+            metti(this._riga(riga, sommaProporzioni, larghezza, true));
+            this._disegnato = { larghezza, mosaico: true, altezzaRiga: this.altezzaRiga,
+                                inizioUltima: inizio, ultima };
+        } else {
+            this._disegnato = null;
+        }
+    }
+
+    disegna() {
+        this._disegnato = null;
+        const larghezza = this._larghezza();
         this.elemento.classList.toggle("senza-mosaico", !this.mosaico);
         this.elemento.replaceChildren();
 
@@ -140,32 +199,21 @@ export class Griglia {
             riga.className = "riga-griglia";
             this.scatti.forEach((scatto, indice) => riga.append(this._scheda(scatto, indice)));
             this.elemento.append(riga);
+            this._disegnato = { larghezza, mosaico: false, altezzaRiga: this.altezzaRiga,
+                                inizioUltima: 0, ultima: riga };
             this._stringi();
             return;
         }
 
-        let riga = [];
-        let sommaProporzioni = 0;
-        this.scatti.forEach((scatto, indice) => {
-            riga.push({ scatto, indice });
-            sommaProporzioni += scatto.proporzione;
-
-            const larghezzaStimata = sommaProporzioni * this.altezzaRiga
-                                     + (riga.length - 1) * SPAZIO;
-            if (larghezzaStimata >= larghezza) {
-                this.elemento.append(this._riga(riga, sommaProporzioni, larghezza, false));
-                riga = [];
-                sommaProporzioni = 0;
-            }
-        });
-        if (riga.length) {
-            this.elemento.append(this._riga(riga, sommaProporzioni, larghezza, true));
-        }
+        this._mettiInRighe(0, larghezza);
         this._stringi();
     }
 
-    _stringi() {
-        const tutte = () => this.elemento.querySelectorAll(".scheda .didascalia").forEach(stringi);
+    _stringi(schede = null) {
+        const didascalie = () => (schede
+            ? schede.map((scheda) => scheda.querySelector(".didascalia")).filter(Boolean)
+            : [...this.elemento.querySelectorAll(".scheda .didascalia")]);
+        const tutte = () => didascalie().forEach(stringi);
         tutte();
         requestAnimationFrame(tutte);
         document.fonts?.ready.then(tutte);

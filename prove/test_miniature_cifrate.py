@@ -356,3 +356,30 @@ def test_chiuso_l_archivio_le_chiavi_delle_miniature_si_dimenticano(cifrate):
     assert cache_cifrata._chiavi
     cache_cifrata.dimentica_le_chiavi()
     assert not cache_cifrata._chiavi
+
+
+def test_una_miniatura_decifrata_si_rilegge_dalla_ram_finche_il_file_non_cambia(
+        tmp_path, monkeypatch):
+    chiave = bytes(32)
+    percorso = tmp_path / "ab" / "miniatura.jpg"
+    cache_cifrata.dimentica()
+    cache_cifrata.scrivi(percorso, "ab/miniatura.jpg", b"prima", chiave)
+    letture = []
+    vera = cache_cifrata.decifra
+
+    def contata(*argomenti, **chiavi):
+        letture.append(1)
+        return vera(*argomenti, **chiavi)
+
+    monkeypatch.setattr(cache_cifrata, "decifra", contata)
+    assert cache_cifrata.leggi(percorso, "ab/miniatura.jpg", chiave) == b"prima"
+    assert cache_cifrata.leggi(percorso, "ab/miniatura.jpg", chiave) == b"prima"
+    assert len(letture) == 1
+    assert cache_cifrata.leggi(percorso, "ab/miniatura.jpg", bytes([1]) * 32) is None
+    cache_cifrata.scrivi(percorso, "ab/miniatura.jpg", b"dopo", chiave)
+    assert cache_cifrata.leggi(percorso, "ab/miniatura.jpg", chiave) == b"dopo"
+    cache_cifrata.dimentica_le_chiavi()
+    letture.clear()
+    assert cache_cifrata.leggi(percorso, "ab/miniatura.jpg", chiave) == b"dopo"
+    assert len(letture) == 1
+    cache_cifrata.dimentica()

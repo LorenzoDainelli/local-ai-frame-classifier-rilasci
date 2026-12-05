@@ -1,8 +1,46 @@
+const ATTESA_PRIMA_DI_DIRE_CHE_SI_SALVA = 1000;
+let salvataggiInCorso = 0;
+
+function avvisoDelSalvataggio() {
+    let avviso = document.getElementById("si-sta-salvando");
+    if (avviso) return avviso;
+    avviso = document.createElement("div");
+    avviso.id = "si-sta-salvando";
+    avviso.setAttribute("role", "status");
+    avviso.textContent = "Sto salvando…";
+    avviso.style.cssText = "position:fixed;right:calc(16px + env(safe-area-inset-right, 0px));"
+        + "bottom:calc(16px + env(safe-area-inset-bottom, 0px));z-index:61;padding:8px 14px;"
+        + "border-radius:999px;background:var(--superficie-alta);color:var(--ink);"
+        + "box-shadow:var(--ombra);font:inherit";
+    document.body.append(avviso);
+    return avviso;
+}
+
+async function conAvvisoSeLento(lavoro) {
+    let mostrato = false;
+    const tempo = setTimeout(() => {
+        mostrato = true;
+        salvataggiInCorso += 1;
+        avvisoDelSalvataggio();
+    }, ATTESA_PRIMA_DI_DIRE_CHE_SI_SALVA);
+    try {
+        return await lavoro;
+    } finally {
+        clearTimeout(tempo);
+        if (mostrato) {
+            salvataggiInCorso -= 1;
+            if (salvataggiInCorso <= 0) document.getElementById("si-sta-salvando")?.remove();
+        }
+    }
+}
+
 export async function chiedi(indirizzo, opzioni = {}) {
-    const risposta = await fetch(indirizzo, {
+    const richiesta = fetch(indirizzo, {
         ...opzioni,
         headers: { "Accept": "application/json", ...(opzioni.headers || {}) },
     });
+    const scrive = (opzioni.method || "GET").toUpperCase() !== "GET";
+    const risposta = await (scrive ? conAvvisoSeLento(richiesta) : richiesta);
     if (!risposta.ok) {
         let messaggio = "Qualcosa non ha funzionato.";
         let codice = "";

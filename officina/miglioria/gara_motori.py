@@ -28,6 +28,7 @@ VOLTO = "volto"
 DOMANDE = (INTERA, VOLTO)
 LETTERE = tuple("ABCDEFGHIJKLMNO")
 QUALITA_VISTA = 95
+GIRO_DELLE_VISTE = 2
 MASSIMO = 15
 SENZA_MOTORI = ("Per la gara dei motori servono SeedVR2 e LucidFlux pronti: preparali "
                 "nelle Impostazioni del miglioramento. Il 3B e Kandinsky si scaricano da soli.")
@@ -335,19 +336,20 @@ class GaraMotori(stampa.Stampa):
             sorgente = self._file_della(uno, domanda, nome)
         if not sorgente.is_file():
             return None
-        verso = self.cartella / VISTE / str(int(uno["id"])) / f"{domanda}-{lettera}.jpg"
+        verso = (self.cartella / VISTE / str(int(uno["id"]))
+                 / f"{domanda}-{lettera}-{GIRO_DELLE_VISTE}.jpg")
         if not verso.is_file() or verso.stat().st_mtime < sorgente.stat().st_mtime:
             self._vista(uno, sorgente, verso)
         return verso
 
     def _vista(self, uno: dict, sorgente: Path, verso: Path) -> None:
-        from PIL import Image
+        from PIL import Image, ImageOps
 
         from officina.miglioria import metadati
 
         icc = metadati.apri(self.cartella / ORIGINALI / uno["file"]).metadati.icc
         with Image.open(sorgente) as aperta:
-            immagine = stampa.in_srgb(aperta.convert("RGB"), icc)
+            immagine = stampa.in_srgb(ImageOps.exif_transpose(aperta).convert("RGB"), icc)
         verso.parent.mkdir(parents=True, exist_ok=True)
         provvisorio = verso.with_name(verso.name + ".nuovo")
         immagine.save(provvisorio, "JPEG", quality=QUALITA_VISTA, subsampling=0)
@@ -561,6 +563,9 @@ class GaraMotori(stampa.Stampa):
         for chi in sorted(guasti):
             righe.append(f"  non riuscito {rs.parola(chi)}: {rs.parola(guasti[chi])}")
             righe.extend(rs.passi(passi.get(chi), "    "))
+        tempi = gs.leggi_json(self.cartella_di(uno) / gs.TEMPI, {})
+        if tempi:
+            righe.append(f"  secondi: {rs.numeri(dict(sorted(tempi.items())))}")
         for chi, volte in sorted(gs.leggi_json(self.cartella_di(uno) / gs.SCHEDA, {}).items()):
             for numeri in volte if isinstance(volte, list) else []:
                 righe.append(f"  scheda {rs.parola(chi)}: {rs.numeri(numeri)}")

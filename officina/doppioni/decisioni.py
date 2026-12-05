@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 
+from officina.archivio import memoria
 from officina.archivio.accesso import Archivio
 from officina.archivio.database import (adesso, leggi_impostazione, tutti,
                                         uno)
@@ -55,7 +56,14 @@ def arrivate_dopo_il_conto(connessione: sqlite3.Connection) -> int:
     return int(riga["q"]) if riga else 0
 
 
+_CONTO = memoria.Ricordo("il conto dei doppioni")
+
+
 def il_conto(connessione: sqlite3.Connection) -> dict:
+    return dict(_CONTO.prendi(connessione, lambda: _conta(connessione)))
+
+
+def _conta(connessione: sqlite3.Connection) -> dict:
     gruppi_veri = ("SELECT firma FROM doppioni_gruppi "
                    "GROUP BY firma HAVING count(*) > 1")
     riga = uno(connessione,

@@ -162,7 +162,8 @@ def uno_scatto(richiesta: Request, scatto_id: int):
             percorso_video = file_media.percorso_da_mostrare(connessione, da_leggere["id"],
                                                              anche_dall_archivio=True)
         nell_archivio = (None if principale_sul_disco
-                         else _come_sta_nell_archivio(connessione, principale))
+                         else _come_sta_nell_archivio(connessione, principale,
+                                                      sul_disco_non_c_e=True))
 
         miglioria = miglioramento_web.dello_scatto(connessione, scatto_id)
         ritocchi = elenco_ritocchi.quanti_fatti(
@@ -306,8 +307,10 @@ def _codec_di(percorso) -> str | None:
     return codec
 
 
-def _come_sta_nell_archivio(connessione, riga) -> dict | None:
-    if riga is None or file_media.percorso_migliore(connessione, riga["id"]) is not None:
+def _come_sta_nell_archivio(connessione, riga, sul_disco_non_c_e: bool = False) -> dict | None:
+    if riga is None:
+        return None
+    if not sul_disco_non_c_e and file_media.percorso_migliore(connessione, riga["id"]) is not None:
         return None
     percorso, _ = file_media.da_mostrare(connessione, riga["id"], anche_dall_archivio=True)
     if isinstance(percorso, DallArchivio):
@@ -503,7 +506,8 @@ async def una_miniatura(richiesta: Request, file_id: int):
         return non_e_cambiata(segno_della_miniatura(nome, cifrata), cifrata)
     if dati is None:
         fatta = await consegna.a_parte(richiesta, _miniatura_nuova, riga,
-                                       filmato=riga["genere"] == "video")
+                                       filmato=riga["genere"] == "video",
+                                       piccola=True)
         if fatta is None:
             return Response(status_code=404, headers={"Cache-Control": NON_SI_TIENE})
         nome, dati = fatta

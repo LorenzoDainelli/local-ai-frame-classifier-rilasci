@@ -21,6 +21,8 @@ from officina.impostazioni import (PREDEFINITE, REALE, SOLO_QUESTA_MACCHINA,
 RICORDI_DELLA_VISTA = ("ultimo_filtro", "ultimo_scatto")
 RICORDI_DEGLI_SCATTI = "ultimo_scatto_"
 RICORDI_OGNI_SECONDI = 60.0
+RIPASSO_OGNI_SECONDI = 4 * 3600.0
+RIPASSO_FRESCO_SECONDI = 3600.0
 _MANCANTE = object()
 
 
@@ -66,6 +68,7 @@ class Archivio:
         self._cambiato_all_apertura = False
         self._copia_in_sottofondo: Path | None = None
         self._conteggio_visto = -1
+        self._ultimo_ripasso = time.monotonic()
         self._lettori = threading.local()
         self._tutti_i_lettori: list[sqlite3.Connection] = []
 
@@ -169,8 +172,9 @@ class Archivio:
         _passo("lettori chiusi")
         self._fase("statistiche", con_copia)
         try:
-            with self._lucchetto:
-                database.ripassa_com_e_fatto(self._connessione)
+            if time.monotonic() - self._ultimo_ripasso >= RIPASSO_FRESCO_SECONDI:
+                with self._lucchetto:
+                    database.ripassa_com_e_fatto(self._connessione)
         except Exception:
             registro.errore("archivio.statistiche_non_aggiornate")
         _passo("statistiche del database")
@@ -218,6 +222,16 @@ class Archivio:
         fatte = (self._connessione.total_changes - self._modifiche_all_apertura
                  - self._solo_ricordi)
         return fatte > 0
+
+    def ripassa_se_fermo(self) -> bool:
+        if time.monotonic() - self._ultimo_ripasso < RIPASSO_OGNI_SECONDI:
+            return False
+        with self._lucchetto:
+            if self._connessione is None:
+                return False
+            database.ripassa_com_e_fatto(self._connessione)
+            self._ultimo_ripasso = time.monotonic()
+        return True
 
     def copia_se_fermo(self) -> bool:
         with self._lucchetto_delle_copie:

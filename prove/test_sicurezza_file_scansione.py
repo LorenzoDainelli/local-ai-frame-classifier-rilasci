@@ -178,3 +178,46 @@ def test_una_cartella_che_non_c_e_si_dice(tmp_path):
 
     with pytest.raises(CartellaNonTrovata):
         scansione.elenca([tmp_path / "manca"])
+
+
+def test_il_giro_trova_gli_stessi_file_del_giro_classico(tmp_path):
+    import os
+
+    from officina.importazione import scansione
+
+    radice = tmp_path / "foto"
+    for cartella in ("a/b/c", "a/.git", "a/Officina/dentro", "d", "e/f"):
+        (radice / cartella).mkdir(parents=True)
+    for file in ("uno.jpg", "a/due.heic", "a/b/tre.png", "a/b/c/quattro.mov",
+                 "a/.git/no.jpg", "a/Officina/dentro/no.jpg", "e/f/cinque.jpg", "d/.Trash"):
+        (radice / file).write_bytes(b"x" * len(file))
+    fuori = tmp_path / "fuori"
+    fuori.mkdir()
+    (fuori / "no.jpg").write_bytes(b"x")
+    (radice / "rimando_cartella").symlink_to(fuori, target_is_directory=True)
+    (radice / "a" / "rimando_file.jpg").symlink_to(radice / "uno.jpg")
+    (radice / "rotto.jpg").symlink_to(tmp_path / "non_c_e.jpg")
+
+    atteso, rimandi = [], 0
+    for dove, sotto, nomi in os.walk(radice):
+        sotto[:] = [n for n in sotto if n.casefold() not in scansione.CARTELLE_DA_SALTARE]
+        tenute = []
+        for nome in sotto:
+            if scansione.e_un_rimando(os.lstat(os.path.join(dove, nome))):
+                rimandi += 1
+            else:
+                tenute.append(nome)
+        sotto[:] = tenute
+        for nome in nomi:
+            if nome.casefold() in scansione.CARTELLE_DA_SALTARE:
+                continue
+            stato = os.lstat(os.path.join(dove, nome))
+            if scansione.e_un_rimando(stato):
+                rimandi += 1
+            else:
+                atteso.append((os.path.join(dove, nome), stato.st_size))
+
+    trovati = scansione.Trovati()
+    visti = scansione._tutti_i_file(radice, trovati)
+    assert sorted((str(p), s.st_size) for p, s in visti) == sorted(atteso)
+    assert len(atteso) == 5 and trovati.collegamenti == rimandi == 3

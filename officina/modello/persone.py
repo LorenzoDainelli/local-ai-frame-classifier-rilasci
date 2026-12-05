@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import sqlite3
 
+from officina.archivio import memoria
 from officina.archivio.database import adesso, inserisci, tutti, uno
 from officina.errori import OperazioneNonPermessa
 from officina.modello import nomi
@@ -14,7 +15,15 @@ def per_id(connessione: sqlite3.Connection, persona_id: int) -> sqlite3.Row | No
     return uno(connessione, "SELECT * FROM persone WHERE id = ?", persona_id)
 
 
+_ELENCHI = memoria.Ricordi("persone.elenco", quanti_al_massimo=4)
+
+
 def elenco(connessione: sqlite3.Connection, stato: str = "attiva") -> list[dict]:
+    tenuto = _ELENCHI.prendi(connessione, stato, lambda: _elenco(connessione, stato))
+    return [dict(voce) for voce in tenuto]
+
+
+def _elenco(connessione: sqlite3.Connection, stato: str) -> list[dict]:
     righe = tutti(
         connessione,
         """

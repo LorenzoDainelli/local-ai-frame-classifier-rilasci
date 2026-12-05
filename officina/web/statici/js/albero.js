@@ -89,10 +89,26 @@ const misuratore = document.createElement("canvas").getContext("2d");
 
 const perNumero = () => Object.fromEntries(stato.nodi.map((n) => [n.id, n]));
 
+let mappaDeiFigli = null;
+
+const inOrdine = (a, b) => a.nome.localeCompare(b.nome, "it", { sensitivity: "base" });
+
+function preparaIFigli() {
+    const mappa = new Map();
+    stato.nodi.forEach((n) => {
+        if (!stato.archiviati && n.archiviato) return;
+        if (!mappa.has(n.genitore)) mappa.set(n.genitore, []);
+        mappa.get(n.genitore).push(n);
+    });
+    mappa.forEach((figli) => figli.sort(inOrdine));
+    return mappa;
+}
+
 function figliDi(id) {
+    if (mappaDeiFigli) return (mappaDeiFigli.get(id) || []).slice();
     return stato.nodi
         .filter((n) => n.genitore === id && (stato.archiviati || !n.archiviato))
-        .sort((a, b) => a.nome.localeCompare(b.nome, "it", { sensitivity: "base" }));
+        .sort(inOrdine);
 }
 
 function sonoAttiva() {
@@ -227,6 +243,45 @@ function sulCammino() {
 }
 
 function disegna() {
+    mappaDeiFigli = preparaIFigli();
+    try { disegnaTutto(); } finally { mappaDeiFigli = null; }
+}
+
+function creaPonte(quadro) {
+    const mio = disposizione[quadro.id];
+    const ponte = document.createElement("div");
+    ponte.className = "ponte";
+    ponte.style.cssText =
+        `left:${mio.x + mio.w}px;top:${mio.y - mio.h / 2}px;` +
+        `width:${quadro.x + 26 - (mio.x + mio.w)}px;height:${mio.h}px`;
+    ponte.dataset.ponte = quadro.id;
+    return ponte;
+}
+
+function risveglia(id) {
+    const quadro = quadratini.find((q) => q.id === id && !q.radice);
+    if (!quadro || !disposizione[id]) return;
+    const dormiente = id !== stato.scelto && id !== stato.sotto;
+    if (quadro.dormiente === dormiente) return;
+    quadro.dormiente = dormiente;
+    const mondo = $("albero-mondo");
+    const fantasma = $("fili").querySelector(`[data-fantasma="${id}"]`);
+    if (fantasma) fantasma.classList.toggle("dormiente", dormiente);
+    const quadratino = mondo.querySelector(`.quadratino[data-quadratino="${id}"]`);
+    if (quadratino) quadratino.classList.toggle("dormiente", dormiente);
+    const ponte = mondo.querySelector(`.ponte[data-ponte="${id}"]`);
+    if (dormiente) { if (ponte) ponte.remove(); }
+    else if (!ponte) mondo.insertBefore(creaPonte(quadro), quadratino);
+}
+
+function cambiaSotto(id) {
+    const prima = stato.sotto;
+    stato.sotto = id;
+    if (prima !== null && prima !== undefined) risveglia(prima);
+    if (id !== null) risveglia(id);
+}
+
+function disegnaTutto() {
     disponi();
     const mondo = $("albero-mondo");
     let dentroSvg = "";
@@ -256,7 +311,7 @@ function disegna() {
         const mirato = stato.trascino && stato.trascino.bersaglio
             && stato.trascino.bersaglio.tipo === "quadratino"
             && stato.trascino.bersaglio.id === n.id;
-        dentroSvg += `<path class="filo-albero fantasma${mirato ? " mirato" : ""}` +
+        dentroSvg += `<path data-fantasma="${n.id}" class="filo-albero fantasma${mirato ? " mirato" : ""}` +
             `${sveglio || stato.trascino ? "" : " dormiente"}" ` +
             `d="${curva(mio.x + mio.w, mio.y, x - 2, mio.y)}"></path>`;
         quadratini.push({ id: n.id, x, y: mio.y, mirato, dormiente: !sveglio && !stato.trascino });
@@ -308,13 +363,7 @@ function disegna() {
         if (quadro.radice || quadro.dormiente) return;
         const mio = disposizione[quadro.id];
         if (!mio) return;
-        const ponte = document.createElement("div");
-        ponte.className = "ponte";
-        ponte.style.cssText =
-            `left:${mio.x + mio.w}px;top:${mio.y - mio.h / 2}px;` +
-            `width:${quadro.x + 26 - (mio.x + mio.w)}px;height:${mio.h}px`;
-        ponte.dataset.ponte = quadro.id;
-        mondo.appendChild(ponte);
+        mondo.appendChild(creaPonte(quadro));
     });
 
     quadratini.forEach((quadro) => {
@@ -1192,7 +1241,7 @@ $("albero-mondo").addEventListener("mousemove", (evento) => {
     const id = elemento
         ? Number(elemento.dataset.nodo ?? elemento.dataset.ponte)
         : null;
-    if (id !== stato.sotto) { stato.sotto = id; disegna(); }
+    if (id !== stato.sotto) cambiaSotto(id);
 });
 
 $("albero-mondo").addEventListener("click", async (evento) => {

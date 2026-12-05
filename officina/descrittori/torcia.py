@@ -181,17 +181,41 @@ class ContoDellaMemoria:
         return sospesi
 
 
-def temperatura() -> int | None:
-    try:  # pragma: no cover - dipende dall'hardware
-        import pynvml
+RIPROVA_IL_TERMOMETRO = 60.0
+_termometro: dict = {"maniglia": None, "nvml": None, "provato": None}
+_lucchetto_del_termometro = threading.Lock()
 
-        pynvml.nvmlInit()
-        try:
-            maniglia = pynvml.nvmlDeviceGetHandleByIndex(0)
-            return int(pynvml.nvmlDeviceGetTemperature(maniglia, pynvml.NVML_TEMPERATURE_GPU))
-        finally:
-            pynvml.nvmlShutdown()
+
+def _maniglia_del_termometro():
+    with _lucchetto_del_termometro:
+        if _termometro["maniglia"] is not None:
+            return _termometro["nvml"], _termometro["maniglia"]
+        adesso = time.monotonic()
+        provato = _termometro["provato"]
+        if provato is not None and adesso - provato < RIPROVA_IL_TERMOMETRO:
+            return None
+        _termometro["provato"] = adesso
+        try:  # pragma: no cover - dipende dall'hardware
+            import pynvml
+
+            pynvml.nvmlInit()
+            _termometro["nvml"] = pynvml
+            _termometro["maniglia"] = pynvml.nvmlDeviceGetHandleByIndex(0)
+        except Exception:
+            return None
+        return _termometro["nvml"], _termometro["maniglia"]
+
+
+def temperatura() -> int | None:
+    aperto = _maniglia_del_termometro()
+    if aperto is None:
+        return None
+    nvml, maniglia = aperto
+    try:
+        return int(nvml.nvmlDeviceGetTemperature(maniglia, nvml.NVML_TEMPERATURE_GPU))
     except Exception:
+        with _lucchetto_del_termometro:
+            _termometro["maniglia"] = None
         return None
 
 

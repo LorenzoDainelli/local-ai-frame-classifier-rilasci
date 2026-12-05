@@ -166,7 +166,11 @@ _VOLTI_CONFERMATI = (
     "UNION ALL "
     "SELECT v.persona_id, v.impronta FROM persone_negli_scatti n CROSS "
     "JOIN volti v ON v.scatto_id = n.scatto_id AND v.persona_id = n.persona_id "
-    "WHERE v.deciso_da = 'sistema' AND v.impronta IS NOT NULL")
+    "WHERE v.deciso_da = 'sistema' AND v.impronta IS NOT NULL "
+    "UNION ALL "
+    "SELECT v.persona_id, r.impronta FROM volti_riflessi r "
+    "JOIN volti v ON v.id = r.volto_id "
+    "WHERE v.deciso_da = 'utente' AND v.persona_id IS NOT NULL AND r.impronta IS NOT NULL")
 
 
 def _centro(impronte: list[bytes]):

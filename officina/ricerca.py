@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 import sqlite3
 import threading
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -499,7 +500,8 @@ def _per_somiglianza(connessione: sqlite3.Connection, cartella_modelli: Path,
 _serratura = threading.Lock()
 _tenuti: dict[tuple[str, str], object] = {}
 _vettori: dict[tuple, list] = {}
-_impronte: dict[str, tuple] = {}
+_impronte: OrderedDict[tuple, tuple] = OrderedDict()
+IMPRONTE_DELLA_RICERCA_PER_TETTO = 2
 VETTORI_TENUTI = 256
 
 
@@ -545,19 +547,30 @@ def _le_impronte(connessione: sqlite3.Connection, nome: str, versione: str):
     quante, ultima = connessione.execute(
         "SELECT count(*), max(rowid) FROM impronte WHERE descrittore = ? AND versione = ? "
         "AND inquadratura = 'intera' AND fotogramma = 0", (nome, versione)).fetchone()
-    segno = (nome, versione, quante, ultima)
+    segno = (quante, ultima, posti._giro_delle_impronte(connessione, nome, versione))
+    chiave = (dove, nome, versione)
     with _serratura:
-        gia = _impronte.get(dove)
+        gia = _impronte.get(chiave)
         if gia is not None and gia[0] == segno:
+            _impronte.move_to_end(chiave)
             return gia[1], gia[2]
     elenco, dati = magazzino.passata(connessione, nome, versione, "intera")
     matrice = vettori.matrice(dati) if elenco else None
     del dati
     with _serratura:
-        _impronte.clear()
+        for altra in [k for k in _impronte if k[0] != dove]:
+            del _impronte[altra]
+        _impronte.pop(chiave, None)
         if dove:
-            _impronte[dove] = (segno, elenco, matrice)
+            _impronte[chiave] = (segno, elenco, matrice)
+            tetto = posti.peso_delle_impronte_tenute() * IMPRONTE_DELLA_RICERCA_PER_TETTO
+            while len(_impronte) > 1 and sum(_peso(v[2]) for v in _impronte.values()) > tetto:
+                _impronte.popitem(last=False)
     return elenco, matrice
+
+
+def _peso(matrice) -> int:
+    return int(getattr(matrice, "nbytes", 0) or 0)
 
 
 def _riscrivi(frase: str, cartella_modelli: Path,

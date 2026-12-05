@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import io
+import os
 import threading
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
@@ -22,16 +23,32 @@ LATO_PER_GUARDARE = 2560
 INSIEME_AL_MASSIMO = 3
 
 FILMATI_INSIEME = 2
+FILMATI_INSIEME_AL_MASSIMO = 4
+FILI_PER_FOTOGRAMMA = 4
 PESO_IN_MEMORIA = 96 * 1024 * 1024
-PESO_DELLE_FOTO = 384 * 1024 * 1024
+MEGA = 1024 * 1024
+PESO_DELLE_FOTO = 384 * MEGA
+PESO_DELLE_FOTO_MASSIMO = 2048 * MEGA
+PARTE_DELLA_RAM_PER_LE_FOTO = 16
 PASSO_DELLO_SCHERMO = 256
 LATO_MASSIMO_DELLO_SCHERMO = 8192
 ATTESA_FRA_I_CONTROLLI = 0.25
 
 a_turno = threading.BoundedSemaphore(INSIEME_AL_MASSIMO)
 
+
+
+def filmati_insieme(processori: int | None) -> int:
+    if not processori:
+        return FILMATI_INSIEME
+    return max(FILMATI_INSIEME, min(FILMATI_INSIEME_AL_MASSIMO,
+                                    processori // FILI_PER_FOTOGRAMMA))
+
+
 cantiere = ThreadPoolExecutor(INSIEME_AL_MASSIMO, thread_name_prefix="immagini")
-cantiere_dei_filmati = ThreadPoolExecutor(FILMATI_INSIEME, thread_name_prefix="fotogrammi")
+cantiere_delle_piccole = ThreadPoolExecutor(INSIEME_AL_MASSIMO, thread_name_prefix="piccole")
+cantiere_dei_filmati = ThreadPoolExecutor(filmati_insieme(os.cpu_count()),
+                                          thread_name_prefix="fotogrammi")
 
 
 class InMemoria:
@@ -68,9 +85,22 @@ class InMemoria:
             self._peso = 0
 
 
+def peso_delle_foto(libera: int | None) -> int:
+    if not libera:
+        return PESO_DELLE_FOTO
+    return max(PESO_DELLE_FOTO, min(PESO_DELLE_FOTO_MASSIMO,
+                                    libera // PARTE_DELLA_RAM_PER_LE_FOTO))
+
+
+def _peso_all_avvio() -> int:
+    from officina.miglioria import ram
+
+    return peso_delle_foto(ram.libera_all_avvio())
+
+
 gia_pronte = InMemoria()
-foto_pronte = InMemoria(PESO_DELLE_FOTO)
-foto_dall_archivio = InMemoria(PESO_DELLE_FOTO)
+foto_pronte = InMemoria(_peso_all_avvio())
+foto_dall_archivio = InMemoria(_peso_all_avvio())
 _in_preparazione: dict[str, threading.Event] = {}
 _lucchetto_della_preparazione = threading.Lock()
 
@@ -114,7 +144,14 @@ async def subito(funzione, *argomenti):
     return await asyncio.to_thread(funzione, *argomenti)
 
 
-async def a_parte(richiesta, funzione, *argomenti, filmato: bool = False):
+def _quale_cantiere(filmato: bool, piccola: bool) -> ThreadPoolExecutor:
+    if filmato:
+        return cantiere_dei_filmati
+    return cantiere_delle_piccole if piccola else cantiere
+
+
+async def a_parte(richiesta, funzione, *argomenti, filmato: bool = False,
+                  piccola: bool = False):
     abbandonata = threading.Event()
     contesto = contextvars.copy_context()
 
@@ -124,7 +161,7 @@ async def a_parte(richiesta, funzione, *argomenti, filmato: bool = False):
         return contesto.run(funzione, *argomenti)
 
     futuro = asyncio.get_running_loop().run_in_executor(
-        cantiere_dei_filmati if filmato else cantiere, lavoro)
+        _quale_cantiere(filmato, piccola), lavoro)
     futuro.add_done_callback(_senza_rumore)
     while True:
         finiti, _ = await asyncio.wait({futuro}, timeout=ATTESA_FRA_I_CONTROLLI)
