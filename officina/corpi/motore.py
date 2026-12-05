@@ -269,8 +269,7 @@ class Passata:
                 from officina.immagini import fotogrammi as estrattore
 
                 dati = 0
-                for numero, istante in fotogrammi:
-                    intera = estrattore.uno(percorso, numero, istante)
+                for numero, intera in estrattore.tanti(percorso, fotogrammi):
                     if intera is not None:
                         dati += 1
                         yield numero, _di_lavoro(intera), intera

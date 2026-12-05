@@ -153,3 +153,51 @@ def test_ognuno_dei_due_controlli_basta_da_solo(intera, tmp_path, monkeypatch, s
     with pytest.raises(FileNonLeggibile) as preso:
         lettura.copia_di_lavoro(tagliata, 256)
     assert preso.value.codice == "heif_tagliato"
+
+
+def _riquadri_verdi_intera(immagine):
+    lato = lettura.LATO_DEL_RIQUADRO
+    larga, alta = immagine.size
+    if larga < lato or alta < lato:
+        return False
+    punti = np.asarray(immagine)
+    rosso, verde, blu = (punti[..., i].astype(np.int16) for i in range(3))
+    vuoto = (rosso <= 3) & (blu <= 3) & (np.abs(verde - 136) <= 5)
+    righe, colonne = alta // lato, larga // lato
+    blocchi = vuoto[: righe * lato, : colonne * lato].reshape(righe, lato, colonne, lato)
+    return bool(blocchi.all(axis=(1, 3)).any())
+
+
+@pytest.mark.parametrize("seme", range(60))
+def test_il_controllo_a_campione_dice_lo_stesso_di_quello_intero(seme):
+    caso = np.random.default_rng(seme)
+    alta, larga = int(caso.integers(200, 1100)), int(caso.integers(200, 1100))
+    punti = caso.integers(0, 256, (alta, larga, 3), dtype=np.uint8)
+    for _ in range(int(caso.integers(0, 4))):
+        y, x = int(caso.integers(0, alta // 2)), int(caso.integers(0, larga // 2))
+        a, l = int(caso.integers(1, 900)), int(caso.integers(1, 900))
+        zona = punti[y:y + a, x:x + l]
+        zona[..., 0] = caso.integers(0, 4, zona.shape[:2])
+        zona[..., 1] = caso.integers(131, 142, zona.shape[:2])
+        zona[..., 2] = caso.integers(0, 4, zona.shape[:2])
+        if caso.random() < 0.5 and zona.size:
+            zona[int(caso.integers(0, zona.shape[0])), int(caso.integers(0, zona.shape[1])), 0] = 9
+    foto = Image.fromarray(punti)
+    foto.format = "HEIF"
+    assert lettura.riquadri_verdi(foto) == _riquadri_verdi_intera(foto)
+
+
+def test_un_solo_punto_storto_nel_mezzo_del_riquadro_lo_salva():
+    punti = np.zeros((512, 512, 3), "uint8")
+    punti[..., 1] = 136
+    punti[300, 301, 0] = 9
+    punti[:256, :256, 2] = 40
+    punti[:256, 256:, 2] = 40
+    punti[256:, :256, 2] = 40
+    foto = Image.fromarray(punti)
+    foto.format = "HEIF"
+    assert not lettura.riquadri_verdi(foto) and not _riquadri_verdi_intera(foto)
+    punti[300, 301, 0] = 0
+    foto = Image.fromarray(punti)
+    foto.format = "HEIF"
+    assert lettura.riquadri_verdi(foto) and _riquadri_verdi_intera(foto)

@@ -172,3 +172,22 @@ def test_i_conti_di_tutte_le_cartelle_insieme_sono_quelli_di_una_alla_volta(arch
         assert insieme[cartella_id] == annulla.conta(connessione, cartella_id)
     assert any(conto.spariscono for conto in insieme.values())
     assert any(conto.restano for conto in insieme.values())
+
+
+def test_i_conti_ricordati_cambiano_appena_cambia_l_archivio(archivio):
+    connessione = archivio.connessione
+    _cartelle_a_caso(connessione, 3)
+    prima = annulla.conti(connessione)
+    di_nuovo = annulla.conti(connessione)
+    assert di_nuovo == prima and di_nuovo is not prima
+    for conto in di_nuovo.values():
+        conto.file = -1
+    assert annulla.conti(connessione) == prima
+    with archivio.lettura() as lettore:
+        assert annulla.conti(lettore) == prima
+    _cartelle_a_caso(connessione, 4)
+    dopo = annulla.conti(connessione)
+    assert dopo == annulla._conti_da_capo(connessione)
+    assert dopo != prima
+    with archivio.lettura() as lettore:
+        assert annulla.conti(lettore) == dopo

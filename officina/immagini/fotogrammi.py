@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import contextlib
 import functools
 import io
 import os
 from dataclasses import dataclass, replace
 from pathlib import Path
+from collections.abc import Iterable, Iterator
 from typing import Callable
 
 from PIL import Image
@@ -498,6 +500,18 @@ def uno(percorso: Path, numero: int, istante_ms: int | None = None,
     return _uno_col_decodificatore(percorso, numero, istante_ms, lato, resa)
 
 
+def _all_istante(contenitore, traccia, istante_ms: int, lato: int | None,
+                 resa: str) -> Image.Image | None:
+    base = float(traccia.time_base or 1)
+    contenitore.seek(int(istante_ms / 1000 / base), stream=traccia)
+    ultimo = None
+    for quadro in contenitore.decode(traccia):
+        if quadro.pts is None or quadro.pts * base * 1000 >= istante_ms - 0.5:
+            return _quadro_a_immagine(quadro, lato, traccia, resa)
+        ultimo = quadro
+    return None if ultimo is None else _quadro_a_immagine(ultimo, lato, traccia, resa)
+
+
 def _uno_col_decodificatore(percorso: Path, numero: int, istante_ms: int | None,
                             lato: int | None = None,
                             resa: str = colori_video.SCENA) -> Image.Image | None:
@@ -509,17 +523,49 @@ def _uno_col_decodificatore(percorso: Path, numero: int, istante_ms: int | None,
             if traccia is None:
                 return None
             if istante_ms:
-                base = float(traccia.time_base or 1)
-                contenitore.seek(int(istante_ms / 1000 / base), stream=traccia)
-                ultimo = None
-                for quadro in contenitore.decode(traccia):
-                    if quadro.pts is None or quadro.pts * base * 1000 >= istante_ms - 0.5:
-                        return _quadro_a_immagine(quadro, lato, traccia, resa)
-                    ultimo = quadro
-                return None if ultimo is None else _quadro_a_immagine(ultimo, lato, traccia, resa)
+                return _all_istante(contenitore, traccia, istante_ms, lato, resa)
             for indice, quadro in enumerate(contenitore.decode(traccia)):
                 if indice >= numero:
                     return _quadro_a_immagine(quadro, lato, traccia, resa)
     except Exception:
         return None
     return None
+
+
+def tanti(percorso: Path, richieste: Iterable[tuple[int, int | None]],
+          lato: int | None = None, resa: str = colori_video.SCENA,
+          ) -> Iterator[tuple[int, Image.Image | None]]:
+    campioni = quicktime.campioni_jpeg(percorso)
+    if campioni:
+        gradi = quicktime.rotazione(percorso)
+        for numero, _istante in richieste:
+            yield numero, (_campione(percorso, campioni[numero], lato, gradi)
+                           if 0 <= numero < len(campioni) else None)
+        return
+    if not c_e_il_decodificatore():
+        for numero, _istante in richieste:
+            yield numero, None
+        return
+    av = _av()
+    aperto = contextlib.ExitStack()
+    traccia = contenitore = None
+    try:
+        for numero, istante in richieste:
+            if not istante:
+                yield numero, _uno_col_decodificatore(percorso, numero, istante, lato, resa)
+                continue
+            try:
+                if contenitore is None:
+                    sorgente = aperto.enter_context(per_av(percorso))
+                    contenitore = aperto.enter_context(av.open(sorgente))
+                    traccia = _la_traccia(contenitore, FILI_PER_UNO)
+                immagine = (None if traccia is None else
+                            _all_istante(contenitore, traccia, istante, lato, resa))
+            except Exception:
+                aperto.close()
+                aperto = contextlib.ExitStack()
+                traccia = contenitore = None
+                immagine = _uno_col_decodificatore(percorso, numero, istante, lato, resa)
+            yield numero, immagine
+    finally:
+        aperto.close()

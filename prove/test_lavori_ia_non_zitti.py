@@ -86,12 +86,19 @@ def test_un_video_senza_impronte_aspetta_e_non_risulta_fatto(
     assert _avvisi(archivio_pieno, segnalazioni.NON_SI_APRE, video) == []
 
 
+def _uno_alla_volta(monkeypatch):
+    monkeypatch.setattr(estrattore, "tanti", lambda percorso, richieste, lato=None, *_a: (
+        (numero, estrattore.uno(percorso, numero, istante, lato))
+        for numero, istante in richieste))
+
+
 @pytest.mark.parametrize("quale, finto, tabella, avviso", QUALI)
 def test_un_video_che_non_da_fotogrammi_non_risulta_fatto(
         archivio_pieno, monkeypatch, quale, finto, tabella, avviso):
     video = _un_video(archivio_pieno)
     _dagli_le_impronte(archivio_pieno, video)
     monkeypatch.setattr(estrattore, "uno", lambda *a, **k: None)
+    _uno_alla_volta(monkeypatch)
     fatto = _passata(quale, archivio_pieno, finto()).esegui()
     assert fatto.motivi.get("video_senza_immagini") == 1
     assert not _guardato(archivio_pieno, tabella, video)
@@ -113,6 +120,7 @@ def test_un_video_guarda_tutti_i_fotogrammi_delle_impronte(
         return None if numero == 1 else Image.new("RGB", (64, 48), (90, 90, 90))
 
     monkeypatch.setattr(estrattore, "uno", uno)
+    _uno_alla_volta(monkeypatch)
     sentite = _ascolta(monkeypatch)
     _passata(quale, archivio_pieno, finto()).esegui()
     assert chiesti == [0, 1, 2]
@@ -258,6 +266,7 @@ def test_un_video_da_riguardare_aggiunge_e_non_tocca_quello_che_c_era(
     _dagli_le_impronte(archivio_pieno, video, quanti=1)
     monkeypatch.setattr(estrattore, "uno",
                         lambda *a, **k: Image.new("RGB", (64, 48), (90, 90, 90)))
+    _uno_alla_volta(monkeypatch)
     _passata(quale, archivio_pieno, finto()).esegui()
     prima = _fotogrammi_di(archivio_pieno, cose, video)
     assert [f for f, _ in prima] == [0]

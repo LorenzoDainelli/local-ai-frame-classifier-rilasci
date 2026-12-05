@@ -410,6 +410,7 @@ class Miglioratore:
         self._risposta = threading.Event()
         self._ordine = ordine.Ordine()
         self._dietro = dietro_mod.Dietro()
+        self._volti_della_fedelta = None
 
     @property
     def sta_lavorando(self) -> bool:
@@ -509,6 +510,7 @@ class Miglioratore:
             fatti += self._riprendi_la_sfida()
         finally:
             self._accesa.spegni()
+            self._spegni_i_volti_della_fedelta()
             if self._dietro.quanti:
                 self.lavoro.di("finisco dietro i file già fatti sulla scheda")
             self._dietro.aspetta()
@@ -1074,21 +1076,22 @@ class Miglioratore:
 
     def _fedelta(self, genere: str, originale: Path, finale: Path) -> dict:
         self.lavoro.di(f"controllo di fedeltà «{originale.name}»")
-        rilevatore = None
-        try:
-            from officina import volti as volti_mod
-            rilevatore = volti_mod.apri(self.archivio)
-        except Exception as errore:                      # noqa: BLE001
-            registro.avviso("miglioria.fedelta_senza_volti",
-                            motivo=registro.tipo_di(errore))
-        try:
-            return fedelta.controlla(genere, originale, finale, rilevatore)
-        finally:
-            if rilevatore is not None:
-                try:
-                    rilevatore.spegni()
-                except Exception:                        # noqa: BLE001
-                    pass
+        if self._volti_della_fedelta is None:
+            try:
+                from officina import volti as volti_mod
+                self._volti_della_fedelta = volti_mod.apri(self.archivio, solo_processore=True)
+            except Exception as errore:                  # noqa: BLE001
+                registro.avviso("miglioria.fedelta_senza_volti",
+                                motivo=registro.tipo_di(errore))
+        return fedelta.controlla(genere, originale, finale, self._volti_della_fedelta)
+
+    def _spegni_i_volti_della_fedelta(self) -> None:
+        rilevatore, self._volti_della_fedelta = self._volti_della_fedelta, None
+        if rilevatore is not None:
+            try:
+                rilevatore.spegni()
+            except Exception:                            # noqa: BLE001
+                pass
 
     def _rimetti_in_coda(self, miglioria_id: int) -> None:
         with self.archivio.scrittura() as connessione:

@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
+from officina import registro
 from officina.errori import ErroreOfficina
 from officina.volti import allineamento
+from officina.volti import scheda as scheda_mod
 from officina.volti.rilevatore import (Conteggio, Faccia, FILE_RICONOSCITORE,
                                        FILE_RILEVATORE, LATO_MINIMO, NOME, SICUREZZA_MINIMA,
                                        VERSIONE, c_e_onnxruntime,
@@ -47,12 +50,16 @@ class MancanoIModelli(ErroreOfficina):
 class Rilevatore:
 
     def __init__(self, cartella_modelli: Path,
-                 sicurezza_minima: float = SICUREZZA_MINIMA):
+                 sicurezza_minima: float = SICUREZZA_MINIMA, solo_processore: bool = False):
         self.casa = dove_stanno(cartella_modelli)
         self.sicurezza_minima = sicurezza_minima
+        self.solo_processore = solo_processore
         self.conteggio = Conteggio()
         self._trova = None
         self._riconosce = None
+        self._sul_processore: tuple | None = None
+        self._sulla_scheda: tuple | None = None
+        self._prova = None
         self.scartate: list | None = None
 
     @property
@@ -69,22 +76,94 @@ class Rilevatore:
                    else MancanoIModelli(manca))
         import onnxruntime
 
-        opzioni = ["CPUExecutionProvider"]
-        self._trova = onnxruntime.InferenceSession(
-            str(self.casa / FILE_RILEVATORE), providers=opzioni)
-        self._riconosce = onnxruntime.InferenceSession(
-            str(self.casa / FILE_RICONOSCITORE), providers=opzioni)
+        self._sul_processore = self._sessioni(onnxruntime, ["CPUExecutionProvider"])
+        self._trova, self._riconosce = self._sul_processore
+        if self.solo_processore \
+                or scheda_mod.FORNITORE not in onnxruntime.get_available_providers():
+            return
+        prova = scheda_mod.Prova(self.casa / scheda_mod.FILE,
+                                 scheda_mod.chiave(onnxruntime.__version__, VERSIONE))
+        if prova.esito == scheda_mod.PROCESSORE:
+            return
+        try:
+            self._sulla_scheda = self._sessioni(onnxruntime, [scheda_mod.FORNITORE],
+                                                sulla_scheda=True)
+        except Exception as guasto:
+            registro.avviso("volti.scheda_non_parte", **registro.dove_si_e_rotto(guasto))
+            return
+        if prova.esito == scheda_mod.SCHEDA:
+            self._trova, self._riconosce = self._sulla_scheda
+        else:
+            self._prova = prova
+
+    def _sessioni(self, onnxruntime, fornitori: list, sulla_scheda: bool = False) -> tuple:
+        opzioni = onnxruntime.SessionOptions()
+        if sulla_scheda:
+            opzioni.enable_mem_pattern = False
+            opzioni.execution_mode = onnxruntime.ExecutionMode.ORT_SEQUENTIAL
+        return tuple(onnxruntime.InferenceSession(str(self.casa / nome), sess_options=opzioni,
+                                                  providers=fornitori)
+                     for nome in (FILE_RILEVATORE, FILE_RICONOSCITORE))
 
     def spegni(self) -> None:
         self._trova = None
         self._riconosce = None
+        self._sul_processore = None
+        self._sulla_scheda = None
+        self._prova = None
+
+    @property
+    def sulla_scheda(self) -> bool:
+        return self._sulla_scheda is not None and self._trova is self._sulla_scheda[0]
 
 
     def guarda(self, immagine) -> list[Faccia]:
+        self.accendi()
+        if self.sulla_scheda:
+            try:
+                return self._guarda(immagine)
+            except Exception as guasto:
+                registro.avviso("volti.scheda_rotta", **registro.dove_si_e_rotto(guasto))
+                self._torna_al_processore()
+                return self._guarda(immagine)
+        if self._prova is None:
+            return self._guarda(immagine)
+        partito = time.perf_counter()
+        facce = self._guarda(immagine)
+        secondi_processore = time.perf_counter() - partito
+        conteggio, scartate = self.conteggio, self.scartate
+        self.conteggio, self.scartate = Conteggio(), None
+        self._trova, self._riconosce = self._sulla_scheda
+        try:
+            partito = time.perf_counter()
+            sulla_scheda = self._guarda(immagine)
+            secondi_scheda = time.perf_counter() - partito
+        except Exception as guasto:
+            registro.avviso("volti.scheda_rotta", **registro.dove_si_e_rotto(guasto))
+            self._prova.guasta("guasto")
+            self._torna_al_processore()
+            return facce
+        finally:
+            self.conteggio, self.scartate = conteggio, scartate
+            if self._sul_processore is not None:
+                self._trova, self._riconosce = self._sul_processore
+        self._prova.segna(facce, sulla_scheda, secondi_processore, secondi_scheda)
+        if self._prova.esito == scheda_mod.SCHEDA:
+            self._trova, self._riconosce = self._sulla_scheda
+            self._prova = None
+        elif self._prova.esito == scheda_mod.PROCESSORE:
+            self._torna_al_processore()
+        return facce
+
+    def _torna_al_processore(self) -> None:
+        self._sulla_scheda = None
+        self._prova = None
+        self._trova, self._riconosce = self._sul_processore
+
+    def _guarda(self, immagine) -> list[Faccia]:
         from officina.descrittori import vettori
 
         numpy = vettori.numpy_o_spiega()
-        self.accendi()
         self.conteggio.immagini += 1
 
         intera = _in_rgb(immagine)

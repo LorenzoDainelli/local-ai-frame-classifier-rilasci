@@ -171,8 +171,7 @@ class Passata:
                 from officina.immagini import fotogrammi as estrattore
 
                 persi = 0
-                for numero, istante in fotogrammi:
-                    quadro = estrattore.uno(percorso, numero, istante, LATO_DI_LAVORO)
+                for numero, quadro in estrattore.tanti(percorso, fotogrammi, LATO_DI_LAVORO):
                     if quadro is None:
                         persi += 1
                         continue

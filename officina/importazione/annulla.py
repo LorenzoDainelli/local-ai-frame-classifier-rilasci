@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import copy
 import json
 import sqlite3
 from dataclasses import dataclass
 
+from officina.archivio import memoria
 from officina.archivio.database import tutti, uno
+
+_conti_tenuti = memoria.Ricordo("i conti delle cartelle")
 
 
 @dataclass
@@ -104,6 +108,10 @@ SPARISCONO_PER_CARTELLA = (
 
 
 def conti(connessione: sqlite3.Connection) -> dict[int, Conto]:
+    return copy.deepcopy(_conti_tenuti.prendi(connessione, lambda: _conti_da_capo(connessione)))
+
+
+def _conti_da_capo(connessione: sqlite3.Connection) -> dict[int, Conto]:
     cartelle = tutti(connessione, "SELECT id, percorso, attiva FROM cartelle_sorgente")
     if not cartelle:
         return {}

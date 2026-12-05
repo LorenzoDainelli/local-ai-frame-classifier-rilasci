@@ -43,28 +43,39 @@ export function limita(altezza) {
     return Math.max(MINIMA, Math.min(MASSIMA, Math.round(altezza)));
 }
 
-function stringi(didascalia) {
+function prepara(didascalia) {
     const pillole = [...didascalia.querySelectorAll(".pillola")];
     pillole[0]?.classList.toggle("sola", pillole.length === 1);
-    if (pillole.length < 2) return;
+    if (pillole.length < 2) return null;
     didascalia.querySelector(".altre")?.remove();
     pillole.forEach((pillola) => { pillola.hidden = false; });
     const altre = document.createElement("span");
     altre.className = "nessuna altre";
     didascalia.append(altre);
     const tutte = Number(didascalia.dataset.tutte || pillole.length);
-    const fuori = () => didascalia.scrollWidth > didascalia.clientWidth + 1;
-    let visibili = pillole.length;
+    const visibili = pillole.length;
     altre.hidden = tutte === visibili;
     altre.textContent = `+${tutte - visibili}`;
-    while (visibili > 1 && fuori()) {
-        visibili -= 1;
-        pillole[visibili].hidden = true;
-        altre.hidden = false;
-        altre.textContent = `+${tutte - visibili}`;
+    return { didascalia, pillole, altre, tutte, visibili };
+}
+
+export function stringi(didascalie) {
+    const stati = didascalie.map(prepara).filter(Boolean);
+    let ancora = stati;
+    while (ancora.length) {
+        ancora = ancora.filter((stato) => stato.visibili > 1
+            && stato.didascalia.scrollWidth > stato.didascalia.clientWidth + 1);
+        ancora.forEach((stato) => {
+            stato.visibili -= 1;
+            stato.pillole[stato.visibili].hidden = true;
+            stato.altre.hidden = false;
+            stato.altre.textContent = `+${stato.tutte - stato.visibili}`;
+        });
     }
-    pillole[0].classList.toggle("sola", visibili === 1);
-    if (altre.hidden) altre.remove();
+    stati.forEach(({ pillole, altre, visibili }) => {
+        pillole[0].classList.toggle("sola", visibili === 1);
+        if (altre.hidden) altre.remove();
+    });
 }
 
 export class Griglia {
@@ -213,7 +224,7 @@ export class Griglia {
         const didascalie = () => (schede
             ? schede.map((scheda) => scheda.querySelector(".didascalia")).filter(Boolean)
             : [...this.elemento.querySelectorAll(".scheda .didascalia")]);
-        const tutte = () => didascalie().forEach(stringi);
+        const tutte = () => stringi(didascalie());
         tutte();
         requestAnimationFrame(tutte);
         document.fonts?.ready.then(tutte);

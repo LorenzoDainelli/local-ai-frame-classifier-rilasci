@@ -55,6 +55,13 @@ def giro_delle_sentinelle() -> int:
     return _giro[0]
 
 
+def versione_dell_archivio(dove: str) -> tuple | None:
+    versione = _versione_condivisa(dove)
+    if versione is None:
+        return None
+    return ("archivio", dove, _giro[0], versione)
+
+
 def com_e_adesso(connessione: sqlite3.Connection) -> int | tuple:
     if not connessione.in_transaction:
         dove = _file_di(connessione)

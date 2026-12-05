@@ -83,4 +83,5 @@ PyYAML==6.0.3             # timm la chiede; si mette qui perche' timm entra senz
 # Il numero e' stato controllato contro l'elenco di PyPI, come gli altri e per
 # lo stesso motivo: un numero plausibile e falso e' il modo piu' silenzioso in
 # cui questo file puo' sbagliare.
-onnxruntime==1.24.1       # fa girare SCRFD e AdaFace (regole 339, 495)
+onnxruntime-directml==1.24.1 ; sys_platform == "win32"   # SCRFD e AdaFace anche sulla scheda video, via DirectX
+onnxruntime==1.24.1 ; sys_platform != "win32"            # fa girare SCRFD e AdaFace (regole 339, 495)

@@ -283,8 +283,7 @@ def api_dimentica(persona_id: int):
 
 @strada.post("/api/persone/raggruppa")
 def api_raggruppa():
-    with accesso.aperto().scrittura() as connessione:
-        fatto = volti_gruppi.raggruppa(connessione)
+    fatto = volti_gruppi.raggruppa_nell_archivio(accesso.aperto())
     return {"detto": fatto.a_parole()}
 
 
@@ -366,8 +365,7 @@ def _guarda_le_facce(archivio, passata) -> None:
         comune.lavoro_volti.di(passata.avanzamento.a_parole())
 
     def i_gruppi() -> None:
-        with archivio.scrittura() as connessione:
-            fatto = volti_gruppi.raggruppa(connessione)
+        fatto = volti_gruppi.raggruppa_nell_archivio(archivio)
         passi.segna("gruppi", 1, 1)
         comune.lavoro_volti.di(fatto.a_parole())
 

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PureWindowsPath
 
+from officina.archivio import memoria
 from officina.archivio.database import tutti, uno
 from officina.importazione import annulla, storico
 
@@ -62,7 +63,14 @@ def perche_staccata(percorso: str) -> str:
     return "Non trovo la cartella"
 
 
+_arrivi_tenuti = memoria.Ricordo("gli ultimi arrivi delle cartelle")
+
+
 def _arrivi(connessione: sqlite3.Connection) -> dict[int, str]:
+    return dict(_arrivi_tenuti.prendi(connessione, lambda: _arrivi_da_capo(connessione)))
+
+
+def _arrivi_da_capo(connessione: sqlite3.Connection) -> dict[int, str]:
     return {riga["cartella_id"]: riga["ultimo"] for riga in tutti(
         connessione,
         "SELECT p.cartella_id, max(f.aggiunto_il) AS ultimo FROM percorsi p "

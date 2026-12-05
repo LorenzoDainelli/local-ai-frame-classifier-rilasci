@@ -1,0 +1,109 @@
+name: Gara dei volti sulla scheda
+
+on:
+  push:
+    branches: [claude/local-ai-frame-classifier-plan-4now5w]
+    paths:
+      - "strumenti/gara_volti_scheda.py"
+      - "officina/volti/scheda.py"
+      - "officina/volti/insight.py"
+      - ".github/workflows/gara-volti-scheda.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gara-volti-scheda-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  spazio:
+    name: Quanti pezzi
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      quanti: ${{ steps.conta.outputs.quanti }}
+      pezzi: ${{ steps.conta.outputs.pezzi }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - id: conta
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python strumenti/quanti_pezzi.py
+
+  gara:
+    name: Volti scheda, pezzo ${{ matrix.pezzo }} di ${{ needs.spazio.outputs.quanti }}
+    needs: spazio
+    runs-on: windows-latest
+    timeout-minutes: 100
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        pezzo: ${{ fromJSON(needs.spazio.outputs.pezzi) }}
+    env:
+      PYTHONPATH: ${{ github.workspace }}
+      PYTHONUTF8: "1"
+      HF_HUB_OFFLINE: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - name: Le librerie
+        run: |
+          grep -iE "^(pillow|pillow-heif|numpy|onnxruntime-directml|opencv-python-headless|huggingface-hub)==" requirements*.txt | cut -d: -f2 | cut -d" " -f1 | sort -u > volti-librerie.txt
+          cat volti-librerie.txt
+          python -m pip install -r volti-librerie.txt
+      - name: La gara
+        run: |
+          echo "HF_HUB_OFFLINE prima: '${HF_HUB_OFFLINE-}'"
+          python strumenti/gara_volti_scheda.py --pezzo ${{ matrix.pezzo }} --pezzi ${{ needs.spazio.outputs.quanti }} --cartella "$RUNNER_TEMP/volti" --uscita volti-scheda-${{ matrix.pezzo }}.json
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: volti-scheda-${{ matrix.pezzo }}
+          path: volti-scheda-${{ matrix.pezzo }}.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  resoconto:
+    name: Il resoconto
+    needs: gara
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: volti-scheda-*
+          path: pezzi
+      - run: |
+          python strumenti/gara_volti_scheda.py --unisci pezzi --uscita volti-scheda.md
+          cat volti-scheda.md >> "$GITHUB_STEP_SUMMARY"
+          cat volti-scheda.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: volti-scheda-resoconto
+          path: |
+            volti-scheda.md
+            volti-scheda.json

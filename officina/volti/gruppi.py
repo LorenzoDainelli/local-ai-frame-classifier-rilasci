@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
+from officina.archivio import memoria
 from officina.archivio.database import tutti
 from officina.descrittori import vettori
 from officina.insiemi import InsiemiUniti
@@ -40,10 +41,38 @@ class Raccolto:
         return " · ".join(pezzi) if pezzi else "niente di nuovo"
 
 
+@dataclass
+class _Piano:
+    nessuno_libero: bool = False
+    assegnazioni: list = field(default_factory=list)
+    gruppi: list = field(default_factory=list)
+
+
 def raggruppa(connessione: sqlite3.Connection, insieme: float = INSIEME,
               sicuro: float = SICURO) -> Raccolto:
-    fuori = Raccolto()
+    return _applica(connessione, _prepara(connessione, insieme, sicuro))
 
+
+def raggruppa_nell_archivio(archivio, insieme: float = INSIEME,
+                            sicuro: float = SICURO) -> Raccolto:
+    dove = str(archivio.dove.database)
+    for _ in range(TENTATIVI_SENZA_FERMARE):
+        prima = memoria.versione_dell_archivio(dove)
+        if prima is None:
+            break
+        with archivio.lettura() as connessione:
+            piano = _prepara(connessione, insieme, sicuro)
+        with archivio.scrittura() as connessione:
+            if memoria.versione_dell_archivio(dove) == prima:
+                return _applica(connessione, piano)
+    with archivio.scrittura() as connessione:
+        return raggruppa(connessione, insieme, sicuro)
+
+
+TENTATIVI_SENZA_FERMARE = 2
+
+
+def _prepara(connessione: sqlite3.Connection, insieme: float, sicuro: float) -> _Piano:
     liberi = [dict(riga) for riga in tutti(
         connessione,
         "SELECT id, impronta, scatto_id FROM volti "
@@ -51,16 +80,30 @@ def raggruppa(connessione: sqlite3.Connection, insieme: float = INSIEME,
         "AND NOT EXISTS (SELECT 1 FROM persone_tolte t "
         "WHERE t.dove = 'volto' AND t.riga_id = volti.id) ORDER BY id")]
     if not liberi:
-        return fuori
+        return _Piano(nessuno_libero=True)
 
-    liberi = _attacca_ai_conosciuti(connessione, liberi, sicuro, fuori)
+    assegnazioni, liberi = _chi_attaccare_ai_conosciuti(connessione, liberi, sicuro)
+    piano = _Piano(assegnazioni=assegnazioni)
     if not liberi:
-        _cerca_i_forse(connessione, fuori)
-        return fuori
+        return piano
 
     tabella = vettori.matrice([v["impronta"] for v in liberi])
-    for insieme_di_indici in _amici_degli_amici(tabella, insieme):
-        volti = [liberi[i]["id"] for i in insieme_di_indici]
+    piano.gruppi = [[liberi[i]["id"] for i in insieme_di_indici]
+                    for insieme_di_indici in _amici_degli_amici(tabella, insieme)]
+    return piano
+
+
+def _applica(connessione: sqlite3.Connection, piano: _Piano) -> Raccolto:
+    fuori = Raccolto()
+    if piano.nessuno_libero:
+        return fuori
+
+    for volto_id, persona in piano.assegnazioni:
+        connessione.execute(
+            "UPDATE volti SET persona_id = ? WHERE id = ?", (persona, volto_id))
+        fuori.assegnati_in_silenzio += 1
+
+    for volti in piano.gruppi:
         if len(volti) < MINIMO_PER_UN_GRUPPO:
             fuori.volti_soli += len(volti)
             continue
@@ -76,11 +119,11 @@ def raggruppa(connessione: sqlite3.Connection, insieme: float = INSIEME,
     return fuori
 
 
-def _attacca_ai_conosciuti(connessione: sqlite3.Connection, liberi: list[dict],
-                           sicuro: float, fuori: Raccolto) -> list[dict]:
+def _chi_attaccare_ai_conosciuti(connessione: sqlite3.Connection, liberi: list[dict],
+                                 sicuro: float) -> tuple[list, list[dict]]:
     conosciuti = Conosciuti(connessione, sicuro)
     if not conosciuti:
-        return liberi
+        return [], liberi
     occupati = {(riga["scatto_id"], riga["persona_id"]) for riga in tutti(
         connessione,
         "SELECT DISTINCT scatto_id, persona_id FROM volti WHERE persona_id IS NOT NULL "
@@ -91,16 +134,15 @@ def _attacca_ai_conosciuti(connessione: sqlite3.Connection, liberi: list[dict],
         trovato = conosciuti.chi_e_e_quanto(volto["impronta"])
         if trovato is not None:
             trovati.append((-trovato[1], volto["id"], trovato[0], volto["scatto_id"]))
+    assegnazioni = []
     assegnati = set()
     for _, volto_id, persona, scatto_id in sorted(trovati):
         if (scatto_id, persona) in occupati:
             continue
         occupati.add((scatto_id, persona))
-        connessione.execute(
-            "UPDATE volti SET persona_id = ? WHERE id = ?", (persona, volto_id))
+        assegnazioni.append((volto_id, persona))
         assegnati.add(volto_id)
-        fuori.assegnati_in_silenzio += 1
-    return [volto for volto in liberi if volto["id"] not in assegnati]
+    return assegnazioni, [volto for volto in liberi if volto["id"] not in assegnati]
 
 
 MARGINE = 0.08

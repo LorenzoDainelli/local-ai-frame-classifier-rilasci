@@ -1,0 +1,122 @@
+from __future__ import annotations
+
+import json
+import math
+import os
+from pathlib import Path
+
+from officina import registro
+
+FORNITORE = "DmlExecutionProvider"
+FILE = "volti-sulla-scheda.json"
+PROVE = 30
+SCARTO_DEL_RIQUADRO = 0.002
+SCARTO_DELLA_SICUREZZA = 0.005
+SCARTO_DELLA_NITIDEZZA = 0.02
+SOMIGLIANZA_MINIMA = 0.99995
+
+SCHEDA = "scheda"
+PROCESSORE = "processore"
+
+
+def chiave(versione_del_motore: str, versione_dei_modelli: str, esame=None) -> str:
+    if esame is None:
+        from officina.programma import scheda as scheda_del_computer
+
+        esame = scheda_del_computer.con_nvml()
+    nomi = ",".join(s.nome for s in esame.schede) if esame else "?"
+    driver = (esame.driver if esame else None) or "?"
+    return f"{versione_del_motore}|{versione_dei_modelli}|{driver}|{nomi}"
+
+
+def _somiglianza(una, altra) -> float:
+    if una is None or altra is None:
+        return 1.0 if una is altra else 0.0
+    prodotto = sum(a * b for a, b in zip(una, altra, strict=True))
+    norme = math.sqrt(sum(a * a for a in una)) * math.sqrt(sum(b * b for b in altra))
+    return prodotto / norme if norme else 0.0
+
+
+def perche_diverse(prima: list, dopo: list) -> str | None:
+    if len(prima) != len(dopo):
+        return "quanti"
+    for una, altra in zip(prima, dopo, strict=True):
+        if max(abs(a - b) for a, b in zip(una.riquadro, altra.riquadro, strict=True)) \
+                > SCARTO_DEL_RIQUADRO:
+            return "riquadro"
+        if abs(una.sicurezza - altra.sicurezza) > SCARTO_DELLA_SICUREZZA:
+            return "sicurezza"
+        if abs(una.nitidezza - altra.nitidezza) > SCARTO_DELLA_NITIDEZZA * max(
+                abs(una.nitidezza), abs(altra.nitidezza), 1e-9):
+            return "nitidezza"
+        if (una.impronta is None) != (altra.impronta is None) or (
+                una.impronta is not None and len(una.impronta) != len(altra.impronta)):
+            return "impronta"
+        if _somiglianza(una.impronta, altra.impronta) < SOMIGLIANZA_MINIMA:
+            return "impronta"
+    return None
+
+
+class Prova:
+
+    def __init__(self, posto: Path, chiave_: str):
+        self.posto = Path(posto)
+        self.chiave = chiave_
+        self.esito: str | None = None
+        self.volte = 0
+        self.secondi_processore = 0.0
+        self.secondi_scheda = 0.0
+        self._prima = True
+        try:
+            scritto = json.loads(self.posto.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            scritto = None
+        if isinstance(scritto, dict) and scritto.get("chiave") == chiave_ \
+                and scritto.get("esito") in (SCHEDA, PROCESSORE):
+            self.esito = scritto["esito"]
+
+    @property
+    def decisa(self) -> bool:
+        return self.esito is not None
+
+    def guasta(self, codice: str) -> None:
+        self._decidi(PROCESSORE, codice)
+
+    def segna(self, sul_processore: list, sulla_scheda: list,
+              secondi_processore: float, secondi_scheda: float) -> None:
+        if self.decisa:
+            return
+        motivo = perche_diverse(sul_processore, sulla_scheda)
+        if motivo is not None:
+            self._decidi(PROCESSORE, motivo)
+            return
+        if self._prima:
+            self._prima = False
+            return
+        self.secondi_processore += secondi_processore
+        self.secondi_scheda += secondi_scheda
+        if sul_processore:
+            self.volte += 1
+        if self.volte >= PROVE:
+            if self.secondi_scheda < self.secondi_processore:
+                self._decidi(SCHEDA, "uguali_e_piu_veloce")
+            else:
+                self._decidi(PROCESSORE, "uguali_ma_non_piu_veloce")
+
+    def _decidi(self, esito: str, motivo: str) -> None:
+        self.esito = esito
+        dati = {"chiave": self.chiave, "esito": esito, "motivo": motivo,
+                "volte": self.volte,
+                "secondi_processore": round(self.secondi_processore, 3),
+                "secondi_scheda": round(self.secondi_scheda, 3)}
+        registro.evento("volti.scheda", esito=registro.Parola(esito),
+                        motivo=registro.Parola(motivo), volte=self.volte,
+                        secondi_processore=dati["secondi_processore"],
+                        secondi_scheda=dati["secondi_scheda"])
+        provvisorio = self.posto.with_name(self.posto.name + ".nuovo")
+        try:
+            self.posto.parent.mkdir(parents=True, exist_ok=True)
+            provvisorio.write_text(json.dumps(dati), encoding="utf-8")
+            os.replace(provvisorio, self.posto)
+        except OSError:
+            pass

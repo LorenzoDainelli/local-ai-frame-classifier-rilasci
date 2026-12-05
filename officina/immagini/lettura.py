@@ -193,21 +193,36 @@ def heif_tagliato(immagine: Image.Image, percorso) -> bool:
     return bool(esito and esito[0])
 
 
-def riquadri_verdi(immagine: Image.Image) -> bool:
+def _e_verde(punto) -> bool:
+    return (punto[0] <= 3 and punto[2] <= 3
+            and abs(punto[1] - VERDE_VUOTO[1]) <= 5)
+
+
+def _blocco_tutto_verde(immagine: Image.Image, sinistra: int, alto: int) -> bool:
     import numpy as np
 
+    lato = LATO_DEL_RIQUADRO
+    punti = np.asarray(immagine.crop((sinistra, alto, sinistra + lato, alto + lato)))
+    rosso, verde, blu = (punti[..., i].astype(np.int16) for i in range(3))
+    return bool(((rosso <= 3) & (blu <= 3)
+                 & (np.abs(verde - VERDE_VUOTO[1]) <= 5)).all())
+
+
+def riquadri_verdi(immagine: Image.Image) -> bool:
     if immagine.format not in ("HEIF", "AVIF") or immagine.mode not in ("RGB", "RGBA"):
         return False
     lato = LATO_DEL_RIQUADRO
     larga, alta = immagine.size
     if larga < lato or alta < lato:
         return False
-    punti = np.asarray(immagine)
-    rosso, verde, blu = (punti[..., i].astype(np.int16) for i in range(3))
-    vuoto = ((rosso <= 3) & (blu <= 3) & (np.abs(verde - VERDE_VUOTO[1]) <= 5))
-    righe, colonne = alta // lato, larga // lato
-    blocchi = vuoto[: righe * lato, : colonne * lato].reshape(righe, lato, colonne, lato)
-    return bool(blocchi.all(axis=(1, 3)).any())
+    assaggi = (0, lato // 2, lato - 1)
+    for alto in range(0, (alta // lato) * lato, lato):
+        for sinistra in range(0, (larga // lato) * lato, lato):
+            if all(_e_verde(immagine.getpixel((sinistra + x, alto + y)))
+                   for y in assaggi for x in assaggi) \
+                    and _blocco_tutto_verde(immagine, sinistra, alto):
+                return True
+    return False
 
 
 def _controlla_heif(immagine: Image.Image, percorso) -> None:

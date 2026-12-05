@@ -83,8 +83,7 @@ def quadri_di(archivio, scatto_id: int):
                 return
             from officina.immagini import fotogrammi as estrattore
 
-            for numero, istante in fotogrammi:
-                intera = estrattore.uno(percorso, numero, istante)
+            for numero, intera in estrattore.tanti(percorso, fotogrammi):
                 if intera is not None:
                     yield numero, _di_lavoro(intera)
 
