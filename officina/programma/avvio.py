@@ -1125,9 +1125,11 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         cronometro.passo("domanda sui lavori")
         if domanda and self._chiede_la_pagina(domanda):
             self._sta_chiudendo = False
+            cronometro.lascia()
             return
         if domanda and not self.principale.create_confirmation_dialog(NOME, domanda):
             self._sta_chiudendo = False
+            cronometro.lascia()
             return
         cronometro.passo("risposta alla domanda")
         self._ricorda_la_geometria()

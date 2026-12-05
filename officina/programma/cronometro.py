@@ -63,6 +63,10 @@ def passo(nome: str) -> None:
         cronometro.passo(nome)
 
 
+def lascia() -> None:
+    _attivo[0] = None
+
+
 def finisci() -> None:
     cronometro, _attivo[0] = _attivo[0], None
     if cronometro is not None:

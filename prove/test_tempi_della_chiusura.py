@@ -24,6 +24,7 @@ def test_i_passi_della_chiusura_si_scrivono_solo_coi_nomi_e_i_millisecondi(tmp_p
 
 def test_senza_cronometro_acceso_i_passi_non_fanno_niente(tmp_path, monkeypatch):
     monkeypatch.setenv("OFFICINA_CASA_PROGRAMMA", str(tmp_path))
+    monkeypatch.setattr(cronometro, "_attivo", [None])
     cronometro.passo("niente")
     cronometro.finisci()
     assert not (tmp_path / cronometro.NOME_DEL_FILE).exists()
@@ -42,3 +43,12 @@ def test_le_statistiche_alla_chiusura_leggono_un_campione_limitato(tmp_path):
     limite = connessione.execute("PRAGMA analysis_limit").fetchone()[0]
     assert limite == database.RIGHE_PER_LE_STATISTICHE
     connessione.close()
+
+
+def test_se_non_si_chiude_il_cronometro_non_resta_acceso(tmp_path, monkeypatch):
+    monkeypatch.setenv("OFFICINA_CASA_PROGRAMMA", str(tmp_path))
+    cronometro.parti("fisso")
+    cronometro.passo("domanda sui lavori")
+    cronometro.lascia()
+    cronometro.finisci()
+    assert not (tmp_path / cronometro.NOME_DEL_FILE).exists()
