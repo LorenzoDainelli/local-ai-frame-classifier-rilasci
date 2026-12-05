@@ -889,6 +889,7 @@ def pagina_intelligenza(richiesta: Request):
         "in_casa": in_casa,
         "fila": come_va_la_fila_ia(),
         "volti_dove": _volti_dove(archivio),
+        "tempi": _tempi(archivio),
         "avviso_scritte": _avviso_scritte(archivio),
         **base.ambito_della_pagina(archivio, "intelligenza"),
     })
@@ -970,6 +971,19 @@ def ferma_l_intelligenza():
     return RedirectResponse("/intelligenza", status_code=303)
 
 
+def _tempi(archivio=None) -> dict[str, str | None]:
+    from officina.corpi import motore as corpi_motore
+    from officina.volti import motore as volti_motore
+
+    try:
+        archivio = archivio or accesso.aperto()
+        modelli = archivio.dove.modelli
+        return {"volti": volti_motore.tempi_da_mostrare(modelli),
+                "corpi": corpi_motore.tempi_da_mostrare(modelli)}
+    except Exception:
+        return {"volti": None, "corpi": None}
+
+
 def _volti_dove(archivio=None) -> str | None:
     try:
         archivio = archivio or accesso.aperto()
@@ -981,6 +995,7 @@ def _volti_dove(archivio=None) -> str | None:
 @strada.get("/api/intelligenza")
 def api_intelligenza(solo_fila: bool = False):
     if solo_fila:
-        return JSONResponse({**come_va_la_fila_ia(), "volti_dove": _volti_dove()})
+        return JSONResponse({**come_va_la_fila_ia(), "volti_dove": _volti_dove(),
+                             "tempi": _tempi()})
     return JSONResponse({**come_va_la_fila_ia(),
                          "mancano": quanti_mancano_ia(accesso.aperto())})

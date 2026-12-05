@@ -5,7 +5,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable
 
-from officina import anticipo, registro
+from officina import anticipo, cronometro, registro
 from officina.archivio.accesso import Archivio
 from officina.archivio.database import tutti, uno
 from officina.corpi import Interrotta, MancanoIModelli, NonSiAccende
@@ -19,6 +19,23 @@ from officina.modello import file_media, segnalazioni
 from officina.sicuro import dall_archivio
 
 LATO_DI_LAVORO = 1280
+FILE_DEI_TEMPI = "tempi.json"
+ETICHETTE_DEI_TEMPI = {
+    "aprire": "aprire le foto",
+    "accendere": "caricare i modelli",
+    "sagome": "trovare persone e sagome (SAM 3)",
+    "punti": "punti del corpo (RTMW)",
+    "preparare": "preparare i ritagli",
+    "aspetto": "aspetto (KPR)",
+    "vestiti": "vestiti (SigLIP2)",
+    "salvare": "salvare",
+    "riposo": "pause per il caldo",
+}
+
+
+def tempi_da_mostrare(cartella_modelli) -> str | None:
+    return cronometro.da_mostrare(
+        rilevatore_mod.dove_stanno(cartella_modelli) / FILE_DEI_TEMPI, ETICHETTE_DEI_TEMPI)
 
 
 @dataclass
@@ -53,6 +70,7 @@ class Passata:
         self.avanzamento = Avanzamento()
         self._fermati = threading.Event()
         self._memoria = torcia.ContoDellaMemoria()
+        self._cron = None
 
     def ferma(self) -> None:
         self._fermati.set()
@@ -93,8 +111,14 @@ class Passata:
 
         self._letture = anticipo.Letture(da_fare, self._leggi, lambda: self.fermata,
                                          "corpi-legge")
+        cron = self._cron = cronometro.Cronometro(
+            rilevatore_mod.dove_stanno(self.archivio.dove.modelli) / FILE_DEI_TEMPI
+            if da_fare else None)
+        self._con_il_cronometro(cron)
+        cron.comincia()
         try:
-            self._accendi(bool(da_fare))
+            with cron.passo("accendere"):
+                self._accendi(bool(da_fare))
             for gruppo in self._a_gruppi(da_fare):
                 if self.fermata:
                     break
@@ -103,11 +127,16 @@ class Passata:
                     self._guarda_il_gruppo(gruppo)
                 except Interrotta:
                     break
+                cron.fatti(self.avanzamento.fatti)
                 if al_passo:
                     al_passo(self.avanzamento)
-                freno.riposa(time.monotonic() - partito)
+                with cron.passo("riposo"):
+                    freno.riposa(time.monotonic() - partito)
         finally:
             self._letture.close()
+            cron.salva()
+            self._con_il_cronometro(None)
+            self._cron = None
             self.rilevatore.spegni()
         registro.evento("corpi.passata", fatti=self.avanzamento.fatti,
                         corpi=self.avanzamento.corpi)
@@ -202,7 +231,7 @@ class Passata:
             try:
                 file_id = None
                 visti = []
-                for file_id, (numero, lavoro, intera) in pezzi:
+                for file_id, (numero, lavoro, intera) in self._scorri(pezzi):
                     if self.fermata:
                         raise Interrotta()
                     visti.append((numero, *self._trova(lavoro, intera)))
@@ -309,9 +338,21 @@ class Passata:
                               else ErroreOfficina("Questo scatto non si è lasciato guardare."))
                 continue
             trovati = [(numero, corpo) for numero, corpi, _ in visti for corpo in corpi]
-            self._salva(scatto_id, file_id, trovati)
+            with cronometro.passo(self._cron, "salvare"):
+                self._salva(scatto_id, file_id, trovati)
             self.avanzamento.fatti += 1
             self._riuscito()
+
+    def _scorri(self, pezzi):
+        if self._cron is None:
+            return pezzi
+        return self._cron.scorri(pezzi, "aprire")
+
+    def _con_il_cronometro(self, cron) -> None:
+        try:
+            self.rilevatore.cronometro = cron
+        except AttributeError:
+            pass
 
     def _riuscito(self) -> None:
         for pesante in self._memoria.riuscito():

@@ -4,7 +4,7 @@ import sys
 import time
 from pathlib import Path
 
-from officina import registro
+from officina import cronometro, registro
 from officina.errori import ErroreOfficina
 from officina.volti import allineamento
 from officina.volti import scheda as scheda_mod
@@ -64,6 +64,7 @@ class Rilevatore:
         self._sulla_scheda: tuple | None = None
         self._prova = None
         self.scartate: list | None = None
+        self.cronometro = None
 
     @property
     def versione(self) -> str:
@@ -296,7 +297,8 @@ class Rilevatore:
 
         numpy = vettori.numpy_o_spiega()
         ingresso = _preparata_per_scrfd(quadro, numpy)
-        uscite = self._trova.run(None, {self._trova.get_inputs()[0].name: ingresso})
+        with cronometro.passo(self.cronometro, "trovare"):
+            uscite = self._trova.run(None, {self._trova.get_inputs()[0].name: ingresso})
         return leggi_le_uscite(uscite, quadro.shape[1], quadro.shape[0], numpy)
 
     def _raddrizza(self, originale, intera, punti, numpy):
@@ -317,7 +319,8 @@ class Rilevatore:
         ingresso = numpy.ascontiguousarray(
             pixel.transpose(2, 0, 1)[None, ...], dtype=numpy.float32)
         nome = self._riconosce.get_inputs()[0].name
-        grezza = self._riconosce.run(None, {nome: ingresso})[0]
+        with cronometro.passo(self.cronometro, "riconoscere"):
+            grezza = self._riconosce.run(None, {nome: ingresso})[0]
         return vettori.normalizza(numpy.asarray(grezza).reshape(-1).tolist())
 
 

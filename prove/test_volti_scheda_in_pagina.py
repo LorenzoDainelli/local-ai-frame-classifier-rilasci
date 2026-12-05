@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import html
 import json
 
 from fastapi.testclient import TestClient
@@ -48,3 +49,20 @@ def test_la_pagina_legge_dove_scrive_il_rilevatore(archivio):
 
     rilevatore = volti.apri(archivio)
     assert rilevatore.casa / scheda.FILE == scheda.nei_modelli(archivio.dove.modelli)
+
+
+def test_la_carta_dice_dove_va_il_tempo(archivio):
+    from officina.volti import motore
+    from officina.volti import rilevatore as rilevatore_mod
+    from officina.web.server import app
+
+    posto = rilevatore_mod.dove_stanno(archivio.dove.modelli) / motore.FILE_DEI_TEMPI
+    posto.parent.mkdir(parents=True, exist_ok=True)
+    posto.write_text(json.dumps({"scatti": 10, "totale": 5.0,
+                                 "secondi": {"trovare": 3.0, "aprire": 2.0}}), encoding="utf-8")
+    cliente = TestClient(app, client=("127.0.0.1", 51000))
+    carta = html.unescape(_carta_dei_volti(cliente.get("/intelligenza").text))
+    attesa = ("Dove va il tempo, sugli ultimi 10 scatti (0,50 secondi l'uno): "
+              "trovare i volti 60% · aprire le foto 40%.")
+    assert attesa in carta
+    assert cliente.get("/api/intelligenza?solo_fila=1").json()["tempi"]["volti"] == attesa

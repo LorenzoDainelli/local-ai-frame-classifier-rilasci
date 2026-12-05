@@ -121,6 +121,12 @@ if (pagina) {
             voltiDove.textContent = dati.volti_dove || "";
             voltiDove.hidden = !dati.volti_dove;
         }
+        Object.entries(dati.tempi || {}).forEach(([lavoro, frase]) => {
+            const riga = pagina.querySelector(`[data-tempi="${lavoro}"]`);
+            if (!riga) return;
+            riga.textContent = frase || "";
+            riga.hidden = !frase;
+        });
         if (dati.sta_lavorando && dati.adesso) mettiNumeri(dati, dati.adesso);
         else if (dati.impronte_da_sole) mettiNumeri(dati, "impronte");
         if (dati.sta_fermando) {

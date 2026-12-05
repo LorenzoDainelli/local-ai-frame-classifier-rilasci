@@ -112,6 +112,9 @@
             {% if k == "volti" %}
             <p class="piccolo tenue" data-volti-dove{% if not volti_dove %} hidden{% endif %}>{{ volti_dove or "" }}</p>
             {% endif %}
+            {% if k in tempi %}
+            <p class="piccolo tenue" data-tempi="{{ k }}"{% if not tempi[k] %} hidden{% endif %}>{{ tempi[k] or "" }}</p>
+            {% endif %}
             {% if guasto_qui %}
             <div class="ia-guasto" role="alert">{{ icona('info', 16) }}<div><p>{{ fila.guasto }}</p>
                 {% if fila.dettaglio %}<button class="tasto-comando piccolo" type="button" data-apri-finestra="dettaglio-guasto">Visualizza dettagli</button>{% endif %}</div></div>

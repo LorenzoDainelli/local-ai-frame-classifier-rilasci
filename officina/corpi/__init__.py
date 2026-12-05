@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from officina import cronometro
 from officina.corpi.rilevatore import (ALTEZZA_MINIMA, CARTELLA_SAM3, FILE_POSE,
                                        SICUREZZA_MINIMA, VERSIONE, Corpo,
                                        cosa_manca, dove_stanno)
@@ -63,6 +64,7 @@ class Rilevatore:
                         for versione in kpr.VERSIONI]
         self.vestiti = Siglip2(self.cartella_modelli)
         self._tutti_accesi = tutti_accesi
+        self.cronometro = None
 
     @property
     def versione(self) -> str:
@@ -125,7 +127,8 @@ class Rilevatore:
                 if altro is not turno:
                     self._spegni_uno(altro)
         try:
-            self._accendi_uno(turno)
+            with cronometro.passo(self.cronometro, "accendere"):
+                self._accendi_uno(turno)
         except ErroreOfficina:
             raise
         except Exception as guasto:
@@ -141,7 +144,8 @@ class Rilevatore:
     def trova_e_prepara(self, immagine, intera=None):
         self._solo(SEPARATORE)
         corpi = self._trova(immagine)
-        return corpi, self._prepara(intera if intera is not None else immagine, corpi)
+        with cronometro.passo(self.cronometro, "preparare"):
+            return corpi, self._prepara(intera if intera is not None else immagine, corpi)
 
     def completa(self, lotti, fermato=None) -> list[BaseException | None]:
         guasti: list[BaseException | None] = [None] * len(lotti)
@@ -161,7 +165,8 @@ class Rilevatore:
             nome = nome_dell_aspetto(riconoscitore.versione)
             for indice, corpi, (per_kpr, _sagome) in da_fare():
                 try:
-                    fatti = riconoscitore.guarda_preparati(per_kpr)
+                    with cronometro.passo(self.cronometro, "aspetto"):
+                        fatti = riconoscitore.guarda_preparati(per_kpr)
                     for corpo, (immersione, visibili) in zip(corpi, fatti, strict=True):
                         corpo.aspetto[nome] = (immersione, visibili)
                 except Exception as guasto:
@@ -171,7 +176,9 @@ class Rilevatore:
         for indice, corpi, (_per_kpr, sagome) in da_fare():
             try:
                 quali = [i for i, sagoma in enumerate(sagome) if sagoma is not None]
-                vettori = self.vestiti.descrivi([sagome[i] for i in quali]) if quali else []
+                with cronometro.passo(self.cronometro, "vestiti"):
+                    vettori = (self.vestiti.descrivi([sagome[i] for i in quali])
+                               if quali else [])
                 for i, vettore in zip(quali, vettori, strict=True):
                     corpi[i].vestiti = vettore
             except Exception as guasto:
@@ -183,10 +190,13 @@ class Rilevatore:
 
         intera = immagine.convert("RGB")
         larga, alta = intera.size
+        with cronometro.passo(self.cronometro, "sagome"):
+            trovati = self.separatore.trova(intera)
         tenuti = [(riquadro, sicurezza, maschera)
-                  for riquadro, sicurezza, maschera in self.separatore.trova(intera)
+                  for riquadro, sicurezza, maschera in trovati
                   if (riquadro[3] - riquadro[1]) / max(1, alta) >= ALTEZZA_MINIMA]
-        punti = self.pose.punti(intera, [riquadro for riquadro, _, _ in tenuti])
+        with cronometro.passo(self.cronometro, "punti"):
+            punti = self.pose.punti(intera, [riquadro for riquadro, _, _ in tenuti])
         corpi = []
         for (riquadro, sicurezza, maschera), suoi in zip(tenuti, punti, strict=True):
             sinistra, sopra = max(0.0, riquadro[0]), max(0.0, riquadro[1])

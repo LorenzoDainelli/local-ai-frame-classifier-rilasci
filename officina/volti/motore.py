@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from officina.importazione import gruppi
-from officina import anticipo, registro
+from officina import anticipo, cronometro, registro
 from officina.archivio.accesso import Archivio
 from officina.archivio.database import adesso, leggi_impostazione, tutti, uno
 from officina.descrittori import torcia, vettori
@@ -18,6 +18,20 @@ from officina.volti import rilevatore as rilevatore_mod
 from officina.volti import specchio
 
 LATO_DI_LAVORO = 1280
+FILE_DEI_TEMPI = "tempi.json"
+ETICHETTE_DEI_TEMPI = {
+    "aprire": "aprire le foto",
+    "preparare": "preparare e raddrizzare",
+    "trovare": "trovare i volti",
+    "riconoscere": "riconoscerli",
+    "salvare": "salvare",
+    "riposo": "pause per il caldo",
+}
+
+
+def tempi_da_mostrare(cartella_modelli) -> str | None:
+    return cronometro.da_mostrare(
+        rilevatore_mod.dove_stanno(cartella_modelli) / FILE_DEI_TEMPI, ETICHETTE_DEI_TEMPI)
 
 
 @dataclass
@@ -89,6 +103,9 @@ class Passata:
         import time
 
         memoria = torcia.ContoDellaMemoria()
+        cron = cronometro.Cronometro(self._posto_dei_tempi() if da_fare else None)
+        self._con_il_cronometro(cron)
+        cron.comincia()
         letture = anticipo.Letture(da_fare, self._leggi, lambda: self.fermata, "volti-legge",
                                    insieme=lettura.quante_aperte_insieme(),
                                    tutto_subito=lambda testa: testa["genere"] == "immagine")
@@ -100,11 +117,14 @@ class Passata:
                 pezzi = letture.di(scatto_id)
                 try:
                     principale, trovati = None, []
-                    for principale, (numero, quadro) in pezzi:
-                        trovati.extend((numero, faccia)
-                                       for faccia in self._guarda(principale, quadro))
-                    self._salva(scatto_id, principale, trovati)
+                    for principale, (numero, quadro) in cron.scorri(pezzi, "aprire"):
+                        with cron.passo("preparare"):
+                            trovati.extend((numero, faccia)
+                                           for faccia in self._guarda(principale, quadro))
+                    with cron.passo("salvare"):
+                        self._salva(scatto_id, principale, trovati)
                     self.avanzamento.fatti += 1
+                    cron.scatto_fatto()
                     for pesante in memoria.riuscito():
                         self._segnala(pesante, ErroreOfficina(torcia.TROPPO_PER_LA_MEMORIA))
                 except anticipo.Esaurite:
@@ -126,13 +146,25 @@ class Passata:
                             "Questo scatto non si è lasciato guardare."))
                 if al_passo:
                     al_passo(self.avanzamento)
-                freno.riposa(time.monotonic() - partito)
+                with cron.passo("riposo"):
+                    freno.riposa(time.monotonic() - partito)
         finally:
             letture.close()
+            cron.salva()
+            self._con_il_cronometro(None)
             self.rilevatore.spegni()
         registro.evento("volti.passata", fatti=self.avanzamento.fatti,
                         volti=self.avanzamento.volti)
         return self.avanzamento
+
+    def _posto_dei_tempi(self):
+        return rilevatore_mod.dove_stanno(self.archivio.dove.modelli) / FILE_DEI_TEMPI
+
+    def _con_il_cronometro(self, cron) -> None:
+        try:
+            self.rilevatore.cronometro = cron
+        except AttributeError:
+            pass
 
     def _guarda_uno(self, scatto_id: int) -> None:
         principale, quadri = self._leggi(scatto_id)
