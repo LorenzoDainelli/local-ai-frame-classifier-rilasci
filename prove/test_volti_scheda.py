@@ -238,3 +238,69 @@ def test_scheda_che_non_parte_lo_dice(tmp_path, monkeypatch):
     assert not ril.sulla_scheda
     assert scheda_mod.da_mostrare(ril.casa / scheda_mod.FILE) == \
         "Sul processore: la scheda video non è partita per i volti."
+
+
+def test_il_dettaglio_del_guasto_tiene_solo_tipo_nodo_e_codici():
+    class Fail(RuntimeError):
+        pass
+
+    guasto = Fail("[ONNXRuntimeError] : 1 : FAIL : Non-zero status code returned while "
+                  "running Conv node. Name:'Conv_12' Status Message: "
+                  r"C:\Users\Qualcuno\Foto\x.jpg D:\a\_work\1\s\dml\DmlCommandRecorder.cpp(372)"
+                  "\\onnxruntime_pybind11_state.pyd!00007FFB1234ABCD: (caller: 00007FFB) "
+                  "Exception(1) tid(1a2b) 887A0005 The GPU device instance has been suspended.")
+    dettaglio = scheda_mod.dettaglio_del_guasto(guasto)
+    assert dettaglio == "Fail Conv 887A0005"
+    assert "Qualcuno" not in dettaglio and "Foto" not in dettaglio
+
+
+def test_la_scheda_rotta_dice_dopo_quante_e_perche(tmp_path, monkeypatch):
+    ril = _rilevatore(tmp_path, monkeypatch, [scheda_mod.FORNITORE, "CPUExecutionProvider"],
+                      scheda_rotta=True)
+    ril.guarda(object())
+    scritto = json.loads((ril.casa / scheda_mod.FILE).read_text())
+    assert scritto["dettaglio"] == "RuntimeError"
+    assert scheda_mod.da_mostrare(ril.casa / scheda_mod.FILE) == (
+        "Sul processore: la scheda video si è rotta durante la prova, dopo 0 foto con "
+        "volti uguali. Dettaglio tecnico: RuntimeError. Rotta 1 volta su 3: la prova si "
+        "rifà al prossimo avvio dei volti.")
+
+
+def test_dopo_tre_rotture_resta_sul_processore(tmp_path, monkeypatch):
+    for volta in range(1, scheda_mod.ROTTURE_MASSIME + 1):
+        ril = _rilevatore(tmp_path, monkeypatch,
+                          [scheda_mod.FORNITORE, "CPUExecutionProvider"], scheda_rotta=True)
+        assert len(ril.guarda(object())) == 1
+        assert ril.chi == ["processore", "scheda"]
+        scritto = json.loads((ril.casa / scheda_mod.FILE).read_text())
+        assert scritto["rotture"] == volta
+    ril = _rilevatore(tmp_path, monkeypatch, [scheda_mod.FORNITORE, "CPUExecutionProvider"],
+                      scheda_rotta=True)
+    ril.guarda(object())
+    assert ril.chi == ["processore"]
+    assert scheda_mod.da_mostrare(ril.casa / scheda_mod.FILE).endswith(
+        "Dettaglio tecnico: RuntimeError.")
+
+
+def test_se_dopo_una_rottura_va_bene_decide_come_sempre(tmp_path, monkeypatch):
+    ril = _rilevatore(tmp_path, monkeypatch, [scheda_mod.FORNITORE, "CPUExecutionProvider"],
+                      scheda_rotta=True)
+    ril.guarda(object())
+    ril = _rilevatore(tmp_path, monkeypatch, [scheda_mod.FORNITORE, "CPUExecutionProvider"])
+    _orologio(monkeypatch, 2.0, 1.0)
+    for _ in range(scheda_mod.PROVE + 1):
+        ril.guarda(object())
+    scritto = json.loads((ril.casa / scheda_mod.FILE).read_text())
+    assert scritto["esito"] == "scheda" and scritto["rotture"] == 1
+
+
+def test_una_prova_vecchia_si_rifa_con_la_prova_nuova(tmp_path):
+    posto = tmp_path / scheda_mod.FILE
+    vecchia = "1.24.1|2-scrfd-adaface|591.44|NVIDIA GeForce RTX 3060"
+    posto.write_text(json.dumps({"chiave": vecchia, "esito": "processore",
+                                 "motivo": "guasto"}), encoding="utf-8")
+    esame = types.SimpleNamespace(driver="591.44",
+                                  schede=[types.SimpleNamespace(nome="NVIDIA GeForce RTX 3060")])
+    nuova = scheda_mod.chiave("1.24.1", "2-scrfd-adaface", esame)
+    assert nuova != vecchia and nuova.startswith(vecchia)
+    assert not scheda_mod.Prova(posto, nuova).decisa

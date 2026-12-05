@@ -148,7 +148,7 @@ class Rilevatore:
             secondi_scheda = time.perf_counter() - partito
         except Exception as guasto:
             registro.avviso("volti.scheda_rotta", **registro.dove_si_e_rotto(guasto))
-            self._prova.guasta("guasto")
+            self._prova.guasta("guasto", scheda_mod.dettaglio_del_guasto(guasto))
             self._torna_al_processore()
             return facce
         finally:

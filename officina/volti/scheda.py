@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 from pathlib import Path
 
 from officina import registro
@@ -14,6 +15,11 @@ SCARTO_DEL_RIQUADRO = 0.002
 SCARTO_DELLA_SICUREZZA = 0.005
 SCARTO_DELLA_NITIDEZZA = 0.02
 SOMIGLIANZA_MINIMA = 0.99995
+
+VERSIONE_DELLA_PROVA = "2"
+ROTTURE_MASSIME = 3
+CODICE_DI_WINDOWS = re.compile(r"\b(?:0x)?([89A-Fa-f][0-9A-Fa-f]{7})\b")
+NODO = re.compile(r"running (\w+) node")
 
 SCHEDA = "scheda"
 PROCESSORE = "processore"
@@ -28,7 +34,19 @@ def chiave(versione_del_motore: str, versione_dei_modelli: str, esame=None) -> s
         esame = scheda_del_computer.con_nvml()
     nomi = ",".join(s.nome for s in esame.schede) if esame else "?"
     driver = (esame.driver if esame else None) or "?"
-    return f"{versione_del_motore}|{versione_dei_modelli}|{driver}|{nomi}"
+    return (f"{versione_del_motore}|{versione_dei_modelli}|{driver}|{nomi}"
+            f"|prova{VERSIONE_DELLA_PROVA}")
+
+
+def dettaglio_del_guasto(guasto: BaseException) -> str:
+    testo = str(guasto)
+    parti = [type(guasto).__name__]
+    nodo = NODO.search(testo)
+    if nodo:
+        parti.append(nodo.group(1))
+    codici = list(dict.fromkeys(c.upper() for c in CODICE_DI_WINDOWS.findall(testo)))
+    parti.extend(codici[:3])
+    return " ".join(parti)
 
 
 def _somiglianza(una, altra) -> float:
@@ -108,7 +126,18 @@ def da_mostrare(posto: Path) -> str | None:
         if motivo == "uguali_ma_non_piu_veloce":
             return "Sul processore: la scheda video trova gli stessi volti ma non è più veloce."
         if motivo == "guasto":
-            return "Sul processore: la scheda video si è rotta durante la prova."
+            frase = "Sul processore: la scheda video si è rotta durante la prova"
+            volte = scritto.get("volte")
+            if isinstance(volte, int):
+                frase += f", dopo {volte} foto con volti uguali"
+            dettaglio = scritto.get("dettaglio")
+            if isinstance(dettaglio, str) and dettaglio:
+                frase += f". Dettaglio tecnico: {dettaglio}"
+            rotture = scritto.get("rotture")
+            if isinstance(rotture, int) and rotture < ROTTURE_MASSIME:
+                frase += (f". Rotta {rotture} {'volta' if rotture == 1 else 'volte'} su "
+                          f"{ROTTURE_MASSIME}: la prova si rifà al prossimo avvio dei volti")
+            return frase + "."
         return "Sul processore: la scheda video non trovava esattamente gli stessi volti."
     return None
 
@@ -127,9 +156,15 @@ class Prova:
             scritto = json.loads(self.posto.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             scritto = None
+        self.rotture = 0
         if isinstance(scritto, dict) and scritto.get("chiave") == chiave_ \
                 and scritto.get("esito") in (SCHEDA, PROCESSORE):
-            self.esito = scritto["esito"]
+            rotture = scritto.get("rotture")
+            if scritto.get("motivo") == "guasto" and isinstance(rotture, int) \
+                    and rotture < ROTTURE_MASSIME:
+                self.rotture = rotture
+            else:
+                self.esito = scritto["esito"]
 
     def comincia(self) -> None:
         if not self.decisa:
@@ -142,8 +177,9 @@ class Prova:
     def decisa(self) -> bool:
         return self.esito is not None
 
-    def guasta(self, codice: str) -> None:
-        self._decidi(PROCESSORE, codice)
+    def guasta(self, codice: str, dettaglio: str | None = None) -> None:
+        self.rotture += 1
+        self._decidi(PROCESSORE, codice, dettaglio)
 
     def segna(self, sul_processore: list, sulla_scheda: list,
               secondi_processore: float, secondi_scheda: float) -> None:
@@ -168,12 +204,16 @@ class Prova:
             else:
                 self._decidi(PROCESSORE, "uguali_ma_non_piu_veloce")
 
-    def _decidi(self, esito: str, motivo: str) -> None:
+    def _decidi(self, esito: str, motivo: str, dettaglio: str | None = None) -> None:
         self.esito = esito
         dati = {"chiave": self.chiave, "esito": esito, "motivo": motivo,
                 "volte": self.volte,
                 "secondi_processore": round(self.secondi_processore, 3),
                 "secondi_scheda": round(self.secondi_scheda, 3)}
+        if dettaglio:
+            dati["dettaglio"] = dettaglio
+        if self.rotture:
+            dati["rotture"] = self.rotture
         registro.evento("volti.scheda", esito=registro.Parola(esito),
                         motivo=registro.Parola(motivo), volte=self.volte,
                         secondi_processore=dati["secondi_processore"],
