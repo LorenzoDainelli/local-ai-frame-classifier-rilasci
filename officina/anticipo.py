@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import collections
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 
@@ -41,12 +42,17 @@ class Esaurite(Exception):
 class Letture:
 
     def __init__(self, chiavi: Iterable, leggi: Callable, fermato: Callable[[], bool],
-                 nome: str = "anticipo"):
+                 nome: str = "anticipo", insieme: int = 1,
+                 tutto_subito: Callable[[object], bool] | None = None):
         self._leggi = leggi
         self._fermato = fermato
         self._salta = None
         self.testa = None
-        self._flusso = avanti(self._genera(list(chiavi)), nome)
+        if insieme > 1 and tutto_subito is not None:
+            self._flusso = _insieme(list(chiavi), leggi, fermato, nome, insieme,
+                                    tutto_subito, lambda: self._salta)
+        else:
+            self._flusso = avanti(self._genera(list(chiavi)), nome)
 
     def _genera(self, chiavi: list):
         for chiave in chiavi:
@@ -91,6 +97,71 @@ class Letture:
 
     def close(self) -> None:
         self._flusso.close()
+
+
+def _insieme(chiavi: list, leggi: Callable, fermato: Callable[[], bool], nome: str,
+             insieme: int, tutto_subito: Callable[[object], bool],
+             da_saltare: Callable[[], object]) -> Iterator:
+    def prepara(chiave):
+        testa = None
+        pezzi = None
+        try:
+            testa, pezzi = leggi(chiave)
+            if not tutto_subito(testa):
+                return testa, pezzi, None
+            try:
+                return testa, list(pezzi), None
+            finally:
+                chiudi = getattr(pezzi, "close", None)
+                if chiudi is not None:
+                    chiudi()
+        except Exception as errore:          # noqa: BLE001
+            return testa, None, errore
+
+    cucina = ThreadPoolExecutor(max_workers=insieme, thread_name_prefix=nome)
+    in_arrivo: collections.deque = collections.deque()
+    prossime = iter(chiavi)
+
+    def riempi() -> None:
+        while len(in_arrivo) < insieme and not fermato():
+            chiave = next(prossime, _FINE)
+            if chiave is _FINE:
+                return
+            in_arrivo.append((chiave, cucina.submit(prepara, chiave)))
+
+    try:
+        riempi()
+        while in_arrivo:
+            chiave, pronto = in_arrivo.popleft()
+            testa, pezzi, errore = pronto.result()
+            riempi()
+            if errore is not None:
+                yield chiave, testa, _FINITO, errore
+                continue
+            sorgente = pezzi if isinstance(pezzi, list) else avanti(pezzi, nome)
+            errore = None
+            try:
+                for pezzo in sorgente:
+                    yield chiave, testa, pezzo, None
+                    if da_saltare() == chiave:
+                        break
+            except Exception as guasto:          # noqa: BLE001
+                errore = guasto
+            finally:
+                chiudi = getattr(sorgente, "close", None)
+                if chiudi is not None:
+                    chiudi()
+            yield chiave, testa, _FINITO, errore
+    finally:
+        for _, pronto in in_arrivo:
+            pronto.cancel()
+        cucina.shutdown(wait=True, cancel_futures=True)
+        for _, pronto in in_arrivo:
+            if pronto.done() and not pronto.cancelled():
+                _, pezzi, _ = pronto.result()
+                chiudi = getattr(pezzi, "close", None)
+                if chiudi is not None:
+                    chiudi()
 
 
 __all__ = ["Esaurite", "Letture", "avanti"]

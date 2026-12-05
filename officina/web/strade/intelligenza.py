@@ -888,7 +888,7 @@ def pagina_intelligenza(richiesta: Request):
         "mancano": mancano,
         "in_casa": in_casa,
         "fila": come_va_la_fila_ia(),
-        "volti_dove": volti_scheda.da_mostrare(archivio.dove.modelli / volti_scheda.FILE),
+        "volti_dove": _volti_dove(archivio),
         "avviso_scritte": _avviso_scritte(archivio),
         **base.ambito_della_pagina(archivio, "intelligenza"),
     })
@@ -970,9 +970,17 @@ def ferma_l_intelligenza():
     return RedirectResponse("/intelligenza", status_code=303)
 
 
+def _volti_dove(archivio=None) -> str | None:
+    try:
+        archivio = archivio or accesso.aperto()
+        return volti_scheda.da_mostrare(archivio.dove.modelli / volti_scheda.FILE)
+    except Exception:
+        return None
+
+
 @strada.get("/api/intelligenza")
 def api_intelligenza(solo_fila: bool = False):
     if solo_fila:
-        return JSONResponse(come_va_la_fila_ia())
+        return JSONResponse({**come_va_la_fila_ia(), "volti_dove": _volti_dove()})
     return JSONResponse({**come_va_la_fila_ia(),
                          "mancano": quanti_mancano_ia(accesso.aperto())})

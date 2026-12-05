@@ -109,8 +109,8 @@
                 {% endif %}
             </div>
             {% endif %}
-            {% if k == "volti" and volti_dove %}
-            <p class="piccolo tenue" data-volti-dove>{{ volti_dove }}</p>
+            {% if k == "volti" %}
+            <p class="piccolo tenue" data-volti-dove{% if not volti_dove %} hidden{% endif %}>{{ volti_dove or "" }}</p>
             {% endif %}
             {% if guasto_qui %}
             <div class="ia-guasto" role="alert">{{ icona('info', 16) }}<div><p>{{ fila.guasto }}</p>

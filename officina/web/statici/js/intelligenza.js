@@ -116,6 +116,11 @@ if (pagina) {
             window.location.reload();
             return;
         }
+        const voltiDove = pagina.querySelector("[data-volti-dove]");
+        if (voltiDove && "volti_dove" in dati) {
+            voltiDove.textContent = dati.volti_dove || "";
+            voltiDove.hidden = !dati.volti_dove;
+        }
         if (dati.sta_lavorando && dati.adesso) mettiNumeri(dati, dati.adesso);
         else if (dati.impronte_da_sole) mettiNumeri(dati, "impronte");
         if (dati.sta_fermando) {

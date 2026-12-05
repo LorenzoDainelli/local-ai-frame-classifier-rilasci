@@ -26,4 +26,17 @@ def test_prima_della_prova_la_carta_non_dice_niente(archivio):
     from officina.web.server import app
 
     cliente = TestClient(app, client=("127.0.0.1", 51000))
-    assert "data-volti-dove" not in _carta_dei_volti(cliente.get("/intelligenza").text)
+    carta = _carta_dei_volti(cliente.get("/intelligenza").text)
+    assert "data-volti-dove hidden></p>" in carta
+
+
+def test_la_riga_si_aggiorna_senza_ricaricare(archivio):
+    from officina.volti import scheda
+    from officina.web.server import app
+
+    cliente = TestClient(app, client=("127.0.0.1", 51000))
+    assert cliente.get("/api/intelligenza?solo_fila=1").json()["volti_dove"] is None
+    archivio.dove.modelli.mkdir(parents=True, exist_ok=True)
+    scheda.Prova(archivio.dove.modelli / scheda.FILE, "k").comincia()
+    assert cliente.get("/api/intelligenza?solo_fila=1").json()["volti_dove"].startswith(
+        "Prova della scheda video: 0 di 30")

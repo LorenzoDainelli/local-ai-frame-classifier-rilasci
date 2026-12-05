@@ -194,3 +194,47 @@ def test_la_prova_scrive_quello_che_poi_si_mostra(tmp_path):
     prova = scheda_mod.Prova(posto, "chiave")
     prova._decidi(scheda_mod.SCHEDA, "uguali_e_piu_veloce")
     assert scheda_mod.da_mostrare(posto).startswith("Sulla scheda video")
+
+
+def test_durante_la_prova_si_vede_a_che_punto_e(tmp_path, monkeypatch):
+    ril = _rilevatore(tmp_path, monkeypatch, [scheda_mod.FORNITORE, "CPUExecutionProvider"])
+    _orologio(monkeypatch, 2.0, 1.0)
+    ril.accendi()
+    posto = ril.casa / scheda_mod.FILE
+    assert scheda_mod.da_mostrare(posto).startswith(
+        f"Prova della scheda video: 0 di {scheda_mod.PROVE} foto")
+    for _ in range(6):
+        ril.guarda(object())
+    assert scheda_mod.da_mostrare(posto).startswith(
+        f"Prova della scheda video: 5 di {scheda_mod.PROVE} foto")
+    di_nuovo = scheda_mod.Prova(posto, "k")
+    assert not di_nuovo.decisa
+
+
+def test_senza_scheda_su_windows_lo_dice_e_poi_riprova(tmp_path, monkeypatch):
+    monkeypatch.setattr(insight.sys, "platform", "win32")
+    ril = _rilevatore(tmp_path, monkeypatch, ["CPUExecutionProvider"])
+    ril.guarda(object())
+    posto = ril.casa / scheda_mod.FILE
+    assert scheda_mod.da_mostrare(posto) == \
+        "Sul processore: il programma non trova la scheda video per i volti."
+    assert not scheda_mod.Prova(posto, "k").decisa
+    ril = _rilevatore(tmp_path, monkeypatch, [scheda_mod.FORNITORE, "CPUExecutionProvider"])
+    ril.guarda(object())
+    assert ril._prova is not None
+
+
+def test_scheda_che_non_parte_lo_dice(tmp_path, monkeypatch):
+    finto = _motore_finto(monkeypatch, [scheda_mod.FORNITORE, "CPUExecutionProvider"])
+
+    def sessione(posto, sess_options, providers):
+        if providers[0] == scheda_mod.FORNITORE:
+            raise RuntimeError("niente")
+        return _Sessione(providers[0], 0.0)
+
+    finto.InferenceSession = sessione
+    ril = insight.Rilevatore(tmp_path)
+    ril.accendi()
+    assert not ril.sulla_scheda
+    assert scheda_mod.da_mostrare(ril.casa / scheda_mod.FILE) == \
+        "Sul processore: la scheda video non è partita per i volti."

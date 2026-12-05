@@ -23,6 +23,21 @@ except ImportError:
     pass
 
 
+FILI_PER_APERTURA = 4
+
+
+def fili_per_apertura() -> int:
+    if SA_LEGGERE_HEIC:
+        return max(1, int(pillow_heif.options.DECODE_THREADS))
+    return FILI_PER_APERTURA
+
+
+def quante_aperte_insieme() -> int:
+    from officina.web.in_disparte import fili_per_i_lavori
+
+    return max(1, fili_per_i_lavori() // fili_per_apertura())
+
+
 ESTENSIONI_IMMAGINE = {
     ".heic", ".heif", ".jpg", ".jpeg", ".png", ".tif", ".tiff",
     ".webp", ".avif", ".bmp", ".gif",

@@ -2,6 +2,7 @@
 
 ## La macchina dell'utente (il fisso)
 
+- Processore: AMD Ryzen 7 5800X (8 core, 16 fili)
 - Scheda video: NVIDIA RTX 3060, 12 GB
 - RAM: 32 GB DDR4 3600 MHz
 - Sistema: Windows

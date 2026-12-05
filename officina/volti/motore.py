@@ -89,7 +89,9 @@ class Passata:
         import time
 
         memoria = torcia.ContoDellaMemoria()
-        letture = anticipo.Letture(da_fare, self._leggi, lambda: self.fermata, "volti-legge")
+        letture = anticipo.Letture(da_fare, self._leggi, lambda: self.fermata, "volti-legge",
+                                   insieme=lettura.quante_aperte_insieme(),
+                                   tutto_subito=lambda testa: testa["genere"] == "immagine")
         try:
             for scatto_id in da_fare:
                 if self.fermata:

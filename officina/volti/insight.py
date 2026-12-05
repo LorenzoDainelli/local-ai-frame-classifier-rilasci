@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 import time
 from pathlib import Path
 
@@ -78,11 +79,15 @@ class Rilevatore:
 
         self._sul_processore = self._sessioni(onnxruntime, ["CPUExecutionProvider"])
         self._trova, self._riconosce = self._sul_processore
-        if self.solo_processore \
-                or scheda_mod.FORNITORE not in onnxruntime.get_available_providers():
+        if self.solo_processore:
             return
-        prova = scheda_mod.Prova(self.casa / scheda_mod.FILE,
-                                 scheda_mod.chiave(onnxruntime.__version__, VERSIONE))
+        posto = self.casa / scheda_mod.FILE
+        chiave = scheda_mod.chiave(onnxruntime.__version__, VERSIONE)
+        if scheda_mod.FORNITORE not in onnxruntime.get_available_providers():
+            if sys.platform == "win32":
+                scheda_mod.non_si_usa(posto, chiave, "manca")
+            return
+        prova = scheda_mod.Prova(posto, chiave)
         if prova.esito == scheda_mod.PROCESSORE:
             return
         try:
@@ -90,10 +95,13 @@ class Rilevatore:
                                                 sulla_scheda=True)
         except Exception as guasto:
             registro.avviso("volti.scheda_non_parte", **registro.dove_si_e_rotto(guasto))
+            if not prova.decisa:
+                scheda_mod.non_si_usa(posto, chiave, "non_parte")
             return
         if prova.esito == scheda_mod.SCHEDA:
             self._trova, self._riconosce = self._sulla_scheda
         else:
+            prova.comincia()
             self._prova = prova
 
     def _sessioni(self, onnxruntime, fornitori: list, sulla_scheda: bool = False) -> tuple:

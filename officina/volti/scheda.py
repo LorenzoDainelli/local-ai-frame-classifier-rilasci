@@ -17,6 +17,8 @@ SOMIGLIANZA_MINIMA = 0.99995
 
 SCHEDA = "scheda"
 PROCESSORE = "processore"
+IN_PROVA = "in_prova"
+NON_SI_USA = "non_si_usa"
 
 
 def chiave(versione_del_motore: str, versione_dei_modelli: str, esame=None) -> str:
@@ -57,6 +59,21 @@ def perche_diverse(prima: list, dopo: list) -> str | None:
     return None
 
 
+def _scrivi(posto: Path, dati: dict) -> None:
+    posto = Path(posto)
+    provvisorio = posto.with_name(posto.name + ".nuovo")
+    try:
+        posto.parent.mkdir(parents=True, exist_ok=True)
+        provvisorio.write_text(json.dumps(dati), encoding="utf-8")
+        os.replace(provvisorio, posto)
+    except OSError:
+        pass
+
+
+def non_si_usa(posto: Path, chiave_: str, motivo: str) -> None:
+    _scrivi(posto, {"chiave": chiave_, "esito": NON_SI_USA, "motivo": motivo})
+
+
 def da_mostrare(posto: Path) -> str | None:
     try:
         scritto = json.loads(Path(posto).read_text(encoding="utf-8"))
@@ -68,6 +85,14 @@ def da_mostrare(posto: Path) -> str | None:
     motivo = scritto.get("motivo")
     processore = scritto.get("secondi_processore") or 0
     sulla = scritto.get("secondi_scheda") or 0
+    if esito == IN_PROVA:
+        volte = scritto.get("volte") or 0
+        return (f"Prova della scheda video: {volte} di {PROVE} foto con volti confrontate. "
+                "Finché non finisce lavora il processore.")
+    if esito == NON_SI_USA:
+        if motivo == "non_parte":
+            return "Sul processore: la scheda video non è partita per i volti."
+        return "Sul processore: il programma non trova la scheda video per i volti."
     if esito == SCHEDA:
         if processore and sulla:
             volte = f"{processore / sulla:.1f}".replace(".", ",")
@@ -100,6 +125,13 @@ class Prova:
                 and scritto.get("esito") in (SCHEDA, PROCESSORE):
             self.esito = scritto["esito"]
 
+    def comincia(self) -> None:
+        if not self.decisa:
+            self._a_che_punto()
+
+    def _a_che_punto(self) -> None:
+        _scrivi(self.posto, {"chiave": self.chiave, "esito": IN_PROVA, "volte": self.volte})
+
     @property
     def decisa(self) -> bool:
         return self.esito is not None
@@ -122,6 +154,8 @@ class Prova:
         self.secondi_scheda += secondi_scheda
         if sul_processore:
             self.volte += 1
+            if self.volte < PROVE:
+                self._a_che_punto()
         if self.volte >= PROVE:
             if self.secondi_scheda < self.secondi_processore:
                 self._decidi(SCHEDA, "uguali_e_piu_veloce")
@@ -138,10 +172,4 @@ class Prova:
                         motivo=registro.Parola(motivo), volte=self.volte,
                         secondi_processore=dati["secondi_processore"],
                         secondi_scheda=dati["secondi_scheda"])
-        provvisorio = self.posto.with_name(self.posto.name + ".nuovo")
-        try:
-            self.posto.parent.mkdir(parents=True, exist_ok=True)
-            provvisorio.write_text(json.dumps(dati), encoding="utf-8")
-            os.replace(provvisorio, self.posto)
-        except OSError:
-            pass
+        _scrivi(self.posto, dati)
