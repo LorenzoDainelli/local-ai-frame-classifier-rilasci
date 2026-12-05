@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import json
+import pathlib
 import sys
 import types
 
+import numpy
 import pytest
 
 from officina.volti import insight
@@ -67,13 +69,22 @@ class _Sessione:
     def __init__(self, fornitore, sposta):
         self.fornitore = fornitore
         self.sposta = sposta
+        self.giri = 0
+
+    def get_inputs(self):
+        return [types.SimpleNamespace(name="x")]
+
+    def run(self, uscite, ingressi):
+        self.giri += 1
+        return []
 
 
 def _motore_finto(monkeypatch, fornitori):
     finto = types.SimpleNamespace(
         __version__="1.24.1",
         get_available_providers=lambda: fornitori,
-        SessionOptions=lambda: types.SimpleNamespace(),
+        SessionOptions=lambda: types.SimpleNamespace(
+            add_free_dimension_override_by_name=lambda nome, valore: None),
         ExecutionMode=types.SimpleNamespace(ORT_SEQUENTIAL=1),
         InferenceSession=lambda posto, sess_options, providers: _Sessione(providers[0], 0.0))
     monkeypatch.setitem(sys.modules, "onnxruntime", finto)
@@ -236,8 +247,40 @@ def test_scheda_che_non_parte_lo_dice(tmp_path, monkeypatch):
     ril = insight.Rilevatore(tmp_path)
     ril.accendi()
     assert not ril.sulla_scheda
-    assert scheda_mod.da_mostrare(ril.casa / scheda_mod.FILE) == \
-        "Sul processore: la scheda video non è partita per i volti."
+    assert scheda_mod.da_mostrare(ril.casa / scheda_mod.FILE) == (
+        "Sul processore: la scheda video si è rotta durante la prova, dopo 0 foto con "
+        "volti uguali. Dettaglio tecnico: RuntimeError. Rotta 1 volta su 3: la prova si "
+        "rifà al prossimo avvio dei volti.")
+
+
+def test_la_scheda_si_scalda_prima_della_prova(tmp_path, monkeypatch):
+    ril = _rilevatore(tmp_path, monkeypatch, [scheda_mod.FORNITORE, "CPUExecutionProvider"])
+    ril.accendi()
+    trova, riconosce = ril._sulla_scheda
+    assert all(sessione.giri == 1 for sessione in trova.sessioni.values())
+    assert riconosce.giri == 1
+    assert ril._sul_processore[0].giri == 0
+    assert ril.chi == []
+
+
+def test_se_si_rompe_scaldandosi_resta_il_processore_e_lo_dice(tmp_path, monkeypatch):
+    ril = _rilevatore(tmp_path, monkeypatch, [scheda_mod.FORNITORE, "CPUExecutionProvider"])
+
+    def rotto(uscite, ingressi):
+        raise RuntimeError("Non-zero status code returned while running Reshape node. "
+                           "80070057 The parameter is incorrect.")
+
+    vera = insight._scalda
+
+    def scalda_rotto(trova, riconosce):
+        riconosce.run = rotto
+        vera(trova, riconosce)
+
+    monkeypatch.setattr(insight, "_scalda", scalda_rotto)
+    ril.guarda(object())
+    assert ril.chi == ["processore"] and not ril.sulla_scheda
+    scritto = json.loads((ril.casa / scheda_mod.FILE).read_text())
+    assert scritto["dettaglio"] == "RuntimeError Reshape 80070057"
 
 
 def test_il_dettaglio_del_guasto_tiene_solo_tipo_nodo_e_codici():
@@ -304,3 +347,39 @@ def test_una_prova_vecchia_si_rifa_con_la_prova_nuova(tmp_path):
     nuova = scheda_mod.chiave("1.24.1", "2-scrfd-adaface", esame)
     assert nuova != vecchia and nuova.startswith(vecchia)
     assert not scheda_mod.Prova(posto, nuova).decisa
+
+
+def test_sulla_scheda_ogni_lato_ha_la_sua_misura_fissa(tmp_path, monkeypatch):
+    finto = _motore_finto(monkeypatch, [scheda_mod.FORNITORE, "CPUExecutionProvider"])
+    fatte = []
+
+    class Opzioni(types.SimpleNamespace):
+        def __init__(self):
+            super().__init__(fisse={})
+
+        def add_free_dimension_override_by_name(self, nome, valore):
+            self.fisse[nome] = valore
+
+    class Sessione:
+        def __init__(self, posto, sess_options, providers):
+            self.nome = pathlib.Path(posto).name
+            self.fisse = dict(sess_options.fisse)
+            fatte.append((self.nome, self.fisse))
+
+        def run(self, uscite, ingressi):
+            return [self.fisse]
+
+    finto.SessionOptions = Opzioni
+    finto.InferenceSession = Sessione
+    ril = insight.Rilevatore(tmp_path)
+    trova, riconosce = ril._sessioni(finto, [scheda_mod.FORNITORE], sulla_scheda=True)
+    assert sorted(trova.sessioni) == sorted((*insight.LATI_DEL_QUADRATO,
+                                             insight.LATO_PER_I_VOLTI_GRANDI))
+    for lato in trova.sessioni:
+        ingresso = numpy.zeros((1, 3, lato, lato), dtype=numpy.float32)
+        assert trova.run(None, {"x": ingresso}) == [{"?": lato}]
+    with pytest.raises(ValueError):
+        trova.run(None, {"x": numpy.zeros((1, 3, 640, 320), dtype=numpy.float32)})
+    assert riconosce.fisse == {"batch_size": 1}
+    processore = ril._sessioni(finto, ["CPUExecutionProvider"])
+    assert [s.fisse for s in processore] == [{}, {}]

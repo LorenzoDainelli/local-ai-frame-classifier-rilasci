@@ -30,6 +30,8 @@ LATO_PER_I_VOLTI_GRANDI = 320
 SICUREZZA_SOLO_GRANDE = 0.80
 SICUREZZA_CONFERMA = 0.30
 STESSO_VOLTO = 0.40
+MISURA_LIBERA_DEL_RILEVATORE = "?"
+MISURA_LIBERA_DEL_RICONOSCITORE = "batch_size"
 
 SCARTO_SICUREZZA = "sicurezza"
 SCARTO_CONFERMA = "conferma"
@@ -91,13 +93,14 @@ class Rilevatore:
         if prova.esito == scheda_mod.PROCESSORE:
             return
         try:
-            self._sulla_scheda = self._sessioni(onnxruntime, [scheda_mod.FORNITORE],
-                                                sulla_scheda=True)
+            sulla = self._sessioni(onnxruntime, [scheda_mod.FORNITORE], sulla_scheda=True)
+            _scalda(*sulla)
         except Exception as guasto:
             registro.avviso("volti.scheda_non_parte", **registro.dove_si_e_rotto(guasto))
             if not prova.decisa:
-                scheda_mod.non_si_usa(posto, chiave, "non_parte")
+                prova.guasta("guasto", scheda_mod.dettaglio_del_guasto(guasto))
             return
+        self._sulla_scheda = sulla
         if prova.esito == scheda_mod.SCHEDA:
             self._trova, self._riconosce = self._sulla_scheda
         else:
@@ -105,13 +108,31 @@ class Rilevatore:
             self._prova = prova
 
     def _sessioni(self, onnxruntime, fornitori: list, sulla_scheda: bool = False) -> tuple:
-        opzioni = onnxruntime.SessionOptions()
-        if sulla_scheda:
+        if not sulla_scheda:
+            opzioni = onnxruntime.SessionOptions()
+            return tuple(onnxruntime.InferenceSession(str(self.casa / nome),
+                                                      sess_options=opzioni,
+                                                      providers=fornitori)
+                         for nome in (FILE_RILEVATORE, FILE_RICONOSCITORE))
+
+        def ferma(misure: dict):
+            opzioni = onnxruntime.SessionOptions()
             opzioni.enable_mem_pattern = False
             opzioni.execution_mode = onnxruntime.ExecutionMode.ORT_SEQUENTIAL
-        return tuple(onnxruntime.InferenceSession(str(self.casa / nome), sess_options=opzioni,
-                                                  providers=fornitori)
-                     for nome in (FILE_RILEVATORE, FILE_RICONOSCITORE))
+            for nome, valore in misure.items():
+                opzioni.add_free_dimension_override_by_name(nome, valore)
+            return opzioni
+
+        trova = _UnaPerLato({
+            lato: onnxruntime.InferenceSession(
+                str(self.casa / FILE_RILEVATORE),
+                sess_options=ferma({MISURA_LIBERA_DEL_RILEVATORE: lato}),
+                providers=fornitori)
+            for lato in (*LATI_DEL_QUADRATO, LATO_PER_I_VOLTI_GRANDI)})
+        riconosce = onnxruntime.InferenceSession(
+            str(self.casa / FILE_RICONOSCITORE),
+            sess_options=ferma({MISURA_LIBERA_DEL_RICONOSCITORE: 1}), providers=fornitori)
+        return trova, riconosce
 
     def spegni(self) -> None:
         self._trova = None
@@ -383,6 +404,39 @@ def _in_rgb(immagine):
         return numpy.ascontiguousarray(immagine)
     return numpy.ascontiguousarray(
         numpy.asarray(immagine.convert("RGB"), dtype=numpy.uint8))
+
+
+def _scalda(trova, riconosce) -> None:
+    from officina.descrittori import vettori
+
+    numpy = vettori.numpy_o_spiega()
+    for lato in sorted(trova.sessioni):
+        trova.run(None, {trova.get_inputs()[0].name:
+                         numpy.zeros((1, 3, lato, lato), dtype=numpy.float32)})
+    riconosce.run(None, {riconosce.get_inputs()[0].name:
+                         numpy.zeros((1, 3, LATO_FACCIA, LATO_FACCIA), dtype=numpy.float32)})
+
+
+class _UnaPerLato:
+
+    def __init__(self, sessioni: dict):
+        self.sessioni = sessioni
+        self._prima = next(iter(sessioni.values()))
+
+    def __getattr__(self, nome):
+        if nome.startswith("_"):
+            raise AttributeError(nome)
+        return getattr(self._prima, nome)
+
+    def get_inputs(self):
+        return self._prima.get_inputs()
+
+    def run(self, uscite, ingressi: dict):
+        valore = next(iter(ingressi.values()))
+        lato = valore.shape[2]
+        if valore.shape[3] != lato or lato not in self.sessioni:
+            raise ValueError(f"lato {valore.shape[2]}x{valore.shape[3]} senza sessione")
+        return self.sessioni[lato].run(uscite, ingressi)
 
 
 def _rimpicciolita(quadro, lato: int | None = None) -> tuple[object, float]:

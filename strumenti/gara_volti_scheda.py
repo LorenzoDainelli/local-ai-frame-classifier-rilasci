@@ -56,6 +56,7 @@ def i_due(casa: Path):
     sulla.accendi()
     sulla._prova = None
     sulla._sulla_scheda = sulla._sessioni(onnxruntime, [scheda.FORNITORE], sulla_scheda=True)
+    insight._scalda(*sulla._sulla_scheda)
     sulla._trova, sulla._riconosce = sulla._sulla_scheda
     return processore, sulla
 
