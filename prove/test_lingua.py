@@ -314,6 +314,10 @@ def test_nessun_filo_puo_morire_in_silenzio():
             "il filo che cifra le miniature vecchie prende dentro qualunque "
             "errore e lo scrive nel registro: quelle rimaste si cifrano alla "
             "prossima apertura dell'archivio o quando si leggono",
+        "officina/miglioria/gara_motori_stanza.py":
+            "il filo della `Sentinella` legge solo la RAM con `numeri_della_ram`, "
+            "che prende dentro qualunque errore e torna vuoto: se mai si fermasse, "
+            "mancherebbero solo i numeri della RAM in quella riga, la foto va avanti",
     }
 
     radice = Path(__file__).resolve().parent.parent
