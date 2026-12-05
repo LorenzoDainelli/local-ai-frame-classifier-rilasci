@@ -508,6 +508,12 @@ def test_se_manca_la_memoria_della_scheda_riprova_una_volta_con_i_conti_rifatti(
     (RuntimeError("[enforce fail at alloc_cpu.cpp:117] DefaultCPUAllocator: "
                   "not enough memory: you tried to allocate 3221225472 bytes."), "ram"),
     (MemoryError(), "ram"),
+    (RuntimeError("CUBLAS_STATUS_ALLOC_FAILED when calling cublasCreate"), "scheda"),
+    (RuntimeError("CUDA error: an illegal memory access was encountered"), "altro"),
+    (RuntimeError("CUDA error: unspecified launch failure"), "altro"),
+    (type("AcceleratorError", (RuntimeError,), {"error_code": 2})("CUDA error"), "scheda"),
+    (type("AcceleratorError", (RuntimeError,), {"error_code": 719})("CUDA error"), "altro"),
+    (ValueError("altro"), "altro"),
     (None, ""),
 ])
 def test_si_sa_quale_memoria_e_finita(errore, quale):

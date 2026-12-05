@@ -433,8 +433,10 @@ class AlClic:
         self._sorveglia()
         tipo_esito, _, dati = esito
         if tipo_esito != "fatto":
-            raise ErroreOfficina(dati.get("messaggio") or NON_GUARDA,
-                                 codice=dati.get("codice") or "ritocco_scelta")
+            guasto = ErroreOfficina(dati.get("messaggio") or NON_GUARDA,
+                                    codice=dati.get("codice") or "ritocco_scelta")
+            guasto.dettaglio = str(dati.get("dettaglio") or "")
+            raise guasto
         if scheda is None and sfondo is None and sulla_scheda and \
                 dati.get("dove") == scelta.PROCESSORE:
             lavori.turno.lascia(self.lavoro)

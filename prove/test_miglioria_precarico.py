@@ -8,10 +8,28 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from officina.miglioria import catena, motori, precarico, seedvr2_blocchi as blocchi, veloce
+from officina.miglioria import (
+    catena,
+    motori,
+    precarico,
+    ram_fissata,
+    veloce,
+)
+from officina.miglioria import seedvr2_blocchi as blocchi
 
 G = blocchi.GIGA
 MARGINE = blocchi.MARGINE_RAM
+
+
+@pytest.fixture(autouse=True)
+def _fissa_un_pezzo_alla_volta(monkeypatch):
+    def fissa(dati):
+        try:
+            return [dato.pin_memory() for dato in dati]
+        except RuntimeError:
+            return None
+
+    monkeypatch.setattr(ram_fissata, "fissa", fissa)
 
 
 class _Flusso:
@@ -199,6 +217,51 @@ def test_dal_disco_passa_per_la_ram_fissata_in_un_filo_a_parte(torcia):
     assert pre._fondo is None and not pre.ha_appoggio()
 
 
+class _LettoreFinto:
+
+    def __init__(self, veri: dict) -> None:
+        self.veri = veri
+        self.letti: list = []
+
+    def leggi_in(self, parte, vista) -> None:
+        self.letti.append(parte._nel_file)
+        vista.numeri[...] = self.veri[parte._nel_file].view(np.uint8).reshape(-1)
+
+    def porta_insieme(self, parti, dispositivo):
+        return [_Tensore(self.veri[parte._nel_file].copy(), dispositivo) for parte in parti]
+
+
+def _dal_file(blocco, lettore, numero: int):
+    for indice, parte in enumerate(blocco.parti):
+        vero = parte._in_ram.numeri
+        lettore.veri[(numero, indice)] = vero
+        parte._nel_file = (numero, indice)
+        parte._lettore = lettore
+        parte._in_ram = _Tensore(np.zeros_like(vero), "cpu")
+        parte.data = parte._in_ram
+    return [vero for vero in (lettore.veri[(numero, i)] for i in range(len(blocco.parti)))]
+
+
+def test_i_blocchi_letti_dal_file_arrivano_identici_col_precarico_e_senza(torcia):
+    lettore = _LettoreFinto({})
+    tutti = [_Blocco(numero, fissato=False) for numero in range(3)]
+    veri = [_dal_file(blocco, lettore, numero) for numero, blocco in enumerate(tutti)]
+    pre = _acceso()
+    assert pre.fai_appoggio(4096)
+    for numero in range(3):
+        pre.entra(tutti, numero, "cuda:0", _parti)
+        assert all(parte.data.dove == "cuda:0" and np.array_equal(parte.data.numeri, vero)
+                   for parte, vero in zip(tutti[numero].parti, veri[numero], strict=True))
+    assert pre.usati == 2 and lettore.letti == [(1, 0), (1, 1), (2, 0), (2, 1)]
+    pre.lascia()
+    spento = precarico.Precarico()
+    spento.accendi(True)
+    spento.togli("prova")
+    spento.entra(tutti, 0, "cuda:0", _parti)
+    assert all(np.array_equal(parte.data.numeri, vero)
+               for parte, vero in zip(tutti[0].parti, veri[0], strict=True))
+
+
 def test_dal_disco_senza_ram_fissata_si_carica_come_prima(torcia):
     tutti = [_Blocco(numero, fissato=False) for numero in range(2)]
     pre = _acceso()
@@ -268,11 +331,12 @@ def test_acceso_solo_sulla_scheda_e_se_non_e_stato_tolto():
     assert pre.riassunto() == {"usati": 0}
 
 
-def test_l_appoggio_e_allineato_e_ha_un_po_di_spazio_in_piu(torcia):
+def test_l_appoggio_usa_tutta_la_ram_fissata_che_costa(torcia):
     pre = _acceso()
     assert pre.fai_appoggio(1000)
-    assert torcia.appoggi == [1024 + precarico.ALLINEA * 64]
+    assert torcia.appoggi == [1024]
     assert pre.fai_appoggio(10) and len(torcia.appoggi) == 1
+    assert pre.fai_appoggio(1025) and torcia.appoggi == [1024, 2048]
 
 
 def test_lasciando_l_appoggio_la_ram_fissata_torna_a_windows(torcia, monkeypatch):

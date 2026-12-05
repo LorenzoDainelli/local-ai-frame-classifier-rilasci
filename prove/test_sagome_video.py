@@ -10,6 +10,7 @@ from PIL import Image
 from officina.archivio.database import tutti, uno
 from officina.modello import nodi, sagome
 from officina.ritocco import seguiti
+from officina.web import ritocco as ritocco_web
 from officina.web import seguire, seguire_sagome
 from officina.web.strade import sagome as sagome_strade
 from prove.test_ritocco_lavoro import _file_di
@@ -171,3 +172,34 @@ def test_il_ritocco_del_video_non_butta_le_sagome(apri, pronto):  # noqa: F811
     assert len(_nel_video(cliente, pronto)["fotogrammi"]) == prima
     with pronto["archivio"].lettura() as connessione:
         assert seguiti.bozze(connessione, pronto["file_id"], "x") == []
+
+
+def test_se_il_seguito_si_rompe_dice_dove_senza_dati_personali(apri, pronto):  # noqa: F811
+    cliente = apri("Rotta")
+    preparato = _preparato(cliente, pronto["file_id"])
+    cliente.post("/api/sagome/salva", json=_sagoma(pronto, preparato, 1), headers=JSON)
+    assert _aspetta(lambda: _nel_video(cliente, pronto)["seguita"]["stato"]
+                    == seguire_sagome.GUASTA)
+    seguita = _nel_video(cliente, pronto)["seguita"]
+    assert seguita["guasto"] == ritocco_web.NON_SEGUE
+    assert seguita["dettaglio"].startswith("Guasto: ValueError")
+    assert "sceglitore_finto · segui" in seguita["dettaglio"]
+    assert "segreta" not in seguita["dettaglio"]
+
+
+def test_un_guasto_fuori_dallo_strumento_non_lascia_il_seguito_appeso(apri, pronto,  # noqa: F811
+                                                                     monkeypatch):
+    cliente = apri()
+    preparato = _preparato(cliente, pronto["file_id"])
+
+    def rotto(*_argomenti, **_altro):
+        raise KeyError("una/cartella/segreta")
+
+    monkeypatch.setattr(seguire_sagome, "scelte_dell_utente", rotto)
+    cliente.post("/api/sagome/salva", json=_sagoma(pronto, preparato, 1), headers=JSON)
+    assert _aspetta(lambda: _nel_video(cliente, pronto)["seguita"]["stato"]
+                    == seguire_sagome.GUASTA)
+    seguita = _nel_video(cliente, pronto)["seguita"]
+    assert seguita["guasto"] == ritocco_web.NON_SEGUE
+    assert seguita["dettaglio"].startswith("Guasto: KeyError")
+    assert "segreta" not in seguita["dettaglio"]

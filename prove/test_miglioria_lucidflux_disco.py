@@ -10,7 +10,15 @@ import pytest
 from PIL import Image
 
 from officina import registro
-from officina.miglioria import catena, coda, lavoro, lucidflux, lucidflux_pesi, motori
+from officina.miglioria import (
+    catena,
+    coda,
+    lavoro,
+    lucidflux,
+    lucidflux_pesi,
+    motori,
+    ram_fissata,
+)
 from prove.test_miglioria import _jpeg, _metti, _riga, cartella, importato
 
 __all__ = ["cartella", "importato"]
@@ -100,6 +108,25 @@ class _Tensore:
         return _Tensore(self.nome, "fissata")
 
 
+class _Vuoto:
+
+    def expand(self, *forma):
+        return _Tensore(forma, "segnaposto")
+
+
+class _Lettore:
+
+    def __init__(self, percorso) -> None:
+        self.percorso = percorso
+        self.chiuso = 0
+
+    def porta_insieme(self, parti, dispositivo):
+        return [_Tensore(parte._nel_file, "scheda") for parte in parti]
+
+    def chiudi(self) -> None:
+        self.chiuso += 1
+
+
 class _Parte:
 
     def __init__(self, dato) -> None:
@@ -110,12 +137,19 @@ class _Blocco:
 
     def __init__(self) -> None:
         self.parti: list = []
+        self.nomi: list = []
         self.ganci: list = []
 
     def parameters(self):
         return iter(self.parti)
 
     def buffers(self):
+        return iter([])
+
+    def named_parameters(self):
+        return iter(zip(self.nomi, self.parti, strict=True))
+
+    def named_buffers(self):
         return iter([])
 
     def register_forward_pre_hook(self, gancio):
@@ -142,7 +176,10 @@ class _Flux:
         for nome, tensore in stato.items():
             gruppo, _, resto = nome.partition(".")
             if gruppo in ("double_blocks", "single_blocks"):
-                getattr(self, gruppo)[int(resto.split(".")[0])].parti.append(_Parte(tensore))
+                numero, _, proprio = resto.partition(".")
+                blocco = getattr(self, gruppo)[int(numero)]
+                blocco.parti.append(_Parte(tensore))
+                blocco.nomi.append(proprio)
             else:
                 self.fuori[nome] = tensore
 
@@ -179,13 +216,35 @@ class _File:
         return self.dati[nome]
 
 
-def _flusso(monkeypatch, tmp_path, libera, tipo="cuda", tipi=None, fissa=True):
+INDICE = {nome: (1000 + 10 * numero, numero + 1, "BF16")
+          for numero, nome in enumerate(FORME)}
+
+
+CHIESTI: list = []
+
+
+def _fissa_finta(monkeypatch, riesce: bool = True) -> None:
+    CHIESTI.clear()
+
+    def fissa(dati):
+        CHIESTI.append([dato.nome for dato in dati])
+        return [_Tensore(dato.nome, "fissata") for dato in dati] if riesce else None
+
+    monkeypatch.setattr(ram_fissata, "fissa", fissa)
+
+
+def _flusso(monkeypatch, tmp_path, libera, tipo="cuda", tipi=None, fissa=True,
+            riesce=True):
     file = _File(tipi or {})
     monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(
         bfloat16="bf16", device=lambda _tipo: contextlib.nullcontext(),
+        empty=lambda forma, dtype=None: _Vuoto(),
         cuda=SimpleNamespace(is_available=lambda: fissa)))
     monkeypatch.setitem(sys.modules, "safetensors", SimpleNamespace(safe_open=file))
     monkeypatch.setattr(lucidflux, "ram_libera", libera)
+    monkeypatch.setattr(lucidflux, "indice_dei_pesi", lambda percorso: dict(INDICE))
+    monkeypatch.setattr(lucidflux, "Lettore", _Lettore)
+    _fissa_finta(monkeypatch, riesce)
     motore = object.__new__(lucidflux.LucidFlux)
     motore.pesi = tmp_path
     motore._scambio = None
@@ -201,7 +260,8 @@ def _dove(blocco) -> list[str]:
     return [parte.data.dove for parte in blocco.parti]
 
 
-def test_i_blocchi_che_non_stanno_nella_ram_restano_letti_dal_file(monkeypatch, tmp_path):
+def test_i_blocchi_che_non_stanno_nella_ram_si_leggono_dal_file_a_ogni_passo(
+        monkeypatch, tmp_path):
     motore, file, modello, blocchi, dentro, tutti = _flusso(
         monkeypatch, tmp_path, lambda: MARGINE + RESTO + 3 * G)
     assert file.aperto == (str(tmp_path / lucidflux_pesi.FLUSSO), "pt")
@@ -209,30 +269,76 @@ def test_i_blocchi_che_non_stanno_nella_ram_restano_letti_dal_file(monkeypatch, 
     assert motore.dove_stanno == {"scheda": 2.0, "ram": 3.0, "disco": 2.0}
     assert modello.fuori["img_in.weight"].dove == "scheda"
     assert [_dove(blocco) for blocco in blocchi] == [
-        ["scheda"], ["fissata"], ["fissata"], ["file"], ["file", "file"]]
+        ["scheda"], ["fissata"], ["fissata"], ["segnaposto"], ["segnaposto", "segnaposto"]]
+    assert sorted(file.dati) == ["double_blocks.0.w", "double_blocks.1.w", "img_in.weight",
+                                 "single_blocks.0.w"]
     assert blocchi[0].ganci == [] and all(len(blocco.ganci) == 2 for blocco in blocchi[1:])
-    assert motore._scambio.fuori == blocchi[1:] and motore._scambio.fissa is True
+    scambio = motore._scambio
+    assert scambio.fuori == blocchi[1:] and scambio.fissa is True
+    assert [blocco._officina_numero for blocco in blocchi[1:]] == [0, 1, 2, 3]
     for blocco in blocchi[1:]:
         assert all(parte._in_ram is parte.data for parte in blocco.parti)
-    for blocco in blocchi[3:]:
-        assert all(parte.data is file.dati[parte.data.nome] for parte in blocco.parti)
+    lettore = blocchi[3].parti[0]._lettore
+    assert scambio._lettori == [lettore]
+    assert lettore.percorso == tmp_path / lucidflux_pesi.FLUSSO
+    assert [parte._nel_file for blocco in blocchi[3:] for parte in blocco.parti] == [
+        INDICE[nome][:2] for nome in ("single_blocks.1.w", "single_blocks.2.w",
+                                      "single_blocks.2.b")]
+    assert all(parte._lettore is lettore for blocco in blocchi[3:] for parte in blocco.parti)
+    assert blocchi[4].parti[0].data.nome == (G // 4,)
 
     entra, esce = blocchi[4].ganci
     entra(blocchi[4], ())
+    assert [parte.data.nome for parte in blocchi[4].parti] == [
+        INDICE["single_blocks.2.w"][:2], INDICE["single_blocks.2.b"][:2]]
     assert _dove(blocchi[4]) == ["scheda", "scheda"]
     esce(blocchi[4], (), None)
-    assert [parte.data for parte in blocchi[4].parti] == [
-        file.dati["single_blocks.2.w"], file.dati["single_blocks.2.b"]]
+    assert _dove(blocchi[4]) == ["segnaposto", "segnaposto"]
+    scambio.togli()
+    assert lettore.chiuso == 1 and scambio._lettori == []
+
+
+def test_la_ram_fissata_si_chiede_una_volta_sola_per_tutti_i_blocchi(monkeypatch, tmp_path):
+    _flusso(monkeypatch, tmp_path, lambda: MARGINE + RESTO + 3 * G)
+    assert CHIESTI == [["double_blocks.1.w", "single_blocks.0.w"]]
+
+
+def test_se_la_ram_non_si_fissa_i_blocchi_restano_in_ram_normale(monkeypatch, tmp_path):
+    motore, _file, _modello, blocchi, _dentro, _tutti = _flusso(
+        monkeypatch, tmp_path, lambda: MARGINE + RESTO + 3 * G, riesce=False)
+    assert motore._scambio.fissa is False
+    assert [_dove(blocco) for blocco in blocchi[1:3]] == [["file"], ["file"]]
+    assert all(parte._in_ram is parte.data for blocco in blocchi[1:3] for parte in blocco.parti)
+
+
+def test_la_ram_fissata_conta_quel_che_occupa_davvero(monkeypatch):
+    misure = [[3 * 2 ** 27], [3 * 2 ** 27]]
+    monkeypatch.setattr(ram_fissata, "costo",
+                        lambda dati: 2 ** 29 * len(dati))
+    pesi = [sum(misura) for misura in misure]
+
+    def costo(da, a):
+        return ram_fissata.costo([m for numero in range(da, a) for m in misure[numero]])
+
+    libera = MARGINE + RESTO + 2 ** 29
+    assert lucidflux.dove_vanno(pesi, 0, libera) == (0, 1)
+    assert lucidflux.dove_vanno(pesi, 0, libera, costo=costo) == (0, 1)
+    assert lucidflux.dove_vanno(pesi, 0, libera + 2 ** 29 - 1, costo=costo) == (0, 1)
+    assert lucidflux.dove_vanno(pesi, 0, libera + 2 ** 29, costo=costo) == (0, 2)
+    assert lucidflux.dove_vanno(pesi, 0, MARGINE + RESTO + 3 * 2 ** 27) == (0, 1)
+    assert lucidflux.dove_vanno(pesi, 0, MARGINE + RESTO + 3 * 2 ** 27, costo=costo) == (0, 0)
 
 
 def test_senza_sapere_la_ram_libera_tutto_quel_che_e_fuori_si_legge_dal_disco(
         monkeypatch, tmp_path):
-    motore, file, _modello, blocchi, dentro, _tutti = _flusso(monkeypatch, tmp_path,
+    motore, _file, _modello, blocchi, dentro, _tutti = _flusso(monkeypatch, tmp_path,
                                                               lambda: None)
     assert dentro == 1
     assert motore.dove_stanno == {"scheda": 2.0, "ram": 0.0, "disco": 5.0}
     assert [_dove(blocco) for blocco in blocchi] == [
-        ["scheda"], ["file"], ["file"], ["file"], ["file", "file"]]
+        ["scheda"], ["segnaposto"], ["segnaposto"], ["segnaposto"],
+        ["segnaposto", "segnaposto"]]
+    assert CHIESTI == []
 
 
 def test_un_peso_non_bf16_non_si_legge_dal_disco(monkeypatch, tmp_path):
@@ -265,6 +371,7 @@ def test_senza_scheda_tutto_resta_dov_e_e_la_ram_non_si_chiede(monkeypatch, tmp_
 def test_lo_scambiatore_non_fissa_quel_che_si_legge_dal_disco(monkeypatch):
     monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(
         cuda=SimpleNamespace(is_available=lambda: True)))
+    _fissa_finta(monkeypatch)
     scambio = lucidflux.Scambiatore(SimpleNamespace(type="cuda"))
     dal_disco, in_ram = _Blocco(), _Blocco()
     letto = _Tensore("a")

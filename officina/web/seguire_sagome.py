@@ -135,8 +135,16 @@ class SeguitoreDelleSagome:
                 try:
                     self._un_giro(chi, cartella, percorso, chiave, preparato)
                 except ErroreOfficina as errore:
-                    self._segna(chi, stato=GUASTA, guasto=errore.messaggio)
+                    self._segna(chi, stato=GUASTA, guasto=errore.messaggio,
+                                dettaglio=getattr(errore, "dettaglio", "") or "")
                     registro.errore("sagome.seguita_guasta", file=chi[0])
+                except BaseException as errore:
+                    if not isinstance(errore, Exception):
+                        raise
+                    self._segna(chi, stato=GUASTA, guasto=ritocco_web.NON_SEGUE,
+                                dettaglio=registro.passi_del_guasto(errore))
+                    registro.errore("sagome.seguita_rotta", file=chi[0],
+                                    **registro.dove_si_e_rotto(errore))
                 finally:
                     with self._lucchetto:
                         self._chi = None
@@ -160,7 +168,7 @@ class SeguitoreDelleSagome:
             connessione.execute(
                 "DELETE FROM sagome WHERE file_id = ? AND nodo_id = ? AND come = ?",
                 (file_id, nodo_id, sagome.SEGUITA))
-        self._segna(chi, stato=IN_LAVORO, fatti=0, quanti=quanti, guasto=None)
+        self._segna(chi, stato=IN_LAVORO, fatti=0, quanti=quanti, guasto=None, dettaglio="")
         istanti = list(preparato.get("istanti") or [])
         inizio = int(preparato.get("inizio") or 0)
 

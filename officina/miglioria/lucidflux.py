@@ -9,8 +9,21 @@ from pathlib import Path
 from PIL import Image
 
 from officina.errori import ErroreOfficina
-from officina.miglioria import lucidflux_pesi, lucidflux_strisce, motori, scaricamento
-from officina.miglioria.precarico import Precarico
+from officina.miglioria import (
+    lucidflux_pesi,
+    lucidflux_strisce,
+    motori,
+    ram_fissata,
+    scaricamento,
+)
+from officina.miglioria.precarico import (
+    Lettore,
+    Precarico,
+    costo_appoggio,
+    indice_dei_pesi,
+    porta_tutte,
+    serve_per,
+)
 
 NOME = "lucidflux"
 SEME = 42
@@ -111,19 +124,34 @@ def ram_libera() -> int | None:
     return int(psutil.virtual_memory().available)
 
 
+def quanti_ne_fissa(da: int, fino: int, posto: int, costo) -> int:
+    basso, alto = da, fino
+    while basso < alto:
+        mezzo = (basso + alto + 1) // 2
+        if costo(da, mezzo) <= posto:
+            basso = mezzo
+        else:
+            alto = mezzo - 1
+    return basso
+
+
 def dove_vanno(pesi: list[int], posto: int, libera: int | None,
-               dal_disco: bool = True) -> tuple[int, int]:
+               dal_disco: bool = True, costo=None) -> tuple[int, int]:
+    if costo is None:
+        def costo(da: int, a: int) -> int:
+            return sum(pesi[da:a])
     dentro = quanti_ne_stanno(pesi, max(0, posto))
     fuori = pesi[dentro:]
     if libera is None:
         return dentro, dentro if dal_disco else len(pesi)
-    serve = MARGINE_RAM + (max(fuori, default=0) if dal_disco else sum(fuori))
+    serve = MARGINE_RAM + (max(fuori, default=0) if dal_disco else costo(dentro, len(pesi)))
     if libera < serve:
         raise RamPoca(f"Per LucidFlux servono almeno {math.ceil(serve / GIGA)} GB di RAM "
                       f"libera e ce ne sono {libera // GIGA}.")
     if not dal_disco:
         return dentro, len(pesi)
-    return dentro, dentro + quanti_ne_stanno(fuori, libera - MARGINE_RAM - RAM_PER_IL_RESTO)
+    return dentro, quanti_ne_fissa(dentro, len(pesi),
+                                   libera - MARGINE_RAM - RAM_PER_IL_RESTO, costo)
 
 
 def in_giga(quanti: int) -> float:
@@ -137,32 +165,57 @@ class Scambiatore:
         self.fissa = fissa
         self.fuori: list = []
         self._ganci: list = []
+        self._lettori: list = []
         self.precarico = Precarico()
 
-    def metti_fuori(self, blocco, in_ram: bool = True) -> None:
-        import torch
-
-        for parte in list(blocco.parameters()) + list(blocco.buffers()):
-            copia = parte.data.to("cpu")
-            if in_ram and self.fissa and torch.cuda.is_available():
-                try:
-                    copia = copia.pin_memory()
-                except RuntimeError:
-                    self.fissa = False
-            parte._in_ram = copia
-            parte.data = copia
+    def _aggancia(self, blocco) -> None:
         blocco._officina_numero = len(self.fuori)
         self._ganci.append(blocco.register_forward_pre_hook(self._entra))
         self._ganci.append(blocco.register_forward_hook(self._esce))
         self.fuori.append(blocco)
+
+    def metti_fuori(self, blocco, in_ram: bool = True) -> None:
+        if in_ram:
+            self.fissa_in_ram([blocco])
+            return
+        for parte in _parti_di(blocco):
+            parte._in_ram = parte.data
+        self._aggancia(blocco)
+
+    def fissa_in_ram(self, blocchi: list) -> None:
+        import torch
+
+        parti = [parte for blocco in blocchi for parte in _parti_di(blocco)]
+        copie = None
+        if parti and self.fissa and torch.cuda.is_available():
+            copie = ram_fissata.fissa([parte.data for parte in parti])
+            if copie is None:
+                self.fissa = False
+        if copie is None:
+            copie = [parte.data.to("cpu") for parte in parti]
+        for parte, copia in zip(parti, copie, strict=True):
+            parte._in_ram = copia
+            parte.data = copia
+        for blocco in blocchi:
+            self._aggancia(blocco)
+
+    def dal_file(self, blocco, posti: dict, lettore) -> None:
+        if not any(gia is lettore for gia in self._lettori):
+            self._lettori.append(lettore)
+        for nome, parte in _nomi_e_parti(blocco):
+            parte._nel_file = posti[nome]
+            parte._lettore = lettore
+            parte._in_ram = parte.data
+        self._aggancia(blocco)
 
     def _entra(self, blocco, _ingresso) -> None:
         if self.precarico.attivo(self.dispositivo):
             self.precarico.entra(self.fuori, blocco._officina_numero, self.dispositivo,
                                  _parti_di)
             return
-        for parte in list(blocco.parameters()) + list(blocco.buffers()):
-            parte.data = parte._in_ram.to(self.dispositivo, non_blocking=True)
+        parti = _parti_di(blocco)
+        for parte, dato in zip(parti, porta_tutte(parti, self.dispositivo), strict=True):
+            parte.data = dato
 
     def _esce(self, blocco, _ingresso, _uscita) -> None:
         for parte in list(blocco.parameters()) + list(blocco.buffers()):
@@ -173,10 +226,21 @@ class Scambiatore:
         for gancio in self._ganci:
             gancio.remove()
         self._ganci = []
+        for lettore in self._lettori:
+            lettore.chiudi()
+        self._lettori = []
 
 
 def _parti_di(blocco) -> list:
     return list(blocco.parameters()) + list(blocco.buffers())
+
+
+def _nomi_e_parti(blocco) -> list:
+    return list(blocco.named_parameters()) + list(blocco.named_buffers())
+
+
+def _segnaposto(torch, forma):
+    return torch.empty((), dtype=torch.bfloat16).expand(*forma)
 
 
 def finto_timm() -> None:
@@ -291,36 +355,45 @@ class LucidFlux:
         blocchi = list(modello.double_blocks) + list(modello.single_blocks)
         prefissi = [f"double_blocks.{i}." for i in range(len(modello.double_blocks))] + \
             [f"single_blocks.{i}." for i in range(len(modello.single_blocks))]
-        with safe_open(str(self.pesi / lucidflux_pesi.FLUSSO), framework="pt") as file:
+        percorso = self.pesi / lucidflux_pesi.FLUSSO
+        with safe_open(str(percorso), framework="pt") as file:
             nomi = list(file.keys())
-            pesi_blocchi = []
-            for prefisso in prefissi:
-                pesi_blocchi.append(sum(_conta(file.get_slice(n).get_shape()) * 2
-                                        for n in nomi if n.startswith(prefisso)))
+            misure = [[_conta(file.get_slice(n).get_shape()) * 2
+                       for n in nomi if n.startswith(prefisso)] for prefisso in prefissi]
+            pesi_blocchi = [sum(misura) for misura in misure]
+
+            def costo(da: int, a: int) -> int:
+                return ram_fissata.costo([m for numero in range(da, a) for m in misure[numero]])
+
             dentro = in_ram = len(blocchi)
             appoggio = 0
             if dispositivo.type == "cuda":
                 dal_disco = all(file.get_slice(n).get_dtype() == "BF16" for n in nomi)
                 grande = max(pesi_blocchi, default=0)
+                appoggio_serve = max((serve_per(misura) for misura in misure), default=0)
                 con_precarico = getattr(self, "_con_precarico", False)
                 if con_precarico:
                     posto -= grande
                 libera = motori.libera_per(MARGINE_RAM + sum(pesi_blocchi), ram_libera())
-                dentro, in_ram = dove_vanno(pesi_blocchi, posto, libera, dal_disco)
+                dentro, in_ram = dove_vanno(pesi_blocchi, posto, libera, dal_disco, costo)
                 if con_precarico and in_ram < len(blocchi) and libera is not None:
                     try:
-                        dentro, in_ram = dove_vanno(pesi_blocchi, posto, libera - grande,
-                                                    dal_disco)
+                        dentro, in_ram = dove_vanno(pesi_blocchi, posto,
+                                                    libera - costo_appoggio(appoggio_serve),
+                                                    dal_disco, costo)
                     except RamPoca:
                         pass
                     else:
-                        appoggio = grande
+                        appoggio = appoggio_serve
                 self.dove_stanno = {"scheda": in_giga(sum(pesi_blocchi[:dentro])),
                                     "ram": in_giga(sum(pesi_blocchi[dentro:in_ram])),
                                     "disco": in_giga(sum(pesi_blocchi[in_ram:]))}
             stato = {}
             for n in nomi:
                 indice = next((i for i, p in enumerate(prefissi) if n.startswith(p)), None)
+                if indice is not None and indice >= in_ram:
+                    stato[n] = _segnaposto(torch, file.get_slice(n).get_shape())
+                    continue
                 dove_va = dispositivo if indice is None or indice < dentro else "cpu"
                 stato[n] = file.get_tensor(n).to(torch.bfloat16).to(dove_va)
         modello.load_state_dict(stato, strict=False, assign=True)
@@ -329,8 +402,15 @@ class LucidFlux:
         self._scambio.precarico.accendi(getattr(self, "_con_precarico", False))
         if appoggio:
             self._scambio.precarico.fai_appoggio(appoggio)
-        for numero, blocco in enumerate(blocchi[dentro:], start=dentro):
-            self._scambio.metti_fuori(blocco, in_ram=numero < in_ram)
+        self._scambio.fissa_in_ram(blocchi[dentro:in_ram])
+        if in_ram < len(blocchi):
+            indice_file = indice_dei_pesi(percorso)
+            lettore = Lettore(percorso)
+            for numero in range(in_ram, len(blocchi)):
+                prefisso = prefissi[numero]
+                posti = {n[len(prefisso):]: (indice_file[n][0], indice_file[n][1])
+                         for n in nomi if n.startswith(prefisso)}
+                self._scambio.dal_file(blocchi[numero], posti, lettore)
         modello.eval()
         return modello, dentro, len(blocchi)
 

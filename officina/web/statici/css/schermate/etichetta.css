@@ -349,6 +349,9 @@ body.et-intero .et-scena:hover .et-bottoni { opacity: 1; }
 .sg-fg.nonbuona, .sg-legenda .nonbuona { background: repeating-linear-gradient(45deg, var(--linea-forte) 0 3px, transparent 3px 6px); }
 .sg-fg.persa, .sg-legenda .persa { background: var(--male); }
 .sg-fg.qui { outline: 2px solid var(--ink); outline-offset: 1px; }
+.sg-dettaglio { display: grid; gap: 6px; font-size: 12px; }
+.sg-dettaglio > summary { cursor: pointer; }
+.sg-passi { margin: 0; padding: 10px; max-height: 30dvh; overflow: auto; border-radius: var(--raggio-controllo); border: 0.5px solid var(--linea); background: var(--carta); color: var(--ink); font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre; }
 .sg-legenda { font-size: 11px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .sg-legenda span:not(:empty), .sg-legenda span[class] { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-left: 6px; }
 .sg-scheda [hidden] { display: none !important; }

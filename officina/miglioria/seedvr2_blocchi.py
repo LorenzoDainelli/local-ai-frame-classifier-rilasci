@@ -3,7 +3,8 @@ from __future__ import annotations
 import math
 
 from officina.errori import ErroreOfficina
-from officina.miglioria.precarico import Precarico
+from officina.miglioria import ram_fissata
+from officina.miglioria.precarico import Precarico, costo_appoggio, serve_per
 
 MARGINE_RAM = 3 * 2 ** 30
 GIGA = 2 ** 30
@@ -112,19 +113,26 @@ class Blocchi:
         self.fuori: list = []
         self.in_ram: list[bool] = []
         self.pesi: list[int] = []
+        self.costi: list[int] = []
+        self.appoggio = 0
         self.fisso = 0
         self.girato = False
         self.dispositivo = None
         self._ganci: list = []
         self.precarico = Precarico()
 
-    def _copia(self, dato):
+    def _copie(self, dati: list) -> list:
         if self.fissa:
-            try:
-                return dato.pin_memory()
-            except RuntimeError:
-                self.fissa = False
-        return dato.clone()
+            copie = ram_fissata.fissa(dati)
+            if copie is not None:
+                return copie
+            self.fissa = False
+        return [dato.clone() for dato in dati]
+
+    def _costo(self, blocco) -> int:
+        if not self.fissa:
+            return peso(blocco)
+        return ram_fissata.costo([ram_fissata.byte_di(parte) for parte in _parti(blocco)])
 
     def prendi(self, modello, libera: int | None) -> None:
         quanti = int(getattr(modello, "blocks_to_swap", -1)) + 1
@@ -139,24 +147,32 @@ class Blocchi:
         for blocco in vecchi:
             blocco.to(modello.main_device)
         pesi = [peso(blocco) for blocco in blocchi]
+        costi = [self._costo(blocco) for blocco in blocchi]
+        appoggio = max((serve_per([ram_fissata.byte_di(parte) for parte in _parti(blocco)])
+                        for blocco in blocchi), default=0)
         fisso = max(peso(modello) - sum(pesi), 0)
-        libera = _fai_posto(MARGINE_RAM + fisso + sum(pesi), libera)
-        dentro = quanti_in_ram(pesi, libera, fisso, self.disco, self.chi)
+        libera = _fai_posto(MARGINE_RAM + fisso + sum(costi), libera)
+        dentro = quanti_in_ram(costi, libera, fisso, self.disco, self.chi)
         if self.precarico.acceso and dentro < len(pesi):
             try:
-                dentro = quanti_in_ram(pesi, libera, fisso + max(pesi), self.disco, self.chi)
+                dentro = quanti_in_ram(costi, libera, fisso + costo_appoggio(appoggio),
+                                       self.disco, self.chi)
             except RamPoca:
                 pass
             else:
-                self.precarico.fai_appoggio(max(pesi))
+                self.precarico.fai_appoggio(appoggio)
         self.dispositivo = modello.main_device
-        self.pesi, self.fisso = pesi, fisso
+        self.pesi, self.costi, self.fisso = pesi, costi, fisso
+        self.appoggio = appoggio
         for numero, blocco in enumerate(blocchi):
             blocco._officina_numero = numero
-            for parte in _parti(blocco):
+            parti = _parti(blocco)
+            copie = (self._copie([parte.data for parte in parti]) if numero < dentro
+                     else [parte.data for parte in parti])
+            for parte, copia in zip(parti, copie, strict=True):
                 parte._dal_file = parte.data
-                parte._in_ram = self._copia(parte.data) if numero < dentro else parte.data
-                parte.data = parte._in_ram
+                parte._in_ram = copia
+                parte.data = copia
             blocco._officina = True
             self._ganci.append(blocco.register_forward_pre_hook(self._entra))
             self._ganci.append(blocco.register_forward_hook(self._esce))
@@ -182,15 +198,17 @@ class Blocchi:
         self.in_ram[numero] = False
 
     def _nella_ram(self, numero: int) -> None:
-        for parte in _parti(self.fuori[numero]):
-            parte._in_ram = self._copia(parte._dal_file)
-            parte.data = parte._in_ram
+        parti = _parti(self.fuori[numero])
+        for parte, copia in zip(parti, self._copie([parte._dal_file for parte in parti]),
+                                strict=True):
+            parte._in_ram = copia
+            parte.data = copia
         self.in_ram[numero] = True
 
     def ribilancia(self, libera: int | None) -> bool:
         if libera is None or not self.fuori:
             return False
-        libera = _fai_posto(MARGINE_RAM + self.fisso + sum(self.pesi), libera)
+        libera = _fai_posto(MARGINE_RAM + self.fisso + sum(self.costi), libera)
         posto = libera - MARGINE_RAM - (self.fisso if not self.girato else 0)
         cambiato = False
         if posto < 0:
@@ -199,25 +217,25 @@ class Blocchi:
                     break
                 if self.in_ram[numero]:
                     self._sul_disco(numero)
-                    posto += self.pesi[numero]
+                    posto += self.costi[numero]
                     cambiato = True
             if cambiato:
                 self._appoggio_se_serve()
                 _svuota_la_ram_fissata()
             return cambiato
         if self.precarico.acceso and not self.precarico.ha_appoggio():
-            fuori = sum(p for p, dentro in zip(self.pesi, self.in_ram, strict=True)
+            fuori = sum(c for c, dentro in zip(self.costi, self.in_ram, strict=True)
                         if not dentro)
             if fuori > posto:
-                posto -= max(self.pesi)
+                posto -= costo_appoggio(self.appoggio)
         for numero in range(len(self.fuori)):
-            if not self.in_ram[numero] and self.pesi[numero] <= posto:
+            if not self.in_ram[numero] and self.costi[numero] <= posto:
                 self._nella_ram(numero)
-                posto -= self.pesi[numero]
+                posto -= self.costi[numero]
                 cambiato = True
         manca = not all(self.in_ram) and not self.precarico.ha_appoggio()
         if manca and self.precarico.acceso:
-            self.precarico.fai_appoggio(max(self.pesi))
+            self.precarico.fai_appoggio(self.appoggio)
         return cambiato
 
     def _appoggio_se_serve(self) -> None:
@@ -228,7 +246,7 @@ class Blocchi:
                 self._sul_disco(numero)
                 break
         _svuota_la_ram_fissata()
-        self.precarico.fai_appoggio(max(self.pesi))
+        self.precarico.fai_appoggio(self.appoggio)
 
     def dove_stanno(self) -> dict | None:
         if not self.fuori:
@@ -253,7 +271,8 @@ class Blocchi:
                 if hasattr(blocco, nome):
                     delattr(blocco, nome)
         tenuti = any(self.in_ram)
-        self._ganci, self.fuori, self.in_ram, self.pesi = [], [], [], []
+        self._ganci, self.fuori, self.in_ram, self.pesi, self.costi = [], [], [], [], []
+        self.appoggio = 0
         self.fisso = 0
         self.girato = False
         if tenuti:

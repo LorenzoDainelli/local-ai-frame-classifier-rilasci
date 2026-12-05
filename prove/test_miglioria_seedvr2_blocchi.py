@@ -6,13 +6,25 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from officina.miglioria import scaricamento, seedvr2, seedvr2_blocchi as blocchi
+from officina.miglioria import ram_fissata, scaricamento, seedvr2
+from officina.miglioria import seedvr2_blocchi as blocchi
 from prove.test_miglioria_seedvr2 import finto
 
 __all__ = ["finto"]
 
 G = blocchi.GIGA
 MARGINE = blocchi.MARGINE_RAM
+
+
+@pytest.fixture(autouse=True)
+def _fissa_un_pezzo_alla_volta(monkeypatch):
+    def fissa(dati):
+        try:
+            return [dato.pin_memory() for dato in dati]
+        except RuntimeError:
+            return None
+
+    monkeypatch.setattr(ram_fissata, "fissa", fissa)
 
 
 class _Dato:

@@ -103,14 +103,23 @@ def numeri_della_ram() -> dict:
             "scambio_usato_mb": int(scambio.used) // MEGA}
 
 
+def codice_cuda(errore: BaseException | None) -> int | None:
+    codice = getattr(errore, "error_code", None)
+    return codice if type(codice) is int else None
+
+
 def quale_memoria(errore: BaseException | None) -> str:
     if errore is None:
         return ""
     testo = str(errore).lower()
-    if (type(errore).__name__ == "OutOfMemoryError" or "cuda" in testo
-            or "cublas" in testo):
+    if (type(errore).__name__ == "OutOfMemoryError" or codice_cuda(errore) == 2
+            or ("cuda" in testo and "out of memory" in testo)
+            or "cublas_status_alloc_failed" in testo):
         return "scheda"
-    return "ram"
+    if (isinstance(errore, MemoryError) or "not enough memory" in testo
+            or "defaultcpuallocator" in testo or "cannot allocate memory" in testo):
+        return "ram"
+    return "altro"
 
 
 def _azzera_il_picco() -> None:
@@ -199,6 +208,9 @@ def _segna_la_scheda(cartella: Path, chi: str, tentativo: int, motore,
     if numeri is None:
         return
     numeri["finita_la_scheda"] = int(quale_memoria(errore) == "scheda")
+    codice = codice_cuda(errore)
+    if codice is not None:
+        numeri["codice_cuda"] = codice
     numeri.update(numeri_della_ram())
     vero = getattr(motore, "motore", motore)
     posti = getattr(vero, "dove_stanno", None)

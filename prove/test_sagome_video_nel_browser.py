@@ -89,3 +89,30 @@ def test_nel_video_un_clic_poi_l_ia_la_segue_e_si_corregge(apri, pronto, larga, 
     assert len(righe) == quanti
     fatte = [r for r in righe if r["come"] != sagome.SEGUITA]
     assert len(fatte) == 2 and {r["come"] for r in fatte} <= {"clic", "misto"}
+
+
+def test_se_il_seguito_si_rompe_la_pagina_fa_copiare_i_dettagli(apri, pronto):  # noqa: F811
+    cliente = apri("Rotta")
+    larga, alta = SCHERMI[0]
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, larga, alta)
+        pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
+        pagina.locator(f'[data-disegna="{pronto["nodo"]}"]').click()
+        pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
+        pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
+        pagina.keyboard.press("b")
+        x0, y0 = _punto(pagina, 0.4, 0.4)
+        pagina.mouse.move(x0, y0)
+        pagina.mouse.down()
+        pagina.mouse.move(x0 + 30, y0 + 20, steps=5)
+        pagina.mouse.up()
+        pagina.keyboard.press("Enter")
+        pagina.wait_for_selector("#sg-dettaglio:not([hidden])", timeout=30000)
+        assert "Non sono riuscito a seguire" in pagina.locator("#sg-seguita").text_content()
+        pagina.locator("#sg-dettaglio summary").click()
+        passi = pagina.locator("#sg-passi").text_content()
+        assert passi.startswith("Sagome nel video\nNon sono riuscito a seguire")
+        assert "Guasto: ValueError" in passi and "segreta" not in passi
+        assert pagina.locator("#sg-copia").is_visible()
+        assert errori == []
+        browser.close()

@@ -68,6 +68,12 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
                         </div>
                         <div class="sg-striscia" id="sg-striscia" role="listbox" aria-label="Fotogrammi del video"></div>
                         <div class="sg-legenda tenue"><span class="utente"></span> tua <span class="sicura"></span> seguita <span class="dubbia"></span> da controllare <span class="nonbuona"></span> non buona <span class="persa"></span> persa</div>
+                        <details class="sg-dettaglio" id="sg-dettaglio" hidden>
+                            <summary>Dettagli del guasto</summary>
+                            <pre class="sg-passi" id="sg-passi"></pre>
+                            <p class="tenue">Non ci sono nomi di cartelle, di foto o di nodi: solo i pezzi del programma dove si è rotto.</p>
+                            <button type="button" class="tasto-comando piccolo" data-sg="copia" id="sg-copia">Copia i dettagli tecnici</button>
+                        </details>
                     </div>` : ""}
                 </div>
                 <aside class="sg-lato">
@@ -432,6 +438,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         else if (b.dataset.sg === "buona") segnaBuona(true);
         else if (b.dataset.sg === "non-buona") segnaBuona(false);
         else if (b.dataset.sg === "segui") seguiDiNuovo();
+        else if (b.dataset.sg === "copia") copiaIDettagli();
         else if (b.dataset.fg !== undefined) vaiA(Number(b.dataset.fg));
     });
     const tasti = (evento) => {
@@ -484,6 +491,22 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
 
     const NOMI = { utente: "tua", sicura: "seguita", dubbia: "da controllare", nonbuona: "non buona", persa: "persa", vuota: "" };
 
+    async function copiaIDettagli() {
+        const testo = $("sg-passi");
+        try {
+            await navigator.clipboard.writeText(testo.textContent);
+            $("sg-copia").textContent = "Copiato";
+        } catch (guasto) {
+            const scelta = document.createRange();
+            scelta.selectNodeContents(testo);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(scelta);
+            $("sg-copia").textContent = "Selezionato: premi Ctrl+C";
+        }
+        setTimeout(() => { if (s.vivo) $("sg-copia").textContent = "Copia i dettagli tecnici"; }, 2500);
+    }
+
     function disegnaStriscia() {
         if (!s.video) return;
         const per = new Map(s.righe.map((riga) => [riga.fotogramma, riga]));
@@ -500,6 +523,9 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
             : seguita.stato === "in_coda" ? "In fila per la scheda video…"
             : seguita.stato === "guasta" ? (seguita.guasto || "Il seguito non è riuscito.")
             : seguita.stato === "fermata" ? "Seguito fermato." : "";
+        const passi = seguita.stato === "guasta" ? (seguita.dettaglio || "") : "";
+        $("sg-dettaglio").hidden = !passi;
+        $("sg-passi").textContent = passi ? `Sagome nel video\n${seguita.guasto || ""}\n${passi}` : "";
         const seguitaQui = !!(riga && riga.come === "seguita");
         $("sg-buona").hidden = !seguitaQui;
         $("sg-non-buona").hidden = !seguitaQui;
