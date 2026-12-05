@@ -59,6 +59,12 @@ def perche_diverse(prima: list, dopo: list) -> str | None:
     return None
 
 
+def nei_modelli(cartella_modelli: Path) -> Path:
+    from officina.volti.rilevatore import dove_stanno
+
+    return dove_stanno(cartella_modelli) / FILE
+
+
 def _scrivi(posto: Path, dati: dict) -> None:
     posto = Path(posto)
     provvisorio = posto.with_name(posto.name + ".nuovo")

@@ -13,8 +13,9 @@ def test_la_carta_dei_volti_dice_chi_ha_vinto(archivio):
     from officina.volti import scheda
     from officina.web.server import app
 
-    archivio.dove.modelli.mkdir(parents=True, exist_ok=True)
-    (archivio.dove.modelli / scheda.FILE).write_text(json.dumps(
+    posto = scheda.nei_modelli(archivio.dove.modelli)
+    posto.parent.mkdir(parents=True, exist_ok=True)
+    posto.write_text(json.dumps(
         {"esito": "scheda", "motivo": "uguali_e_piu_veloce",
          "secondi_processore": 8.0, "secondi_scheda": 2.0}), encoding="utf-8")
     cliente = TestClient(app, client=("127.0.0.1", 51000))
@@ -36,7 +37,14 @@ def test_la_riga_si_aggiorna_senza_ricaricare(archivio):
 
     cliente = TestClient(app, client=("127.0.0.1", 51000))
     assert cliente.get("/api/intelligenza?solo_fila=1").json()["volti_dove"] is None
-    archivio.dove.modelli.mkdir(parents=True, exist_ok=True)
-    scheda.Prova(archivio.dove.modelli / scheda.FILE, "k").comincia()
+    scheda.Prova(scheda.nei_modelli(archivio.dove.modelli), "k").comincia()
     assert cliente.get("/api/intelligenza?solo_fila=1").json()["volti_dove"].startswith(
         "Prova della scheda video: 0 di 30")
+
+
+def test_la_pagina_legge_dove_scrive_il_rilevatore(archivio):
+    from officina import volti
+    from officina.volti import scheda
+
+    rilevatore = volti.apri(archivio)
+    assert rilevatore.casa / scheda.FILE == scheda.nei_modelli(archivio.dove.modelli)

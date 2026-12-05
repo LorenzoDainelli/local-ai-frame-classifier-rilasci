@@ -973,7 +973,7 @@ def ferma_l_intelligenza():
 def _volti_dove(archivio=None) -> str | None:
     try:
         archivio = archivio or accesso.aperto()
-        return volti_scheda.da_mostrare(archivio.dove.modelli / volti_scheda.FILE)
+        return volti_scheda.da_mostrare(volti_scheda.nei_modelli(archivio.dove.modelli))
     except Exception:
         return None
 
