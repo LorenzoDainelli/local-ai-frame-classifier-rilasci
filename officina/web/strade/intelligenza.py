@@ -14,6 +14,7 @@ from officina.modello import impronte as magazzino_impronte
 from officina.modello import nodi as nodi_mod
 from officina.volti import motore as volti_motore
 from officina.volti import rilevatore as volti_rilevatore
+from officina.volti import scheda as volti_scheda
 from officina.corpi import motore as corpi_motore
 from officina.corpi import rilevatore as corpi_rilevatore
 
@@ -887,6 +888,7 @@ def pagina_intelligenza(richiesta: Request):
         "mancano": mancano,
         "in_casa": in_casa,
         "fila": come_va_la_fila_ia(),
+        "volti_dove": volti_scheda.da_mostrare(archivio.dove.modelli / volti_scheda.FILE),
         "avviso_scritte": _avviso_scritte(archivio),
         **base.ambito_della_pagina(archivio, "intelligenza"),
     })

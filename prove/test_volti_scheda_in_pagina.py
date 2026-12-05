@@ -1,0 +1,29 @@
+from __future__ import annotations
+
+import json
+
+from fastapi.testclient import TestClient
+
+
+def _carta_dei_volti(pagina: str) -> str:
+    return pagina.split('data-lavoro="volti"', 1)[1].split("</section>", 1)[0]
+
+
+def test_la_carta_dei_volti_dice_chi_ha_vinto(archivio):
+    from officina.volti import scheda
+    from officina.web.server import app
+
+    archivio.dove.modelli.mkdir(parents=True, exist_ok=True)
+    (archivio.dove.modelli / scheda.FILE).write_text(json.dumps(
+        {"esito": "scheda", "motivo": "uguali_e_piu_veloce",
+         "secondi_processore": 8.0, "secondi_scheda": 2.0}), encoding="utf-8")
+    cliente = TestClient(app, client=("127.0.0.1", 51000))
+    carta = _carta_dei_volti(cliente.get("/intelligenza").text)
+    assert "Sulla scheda video: stessi volti del processore, 4,0 volte più veloce." in carta
+
+
+def test_prima_della_prova_la_carta_non_dice_niente(archivio):
+    from officina.web.server import app
+
+    cliente = TestClient(app, client=("127.0.0.1", 51000))
+    assert "data-volti-dove" not in _carta_dei_volti(cliente.get("/intelligenza").text)

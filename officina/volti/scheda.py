@@ -57,6 +57,31 @@ def perche_diverse(prima: list, dopo: list) -> str | None:
     return None
 
 
+def da_mostrare(posto: Path) -> str | None:
+    try:
+        scritto = json.loads(Path(posto).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(scritto, dict):
+        return None
+    esito = scritto.get("esito")
+    motivo = scritto.get("motivo")
+    processore = scritto.get("secondi_processore") or 0
+    sulla = scritto.get("secondi_scheda") or 0
+    if esito == SCHEDA:
+        if processore and sulla:
+            volte = f"{processore / sulla:.1f}".replace(".", ",")
+            return f"Sulla scheda video: stessi volti del processore, {volte} volte più veloce."
+        return "Sulla scheda video: stessi volti del processore, più veloce."
+    if esito == PROCESSORE:
+        if motivo == "uguali_ma_non_piu_veloce":
+            return "Sul processore: la scheda video trova gli stessi volti ma non è più veloce."
+        if motivo == "guasto":
+            return "Sul processore: la scheda video si è rotta durante la prova."
+        return "Sul processore: la scheda video non trovava esattamente gli stessi volti."
+    return None
+
+
 class Prova:
 
     def __init__(self, posto: Path, chiave_: str):

@@ -109,6 +109,9 @@
                 {% endif %}
             </div>
             {% endif %}
+            {% if k == "volti" and volti_dove %}
+            <p class="piccolo tenue" data-volti-dove>{{ volti_dove }}</p>
+            {% endif %}
             {% if guasto_qui %}
             <div class="ia-guasto" role="alert">{{ icona('info', 16) }}<div><p>{{ fila.guasto }}</p>
                 {% if fila.dettaglio %}<button class="tasto-comando piccolo" type="button" data-apri-finestra="dettaglio-guasto">Visualizza dettagli</button>{% endif %}</div></div>

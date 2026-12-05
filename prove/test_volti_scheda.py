@@ -165,3 +165,32 @@ def test_una_scheda_che_si_rompe_lascia_il_lavoro_al_processore(tmp_path, monkey
     ril.chi.clear()
     ril.guarda(object())
     assert ril.chi == ["processore"]
+
+
+@pytest.mark.parametrize("scritto, atteso", [
+    ({"esito": "scheda", "motivo": "uguali_e_piu_veloce", "secondi_processore": 9.0,
+      "secondi_scheda": 3.0}, "Sulla scheda video: stessi volti del processore, 3,0 volte più veloce."),
+    ({"esito": "processore", "motivo": "uguali_ma_non_piu_veloce"},
+     "Sul processore: la scheda video trova gli stessi volti ma non è più veloce."),
+    ({"esito": "processore", "motivo": "impronta"},
+     "Sul processore: la scheda video non trovava esattamente gli stessi volti."),
+    ({"esito": "processore", "motivo": "guasto"},
+     "Sul processore: la scheda video si è rotta durante la prova."),
+])
+def test_si_vede_chi_ha_vinto_la_prova(tmp_path, scritto, atteso):
+    posto = tmp_path / scheda_mod.FILE
+    posto.write_text(json.dumps(scritto), encoding="utf-8")
+    assert scheda_mod.da_mostrare(posto) == atteso
+
+
+def test_senza_prova_non_si_dice_niente(tmp_path):
+    assert scheda_mod.da_mostrare(tmp_path / scheda_mod.FILE) is None
+    (tmp_path / scheda_mod.FILE).write_text("rotto", encoding="utf-8")
+    assert scheda_mod.da_mostrare(tmp_path / scheda_mod.FILE) is None
+
+
+def test_la_prova_scrive_quello_che_poi_si_mostra(tmp_path):
+    posto = tmp_path / scheda_mod.FILE
+    prova = scheda_mod.Prova(posto, "chiave")
+    prova._decidi(scheda_mod.SCHEDA, "uguali_e_piu_veloce")
+    assert scheda_mod.da_mostrare(posto).startswith("Sulla scheda video")
