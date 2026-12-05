@@ -17,6 +17,7 @@ __all__ = ["cartella", "importato"]
 
 G = lucidflux.GIGA
 MARGINE = lucidflux.MARGINE_RAM
+RESTO = lucidflux.RAM_PER_IL_RESTO
 FORME = {"img_in.weight": (8,), "double_blocks.0.w": (G,), "double_blocks.1.w": (G,),
          "single_blocks.0.w": (G // 2,), "single_blocks.1.w": (G // 2,),
          "single_blocks.2.w": (G // 4,), "single_blocks.2.b": (G // 4,)}
@@ -27,12 +28,14 @@ CON_AV = pytest.mark.skipif(importlib.util.find_spec("av") is None, reason="manc
 
 def test_nella_scheda_quel_che_ci_sta_poi_nella_ram_e_il_resto_dal_disco():
     pesi = [2 * G, 2 * G, G, G, G]
-    assert lucidflux.dove_vanno(pesi, 2 * G, MARGINE + 3 * G) == (1, 3)
-    assert lucidflux.dove_vanno(pesi, 2 * G, MARGINE + 3 * G - 1) == (1, 2)
-    assert lucidflux.dove_vanno(pesi, 2 * G, MARGINE + 2 * G) == (1, 2)
+    assert lucidflux.dove_vanno(pesi, 2 * G, MARGINE + RESTO + 3 * G) == (1, 3)
+    assert lucidflux.dove_vanno(pesi, 2 * G, MARGINE + RESTO + 3 * G - 1) == (1, 2)
+    assert lucidflux.dove_vanno(pesi, 2 * G, MARGINE + RESTO + 2 * G) == (1, 2)
+    assert lucidflux.dove_vanno(pesi, 2 * G, MARGINE + 3 * G) == (1, 1)
     assert lucidflux.dove_vanno(pesi, 2 * G, 100 * G) == (1, 5)
-    assert lucidflux.dove_vanno(pesi, -G, MARGINE + 4 * G) == (0, 2)
-    assert lucidflux.dove_vanno(pesi, 6 * G, MARGINE + G) == (4, 5)
+    assert lucidflux.dove_vanno(pesi, -G, MARGINE + RESTO + 4 * G) == (0, 2)
+    assert lucidflux.dove_vanno(pesi, 6 * G, MARGINE + RESTO + G) == (4, 5)
+    assert lucidflux.dove_vanno(pesi, 6 * G, MARGINE + G) == (4, 4)
     assert lucidflux.dove_vanno(pesi, 100 * G, MARGINE) == (5, 5)
     assert lucidflux.dove_vanno(pesi, 2 * G, None) == (1, 1)
     assert lucidflux.dove_vanno(pesi, 2 * G, None, dal_disco=False) == (1, 5)
@@ -200,7 +203,7 @@ def _dove(blocco) -> list[str]:
 
 def test_i_blocchi_che_non_stanno_nella_ram_restano_letti_dal_file(monkeypatch, tmp_path):
     motore, file, modello, blocchi, dentro, tutti = _flusso(
-        monkeypatch, tmp_path, lambda: MARGINE + 3 * G)
+        monkeypatch, tmp_path, lambda: MARGINE + RESTO + 3 * G)
     assert file.aperto == (str(tmp_path / lucidflux_pesi.FLUSSO), "pt")
     assert (dentro, tutti) == (1, 5)
     assert motore.dove_stanno == {"scheda": 2.0, "ram": 3.0, "disco": 2.0}

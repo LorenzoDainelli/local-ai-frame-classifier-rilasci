@@ -1,4 +1,5 @@
 import io
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -492,7 +493,13 @@ def test_se_manca_la_memoria_della_scheda_riprova_una_volta_con_i_conti_rifatti(
             " · finita_la_scheda 1 · ram_libera_mb 900 · ram_tutta_mb 32000"
             " · scambio_usato_mb 4000"
             " · blocchi_scheda_gb 6.5 · blocchi_ram_gb 12 · blocchi_disco_gb 5.3 · tentativo 1"
+            " · riuscito 0 · ram_libera_minima_mb 900 · scambio_massimo_mb 4000"
             in righe)
+    assert any(r.startswith("  scheda lucidflux: ") and " · tentativo 2 · riuscito 1 · " in r
+               for r in righe)
+    assert "  tentativo andato male lucidflux-tentativo-1:" in righe
+    assert "    Guasto: RuntimeError" in righe
+    _nessun_dato_personale("\n".join(righe))
 
 
 @pytest.mark.parametrize("errore, quale", [
@@ -578,3 +585,54 @@ def test_l_originale_si_vede_dritto_come_le_versioni_dei_motori(gara):
     assert (uno["larghezza"], uno["altezza"]) == (240, 320)
     with Image.open(g.immagine(uno["id"], "intera", "originale")) as vista:
         assert vista.size == (240, 320)
+
+
+@pytest.mark.parametrize("errore, quanti", [
+    (type("OutOfMemoryError", (RuntimeError,), {})("Tried to allocate 2.00 GiB"), 2048),
+    (RuntimeError("DefaultCPUAllocator: not enough memory: you tried to allocate "
+                  "3221225472 bytes."), 3072),
+    (RuntimeError("CUDA error: out of memory"), None),
+    (None, None),
+])
+def test_si_sa_quanta_memoria_chiedeva(errore, quanti):
+    assert gs.mb_chiesti(errore) == quanti
+
+
+def test_la_sentinella_tiene_la_ram_piu_bassa_e_lo_scambio_piu_alto(monkeypatch):
+    letture = iter([{"ram_libera_mb": 5000, "scambio_usato_mb": 10},
+                    {"ram_libera_mb": 1200, "scambio_usato_mb": 900},
+                    {"ram_libera_mb": 3000, "scambio_usato_mb": 400}])
+    ultima = {"ram_libera_mb": 3000, "scambio_usato_mb": 400}
+    monkeypatch.setattr(gs, "numeri_della_ram", lambda: next(letture, ultima))
+    sentinella = gs.Sentinella(ogni=0.01)
+    with sentinella:
+        for _ in range(200):
+            if sentinella.ram_minima == 1200:
+                break
+            time.sleep(0.01)
+    assert sentinella.numeri() == {"ram_libera_minima_mb": 1200, "scambio_massimo_mb": 900}
+    assert gs.Sentinella().numeri() == {}
+
+
+def test_se_la_fermi_tu_il_diario_non_scrive_un_guasto(gara):
+    g = gara.gara
+    g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+
+    def lancia(lavoro, al_passo):
+        g._fermati.set()
+        return {"guasto": "stanza_caduta", "uscita": "0xC000013A"}
+
+    g._lancia = lancia
+    g._gira()
+    righe = g.resoconto().splitlines()
+    assert any(" · giro · numero 1 · " in r and r.endswith(" · fermato_da_te sì") for r in righe)
+    assert not any("stanza_caduta" in r for r in righe)
+
+
+def test_un_guasto_vero_della_stanza_dice_il_codice(gara):
+    g = gara.gara
+    g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+    g._lancia = lambda lavoro, al_passo: {"guasto": "stanza_caduta", "uscita": "0xC0000409"}
+    g._gira()
+    righe = g.resoconto().splitlines()
+    assert any(" · guasto stanza_caduta · uscita 0xC0000409" in r for r in righe)

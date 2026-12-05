@@ -341,10 +341,12 @@ def cosa_manca(richieste: list[str] | None = None) -> list[str]:
             or not scheda.torch_legge_in_sicurezza(torcia.get("torch"))):
         manca.append("torch")
     modelli = scritto.get("modelli") or {}
-    attesa = impronta_delle_richieste(richieste if richieste is not None
-                                      else richieste_dei_modelli())
+    dei_modelli = richieste if richieste is not None else richieste_dei_modelli()
+    attesa = impronta_delle_richieste(dei_modelli)
     if modelli.get("impronta") != attesa or not cartella("modelli").is_dir():
         manca.append("modelli")
+    if scritto.get("miglioria") and manca_la_miglioria(dei_modelli=dei_modelli):
+        manca.append("miglioria")
     return manca
 
 

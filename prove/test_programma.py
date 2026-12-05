@@ -308,6 +308,26 @@ def test_cosa_manca_segue_lo_stato_scritto(casa):
     assert librerie.cosa_manca(["transformers==2"]) == ["modelli"]
 
 
+def test_la_miglioria_gia_messa_si_rifa_con_i_motori(casa, monkeypatch):
+    richieste = ["transformers==1"]
+    monkeypatch.setattr(librerie, "richieste_della_miglioria", lambda file=None: ["diffusers==1"])
+    for parte in ("torch", "modelli", "miglioria"):
+        librerie.cartella(parte).mkdir(parents=True)
+    carta.aggiorna(librerie={
+        "torch": {"python": scheda.etichetta_di_python(), "torch": "2.14.0+cu128"},
+        "modelli": {"impronta": librerie.impronta_delle_richieste(richieste)}})
+    assert librerie.cosa_manca(richieste) == []
+    carta.aggiorna(librerie={
+        **librerie.stato_scritto(),
+        "miglioria": {"impronta": librerie.impronta_della_miglioria(dei_modelli=richieste)}})
+    assert librerie.cosa_manca(richieste) == []
+    nuove = ["transformers==2"]
+    assert librerie.cosa_manca(nuove) == ["modelli", "miglioria"]
+    from officina.programma import avvio
+
+    assert avvio.quanto_si_scarica(scheda.Esame(), ["miglioria"]) != "niente"
+
+
 def test_l_installatore_ripiega_sul_processore_se_la_scheda_non_passa(casa, monkeypatch):
     monkeypatch.setattr(librerie, "spazio_libero", lambda _: 500 * 1024 ** 3)
     esami = _esame((8, 9), (12, 8))

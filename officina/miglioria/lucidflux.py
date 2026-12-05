@@ -19,6 +19,7 @@ GUIDA = 4.0
 MULTIPLO = 16
 RISERVA = 5 * 2 ** 30
 MARGINE_RAM = 3 * 2 ** 30
+RAM_PER_IL_RESTO = 3 * 2 ** 30
 BYTE_PER_STRISCIA = 256 * 2 ** 20
 BORDO_SWINIR = 2
 PARTE_DEI_PASSI = 0.95
@@ -120,7 +121,9 @@ def dove_vanno(pesi: list[int], posto: int, libera: int | None,
     if libera < serve:
         raise RamPoca(f"Per LucidFlux servono almeno {math.ceil(serve / GIGA)} GB di RAM "
                       f"libera e ce ne sono {libera // GIGA}.")
-    return dentro, dentro + quanti_ne_stanno(fuori, libera - MARGINE_RAM)
+    if not dal_disco:
+        return dentro, len(pesi)
+    return dentro, dentro + quanti_ne_stanno(fuori, libera - MARGINE_RAM - RAM_PER_IL_RESTO)
 
 
 def in_giga(quanti: int) -> float:

@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -30,6 +32,9 @@ LARGO_DEL_VOLTO = 1.8
 PRIMA_DI_KANDINSKY = (LUCIDFLUX, SETTE, TRE)
 PEZZI_PER_FOTO = 100
 SOLO_KANDINSKY = (KANDINSKY,)
+OGNI_QUANTO_GUARDO = 1.0
+CHIESTI = re.compile(r"tried to allocate ([0-9]+(?:\.[0-9]+)?) ?(bytes|kib|mib|gib)", re.IGNORECASE)
+UNITA = {"bytes": 1, "kib": 2 ** 10, "mib": 2 ** 20, "gib": 2 ** 30}
 
 
 def nome_di(base: str, volti: str) -> str:
@@ -136,8 +141,60 @@ def segna_il_tempo(cartella: Path, chi: str, secondi: float) -> None:
     _scrivi_json(tempi, Path(cartella) / TEMPI)
 
 
+def mb_chiesti(errore: BaseException | None) -> int | None:
+    trovato = CHIESTI.search(str(errore or ""))
+    if trovato is None:
+        return None
+    return int(float(trovato.group(1)) * UNITA[trovato.group(2).lower()] // MEGA)
+
+
+class Sentinella:
+
+    def __init__(self, ogni: float = OGNI_QUANTO_GUARDO) -> None:
+        self.ogni = ogni
+        self.ram_minima: int | None = None
+        self.scambio_massimo: int | None = None
+        self._basta = threading.Event()
+        self._filo: threading.Thread | None = None
+
+    def _guarda(self) -> None:
+        numeri = numeri_della_ram()
+        libera, scambio = numeri.get("ram_libera_mb"), numeri.get("scambio_usato_mb")
+        if isinstance(libera, int):
+            self.ram_minima = libera if self.ram_minima is None else min(self.ram_minima, libera)
+        if isinstance(scambio, int):
+            self.scambio_massimo = (scambio if self.scambio_massimo is None
+                                    else max(self.scambio_massimo, scambio))
+
+    def _gira(self) -> None:
+        while True:
+            self._guarda()
+            if self._basta.wait(self.ogni):
+                return
+
+    def __enter__(self):
+        self._filo = threading.Thread(target=self._gira, name="gara-sentinella", daemon=True)
+        self._filo.start()
+        return self
+
+    def __exit__(self, *_dettagli) -> None:
+        self._basta.set()
+        if self._filo is not None:
+            self._filo.join(timeout=5)
+        self._guarda()
+
+    def numeri(self) -> dict:
+        dati = {}
+        if self.ram_minima is not None:
+            dati["ram_libera_minima_mb"] = self.ram_minima
+        if self.scambio_massimo is not None:
+            dati["scambio_massimo_mb"] = self.scambio_massimo
+        return dati
+
+
 def _segna_la_scheda(cartella: Path, chi: str, tentativo: int, motore,
-                     errore: BaseException | None = None) -> None:
+                     errore: BaseException | None = None,
+                     sentinella: Sentinella | None = None) -> None:
     numeri = numeri_della_scheda()
     if numeri is None:
         return
@@ -149,9 +206,21 @@ def _segna_la_scheda(cartella: Path, chi: str, tentativo: int, motore,
         numeri.update({f"blocchi_{k}_gb": float(v) for k, v in posti.items()
                        if isinstance(v, (int, float)) and k in ("scheda", "ram", "disco")})
     numeri["tentativo"] = tentativo
+    numeri["riuscito"] = int(errore is None)
+    chiesti = mb_chiesti(errore)
+    if chiesti is not None:
+        numeri["chiesti_mb"] = chiesti
+    if sentinella is not None:
+        numeri.update(sentinella.numeri())
     scheda = leggi_json(Path(cartella) / SCHEDA, {})
     scheda.setdefault(chi, []).append(numeri)
     _scrivi_json(scheda, Path(cartella) / SCHEDA)
+    if errore is not None:
+        from officina import registro
+
+        passi = leggi_json(Path(cartella) / PASSI, {})
+        passi[f"{chi}-tentativo-{tentativo}"] = registro.passi_del_guasto(errore)
+        _scrivi_json(passi, Path(cartella) / PASSI)
 
 
 def _guasto(cartella: Path, chi: str, errore: BaseException) -> None:
@@ -262,6 +331,7 @@ def gli_ingranditori(lavoro: dict, al_passo, freno=None, motore_di=None) -> None
                     if nome in leggi_json(Path(uno["cartella"]) / GUASTI, {}):
                         continue
                     for tentativo in range(1, TENTATIVI_SE_MANCA_MEMORIA + 1):
+                        sentinella = None
                         try:
                             if motore is None:
                                 caricato = time.monotonic()
@@ -274,9 +344,13 @@ def gli_ingranditori(lavoro: dict, al_passo, freno=None, motore_di=None) -> None
                             immagine = metadati.apri(sorgente).immagine
                             _azzera_il_picco()
                             partito = time.monotonic()
-                            grande = motore.foto(immagine, *misura)
+                            sentinella = Sentinella()
+                            with sentinella:
+                                grande = motore.foto(immagine, *misura)
                             segna_il_tempo(Path(uno["cartella"]), verso.stem,
                                            time.monotonic() - partito)
+                            _segna_la_scheda(Path(uno["cartella"]), nome, tentativo, motore,
+                                             sentinella=sentinella)
                             if freno is not None:
                                 freno.riposa(time.monotonic() - partito)
                             _salva(_a_misura(grande, {"larghezza": misura[0],
@@ -288,7 +362,7 @@ def gli_ingranditori(lavoro: dict, al_passo, freno=None, motore_di=None) -> None
                             manca = torcia.memoria_finita(errore)
                             if manca:
                                 _segna_la_scheda(Path(uno["cartella"]), nome, tentativo, motore,
-                                                 errore)
+                                                 errore, sentinella)
                             if motore is not None:
                                 try:
                                     motore.spegni()

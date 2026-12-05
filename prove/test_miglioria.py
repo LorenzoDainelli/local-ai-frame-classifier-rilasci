@@ -762,3 +762,14 @@ def test_la_stanza_che_non_si_chiude_dopo_il_fatto_non_blocca(monkeypatch):
     monkeypatch.setattr(lavoro.aspetta_che_si_chiuda, "__defaults__", (1.0,))
     esito = lavoro.lancia_la_stanza({}, lambda fatti, totale: None, lambda p: None)
     assert esito == {"fatto": {"ok": 1}}
+
+
+def test_la_stanza_caduta_dice_con_che_codice():
+    from officina.miglioria import lavoro as lavori
+
+    assert lavori.esito_della_stanza(None, None, 3221226505) == {
+        "guasto": "stanza_caduta", "uscita": "0xC0000409"}
+    assert lavori.esito_della_stanza(None, None, -1073741819)["uscita"] == "0xC0000005"
+    assert lavori.esito_della_stanza(None, None, 1)["uscita"] == "1"
+    assert lavori.esito_della_stanza(None, None, 0) == {"guasto": "stanza_muta"}
+    assert lavori.esito_della_stanza({"fatto": True}, None, 0) == {"fatto": True}

@@ -291,13 +291,13 @@ def test_il_comando_lascia_il_sorgente_solo_a_chi_serve(tmp_path):
 def test_manca_la_miglioria_segue_lo_stato(casa):
     sue, modelli = ["diffusers==1"], ["transformers==1"]
     assert librerie.manca_la_miglioria(sue, modelli)
+    assert "miglioria" not in librerie.cosa_manca(modelli)
     librerie.cartella("miglioria").mkdir(parents=True)
     carta.aggiorna(librerie={"miglioria": {
         "impronta": librerie.impronta_della_miglioria(sue, modelli)}})
     assert not librerie.manca_la_miglioria(sue, modelli)
     assert librerie.manca_la_miglioria(sue, ["transformers==2"])
     assert librerie.manca_la_miglioria(["diffusers==2"], modelli)
-    assert "miglioria" not in librerie.cosa_manca(modelli)
 
 
 def test_l_installatore_mette_la_miglioria_in_due_giri(casa, monkeypatch):

@@ -123,6 +123,8 @@ def quanto_si_scarica(esame: scheda.Esame, manca: list[str]) -> str:
         totale += int(2.6 * GB) if esame.nvidia else int(0.3 * GB)
     if "modelli" in manca:
         totale += int(0.15 * GB)
+    if "miglioria" in manca:
+        totale += int(0.06 * GB)
     return f"circa {peso(totale)}" if totale else "niente"
 
 

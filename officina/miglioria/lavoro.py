@@ -323,10 +323,19 @@ def ascolta_la_stanza(processo: subprocess.Popen, allo_sportello,
     return esito, rotto, None
 
 
+def codice_a_parole(codice: int | None) -> str:
+    if codice is None:
+        return "nessuno"
+    if codice < 0 or codice >= 0x80000000:
+        return f"0x{codice & 0xFFFFFFFF:08X}"
+    return str(codice)
+
+
 def esito_della_stanza(esito: dict | None, rotto: dict | None,
                        codice_di_uscita: int) -> dict:
     if esito is None:
-        esito = {"guasto": "stanza_muta" if codice_di_uscita == 0 else "stanza_caduta"}
+        esito = ({"guasto": "stanza_muta"} if codice_di_uscita == 0 else
+                 {"guasto": "stanza_caduta", "uscita": codice_a_parole(codice_di_uscita)})
     if rotto is not None and "guasto" in esito:
         esito = rotto
     return esito

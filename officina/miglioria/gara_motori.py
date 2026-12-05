@@ -465,12 +465,13 @@ class GaraMotori(stampa.Stampa):
                 self.lavoro.di("la RAM non basta: riprendo da dove ero con una parte dei pesi sul disco")
                 base["opzioni"]["disco"] = True
                 esito = self._lancia({**base, **giro}, self._al_passo)
-            self._annota("giro", numero=numero + 1,
-                         minuti=round((time.monotonic() - inizio) / 60, 1),
-                         **{chiave: esito[chiave] for chiave in ("guasto", "tipo", "dove", "riga", "passi")
-                            if chiave in esito})
+            minuti = round((time.monotonic() - inizio) / 60, 1)
             if self._fermati.is_set():
+                self._annota("giro", numero=numero + 1, minuti=minuti, fermato_da_te=True)
                 raise stampa.Fermata()
+            self._annota("giro", numero=numero + 1, minuti=minuti,
+                         **{chiave: esito[chiave] for chiave in ("guasto", "uscita", "tipo", "dove", "riga", "passi")
+                            if chiave in esito})
             if "guasto" in esito:
                 spiegato = str(esito.get("spiegazione") or "") or a_parole(str(esito["guasto"]))
                 self.lavoro.di(f"questo giro si è fermato: {spiegato or esito['guasto']}")
@@ -562,6 +563,9 @@ class GaraMotori(stampa.Stampa):
         passi = gs.leggi_json(self.cartella_di(uno) / gs.PASSI, {})
         for chi in sorted(guasti):
             righe.append(f"  non riuscito {rs.parola(chi)}: {rs.parola(guasti[chi])}")
+            righe.extend(rs.passi(passi.get(chi), "    "))
+        for chi in sorted(k for k in passi if k not in guasti and "-tentativo-" in str(k)):
+            righe.append(f"  tentativo andato male {rs.parola(chi)}:")
             righe.extend(rs.passi(passi.get(chi), "    "))
         tempi = gs.leggi_json(self.cartella_di(uno) / gs.TEMPI, {})
         if tempi:

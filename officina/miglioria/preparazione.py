@@ -13,7 +13,7 @@ OGNI_QUANTO = 0.5
 
 def librerie_che_mancano() -> list[str]:
     parti = list(librerie.cosa_manca())
-    if librerie.manca_la_miglioria():
+    if "miglioria" not in parti and librerie.manca_la_miglioria():
         parti.append("miglioria")
     return parti
 
