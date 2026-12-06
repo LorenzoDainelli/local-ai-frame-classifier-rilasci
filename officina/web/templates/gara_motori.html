@@ -15,7 +15,7 @@
         <p class="sottotitolo">Può durare una notte. Poi voti alla cieca.{% call spiega("Come funziona il voto") %}
             <p>Per ogni foto ci sono due domande: quale foto intera è la migliore e quale volto è il migliore.</p>
             <p>Le versioni hanno solo una lettera, A, B, C…: i nomi dei motori si vedono solo quando hai votato tutto.</p>
-            <p>Clicca una versione per vederla al 100%, pixel per pixel. Con le frecce ← e → passi alle altre lettere restando nello stesso punto.</p>
+            <p>Clicca una versione per vederla intera, adattata allo schermo. Un clic sulla foto la porta al 100% in quel punto, un altro clic la rimette intera. Con le frecce ← e → passi alle altre lettere restando nello stesso punto.</p>
         {% endcall %}</p>
         <p><a class="tasto-comando piccolo" href="/miglioramento">{{ icona('su', 14) }} Torna al miglioramento</a></p>
     </header>
@@ -82,7 +82,10 @@
             <button class="tasto-comando piccolo" id="gm-guarda-prima" type="button">← Prima</button>
             <strong class="gm-guarda-lettera" id="gm-guarda-lettera"></strong>
             <button class="tasto-comando piccolo" id="gm-guarda-dopo" type="button">Dopo →</button>
-            <span class="gm-nota">100%, pixel per pixel · frecce ← →: cambi lettera nello stesso punto · trascina o scorri per spostarti · Esc: chiudi</span>
+            <strong id="gm-guarda-scala"></strong>
+            <button class="tasto-comando piccolo" id="gm-guarda-zoom" type="button"></button>
+            <button class="tasto-comando piccolo" id="gm-guarda-volto" type="button" hidden>Volto al 100%</button>
+            <span class="gm-nota">clic sulla foto: 100% in quel punto, un altro clic: di nuovo intera · frecce ← →: cambi lettera nello stesso punto · trascina o scorri per spostarti · Esc: chiudi</span>
             <button class="tasto-comando piccolo primario" id="gm-guarda-scelgo" type="button">Scelgo questa</button>
             <button class="tasto-comando piccolo" id="gm-guarda-chiudi" type="button">Chiudi</button>
         </div>
@@ -130,6 +133,7 @@
 .gm-guarda-lettera { font-size: 1.4em; min-width: 7em; text-align: center; }
 .gm-guarda[hidden], .gm-messaggio[hidden], .gm-manca[hidden], .gm-sicuro[hidden], .gm-classifiche[hidden] { display: none; }
 .gm-vetro { flex: 1; overflow: auto; background: var(--palco); border-radius: 6px; cursor: grab; min-height: 0; }
+.gm-vetro.adatta { cursor: zoom-in; }
 .gm-vetro.trascino { cursor: grabbing; }
 .gm-vetro img { display: block; max-width: none; user-select: none; -webkit-user-drag: none; }
 </style>
@@ -308,7 +312,10 @@ async function prendiLeDomande() {
 
 function domandaQui() { return domande.find((d) => chiaveDi(d) === qui) || null; }
 
-function indirizzo(d, lettera) { return `/api/gara-motori/${d.foto_id}/${d.domanda}/${lettera}.jpg`; }
+function indirizzo(d, lettera, tutta = false) {
+    const intera = tutta && d.domanda === "volto" ? "?tutta=1" : "";
+    return `/api/gara-motori/${d.foto_id}/${d.domanda}/${lettera}.jpg${intera}`;
+}
 
 function disegnaIlVoto() {
     const d = domandaQui();
@@ -352,7 +359,7 @@ function casella(lettera) {
     img.src = indirizzo(d, lettera);
     img.alt = `Versione ${lettera}`;
     img.draggable = false;
-    img.addEventListener("click", (e) => apri(lettera, puntoDi(e, img)));
+    img.addEventListener("click", () => apri(lettera));
     const riga = document.createElement("div");
     riga.className = "gm-riga";
     const nome = document.createElement("strong");
@@ -411,7 +418,7 @@ async function inMemoria(d) {
     const fatte = {};
     for (const quale of versioniDi(d)) {
         try {
-            const risposta = await fetch(indirizzo(d, quale), { cache: "no-store" });
+            const risposta = await fetch(indirizzo(d, quale, true), { cache: "no-store" });
             if (risposta.ok) fatte[quale] = URL.createObjectURL(await risposta.blob());
         } catch (e) { continue; }
     }
@@ -431,43 +438,72 @@ function segnaNelGuarda() {
     $("gm-guarda-scelgo").textContent = d.votata === guarda.quale ? "✓ Scelta" : "Scelgo questa";
 }
 
-async function mostra(quale, punto = null) {
+function disponi() {
+    if (guarda === null || !guarda.misura) return;
+    const vetro = $("gm-vetro");
+    const grande = $("gm-grande");
+    const { w, h } = guarda.misura;
+    const scala = guarda.adatta ? Math.min(1, vetro.clientWidth / w, vetro.clientHeight / h) : 1;
+    const largo = Math.round(w * scala);
+    const alto = Math.round(h * scala);
+    grande.style.width = `${largo}px`;
+    grande.style.height = `${alto}px`;
+    grande.style.marginLeft = `${Math.max(0, Math.floor((vetro.clientWidth - largo) / 2))}px`;
+    grande.style.marginTop = `${Math.max(0, Math.floor((vetro.clientHeight - alto) / 2))}px`;
+    vetro.classList.toggle("adatta", guarda.adatta);
+    $("gm-guarda-scala").textContent = guarda.adatta ? `foto intera (${Math.round(scala * 100)}%)` : "100%, pixel per pixel";
+    $("gm-guarda-zoom").textContent = guarda.adatta ? "100%" : "Foto intera";
+}
+
+function centraIn(punto) {
+    if (guarda === null || !guarda.misura) return;
+    guarda.adatta = false;
+    disponi();
+    const vetro = $("gm-vetro");
+    vetro.scrollLeft = punto.x * guarda.misura.w - vetro.clientWidth / 2;
+    vetro.scrollTop = punto.y * guarda.misura.h - vetro.clientHeight / 2;
+}
+
+function interaDiNuovo() {
+    if (guarda === null) return;
+    guarda.adatta = true;
+    disponi();
+}
+
+async function mostra(quale) {
     const d = domandaQui();
     if (!d || guarda === null) return;
     guarda.quale = quale;
     segnaNelGuarda();
-    const url = (guarda.blob && guarda.blob[quale]) || indirizzo(d, quale);
+    const url = (guarda.blob && guarda.blob[quale]) || indirizzo(d, quale, true);
     const nuova = new Image();
     nuova.src = url;
     try { await nuova.decode(); } catch (e) { return; }
     if (guarda === null || guarda.quale !== quale) return;
-    if (quale !== "originale" && !guarda.misura) guarda.misura = { w: nuova.naturalWidth, h: nuova.naturalHeight };
-    const misura = guarda.misura || { w: nuova.naturalWidth, h: nuova.naturalHeight };
+    if (!guarda.misura) guarda.misura = { w: nuova.naturalWidth, h: nuova.naturalHeight };
     const grande = $("gm-grande");
-    grande.style.width = `${misura.w}px`;
-    grande.style.height = `${misura.h}px`;
+    const scorre = { x: $("gm-vetro").scrollLeft, y: $("gm-vetro").scrollTop };
+    disponi();
     grande.src = url;
     grande.alt = quale === "originale" ? "Originale" : `Versione ${quale}`;
-    if (punto) {
-        const vetro = $("gm-vetro");
-        vetro.scrollLeft = punto.x * misura.w - vetro.clientWidth / 2;
-        vetro.scrollTop = punto.y * misura.h - vetro.clientHeight / 2;
-    }
+    $("gm-vetro").scrollLeft = scorre.x;
+    $("gm-vetro").scrollTop = scorre.y;
 }
 
-async function apri(quale, punto) {
+async function apri(quale) {
     const d = domandaQui();
     if (!d) return;
     lascia();
-    guarda = { quale, misura: null, blob: null };
+    guarda = { quale, misura: null, blob: null, adatta: true };
     $("gm-guarda").hidden = false;
+    $("gm-guarda-volto").hidden = !d.riquadro;
     const prima = d.lettere[0];
     if (prima && quale === "originale") {
         const misura = new Image();
-        misura.src = indirizzo(d, prima);
+        misura.src = indirizzo(d, prima, true);
         try { await misura.decode(); guarda.misura = { w: misura.naturalWidth, h: misura.naturalHeight }; } catch (e) { guarda.misura = null; }
     }
-    await mostra(quale, punto);
+    await mostra(quale);
     const blob = await inMemoria(d);
     if (guarda === null) { for (const url of Object.values(blob)) URL.revokeObjectURL(url); return; }
     guarda.blob = blob;
@@ -490,7 +526,7 @@ function giraLettera(passo) {
 
 let trascino = null;
 $("gm-vetro").addEventListener("pointerdown", (e) => {
-    trascino = { x: e.clientX, y: e.clientY };
+    trascino = { x: e.clientX, y: e.clientY, strada: 0, inizio: e };
     $("gm-vetro").classList.add("trascino");
     e.target.setPointerCapture?.(e.pointerId);
 });
@@ -499,10 +535,32 @@ window.addEventListener("pointermove", (e) => {
     const vetro = $("gm-vetro");
     vetro.scrollLeft -= e.clientX - trascino.x;
     vetro.scrollTop -= e.clientY - trascino.y;
-    trascino = { x: e.clientX, y: e.clientY };
+    trascino.strada += Math.abs(e.clientX - trascino.x) + Math.abs(e.clientY - trascino.y);
+    trascino.x = e.clientX;
+    trascino.y = e.clientY;
 });
-window.addEventListener("pointerup", () => { trascino = null; $("gm-vetro").classList.remove("trascino"); });
-$("gm-originale").addEventListener("click", (e) => apri("originale", puntoDi(e, $("gm-originale"))));
+window.addEventListener("pointerup", () => {
+    const fatto = trascino;
+    trascino = null;
+    $("gm-vetro").classList.remove("trascino");
+    if (!fatto || guarda === null || fatto.strada > 6) return;
+    const grande = $("gm-grande");
+    if (!guarda.adatta) { interaDiNuovo(); return; }
+    if (fatto.inizio.target !== grande) return;
+    centraIn(puntoDi(fatto.inizio, grande));
+});
+window.addEventListener("resize", disponi);
+$("gm-guarda-zoom").addEventListener("click", () => {
+    if (guarda === null) return;
+    if (guarda.adatta) centraIn({ x: 0.5, y: 0.5 }); else interaDiNuovo();
+});
+$("gm-guarda-volto").addEventListener("click", () => {
+    const d = domandaQui();
+    if (!d || !d.riquadro) return;
+    const [sinistra, sopra, destra, sotto] = d.riquadro;
+    centraIn({ x: (sinistra + destra) / 2, y: (sopra + sotto) / 2 });
+});
+$("gm-originale").addEventListener("click", () => apri("originale"));
 $("gm-guarda-prima").addEventListener("click", () => giraLettera(-1));
 $("gm-guarda-dopo").addEventListener("click", () => giraLettera(1));
 $("gm-guarda-chiudi").addEventListener("click", chiudi);

@@ -156,6 +156,16 @@ def test_dalla_foto_alle_quindici_versioni_e_al_voto(gara):
     with Image.open(vista) as aperta:
         assert aperta.format == "JPEG" and aperta.size == ARRIVO
     assert g.immagine(uno["id"], "volto", "originale").is_file()
+    lettera_volto = domande[1]["lettere"][0]
+    with Image.open(g.immagine(uno["id"], "volto", lettera_volto)) as ritaglio:
+        assert ritaglio.size[0] == ritaglio.size[1] < ARRIVO[0]
+    with Image.open(g.immagine(uno["id"], "volto", lettera_volto, tutta=True)) as tutta:
+        assert tutta.size == ARRIVO
+    with Image.open(g.immagine(uno["id"], "volto", "originale", tutta=True)) as tutta:
+        assert tutta.size[0] / tutta.size[1] == pytest.approx(ARRIVO[0] / ARRIVO[1], rel=0.01)
+    riquadro = domande[1]["riquadro"]
+    assert domande[0]["riquadro"] is None
+    assert 0 <= riquadro[0] < riquadro[2] <= 1 and 0 <= riquadro[1] < riquadro[3] <= 1
     assert g.immagine(uno["id"], "intera", "Z") is None
     assert g.immagine(uno["id"], "../x", "A") is None
     with pytest.raises(ErroreOfficina):

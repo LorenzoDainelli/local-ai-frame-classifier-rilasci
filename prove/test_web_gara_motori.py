@@ -166,10 +166,19 @@ def test_pagina_nel_browser(archivio, monkeypatch):
             "() => document.getElementById('gm-grande').naturalWidth > 0")
         larga = pagina.evaluate("() => document.getElementById('gm-grande').naturalWidth")
         assert larga == uno["arrivo"][0]
-        assert round(pagina.locator("#gm-grande").bounding_box()["width"]) == larga
+        vetro = pagina.locator("#gm-vetro").bounding_box()
+        intera = pagina.locator("#gm-grande").bounding_box()
+        assert intera["width"] <= vetro["width"] + 1 and intera["height"] <= vetro["height"] + 1
+        assert max(intera["width"] / vetro["width"], intera["height"] / vetro["height"]) > 0.97
         assert pagina.locator("#gm-guarda-lettera").inner_text() == "A"
+        assert pagina.locator("#gm-guarda-scala").inner_text().startswith("foto intera")
+        assert not pagina.locator("#gm-guarda-volto").is_visible()
+        pagina.mouse.click(intera["x"] + intera["width"] * 0.75, intera["y"] + intera["height"] * 0.5)
+        assert round(pagina.locator("#gm-grande").bounding_box()["width"]) == larga
+        assert pagina.locator("#gm-guarda-scala").inner_text() == "100%, pixel per pixel"
         prima = pagina.evaluate("() => document.getElementById('gm-vetro').scrollLeft")
-        assert prima > 0
+        centro = (prima + vetro["width"] / 2) / larga
+        assert abs(centro - 0.75) < 0.02
         pagina.keyboard.press("ArrowRight")
         pagina.wait_for_function(
             "() => document.getElementById('gm-guarda-lettera').textContent === 'B'")
@@ -180,6 +189,14 @@ def test_pagina_nel_browser(archivio, monkeypatch):
         pagina.wait_for_function(
             "() => document.getElementById('gm-guarda-lettera').textContent === 'Originale'")
         assert not pagina.locator("#gm-guarda-scelgo").is_visible()
+        assert round(pagina.locator("#gm-grande").bounding_box()["width"]) == larga
+        pagina.mouse.click(vetro["x"] + 50, vetro["y"] + 50)
+        assert pagina.locator("#gm-guarda-scala").inner_text().startswith("foto intera")
+        assert pagina.locator("#gm-grande").bounding_box()["width"] <= vetro["width"] + 1
+        pagina.click("#gm-guarda-zoom")
+        assert round(pagina.locator("#gm-grande").bounding_box()["width"]) == larga
+        pagina.click("#gm-guarda-zoom")
+        assert pagina.locator("#gm-grande").bounding_box()["width"] <= vetro["width"] + 1
         pagina.keyboard.press("Escape")
         assert not pagina.locator("#gm-guarda").is_visible()
         pagina.locator(".gm-lettera button").nth(2).click()
@@ -202,6 +219,96 @@ def test_pagina_nel_browser(archivio, monkeypatch):
         else:
             assert detto == "Selezionato: premi Ctrl+C"
             assert pagina.evaluate("() => String(window.getSelection())") == resoconto
+        browser.close()
+    gara.ferma()
+    assert errori == []
+
+
+def test_il_volto_si_apre_sulla_foto_intera_e_va_al_volto(archivio, monkeypatch):
+    sync_api = pytest.importorskip("playwright.sync_api")
+    import json
+
+    cliente, strada = _cliente(monkeypatch)
+    cliente.post("/api/gara-motori/aggiungi",
+                 files=[("foto", ("a.jpg", _jpeg(600, 400), "image/jpeg"))])
+    gara = strada.la_gara(archivio)
+    uno = gara.come_va()["foto"][0]
+    misura = tuple(uno["arrivo"])
+    cartella = gara.cartella_di({"id": uno["id"]})
+    lato = misura[1] // 4
+    riquadro = [misura[0] // 5, misura[1] // 2, misura[0] // 5 + lato, misura[1] // 2 + lato]
+    (cartella / gs.RIQUADRO).parent.mkdir(parents=True, exist_ok=True)
+    (cartella / gs.RIQUADRO).write_text(json.dumps(riquadro), encoding="utf-8")
+    for numero, base in enumerate(gs.BASI):
+        for volti in gs.VOLTI:
+            Image.new("RGB", misura, (numero * 40, 90, 200)).save(
+                gs.file_fatto(cartella, base, volti))
+            posto = gs.file_volto(cartella, base, volti)
+            posto.parent.mkdir(parents=True, exist_ok=True)
+            Image.new("RGB", (lato, lato), (numero * 40, 90, 200)).save(posto)
+    Image.new("RGB", (lato, lato)).save(gs.file_volto(cartella, None, None))
+    domande = cliente.get("/api/gara-motori/domande").json()["domande"]
+    volto = next(d for d in domande if d["domanda"] == "volto")
+    assert volto["riquadro"] == pytest.approx([r / m for r, m in zip(
+        riquadro, misura * 2, strict=True)])
+    tutta = cliente.get(f"/api/gara-motori/{uno['id']}/volto/A.jpg?tutta=1")
+    assert tutta.status_code == 200
+    assert Image.open(io.BytesIO(tutta.content)).size == misura
+    assert Image.open(io.BytesIO(cliente.get(
+        f"/api/gara-motori/{uno['id']}/volto/A.jpg").content)).size == (lato, lato)
+    errori = []
+
+    def passa(rotta):
+        richiesta = rotta.request
+        risposta = cliente.request(richiesta.method,
+                                   richiesta.url.replace("http://prova", ""),
+                                   content=richiesta.post_data_buffer,
+                                   headers={k: v.replace("http://prova", "http://testserver")
+                                            for k, v in richiesta.headers.items()
+                                            if k != "host"})
+        rotta.fulfill(status=risposta.status_code, body=risposta.content,
+                      headers={k: v for k, v in risposta.headers.items()
+                               if k.lower() not in ("content-length",
+                                                    "content-encoding")})
+
+    with sync_api.sync_playwright() as p:
+        pronto = Path("/opt/pw-browsers/chromium")
+        try:
+            browser = p.chromium.launch(
+                executable_path=str(pronto) if pronto.exists() else None)
+        except sync_api.Error as guasto:
+            pytest.skip(f"niente browser: {guasto}")
+        pagina = browser.new_page(viewport={"width": 1440, "height": 900})
+        pagina.on("pageerror", lambda e: errori.append(str(e)))
+        pagina.route("http://prova/**", passa)
+        pagina.goto("http://prova/gara-motori", wait_until="load")
+        pagina.locator(".gm-lettera img").first.wait_for(state="attached", timeout=10000)
+        pagina.click("#gm-dopo")
+        pagina.wait_for_function(
+            "() => document.getElementById('gm-domanda').textContent.startsWith('Volto')")
+        assert pagina.locator(".gm-lettera").count() == 15
+        pagina.locator(".gm-lettera img").first.click()
+        pagina.wait_for_function(
+            "() => document.getElementById('gm-grande').naturalWidth > 0")
+        assert pagina.evaluate(
+            "() => document.getElementById('gm-grande').naturalWidth") == misura[0]
+        vetro = pagina.locator("#gm-vetro").bounding_box()
+        assert pagina.locator("#gm-grande").bounding_box()["width"] <= vetro["width"] + 1
+        assert pagina.locator("#gm-guarda-volto").is_visible()
+        pagina.click("#gm-guarda-volto")
+        assert round(pagina.locator("#gm-grande").bounding_box()["width"]) == misura[0]
+        dove = pagina.evaluate(
+            "() => { const v = document.getElementById('gm-vetro');"
+            " return [v.scrollLeft + v.clientWidth / 2, v.scrollTop + v.clientHeight / 2]; }")
+        assert abs(dove[0] - (riquadro[0] + riquadro[2]) / 2) < 2
+        assert abs(dove[1] - (riquadro[1] + riquadro[3]) / 2) < 2
+        pagina.keyboard.press("ArrowLeft")
+        pagina.wait_for_function(
+            "() => document.getElementById('gm-guarda-lettera').textContent === 'Originale'")
+        pagina.wait_for_timeout(300)
+        assert pagina.evaluate(
+            "() => document.getElementById('gm-grande').naturalWidth") == 600
+        assert round(pagina.locator("#gm-grande").bounding_box()["width"]) == misura[0]
         browser.close()
     gara.ferma()
     assert errori == []

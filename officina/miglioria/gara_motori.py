@@ -372,7 +372,9 @@ class GaraMotori(stampa.Stampa):
             foto_id, domanda = chiave.split("|")
             elenco.append({"foto_id": int(foto_id), "nome": nomi.get(int(foto_id), ""),
                            "domanda": domanda, "lettere": sorted(lettere),
-                           "votata": voto["voti"].get(chiave)})
+                           "votata": voto["voti"].get(chiave),
+                           "riquadro": (self._riquadro(int(foto_id)) if domanda == VOLTO
+                                        else None)})
         elenco.sort(key=lambda d: (d["foto_id"], DOMANDE.index(d["domanda"])))
         return elenco
 
@@ -390,22 +392,37 @@ class GaraMotori(stampa.Stampa):
         return next((uno for uno in self._stato()["foto"]
                      if int(uno["id"]) == int(foto_id)), None)
 
-    def immagine(self, foto_id: int, domanda: str, lettera: str) -> Path | None:
+    def _riquadro(self, foto_id: int) -> list[float] | None:
+        uno = self._una(foto_id)
+        if uno is None:
+            return None
+        riquadro = gs.leggi_json(self.cartella_di(uno) / gs.RIQUADRO, [])
+        larghezza, altezza = uno.get("arrivo") or (uno["larghezza"], uno["altezza"])
+        if len(riquadro) != 4 or not larghezza or not altezza:
+            return None
+        sinistra, sopra, destra, sotto = (float(v) for v in riquadro)
+        return [sinistra / larghezza, sopra / altezza, destra / larghezza, sotto / altezza]
+
+    def immagine(self, foto_id: int, domanda: str, lettera: str,
+                 tutta: bool = False) -> Path | None:
         uno = self._una(foto_id)
         if uno is None or domanda not in DOMANDE:
             return None
+        intera = domanda == INTERA or tutta
         if lettera == "originale":
-            sorgente = (self.cartella / ORIGINALI / uno["file"] if domanda == INTERA
+            sorgente = (self.cartella / ORIGINALI / uno["file"] if intera
                         else gs.file_volto(self.cartella_di(uno), None, None))
         else:
             nome = self.voto()["lettere"].get(chiave_di(foto_id, domanda), {}).get(lettera)
             if nome is None:
                 return None
-            sorgente = self._file_della(uno, domanda, nome)
+            sorgente = (gs.file_fatto(self.cartella_di(uno), *nome.split("+")) if intera
+                        else self._file_della(uno, domanda, nome))
         if not sorgente.is_file():
             return None
+        quale = f"{domanda}-tutta" if tutta and domanda != INTERA else domanda
         verso = (self.cartella / VISTE / str(int(uno["id"]))
-                 / f"{domanda}-{lettera}-{GIRO_DELLE_VISTE}.jpg")
+                 / f"{quale}-{lettera}-{GIRO_DELLE_VISTE}.jpg")
         if not verso.is_file() or verso.stat().st_mtime < sorgente.stat().st_mtime:
             self._vista(uno, sorgente, verso)
         return verso

@@ -171,13 +171,13 @@ async def api_vota(foto_id: int, richiesta: Request):
 
 
 @strada.get("/api/gara-motori/{foto_id}/{domanda}/{lettera}.jpg")
-async def api_vista(foto_id: int, domanda: str, lettera: str):
+async def api_vista(foto_id: int, domanda: str, lettera: str, tutta: bool = False):
     from officina.miglioria import gara_motori
 
     if domanda not in gara_motori.DOMANDE or lettera not in (*gara_motori.LETTERE, ORIGINALE):
         return JSONResponse({"messaggio": "Non c'è."}, status_code=404)
     posto = await consegna.subito(la_gara(accesso.aperto()).immagine, foto_id, domanda,
-                                  lettera)
+                                  lettera, tutta)
     if posto is None:
         return JSONResponse({"messaggio": "Non c'è ancora."}, status_code=404)
     return FileResponse(posto, media_type="image/jpeg", headers=SENZA_CACHE)
