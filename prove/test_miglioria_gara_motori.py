@@ -1082,7 +1082,11 @@ def test_senza_le_misure_il_voto_passa_alla_versione_senza_ritocco(gara):
     (cartella / gs.DIFFERENZE).unlink()
     (cartella / gm.SEGNO_DEI_VOLTI).unlink()
     g._ripassa_le_persone()
-    assert g.voto()["ricordi"][volto] == {gs.nome_di(sette, gs.NIENTE): "migliore"}
+    ricordo = g.voto()["ricordi"][volto]
+    assert ricordo[gs.nome_di(sette, gs.NIENTE)] == "migliore"
+    for volti in (gs.FACEME, gs.CODEFORMER):
+        voce = ricordo[gs.nome_di(sette, volti)]
+        assert voce["livello"] == "migliore" and voce["niente"] and voce["impronta"]
 
 
 def test_un_voto_da_ripassare_segue_le_versioni_che_arrivano(gara, monkeypatch):
@@ -1121,3 +1125,43 @@ def test_un_voto_da_ripassare_segue_le_versioni_che_arrivano(gara, monkeypatch):
         posto.rename(verso)
     g.domande()
     assert g.voto()["lettere"][volto] == voto["lettere"][volto]
+
+
+def test_un_ritocco_votato_che_esce_identico_tiene_il_suo_voto(gara, monkeypatch):
+    g = gara.gara
+    monkeypatch.setattr(motori, "apri", lambda elenco, nome, **_k: Segna(nome))
+    uno = g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+    g._gira()
+    g.domande()
+    sette = gs.BASI[0]
+    volto = gm.chiave_di(uno["id"], gm.VOLTO)
+    di = {nome: lettera for lettera, nome in g.voto()["lettere"][volto].items()}
+    g.segna(uno["id"], gm.VOLTO, di[gs.nome_di(sette, gs.FACEME)], "migliore")
+    g.segna(uno["id"], gm.VOLTO, di[gs.nome_di(sette, gs.CODEFORMER)], "decente")
+    g.finisci(uno["id"], gm.VOLTO)
+    (g.cartella_di(uno) / gm.SEGNO_DEI_VOLTI).unlink()
+    g._gira()
+    g.domande()
+    voto = g.voto()
+    nuove = {nome: lettera for lettera, nome in voto["lettere"][volto].items()}
+    assert voto["ricordi"] == {}
+    assert gm.risposta_di(voto["voti"][volto]) == {
+        "livelli": {nuove[gs.nome_di(sette, gs.FACEME)]: "migliore",
+                    nuove[gs.nome_di(sette, gs.CODEFORMER)]: "decente"},
+        "fatta": False}
+
+
+def test_un_ritocco_votato_che_cambia_perde_il_voto_e_quello_uguale_va_al_senza_ritocco():
+    lettere = {"A": "7b+faceme", "B": "7b+codeformer", "C": "3b+niente"}
+    valore = {"livelli": {"A": "migliore", "B": "buona", "C": "decente"}, "fatta": True}
+    differenze = {"7b_faceme_cambiati_pct": 2.0, "7b_faceme_media_pct": 0.3,
+                  "7b_codeformer_cambiati_pct": 0, "7b_codeformer_media_pct": 0}
+    impronte = {"7b+faceme": "aa", "7b+codeformer": "bb"}
+    ricordo = gm._ricordo_dei_volti(lettere, valore, {}, differenze,
+                                    (gs.FACEME, gs.CODEFORMER), impronte)
+    ora = {"7b+faceme": "zz", "7b+codeformer": "yy"}
+    nuove = {"X": "7b+faceme", "Y": "7b+codeformer", "Z": "7b+niente", "W": "3b+niente"}
+    livelli, attesa = gm._dal_ricordo(ricordo, nuove, ora.get)
+    assert livelli == {"Z": "buona", "W": "decente"} and attesa == {}
+    livelli, attesa = gm._dal_ricordo(ricordo, nuove, {}.get)
+    assert livelli == {"W": "decente"} and set(attesa) == {"7b+faceme", "7b+codeformer"}

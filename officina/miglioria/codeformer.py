@@ -126,13 +126,27 @@ class CodeFormer:
         return self._trova
 
     def trova(self, quadro) -> list:
+        from officina.volti import insight
+
+        volti = []
+        tenuti = []
+        for lato in (LATO_PER_CERCARE, insight.LATO_PER_I_VOLTI_GRANDI):
+            for riquadro, volto in self._cerca(quadro, lato):
+                if any(insight._quanto_si_sovrappongono(riquadro, gia) >= insight.STESSO_VOLTO
+                       for gia in tenuti):
+                    continue
+                tenuti.append(riquadro)
+                volti.append(volto)
+        return volti
+
+    def _cerca(self, quadro, lato: int) -> list:
         import cv2
         import numpy as np
 
         from officina.volti import insight
 
         altezza, larghezza = quadro.shape[:2]
-        scala = min(1.0, LATO_PER_CERCARE / max(altezza, larghezza))
+        scala = min(1.0, lato / max(altezza, larghezza))
         piccolo = quadro if scala == 1.0 else cv2.resize(
             quadro, (max(1, int(larghezza * scala)), max(1, int(altezza * scala))),
             interpolation=cv2.INTER_AREA)
@@ -143,15 +157,15 @@ class CodeFormer:
         proposte = [p for p in insight.leggi_le_uscite(
                         uscite, tela.shape[1], tela.shape[0], np)
                     if p[2] >= SICUREZZA_MINIMA]
-        volti = []
+        trovati = []
         for riquadro, punti, _sicurezza in insight._togli_i_doppioni(
                 proposte, insight.SOVRAPPOSIZIONE_MASSIMA):
             x1, y1, x2, y2 = (float(v) / scala for v in riquadro)
-            volti.append(Volto(
+            trovati.append(((x1, y1, x2, y2), Volto(
                 punti=np.asarray(punti, dtype=np.float32) / scala,
                 riquadro=(x1 / larghezza, y1 / altezza,
-                          (x2 - x1) / larghezza, (y2 - y1) / altezza)))
-        return volti
+                          (x2 - x1) / larghezza, (y2 - y1) / altezza))))
+        return trovati
 
     def sistema(self, immagine: Image.Image, persone=None) -> Image.Image:
         return self.sistema_con(immagine, lambda _volto: self._rifai)

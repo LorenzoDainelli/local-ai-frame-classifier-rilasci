@@ -29,7 +29,7 @@ DOMANDE = (INTERA, VOLTO)
 LETTERE = tuple("ABCDEFGHIJKLMNO")
 ORIGINALE = "originale"
 UNITI = "="
-GIRO_DEI_VOLTI = 2
+GIRO_DEI_VOLTI = 3
 SEGNO_DEI_VOLTI = "giro_volti.json"
 LIVELLI = {"migliore": 3, "buona": 2, "decente": 1}
 QUALITA_VISTA = 95
@@ -73,28 +73,41 @@ def risposta_di(valore) -> dict:
             "fatta": bool(valore.get("fatta"))}
 
 
+def _livello_di(voce) -> str | None:
+    livello = voce.get("livello") if isinstance(voce, dict) else voce
+    return livello if livello in LIVELLI else None
+
+
+def _piu_alto(dove: dict, nome: str, voce) -> None:
+    if _livello_di(voce) and (LIVELLI[_livello_di(voce)]
+                              > LIVELLI.get(_livello_di(dove.get(nome)), 0)):
+        dove[nome] = voce
+
+
 def _ricordo_dei_volti(lettere: dict, valore, ricordo: dict, differenze: dict | None,
-                      rifatti: tuple[str, ...]) -> dict:
-    sparsi = {str(nome): livello for nome, livello in (ricordo or {}).items()
-              if livello in LIVELLI}
+                      rifatti: tuple[str, ...], impronte: dict | None = None) -> dict:
+    sparsi = {}
+    for nome, voce in (ricordo or {}).items():
+        _piu_alto(sparsi, str(nome), voce)
     for lettera, livello in risposta_di(valore)["livelli"].items():
         nomi = [ORIGINALE] if lettera == ORIGINALE else str(lettere.get(lettera, "")).split(UNITI)
         for nome in nomi:
-            if nome and LIVELLI[livello] > LIVELLI.get(sparsi.get(nome), 0):
-                sparsi[nome] = livello
+            if nome:
+                _piu_alto(sparsi, nome, livello)
     tenuti = {}
-    for nome, livello in sparsi.items():
+    for nome, voce in sparsi.items():
         base, _, volti = nome.partition("+")
-        if volti in rifatti:
-            if differenze is not None and not (
-                    differenze.get(f"{base}_{volti}_cambiati_pct") == 0
-                    and differenze.get(f"{base}_{volti}_media_pct") == 0):
-                continue
-            nome = gs.nome_di(base, gs.NIENTE)
-        elif nome != ORIGINALE and not volti:
+        if nome != ORIGINALE and not volti:
             continue
-        if LIVELLI[livello] > LIVELLI.get(tenuti.get(nome), 0):
-            tenuti[nome] = livello
+        if isinstance(voce, str) and volti in rifatti:
+            come_niente = differenze is None or (
+                differenze.get(f"{base}_{volti}_cambiati_pct") == 0
+                and differenze.get(f"{base}_{volti}_media_pct") == 0)
+            impronta = (impronte or {}).get(nome)
+            if not come_niente and not impronta:
+                continue
+            voce = {"livello": voce, "impronta": impronta, "niente": come_niente}
+        _piu_alto(tenuti, nome, voce)
     return tenuti
 
 
@@ -102,15 +115,33 @@ def _sciolti(nomi) -> set[str]:
     return {nome for uniti in nomi for nome in str(uniti).split(UNITI)}
 
 
-def _dal_ricordo(ricordo: dict, lettere: dict) -> dict:
+def _dal_ricordo(ricordo: dict, lettere: dict, impronta_di) -> tuple[dict, dict]:
+    risolti, attesa = {}, {}
+    for nome, voce in ricordo.items():
+        livello = _livello_di(voce)
+        if livello is None:
+            continue
+        if isinstance(voce, dict):
+            ora = impronta_di(nome)
+            if ora is None:
+                attesa[nome] = voce
+                continue
+            if voce.get("impronta") and ora == voce["impronta"]:
+                dove = nome
+            elif voce.get("niente"):
+                dove = gs.nome_di(nome.partition("+")[0], gs.NIENTE)
+            else:
+                continue
+        else:
+            dove = nome
+        _piu_alto(risolti, dove, livello)
     livelli = {}
-    if ricordo.get(ORIGINALE) in LIVELLI:
-        livelli[ORIGINALE] = ricordo[ORIGINALE]
+    if risolti.get(ORIGINALE):
+        livelli[ORIGINALE] = risolti[ORIGINALE]
     for lettera, uniti in lettere.items():
-        dati = [ricordo[nome] for nome in uniti.split(UNITI) if ricordo.get(nome) in LIVELLI]
-        if dati:
-            livelli[lettera] = max(dati, key=LIVELLI.__getitem__)
-    return {"livelli": livelli, "fatta": False}
+        for nome in uniti.split(UNITI):
+            _piu_alto(livelli, lettera, risolti.get(nome))
+    return livelli, attesa
 
 
 def _quante_fatte(voto: dict) -> int:
@@ -453,12 +484,21 @@ class GaraMotori(stampa.Stampa):
                         voto["ricordi"][chiave] = ricordo
                     voto["lettere"][chiave] = lettere_di(chiave, nomi)
                     cambiato = True
-                if chiave in voto["voti"]:
+                ricordo = voto["ricordi"].get(chiave)
+                if not isinstance(ricordo, dict) or (
+                        chiave in voto["voti"] and risposta_di(voto["voti"][chiave])["fatta"]):
                     continue
-                ricordo = voto["ricordi"].pop(chiave, None)
-                if isinstance(ricordo, dict):
-                    voto["voti"][chiave] = _dal_ricordo(ricordo, voto["lettere"][chiave])
-                    cambiato = True
+                livelli, attesa = _dal_ricordo(ricordo, voto["lettere"][chiave],
+                                               lambda nome, uno=uno: self._impronta_di(uno, nome))
+                gia = risposta_di(voto["voti"].get(chiave))["livelli"]
+                for lettera, livello in livelli.items():
+                    _piu_alto(gia, lettera, livello)
+                voto["voti"][chiave] = {"livelli": gia, "fatta": False}
+                if attesa:
+                    voto["ricordi"][chiave] = attesa
+                else:
+                    voto["ricordi"].pop(chiave)
+                cambiato = True
             if cambiato:
                 self._salva_il_voto(voto)
             return voto
@@ -678,13 +718,26 @@ class GaraMotori(stampa.Stampa):
         misurate.unlink(missing_ok=True)
         (cartella / gs.UGUALI).unlink(missing_ok=True)
 
+    def _impronta_di(self, uno: dict, nome: str) -> str | None:
+        base, _, volti = nome.partition("+")
+        if not volti:
+            return None
+        posto = gs.file_fatto(self.cartella_di(uno), base, volti)
+        return gs._impronta_del_file(posto) if posto.is_file() else None
+
     def _ricorda_i_volti(self, uno: dict, differenze: dict | None, rifatti: tuple[str, ...]) -> None:
+        impronte = {}
+        for base in gs.BASI:
+            for volti in rifatti:
+                nome = gs.nome_di(base, volti)
+                impronte[nome] = self._impronta_di(uno, nome)
         with self._serratura:
             voto = self.voto()
             chiave = chiave_di(uno["id"], VOLTO)
             ricordo = _ricordo_dei_volti(voto["lettere"].pop(chiave, {}),
                                          voto["voti"].pop(chiave, None),
-                                         voto["ricordi"].pop(chiave, None), differenze, rifatti)
+                                         voto["ricordi"].pop(chiave, None), differenze, rifatti,
+                                         impronte)
             if ricordo:
                 voto["ricordi"][chiave] = ricordo
             self._salva_il_voto(voto)

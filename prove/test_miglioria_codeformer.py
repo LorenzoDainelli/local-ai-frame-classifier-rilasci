@@ -357,8 +357,8 @@ class _ReteCheVuoleIl32:
             s = np.zeros((quante, 1), np.float32)
             d = np.zeros((quante, 4), np.float32)
             p = np.zeros((quante, 10), np.float32)
-            if gradino == 16:
-                cx, cy = self.volto_in
+            cx, cy = self.volto_in
+            if gradino == 16 and cx < larga and cy < alta:
                 riga = ((cy // 16) * (larga // 16) + cx // 16) * 2
                 s[riga] = 0.95
                 d[riga] = 3.0
@@ -384,3 +384,35 @@ def test_il_volto_si_trova_anche_con_misure_non_tonde(finto, monkeypatch, larghe
     assert x * larghezza * scala == pytest.approx(320 - 48, abs=1)
     assert y * altezza * scala == pytest.approx(480 - 48, abs=1)
     assert w * larghezza * scala == pytest.approx(96, abs=1)
+
+
+def test_un_volto_che_riempie_la_foto_si_trova_nella_passata_a_320(finto, monkeypatch):
+    pytest.importorskip("cv2")
+    import numpy as np
+
+    from officina.volti import insight
+
+    motore = _pronto(finto, monkeypatch)
+    rete = _ReteCheVuoleIl32((96, 160))
+    monkeypatch.setattr(motore, "_cercatore", lambda: rete)
+    monkeypatch.setattr(codeformer, "LATO_PER_CERCARE", 10 ** 6)
+    larghezza, altezza = 2160, 3840
+    volti = motore.trova(np.zeros((altezza, larghezza, 3), np.uint8))
+    assert len(volti) == 2
+    scala = insight.LATO_PER_I_VOLTI_GRANDI / altezza
+    x, y, _, _ = volti[1].riquadro
+    assert x * larghezza * scala == pytest.approx(96 - 48, abs=1)
+    assert y * altezza * scala == pytest.approx(160 - 48, abs=1)
+
+
+def test_lo_stesso_volto_nelle_due_passate_si_conta_una_volta(finto, monkeypatch):
+    pytest.importorskip("cv2")
+    import numpy as np
+
+    motore = _pronto(finto, monkeypatch)
+    rete = _ReteCheVuoleIl32((96, 160))
+    monkeypatch.setattr(motore, "_cercatore", lambda: rete)
+    larghezza, altezza = 320, 320
+    volti = motore.trova(np.zeros((altezza, larghezza, 3), np.uint8))
+    assert len(rete.viste) == 2
+    assert len(volti) == 1
