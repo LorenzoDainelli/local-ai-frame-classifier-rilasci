@@ -156,6 +156,19 @@ def test_pagina_nel_browser(archivio, monkeypatch):
         assert "7B" not in pagina.locator("#gm-voto").inner_text()
         assert not pagina.locator("#gm-classifiche").is_visible()
         assert "foto intera: 5 di 5" in pagina.locator("#gm-elenco").inner_text()
+        visibili = "() => [...document.querySelectorAll('.gm-lettera')].filter((x) => !x.hidden).map((x) => x.dataset.lettera).join('')"
+        pagina.locator(".gm-lettera[data-lettera='C']").hover()
+        pagina.keyboard.press("Delete")
+        pagina.locator(".gm-lettera[data-lettera='D']").hover()
+        pagina.keyboard.press("Delete")
+        assert pagina.evaluate(visibili) == "ABE"
+        pagina.keyboard.press("Control+z")
+        assert pagina.evaluate(visibili) == "ABDE"
+        pagina.keyboard.press("Control+y")
+        assert pagina.evaluate(visibili) == "ABE"
+        pagina.keyboard.press("Control+z")
+        pagina.keyboard.press("Control+z")
+        assert pagina.evaluate(visibili) == "ABCDE"
         pagina.click("#gm-svuota")
         assert pagina.locator("#gm-sicuro").is_visible()
         pagina.click("#gm-svuota-no")
@@ -287,6 +300,48 @@ def test_il_volto_si_apre_sulla_foto_intera_e_va_al_volto(archivio, monkeypatch)
         pagina.wait_for_function(
             "() => document.getElementById('gm-domanda').textContent.startsWith('Volto')")
         assert pagina.locator(".gm-lettera").count() == 15
+        visibili = "() => [...document.querySelectorAll('.gm-lettera')].filter((x) => !x.hidden).map((x) => x.dataset.lettera).join('')"
+        pagina.locator(".gm-lettera").nth(1).hover()
+        pagina.keyboard.press("Delete")
+        assert pagina.evaluate(visibili) == "ACDEFGHIJKLMNO"
+        assert not pagina.locator(".gm-lettera").nth(1).is_visible()
+        for lettera in "FGHIJKLMN":
+            pagina.locator(f".gm-lettera[data-lettera='{lettera}']").hover()
+            pagina.keyboard.press("Delete")
+        assert pagina.evaluate(visibili) == "ACDEO"
+        assert "scartate 10" in pagina.locator("#gm-scartate").inner_text()
+        pagina.keyboard.press("Control+z")
+        pagina.keyboard.press("Control+z")
+        assert pagina.evaluate(visibili) == "ACDEMNO"
+        pagina.keyboard.press("Control+y")
+        assert pagina.evaluate(visibili) == "ACDENO"
+        pagina.reload(wait_until="load")
+        pagina.locator(".gm-lettera img").first.wait_for(state="attached", timeout=10000)
+        pagina.click("#gm-dopo")
+        pagina.wait_for_function(
+            "() => document.getElementById('gm-domanda').textContent.startsWith('Volto')")
+        assert pagina.evaluate(visibili) == "ACDENO"
+        pagina.locator(".gm-lettera[data-lettera='D']").locator("img").click()
+        pagina.wait_for_function(
+            "() => document.getElementById('gm-guarda-lettera').textContent === 'D'")
+        pagina.keyboard.press("ArrowRight")
+        pagina.wait_for_function(
+            "() => document.getElementById('gm-guarda-lettera').textContent === 'E'")
+        pagina.keyboard.press("ArrowRight")
+        pagina.wait_for_function(
+            "() => document.getElementById('gm-guarda-lettera').textContent === 'N'")
+        pagina.keyboard.press("Delete")
+        pagina.wait_for_function(
+            "() => document.getElementById('gm-guarda-lettera').textContent === 'O'")
+        assert pagina.evaluate(visibili) == "ACDEO"
+        pagina.keyboard.press("Control+z")
+        pagina.keyboard.press("ArrowLeft")
+        pagina.wait_for_function(
+            "() => document.getElementById('gm-guarda-lettera').textContent === 'N'")
+        for _ in range(20):
+            pagina.keyboard.press("Control+z")
+        assert len(pagina.evaluate(visibili)) == 15
+        pagina.keyboard.press("Escape")
         pagina.locator(".gm-lettera img").first.click()
         pagina.wait_for_function(
             "() => document.getElementById('gm-grande').naturalWidth > 0")

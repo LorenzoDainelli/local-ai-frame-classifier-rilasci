@@ -58,6 +58,7 @@
                 <strong id="gm-contatore"></strong>
                 <button class="tasto-comando piccolo" id="gm-dopo" type="button">Dopo ›</button>
                 <span class="gm-nota" id="gm-votate"></span>
+                <span class="gm-nota" id="gm-scartate"></span>
             </div>
             <h3 id="gm-domanda"></h3>
             <p class="gm-nota" id="gm-foto-nome"></p>
@@ -85,7 +86,7 @@
             <strong id="gm-guarda-scala"></strong>
             <button class="tasto-comando piccolo" id="gm-guarda-zoom" type="button"></button>
             <button class="tasto-comando piccolo" id="gm-guarda-volto" type="button" hidden>Volto al 100%</button>
-            <span class="gm-nota">clic sulla foto: 100% in quel punto, un altro clic: di nuovo intera · frecce ← →: cambi lettera nello stesso punto · trascina o scorri per spostarti · Esc: chiudi</span>
+            <span class="gm-nota">clic sulla foto: 100% in quel punto, un altro clic: di nuovo intera · frecce ← →: cambi lettera nello stesso punto · Canc: scarti questa lettera, Ctrl+Z la rimetti, Ctrl+Y la scarti di nuovo · trascina o scorri per spostarti · Esc: chiudi</span>
             <button class="tasto-comando piccolo primario" id="gm-guarda-scelgo" type="button">Scelgo questa</button>
             <button class="tasto-comando piccolo" id="gm-guarda-chiudi" type="button">Chiudi</button>
         </div>
@@ -121,6 +122,7 @@
 .gm-originale img { width: 260px; height: auto; background: var(--pozzo); border-radius: 4px; cursor: zoom-in; }
 .gm-lettere { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
 .gm-lettere.volti { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.gm-lettera[hidden] { display: none; }
 .gm-lettera { border: 3px solid transparent; border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 6px; background: color-mix(in srgb, currentColor 5%, transparent); }
 .gm-lettera.scelta { border-color: var(--bene); }
 .gm-lettera img { width: 100%; height: auto; background: var(--pozzo); border-radius: 4px; cursor: zoom-in; }
@@ -148,6 +150,9 @@ let domande = [];
 let qui = null;
 let conto = null;
 let guarda = null;
+let sopra = null;
+const SCARTI = "gara-motori-scarti";
+const scarti = leggiGliScarti();
 const anteprime = new Map();
 
 function chiaveDi(d) { return `${d.foto_id}|${d.domanda}`; }
@@ -310,6 +315,80 @@ async function prendiLeDomande() {
     disegnaLeClassifiche();
 }
 
+function leggiGliScarti() {
+    try {
+        const dati = JSON.parse(localStorage.getItem(SCARTI) || "{}");
+        return dati && typeof dati === "object" ? dati : {};
+    } catch (e) { return {}; }
+}
+
+function salvaGliScarti() {
+    try { localStorage.setItem(SCARTI, JSON.stringify(scarti)); } catch (e) { return; }
+}
+
+function pilaDi(d) {
+    const chiave = chiaveDi(d);
+    if (!scarti[chiave] || !Array.isArray(scarti[chiave].via)) scarti[chiave] = { via: [], rifare: [] };
+    const pila = scarti[chiave];
+    pila.via = pila.via.filter((l) => d.lettere.includes(l));
+    pila.rifare = (pila.rifare || []).filter((l) => d.lettere.includes(l) && !pila.via.includes(l));
+    return pila;
+}
+
+function visibili(d) {
+    const via = pilaDi(d).via;
+    return d.lettere.filter((l) => !via.includes(l));
+}
+
+function dopoGliScarti(d, primaDi) {
+    disegnaIlVoto();
+    if (guarda === null) return;
+    if (guarda.quale !== "originale" && !visibili(d).includes(guarda.quale)) {
+        const tutte = ["originale", ...d.lettere];
+        const resta = versioniDi(d);
+        const i = tutte.indexOf(primaDi);
+        let prossima = "originale";
+        for (let passo = 1; passo < tutte.length; passo += 1) {
+            const prova = tutte[(i + passo) % tutte.length];
+            if (resta.includes(prova) && prova !== "originale") { prossima = prova; break; }
+        }
+        mostra(prossima);
+    }
+}
+
+function scarta(lettera) {
+    const d = domandaQui();
+    if (!d || !lettera || lettera === "originale" || !d.lettere.includes(lettera)) return;
+    const pila = pilaDi(d);
+    if (pila.via.includes(lettera) || visibili(d).length <= 1) return;
+    pila.via.push(lettera);
+    pila.rifare = [];
+    salvaGliScarti();
+    dopoGliScarti(d, lettera);
+}
+
+function annullaLoScarto() {
+    const d = domandaQui();
+    if (!d) return;
+    const pila = pilaDi(d);
+    const lettera = pila.via.pop();
+    if (!lettera) return;
+    pila.rifare.push(lettera);
+    salvaGliScarti();
+    disegnaIlVoto();
+}
+
+function rifaiLoScarto() {
+    const d = domandaQui();
+    if (!d) return;
+    const pila = pilaDi(d);
+    const lettera = pila.rifare.pop();
+    if (!lettera || visibili(d).length <= 1) { if (lettera) pila.rifare.push(lettera); return; }
+    pila.via.push(lettera);
+    salvaGliScarti();
+    dopoGliScarti(d, lettera);
+}
+
 function domandaQui() { return domande.find((d) => chiaveDi(d) === qui) || null; }
 
 function indirizzo(d, lettera, tutta = false) {
@@ -341,7 +420,12 @@ function disegnaIlVoto() {
         griglia.dataset.segno = segno;
         griglia.replaceChildren(...d.lettere.map(casella));
     }
+    const restano = visibili(d);
+    const via = d.lettere.length - restano.length;
+    $("gm-scartate").textContent = via ? `scartate ${via}: Ctrl+Z per rimetterle` : "Canc sulla versione sotto il mouse: la scarti dal confronto (Ctrl+Z la rimette)";
+    griglia.style.gridTemplateColumns = d.domanda === "volto" ? `repeat(${Math.min(5, Math.max(1, restano.length))}, minmax(0, 1fr))` : "";
     for (const div of griglia.children) {
+        div.hidden = !restano.includes(div.dataset.lettera);
         const scelta = d.votata === div.dataset.lettera;
         div.classList.toggle("scelta", scelta);
         const tasto = div.querySelector("button");
@@ -355,6 +439,8 @@ function casella(lettera) {
     const div = document.createElement("div");
     div.className = "gm-lettera";
     div.dataset.lettera = lettera;
+    div.addEventListener("mouseenter", () => { sopra = lettera; });
+    div.addEventListener("mouseleave", () => { if (sopra === lettera) sopra = null; });
     const img = document.createElement("img");
     img.src = indirizzo(d, lettera);
     img.alt = `Versione ${lettera}`;
@@ -412,7 +498,7 @@ function puntoDi(e, img) {
     return { x: (e.clientX - r.left) / Math.max(1, r.width), y: (e.clientY - r.top) / Math.max(1, r.height) };
 }
 
-function versioniDi(d) { return ["originale", ...d.lettere]; }
+function versioniDi(d) { return ["originale", ...visibili(d)]; }
 
 async function inMemoria(d) {
     const fatte = {};
@@ -569,6 +655,19 @@ $("gm-prima").addEventListener("click", () => vai(-1));
 $("gm-dopo").addEventListener("click", () => vai(1));
 document.addEventListener("keydown", (e) => {
     if (e.target.closest && e.target.closest("input, textarea, select")) return;
+    const tasto = (e.key || "").toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (tasto === "z" || tasto === "y")) {
+        if (!domandaQui()) return;
+        e.preventDefault();
+        if (tasto === "y" || e.shiftKey) rifaiLoScarto(); else annullaLoScarto();
+        return;
+    }
+    if (e.key === "Delete" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        if (!domandaQui()) return;
+        e.preventDefault();
+        scarta(guarda !== null ? guarda.quale : sopra);
+        return;
+    }
     if (guarda !== null) {
         if (e.key === "ArrowLeft") { e.preventDefault(); giraLettera(-1); }
         if (e.key === "ArrowRight") { e.preventDefault(); giraLettera(1); }
