@@ -11,7 +11,7 @@ import zipfile
 from pathlib import Path
 from typing import Callable
 
-from officina import registro
+from officina import cartelle, registro
 from officina.errori import ErroreOfficina
 
 COSA = "stampa_veloce"
@@ -63,7 +63,7 @@ def nome_pulito(nome: str) -> str:
 def _scrivi_json(percorso: Path, dati) -> None:
     provvisorio = percorso.with_name(percorso.name + ".nuovo")
     provvisorio.write_text(json.dumps(dati, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(provvisorio, percorso)
+    cartelle.sostituisci(provvisorio, percorso)
 
 
 def vista_di(sorgente: Path, verso: Path) -> None:
@@ -74,7 +74,7 @@ def vista_di(sorgente: Path, verso: Path) -> None:
     verso.parent.mkdir(parents=True, exist_ok=True)
     provvisorio = verso.with_name(verso.name + ".nuovo")
     immagine.save(provvisorio, "JPEG", quality=QUALITA_VISTA)
-    os.replace(provvisorio, verso)
+    cartelle.sostituisci(provvisorio, verso)
 
 
 def in_srgb(immagine, icc: bytes | None):
@@ -120,10 +120,12 @@ class Stampa:
         return self._turno
 
     def _stato(self) -> dict:
+        posto = self.cartella / STATO
         try:
-            dati = json.loads((self.cartella / STATO).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            dati = {}
+            dati = json.loads(cartelle.leggi_testo(posto)) if posto.exists() else {}
+        except (OSError, ValueError) as guasto:
+            raise ErroreOfficina("Non riesco a leggere l'elenco delle foto: non lo tocco. "
+                                 "Riprova tra poco.", codice="stampa_illeggibile") from guasto
         foto = dati.get("foto") if isinstance(dati, dict) else None
         foto = foto if isinstance(foto, list) else []
         for uno in foto:

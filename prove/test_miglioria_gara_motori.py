@@ -1033,3 +1033,91 @@ def test_dare_un_nome_al_volto_non_toglie_i_voti_della_foto_intera(gara):
     gara.persone.extend(nomi)
     g._gira()
     assert g.voto()["voti"][gm.chiave_di(uno["id"], gm.INTERA)] == prima
+
+
+def test_un_voto_illeggibile_non_si_sovrascrive(gara):
+    g = gara.gara
+    uno = g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+    g._gira()
+    posto = g.cartella / gm.VOTO
+    posto.write_text("{rotto", encoding="utf-8")
+    with pytest.raises(ErroreOfficina):
+        g.domande()
+    with pytest.raises(ErroreOfficina):
+        g.segna(uno["id"], gm.INTERA, "A", "migliore")
+    assert posto.read_text(encoding="utf-8") == "{rotto"
+
+
+def test_se_il_voto_non_si_salva_i_ritocchi_vecchi_restano(gara, monkeypatch):
+    g = gara.gara
+    uno = g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+    g._gira()
+    g.domande()
+    cartella = g.cartella_di(uno)
+    (cartella / gm.SEGNO_DEI_VOLTI).unlink()
+
+    def bloccato(self, dati):
+        raise PermissionError(13, "tenuto aperto")
+
+    monkeypatch.setattr(gm.GaraMotori, "_salva_il_voto", bloccato)
+    with pytest.raises(PermissionError):
+        g._via_i_ritocchi(uno)
+    for base in gs.BASI:
+        for volti in gs.VOLTI:
+            assert gs.file_fatto(cartella, base, volti).is_file()
+    assert (cartella / gs.DIFFERENZE).is_file()
+
+
+def test_senza_le_misure_il_voto_passa_alla_versione_senza_ritocco(gara):
+    g = gara.gara
+    uno = g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+    g._gira()
+    g.domande()
+    sette = gs.BASI[0]
+    volto = gm.chiave_di(uno["id"], gm.VOLTO)
+    unita = gm.UNITI.join(sorted(gs.nome_di(sette, v) for v in gs.VOLTI))
+    di = {nome: lettera for lettera, nome in g.voto()["lettere"][volto].items()}
+    g.segna(uno["id"], gm.VOLTO, di[unita], "migliore")
+    cartella = g.cartella_di(uno)
+    (cartella / gs.DIFFERENZE).unlink()
+    (cartella / gm.SEGNO_DEI_VOLTI).unlink()
+    g._ripassa_le_persone()
+    assert g.voto()["ricordi"][volto] == {gs.nome_di(sette, gs.NIENTE): "migliore"}
+
+
+def test_un_voto_da_ripassare_segue_le_versioni_che_arrivano(gara, monkeypatch):
+    g = gara.gara
+    monkeypatch.setattr(motori, "apri", lambda elenco, nome, **_k: Segna(nome))
+    uno = g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+    g._gira()
+    cartella = g.cartella_di(uno)
+    volto = gm.chiave_di(uno["id"], gm.VOLTO)
+    da_parte = cartella.parent / "da_parte"
+    da_parte.mkdir()
+    tolte = []
+    for base in gs.BASI:
+        for volti in (gs.FACEME, gs.CODEFORMER):
+            posto = gs.file_volto(cartella, base, volti)
+            verso = da_parte / f"{len(tolte)}.png"
+            posto.rename(verso)
+            tolte.append((verso, posto))
+    sette = gs.BASI[0]
+    g.domande()
+    di = {nome: lettera for lettera, nome in g.voto()["lettere"][volto].items()}
+    assert len(di) == len(gs.BASI)
+    g.segna(uno["id"], gm.VOLTO, di[gs.nome_di(sette, gs.NIENTE)], "buona")
+    g.segna(uno["id"], gm.VOLTO, gm.ORIGINALE, "decente")
+    for verso, posto in tolte:
+        verso.rename(posto)
+    g.domande()
+    voto = g.voto()
+    nuove = {nome: lettera for lettera, nome in voto["lettere"][volto].items()}
+    assert len(nuove) == len(gs.BASI) * len(gs.VOLTI)
+    assert gm.risposta_di(voto["voti"][volto]) == {
+        "livelli": {nuove[gs.nome_di(sette, gs.NIENTE)]: "buona", gm.ORIGINALE: "decente"},
+        "fatta": False}
+    g.finisci(uno["id"], gm.VOLTO)
+    for verso, posto in tolte[:2]:
+        posto.rename(verso)
+    g.domande()
+    assert g.voto()["lettere"][volto] == voto["lettere"][volto]

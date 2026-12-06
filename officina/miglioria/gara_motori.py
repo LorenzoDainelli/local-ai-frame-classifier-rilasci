@@ -73,7 +73,7 @@ def risposta_di(valore) -> dict:
             "fatta": bool(valore.get("fatta"))}
 
 
-def _ricordo_dei_volti(lettere: dict, valore, ricordo: dict, differenze: dict,
+def _ricordo_dei_volti(lettere: dict, valore, ricordo: dict, differenze: dict | None,
                       rifatti: tuple[str, ...]) -> dict:
     sparsi = {str(nome): livello for nome, livello in (ricordo or {}).items()
               if livello in LIVELLI}
@@ -86,7 +86,8 @@ def _ricordo_dei_volti(lettere: dict, valore, ricordo: dict, differenze: dict,
     for nome, livello in sparsi.items():
         base, _, volti = nome.partition("+")
         if volti in rifatti:
-            if not (differenze.get(f"{base}_{volti}_cambiati_pct") == 0
+            if differenze is not None and not (
+                    differenze.get(f"{base}_{volti}_cambiati_pct") == 0
                     and differenze.get(f"{base}_{volti}_media_pct") == 0):
                 continue
             nome = gs.nome_di(base, gs.NIENTE)
@@ -95,6 +96,10 @@ def _ricordo_dei_volti(lettere: dict, valore, ricordo: dict, differenze: dict,
         if LIVELLI[livello] > LIVELLI.get(tenuti.get(nome), 0):
             tenuti[nome] = livello
     return tenuti
+
+
+def _sciolti(nomi) -> set[str]:
+    return {nome for uniti in nomi for nome in str(uniti).split(UNITI)}
 
 
 def _dal_ricordo(ricordo: dict, lettere: dict) -> dict:
@@ -209,9 +214,16 @@ class GaraMotori(stampa.Stampa):
         return gara_stima.stima(pezzi, self.lavoro.numeri.get("dentro"), time.time())
 
     def _stato(self) -> dict:
-        dati = gs.leggi_json(self.cartella / STATO, {})
+        dati = self._leggi(STATO)
         foto = [uno for uno in dati.get("foto") or [] if isinstance(uno, dict)]
         return {"foto": foto, "prossimo": int(dati.get("prossimo") or 1)}
+
+    def _leggi(self, nome: str) -> dict:
+        try:
+            return gs.leggi_json_severo(self.cartella / nome, {})
+        except (OSError, ValueError, TypeError) as guasto:
+            raise ErroreOfficina("Non riesco a leggere i dati della gara: non li tocco. "
+                                 "Riprova tra poco.", codice="gara_motori_illeggibile") from guasto
 
     def cartella_di(self, uno: dict) -> Path:
         return self.cartella / FATTE / str(int(uno["id"]))
@@ -401,7 +413,7 @@ class GaraMotori(stampa.Stampa):
         return stato
 
     def voto(self) -> dict:
-        dati = gs.leggi_json(self.cartella / VOTO, {})
+        dati = self._leggi(VOTO)
         return {"lettere": dict(dati.get("lettere") or {}), "voti": dict(dati.get("voti") or {}),
                 "ricordi": dict(dati.get("ricordi") or {})}
 
@@ -425,11 +437,24 @@ class GaraMotori(stampa.Stampa):
             cambiato = False
             for uno, domanda, nomi in self._pronte():
                 chiave = chiave_di(uno["id"], domanda)
-                if self.lavoro.sta_lavorando or chiave in voto["voti"]:
+                if self.lavoro.sta_lavorando:
                     continue
-                if sorted(voto["lettere"].get(chiave, {}).values()) != sorted(nomi):
+                vecchie = voto["lettere"].get(chiave, {})
+                if sorted(vecchie.values()) == sorted(nomi):
+                    pass
+                elif chiave not in voto["voti"]:
                     voto["lettere"][chiave] = lettere_di(chiave, nomi)
                     cambiato = True
+                elif (not risposta_di(voto["voti"][chiave])["fatta"]
+                      and _sciolti(vecchie.values()) <= _sciolti(nomi)):
+                    ricordo = _ricordo_dei_volti(vecchie, voto["voti"].pop(chiave),
+                                                 voto["ricordi"].pop(chiave, None), {}, ())
+                    if ricordo:
+                        voto["ricordi"][chiave] = ricordo
+                    voto["lettere"][chiave] = lettere_di(chiave, nomi)
+                    cambiato = True
+                if chiave in voto["voti"]:
+                    continue
                 ricordo = voto["ricordi"].pop(chiave, None)
                 if isinstance(ricordo, dict):
                     voto["voti"][chiave] = _dal_ricordo(ricordo, voto["lettere"][chiave])
@@ -636,17 +661,24 @@ class GaraMotori(stampa.Stampa):
         return stato
 
     def _via_i_ritocchi(self, uno: dict) -> None:
+        self._via_i_volti(uno, (gs.FACEME, gs.CODEFORMER))
+
+    def _via_i_volti(self, uno: dict, rifatti: tuple[str, ...]) -> None:
         cartella = self.cartella_di(uno)
-        differenze = gs.leggi_json(cartella / gs.DIFFERENZE, {})
+        misurate = cartella / gs.DIFFERENZE
+        try:
+            differenze = gs.leggi_json_severo(misurate, {}) if misurate.exists() else None
+        except (ValueError, TypeError):
+            differenze = None
+        self._ricorda_i_volti(uno, differenze, rifatti)
         for base in gs.BASI:
-            for volti in (gs.FACEME, gs.CODEFORMER):
+            for volti in rifatti:
                 gs.file_fatto(cartella, base, volti).unlink(missing_ok=True)
                 gs.file_volto(cartella, base, volti).unlink(missing_ok=True)
-        (cartella / gs.DIFFERENZE).unlink(missing_ok=True)
+        misurate.unlink(missing_ok=True)
         (cartella / gs.UGUALI).unlink(missing_ok=True)
-        self._ricorda_i_volti(uno, differenze, (gs.FACEME, gs.CODEFORMER))
 
-    def _ricorda_i_volti(self, uno: dict, differenze: dict, rifatti: tuple[str, ...]) -> None:
+    def _ricorda_i_volti(self, uno: dict, differenze: dict | None, rifatti: tuple[str, ...]) -> None:
         with self._serratura:
             voto = self.voto()
             chiave = chiave_di(uno["id"], VOLTO)
@@ -658,13 +690,7 @@ class GaraMotori(stampa.Stampa):
             self._salva_il_voto(voto)
 
     def _via_faceme(self, uno: dict) -> None:
-        differenze = gs.leggi_json(self.cartella_di(uno) / gs.DIFFERENZE, {})
-        for base in gs.BASI:
-            gs.file_fatto(self.cartella_di(uno), base, gs.FACEME).unlink(missing_ok=True)
-            gs.file_volto(self.cartella_di(uno), base, gs.FACEME).unlink(missing_ok=True)
-        (self.cartella_di(uno) / gs.DIFFERENZE).unlink(missing_ok=True)
-        (self.cartella_di(uno) / gs.UGUALI).unlink(missing_ok=True)
-        self._ricorda_i_volti(uno, differenze, (gs.FACEME,))
+        self._via_i_volti(uno, (gs.FACEME,))
 
     def _corri_dentro(self, sosta) -> None:
         stato = self._ripassa_le_persone()

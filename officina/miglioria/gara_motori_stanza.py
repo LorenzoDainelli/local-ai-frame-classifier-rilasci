@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 import sys
 import threading
 import time
 from pathlib import Path
+
+from officina import cartelle
 
 SETTE = "7b"
 TRE = "3b"
@@ -63,19 +64,29 @@ def _salva(immagine, verso: Path) -> None:
     verso.parent.mkdir(parents=True, exist_ok=True)
     provvisorio = verso.with_name(verso.name + ".parziale")
     immagine.save(provvisorio, "PNG", compress_level=1)
-    os.replace(provvisorio, verso)
+    cartelle.sostituisci(provvisorio, verso)
 
 
 def _scrivi_json(dati, verso: Path) -> None:
     verso.parent.mkdir(parents=True, exist_ok=True)
     provvisorio = verso.with_name(verso.name + ".parziale")
     provvisorio.write_text(json.dumps(dati), encoding="utf-8")
-    os.replace(provvisorio, verso)
+    cartelle.sostituisci(provvisorio, verso)
+
+
+def leggi_json_severo(posto: Path, vuoto):
+    posto = Path(posto)
+    if not posto.exists():
+        return vuoto
+    dati = json.loads(cartelle.leggi_testo(posto))
+    if not isinstance(dati, type(vuoto)):
+        raise TypeError(posto.name)
+    return dati
 
 
 def leggi_json(posto: Path, vuoto):
     try:
-        dati = json.loads(Path(posto).read_text(encoding="utf-8"))
+        dati = json.loads(cartelle.leggi_testo(Path(posto)))
     except (OSError, ValueError):
         return vuoto
     return dati if isinstance(dati, type(vuoto)) else vuoto

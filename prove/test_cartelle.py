@@ -68,3 +68,57 @@ def test_senza_una_vecchia_la_nuova_entra_e_basta(tmp_path):
     nuova.mkdir()
     cartelle.metti_al_posto(nuova, tmp_path / "torch")
     assert (tmp_path / "torch").is_dir() and not nuova.exists()
+
+
+def test_sostituire_un_file_tenuto_aperto_riprova_finche_si_libera(tmp_path, monkeypatch):
+    import os
+
+    nuovo = tmp_path / "voto.json.nuovo"
+    nuovo.write_text("2", encoding="utf-8")
+    arrivo = tmp_path / "voto.json"
+    arrivo.write_text("1", encoding="utf-8")
+    vero = os.replace
+    volte = []
+
+    def tenuto(da, verso):
+        volte.append(1)
+        if len(volte) < 3:
+            raise PermissionError(13, "tenuto aperto")
+        vero(da, verso)
+
+    monkeypatch.setattr(os, "replace", tenuto)
+    cartelle.sostituisci(nuovo, arrivo)
+    assert arrivo.read_text(encoding="utf-8") == "2" and len(volte) == 3
+
+
+def test_sostituire_si_arrende_dopo_i_tentativi_e_non_tocca_il_vecchio(tmp_path, monkeypatch):
+    import os
+
+    nuovo = tmp_path / "voto.json.nuovo"
+    nuovo.write_text("2", encoding="utf-8")
+    arrivo = tmp_path / "voto.json"
+    arrivo.write_text("1", encoding="utf-8")
+
+    def sempre(da, verso):
+        raise PermissionError(13, "tenuto aperto")
+
+    monkeypatch.setattr(os, "replace", sempre)
+    with pytest.raises(PermissionError):
+        cartelle.sostituisci(nuovo, arrivo)
+    assert arrivo.read_text(encoding="utf-8") == "1"
+
+
+def test_leggere_un_file_tenuto_aperto_riprova(tmp_path, monkeypatch):
+    posto = tmp_path / "voto.json"
+    posto.write_text("ciao", encoding="utf-8")
+    vero = Path.read_text
+    volte = []
+
+    def tenuto(self, *a, **k):
+        volte.append(1)
+        if len(volte) < 2:
+            raise PermissionError(13, "tenuto aperto")
+        return vero(self, *a, **k)
+
+    monkeypatch.setattr(Path, "read_text", tenuto)
+    assert cartelle.leggi_testo(posto) == "ciao" and len(volte) == 2
