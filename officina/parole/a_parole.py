@@ -170,22 +170,15 @@ def _punteggi(immagini, si: list, no: list) -> dict | None:
     return {"simile": simile, "frase": vicina, "contro": opposta, "frase_contro": lontana}
 
 
-def _ramo(connessione: sqlite3.Connection, nodo_id: int) -> list[int]:
-    return [riga["id"] for riga in tutti(
-        connessione,
-        "WITH RECURSIVE ramo(id) AS (SELECT ? UNION SELECT n.id FROM nodi n JOIN ramo r "
-        "ON n.genitore_id = r.id) SELECT id FROM ramo", nodo_id)]
-
-
 def _risposte_passate(connessione: sqlite3.Connection, nodo_id: int) -> dict[int, bool]:
-    ramo = _ramo(connessione, nodo_id)
-    segnaposti = ",".join("?" * len(ramo))
     fuori: dict[int, bool] = {}
     for riga in tutti(
             connessione,
-            f"SELECT scatto_id, max(stato = 'si') AS si FROM etichette WHERE nodo_id IN ({segnaposti}) "
-            "AND origine = 'utente' GROUP BY scatto_id "
-            "ORDER BY max(creata_il) DESC LIMIT ?", *ramo, ESEMPI_DALLE_ETICHETTE):
+            "WITH RECURSIVE ramo(id) AS (SELECT ? UNION SELECT n.id FROM nodi n JOIN ramo r "
+            "ON n.genitore_id = r.id) "
+            "SELECT scatto_id, max(stato = 'si') AS si FROM etichette "
+            "WHERE nodo_id IN (SELECT id FROM ramo) AND origine = 'utente' GROUP BY scatto_id "
+            "ORDER BY max(creata_il) DESC LIMIT ?", nodo_id, ESEMPI_DALLE_ETICHETTE):
         fuori[riga["scatto_id"]] = bool(riga["si"])
     for riga in tutti(connessione, "SELECT scatto_id, giusta FROM risposte_a_parole "
                       "WHERE nodo_id = ?", nodo_id):
@@ -195,10 +188,11 @@ def _risposte_passate(connessione: sqlite3.Connection, nodo_id: int) -> dict[int
 
 def _segno(connessione: sqlite3.Connection, nodo_id: int, nome: str, versione: str,
            si: list, no: list) -> tuple:
-    ramo = _ramo(connessione, nodo_id)
-    segnaposti = ",".join("?" * len(ramo))
-    etichette = tuple(uno(connessione, f"SELECT count(*) AS q, max(rowid) AS m, max(creata_il) AS c "
-                          f"FROM etichette WHERE nodo_id IN ({segnaposti})", *ramo))
+    etichette = tuple(uno(connessione,
+                          "WITH RECURSIVE ramo(id) AS (SELECT ? UNION SELECT n.id FROM nodi n "
+                          "JOIN ramo r ON n.genitore_id = r.id) "
+                          "SELECT count(*) AS q, max(rowid) AS m, max(creata_il) AS c FROM etichette "
+                          "WHERE nodo_id IN (SELECT id FROM ramo)", nodo_id))
     risposte = tuple(uno(connessione, "SELECT count(*) AS q, max(id) AS m, max(data_il) AS c "
                          "FROM risposte_a_parole WHERE nodo_id = ?", nodo_id))
     dove = connessione.execute("PRAGMA database_list").fetchone()[2]

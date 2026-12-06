@@ -324,6 +324,11 @@ def test_nessun_filo_puo_morire_in_silenzio():
             "funzioni che prendono dentro qualunque errore e tornano vuote, e scrive "
             "i numeri di metà lavoro ignorando gli errori del disco: se mai si "
             "fermasse, mancherebbero solo dei numeri, la foto va avanti",
+        "officina/parole/a_parole.py":
+            "il filo che trasforma in numeri le frasi nuove di un nodo scrive nel "
+            "registro gli errori che conosce, gli altri li scrive `racconta_filo` "
+            "dell'avvio; comunque vada libera il nodo, e le frasi mancanti si "
+            "rifanno alla prima proposta che le chiede",
         "officina/programma/partenza.py":
             "il filo che misura i primi minuti dopo l'avvio legge i contatori con "
             "funzioni che prendono dentro gli errori e tornano vuote, e se non può "
