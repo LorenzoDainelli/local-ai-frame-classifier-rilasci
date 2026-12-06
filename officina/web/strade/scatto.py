@@ -23,6 +23,7 @@ from officina.ritocco import elenco as elenco_ritocchi, tagli, taglio
 from officina.sicuro import cache_cifrata, dall_archivio
 from officina.sicuro.dall_archivio import DallArchivio
 from officina.web import miglioramento as miglioramento_web
+from officina.web import fotogrammi_in_ram
 from officina.web import vista
 from officina import istruzioni
 
@@ -609,6 +610,9 @@ def _fotogramma_in_cache(percorso: Path, impronta: str, numero: int,
     from officina.immagini import fotogrammi as estrattore
 
     misura = consegna.lato_per_guardare(lato)
+    tenuto = fotogrammi_in_ram.magazzino.prendi(impronta, misura, numero, istante)
+    if tenuto is not None:
+        return tenuto
     if numero == 0 and not istante and misura == consegna.LATO_PER_GUARDARE:
         tenuta = miniature.copertina_grande(accesso.aperto(), impronta, percorso)
         if tenuta is not None:
@@ -618,6 +622,12 @@ def _fotogramma_in_cache(percorso: Path, impronta: str, numero: int,
     pronto = consegna.gia_pronte.prendi(chiave) if si_tiene else None
     if pronto is not None:
         return pronto
+    if si_tiene:
+        tenuto = miniature.fotogramma_tenuto(accesso.aperto(), impronta, percorso, numero,
+                                             istante or 0, misura)
+        if tenuto is not None:
+            consegna.gia_pronte.metti(chiave, *tenuto)
+            return tenuto
     from officina.immagini import colori_video
 
     immagine = estrattore.uno(percorso, numero, istante, misura, colori_video.FINESTRA)

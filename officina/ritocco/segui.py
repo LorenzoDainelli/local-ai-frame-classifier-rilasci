@@ -57,6 +57,45 @@ def da_rifare(scelte: dict[int, int], fatti: dict[int, tuple[int, int]],
     return fuori
 
 
+@dataclass(frozen=True)
+class Passaggio:
+
+    da: int
+    inizio: int
+    fine: int
+    tratti: dict
+
+
+def _si_toccano(una, altra) -> bool:
+    import numpy
+
+    return bool(numpy.logical_and(numpy.asarray(una, dtype=bool),
+                                  numpy.asarray(altra, dtype=bool)).any())
+
+
+def passaggi(scelte_per: dict, quanti: int) -> list[Passaggio]:
+    per_da: dict[int, list] = {}
+    for chi, scelte in scelte_per.items():
+        for tratto in regioni(scelte, quanti):
+            per_da.setdefault(tratto.da, []).append((chi, tratto))
+    fuori = []
+    for da in sorted(per_da):
+        gruppi: list[list] = []
+        for chi, tratto in per_da[da]:
+            maschera = scelte_per[chi][da]
+            posto = next((gruppo for gruppo in gruppi
+                          if not any(_si_toccano(maschera, scelte_per[altro][da])
+                                     for altro, _ in gruppo)), None)
+            if posto is None:
+                gruppi.append([(chi, tratto)])
+            else:
+                posto.append((chi, tratto))
+        for gruppo in gruppi:
+            fuori.append(Passaggio(da, min(tratto.inizio for _, tratto in gruppo),
+                                   max(tratto.fine for _, tratto in gruppo), dict(gruppo)))
+    return fuori
+
+
 def _mai() -> bool:
     return False
 
@@ -159,12 +198,85 @@ class Seguitore:
                     giro.close()
         return fatti
 
+    def segui_insieme(self, filmato, scelte_per: dict, piani: list[Passaggio],
+                      al_fotogramma: Callable[[object, int, int, bytes, float], None],
+                      fermati: Callable[[], bool] = _mai,
+                      al_conto: Callable[[int, int], None] | None = None) -> int:
+        attesi = sum(piano.fine - piano.inizio + 1 for piano in piani)
+        conto = [0]
 
-def _leggi(piena, punteggi, filmato) -> tuple[bytes, float]:
+        def contato() -> None:
+            conto[0] += 1
+            if al_conto is not None:
+                al_conto(conto[0], attesi)
+
+        fatti = 0
+        for piano in piani:
+            if fermati():
+                break
+            fatti += self._un_passaggio(filmato, scelte_per, piano, al_fotogramma, fermati,
+                                        contato)
+        return fatti
+
+    def _un_passaggio(self, filmato, scelte_per: dict, piano: Passaggio, al_fotogramma,
+                      fermati, contato) -> int:
+        import numpy
+        import torch
+
+        from officina.ritocco import sam31
+
+        modello = self._modello
+        chi = list(piano.tratti)
+        oggetti = {OGGETTO + posto: quale for posto, quale in enumerate(chi)}
+        fatti = 0
+        dispositivo = torch.device(self._dispositivo)
+        with torch.inference_mode(), torch.autocast(dispositivo.type, dtype=torch.bfloat16):
+            stato = modello.init_state(
+                video_height=filmato.altezza, video_width=filmato.larghezza,
+                num_frames=filmato.quanti)
+            stato["device"] = dispositivo
+            stato["storage_device"] = dispositivo
+            stato["images"] = sam31.Quadri(filmato)
+            scelte = torch.from_numpy(numpy.stack(
+                [numpy.asarray(scelte_per[quale][piano.da], dtype=bool) for quale in chi]))
+            modello.add_new_masks(inference_state=stato, frame_idx=piano.da,
+                                  obj_ids=list(oggetti), masks=scelte)
+            for indietro, quanti in ((False, piano.fine - piano.da),
+                                     (True, piano.da - piano.inizio)):
+                if indietro and quanti <= 0:
+                    break
+                modello.propagate_in_video_preflight(stato, run_mem_encoder=True)
+                giro = modello.propagate_in_video(
+                    stato, start_frame_idx=piano.da, max_frame_num_to_track=quanti,
+                    reverse=indietro, tqdm_disable=True)
+                try:
+                    for indice, visti, _, piena, punteggi in giro:
+                        if indietro and indice == piano.da:
+                            continue
+                        if fermati():
+                            return fatti
+                        for posto, oggetto in enumerate(visti):
+                            quale = oggetti.get(int(oggetto))
+                            if quale is None:
+                                continue
+                            tratto = piano.tratti[quale]
+                            if not tratto.inizio <= int(indice) <= tratto.fine:
+                                continue
+                            maschera_qui, sicurezza = _leggi(piena, punteggi, filmato, posto)
+                            al_fotogramma(quale, int(indice), piano.da, maschera_qui, sicurezza)
+                            fatti += 1
+                        contato()
+                        _sfoltisci(stato, int(indice), piano.da)
+                finally:
+                    giro.close()
+        return fatti
+
+
+def _leggi(piena, punteggi, filmato, posto: int = 0) -> tuple[bytes, float]:
     import torch
 
-    punteggio = float(torch.sigmoid(punteggi.float().reshape(-1)[0]))
-    maschera = (piena[0, 0].float() > SOGLIA).cpu().numpy()
+    punteggio = float(torch.sigmoid(punteggi.float().reshape(-1)[posto]))
+    maschera = (piena[posto, 0].float() > SOGLIA).cpu().numpy()
     if punteggio < 0.5 or not maschera.any():
         return b"", punteggio
     return maschere.comprimi(maschera, (0, 0), filmato.larghezza, filmato.altezza), punteggio

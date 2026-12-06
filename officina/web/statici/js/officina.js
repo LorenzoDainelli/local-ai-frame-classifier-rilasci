@@ -15,7 +15,7 @@ function caricaNodi(elenco, mappa = indice) {
     indice = mappa;
     indice.clear();
     (elenco || []).forEach((riga) => indice.set(riga.id, {
-        id: riga.id, nome: riga.nome, genitore: riga.genitore ?? null, da_solo: !!riga.da_solo, figli: [], prof: 0,
+        id: riga.id, nome: riga.nome, genitore: riga.genitore ?? null, da_solo: !!riga.da_solo, idea: !!riga.idea, figli: [], prof: 0,
     }));
     indice.forEach((nodo) => {
         const padre = nodo.genitore !== null ? indice.get(nodo.genitore) : null;
@@ -552,6 +552,37 @@ function tastoSagoma(id) {
     return `<button type="button" class="et-pillola et-sg-tasto${fatta ? " con" : ""}" data-disegna="${id}" aria-label="${fatta ? "Correggi la sagoma" : "Disegna la sagoma"}" title="${titolo}">${fatta ? "◉" : "◌"}</button>`;
 }
 
+function nodiPerLaSagoma() {
+    const confermate = (st.pezzo && st.pezzo.confermate) || [];
+    return mie(0).map((chi) => {
+        const voce = confermate.find((x) => x.nodo_id === chi);
+        return { nodo: chi, nome: nodo(chi) ? nomeCorto(chi).join(" › ") : (voce ? voce.nome : ""), idea: !!(nodo(chi) || {}).idea };
+    });
+}
+
+function proposteAParole() {
+    const giaMie = new Set(mie(0));
+    return ((st.pezzo && st.pezzo.proposte) || []).filter((voce) => voce.a_parole && !giaMie.has(voce.nodo_id))
+        .map((voce) => ({ nodo_id: voce.nodo_id, nome: voce.nome, perche: voce.perche }));
+}
+
+function apriSagomeEParole(id = null) {
+    if (!siDisegna()) return;
+    const scelti = mie(0);
+    if (!scelti.length) { avviso("Prima scegli i nodi in Tipologia"); return; }
+    disegnaSagoma(scelti.includes(id) ? id : scelti[0]);
+}
+
+function segnaIlPallino() {
+    const pallino = $("pallino-sagome");
+    if (!pallino) return;
+    const scelti = st.pezzo ? mie(0) : [];
+    pallino.hidden = !siDisegna() || !scelti.length;
+    const fatte = scelti.filter((id) => sagomaDi(id)).length;
+    pallino.classList.toggle("con", fatte > 0);
+    pallino.title = `Sagome e parole (I): ${scelti.length} ${scelti.length === 1 ? "nodo" : "nodi"}, ${fatte} con la sagoma`;
+}
+
 function disegnaSagoma(id) {
     if (!siDisegna()) return;
     const n = nodo(id);
@@ -562,6 +593,11 @@ function disegnaSagoma(id) {
         video: nelVideo(), istante: fermo ? fermo.istante : 0,
         nome: n ? nomeCorto(id).join(" › ") : (voce ? voce.nome : ""),
         sagoma: sagomaDi(id),
+        nodi: nodiPerLaSagoma(),
+        pannello: true,
+        sagomaDi,
+        proposti: proposteAParole(),
+        quandoEtichetta: (figlio) => metti(figlio, 0),
         quandoCambia: (sagome) => {
             if (!st.pezzo) return;
             st.pezzo.sagome = sagome;
@@ -604,6 +640,7 @@ function elencoPillole(tutte = false) {
 
 function disegnaPillole() {
     const dove = $("pillole");
+    segnaIlPallino();
     if (!st.pezzo) { dove.innerHTML = ""; return; }
     if (!mie(0).length && !proposte(0).length && !(st.pezzo.parti || []).length) {
         dove.innerHTML = `<span class="vuote">${scampa(st.pezzo.senza_proposte || "Nessuna etichetta. Clicca un nodo nell'albero.")}</span>`;
@@ -1192,6 +1229,7 @@ function mostra(pezzo, verso = 0) {
     $("dal-taglio").hidden = !pezzo.taglio_da_rivedere;
 }
 
+$("pallino-sagome")?.addEventListener("click", () => apriSagomeEParole());
 $("b-taglio-ok")?.addEventListener("click", async () => {
     const scatto = st.pezzo && st.pezzo.scatto;
     if (!scatto) return;
@@ -1710,6 +1748,7 @@ document.addEventListener("keydown", (evento) => {
     else if (tasto === "c") giraCuore();
     else if (tasto === "m") giraStella();
     else if (tasto === "f") { if (liveInCorso) spegniLive(); else accendiLive(); }
+    else if (tasto === "i") apriSagomeEParole();
     else if (/^[1-9]$/.test(evento.key)) {
         if (st.parte === 1) {
             const { conferm, dalVolto } = personeDelloScatto();

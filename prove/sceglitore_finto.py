@@ -123,6 +123,48 @@ class Finto:
         return {"fatti": fatti, "dove": self._dove(), "quanti": pronto.quanti,
                 "larghezza": pronto.larghezza, "altezza": pronto.altezza}
 
+    def segui_insieme(self, chiave: str, percorso: Path, scelte_per: dict, sulla_scheda: bool,
+                      al_fotogramma, al_passo=None, fermati=None, al_conto=None) -> dict:
+        from officina.ritocco import segui
+
+        self.accendi(sulla_scheda)
+        pronto = self.prepara(chiave, percorso, al_passo, fermati)
+        piene = {chi: scelta.piene_per_misura(scelte, pronto.larghezza, pronto.altezza)
+                 for chi, scelte in scelte_per.items()}
+        piani = segui.passaggi(piene, pronto.quanti)
+        with open(self.cartella / SEGUITI, "a", encoding="utf-8") as scritto:
+            scritto.write(json.dumps({
+                "insieme": True, "dove": self._dove(), "pid": os.getpid(),
+                "passaggi": [[p.da, p.inizio, p.fine, sorted(p.tratti)] for p in piani]}) + "\n")
+        attesi = sum(p.fine - p.inizio + 1 for p in piani)
+        fatti = conto = 0
+        for piano in piani:
+            ordine = [piano.da, *range(piano.da + 1, piano.fine + 1),
+                      *range(piano.da - 1, piano.inizio - 1, -1)]
+            for indice in ordine:
+                if fermati is not None and fermati():
+                    return {"fatti": fatti, "dove": self._dove(), "quanti": pronto.quanti,
+                            "passaggi": len(piani)}
+                self._aspetta_un_po()
+                for chi, tratto in piano.tratti.items():
+                    if not tratto.inizio <= indice <= tratto.fine:
+                        continue
+                    pezzo = maschere.per_misura(maschere.apri(scelte_per[chi][piano.da]),
+                                                pronto.larghezza, pronto.altezza)
+                    spostato = maschere.Pezzo(pezzo.larghezza, pezzo.altezza,
+                                              pezzo.x + (indice - piano.da) * PASSO, pezzo.y,
+                                              pezzo.maschera)
+                    piena = maschere.intera(spostato)
+                    dati = (maschere.comprimi(piena, (0, 0), pronto.larghezza, pronto.altezza)
+                            if piena.any() else b"")
+                    al_fotogramma(chi, indice, piano.da, dati, 0.9 if dati else 0.1)
+                    fatti += 1
+                conto += 1
+                if al_conto is not None:
+                    al_conto(conto, attesi)
+        return {"fatti": fatti, "dove": self._dove(), "quanti": pronto.quanti,
+                "passaggi": len(piani)}
+
     def _aspetta_un_po(self) -> None:
         pass
 
@@ -192,6 +234,10 @@ class Rotta(Finto):
 
     def segui(self, chiave, percorso, scelte, tratti, sulla_scheda, al_fotogramma,
               al_passo=None, fermati=None):
+        raise ValueError("dentro c'era /una/cartella/segreta.mp4")
+
+    def segui_insieme(self, chiave, percorso, scelte_per, sulla_scheda, al_fotogramma,
+                      al_passo=None, fermati=None, al_conto=None):
         raise ValueError("dentro c'era /una/cartella/segreta.mp4")
 
 

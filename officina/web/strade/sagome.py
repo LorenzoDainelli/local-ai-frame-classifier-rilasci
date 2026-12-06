@@ -9,13 +9,14 @@ from fastapi.responses import Response
 from officina.archivio import accesso
 from officina.errori import ErroreOfficina
 from officina.immagini import consegna
-from officina.modello import file_media
+from officina.modello import file_media, frasi
 from officina.modello import sagome as magazzino
+from officina.parole import a_parole
 from officina.ritocco import maschere, scelta, strumento
+from officina.web import fotogrammi_in_ram, seguire, seguire_sagome
 from officina.web import ritocco as ritocco_web
-from officina.web import seguire, seguire_sagome
 from officina.web.strade import ritocco as ritocco_strade
-from officina.web.strade import ritocco_video
+from officina.web.strade import ritocco_video, scatto
 
 strada = APIRouter()
 
@@ -26,6 +27,12 @@ NIENTE = ("Qui SAM non ha trovato niente: clicca più al centro della cosa, oppu
 LATO_MASSIMO = 8192
 NON_PRONTO = "Il video non è ancora pronto: aspetta che finisca di prepararlo."
 FUORI = "Questo fotogramma non c'è nel video: torna indietro e riprova."
+CAMBIATA = ("Questa sagoma è appena cambiata perché l'IA la sta seguendo di nuovo: "
+            "guardala e vota ancora.")
+VISTA = ("fotogramma", "x", "y", "w", "h", "area")
+NODI_INSIEME = 64
+NESSUNA_DA_SEGUIRE = ("Nessuno dei nodi scelti ha ancora una sagoma su un fotogramma: "
+                      "disegnala per almeno un nodo, poi premi Segui.")
 
 
 def _intero(valore, *, minimo: int = 0, massimo: int = 10 ** 9) -> int:
@@ -106,6 +113,9 @@ def _salva(dati: dict) -> dict:
     sicurezza = dati.get("sicurezza")
     if sicurezza is not None and not isinstance(sicurezza, (int, float)):
         raise ValueError
+    da_seguire = dati.get("segui", True)
+    if da_seguire is not True and da_seguire is not False:
+        raise ValueError
     maschera = leggi_la_maschera(dati)
     istante_ms = None
     video = None
@@ -129,7 +139,7 @@ def _salva(dati: dict) -> dict:
                                     fotogramma=fotogramma, istante_ms=istante_ms,
                                     sicurezza=None if sicurezza is None else float(sicurezza))
         fuori = {"id": sagoma_id, "sagome": elenco(connessione, scatto_id)}
-    if video is not None:
+    if video is not None and da_seguire:
         cartella, percorso, chiave, preparato = video
         fuori["seguita"] = seguire_sagome.seguitore.parti(file_id, nodo_id, cartella, percorso,
                                                           chiave, preparato)
@@ -148,7 +158,18 @@ def _video_pronto(file_id: int) -> tuple:
 def _prepara(file_id: int) -> dict:
     cartella = ritocco_strade._cartella_di_sam3()
     _, percorso, chiave = ritocco_video._il_video(file_id)
-    return _da_mostrare(seguire.inseguitore.prepara(file_id, cartella, chiave, percorso))
+    preparato = _da_mostrare(seguire.inseguitore.prepara(file_id, cartella, chiave, percorso))
+    _tieni_in_ram(file_id)
+    return preparato
+
+
+def _tieni_in_ram(file_id: int) -> None:
+    trovato = scatto._cosa_mostrare(file_id, True)
+    if trovato is None:
+        return
+    _, percorso, impronta = trovato
+    misura = consegna.lato_per_guardare(fotogrammi_in_ram.LATO_DELLA_PAGINA)
+    fotogrammi_in_ram.magazzino.riempi(percorso, impronta, misura)
 
 
 def _da_mostrare(preparato: dict) -> dict:
@@ -175,11 +196,12 @@ def _scegli_nel_video(file_id: int, fotogramma: int, punti: list) -> dict:
 def striscia(connessione, file_id: int, nodo_id: int) -> list[dict]:
     return [{"id": riga["id"], "fotogramma": riga["fotogramma"], "come": riga["come"],
              "sicurezza": riga["sicurezza"], "buona": bool(riga["buona"]),
-             "da_controllare": bool(riga["da_controllare"]), "x": riga["x"], "y": riga["y"],
+             "da_controllare": bool(riga["da_controllare"]),
+             "controllata": bool(riga["controllata"]), "x": riga["x"], "y": riga["y"],
              "w": riga["w"], "h": riga["h"], "area": riga["area"]}
             for riga in connessione.execute(
-                "SELECT id, fotogramma, come, sicurezza, buona, da_controllare, x, y, w, h, "
-                "area FROM sagome WHERE file_id = ? AND nodo_id = ? AND fotogramma >= 0 "
+                "SELECT id, fotogramma, come, sicurezza, buona, da_controllare, controllata, "
+                "x, y, w, h, area FROM sagome WHERE file_id = ? AND nodo_id = ? AND fotogramma >= 0 "
                 "ORDER BY fotogramma", (file_id, nodo_id))]
 
 
@@ -193,6 +215,37 @@ def _segui_di_nuovo(file_id: int, nodo_id: int) -> dict:
     cartella, percorso, chiave, preparato = _video_pronto(file_id)
     seguire_sagome.seguitore.parti(file_id, nodo_id, cartella, percorso, chiave, preparato)
     return _nel_video(file_id, nodo_id)
+
+
+def leggi_i_nodi(valori) -> tuple:
+    if not isinstance(valori, list) or not 1 <= len(valori) <= NODI_INSIEME:
+        raise ValueError
+    return seguire_sagome.insieme(_intero(valore, minimo=1) for valore in valori)
+
+
+def _insieme(file_id: int, nodi: tuple) -> dict:
+    with accesso.aperto().lettura() as connessione:
+        per_nodo = {str(nodo): {"seguita": seguire_sagome.seguitore.stato(file_id, nodo),
+                                "fotogrammi": striscia(connessione, file_id, nodo)}
+                    for nodo in nodi}
+    return {"insieme": seguire_sagome.seguitore.stato_insieme(file_id, nodi), "nodi": per_nodo}
+
+
+def _segui_insieme(file_id: int, nodi: tuple) -> dict:
+    cartella, percorso, chiave, preparato = _video_pronto(file_id)
+    with accesso.aperto().lettura() as connessione:
+        con_scelte = [nodo for nodo in nodi
+                      if seguire_sagome.scelte_dell_utente(connessione, file_id, nodo)]
+    if not con_scelte:
+        raise ErroreOfficina(NESSUNA_DA_SEGUIRE, codice="sagome_niente_da_seguire")
+    seguire_sagome.seguitore.parti_insieme(file_id, nodi, cartella, percorso, chiave,
+                                           preparato)
+    return _insieme(file_id, nodi)
+
+
+def _ferma_insieme(file_id: int, nodi: tuple) -> dict:
+    seguire_sagome.seguitore.ferma(file_id, nodi)
+    return _insieme(file_id, nodi)
 
 
 def _di_scatto(scatto_id: int) -> dict:
@@ -218,11 +271,24 @@ def _togli(sagoma_id: int) -> dict:
         return {"tolta": True, "sagome": elenco(connessione, riga["scatto_id"])}
 
 
-def _buona(sagoma_id: int, buona: bool) -> dict:
+def _vista(dati: dict) -> dict | None:
+    vista = dati.get("vista")
+    if vista is None:
+        return None
+    if not isinstance(vista, dict) or any(
+            isinstance(vista.get(chiave), bool) or not isinstance(vista.get(chiave), (int, float))
+            for chiave in VISTA):
+        raise ErroreOfficina(NON_SI_CAPISCE, codice="sagoma_non_si_capisce")
+    return {chiave: vista[chiave] for chiave in VISTA}
+
+
+def _buona(sagoma_id: int, buona: bool, vista: dict | None = None) -> dict:
     with accesso.aperto().scrittura() as connessione:
         riga = magazzino.per_id(connessione, sagoma_id)
         if riga is None:
             raise ErroreOfficina(NON_C_E, codice="sagoma_non_c_e")
+        if vista is not None and any(riga[chiave] != vista[chiave] for chiave in VISTA):
+            raise ErroreOfficina(CAMBIATA, codice="sagoma_cambiata")
         magazzino.segna_buona(connessione, sagoma_id, buona)
         return {"sagome": elenco(connessione, riga["scatto_id"])}
 
@@ -292,6 +358,38 @@ async def api_ferma(file_id: int, nodo_id: int):
     return await consegna.subito(_nel_video, file_id, nodo_id)
 
 
+def _nodi_della_richiesta(nodi: str) -> tuple:
+    try:
+        return leggi_i_nodi([int(pezzo) for pezzo in nodi.split(",") if pezzo.strip()])
+    except (ValueError, TypeError):
+        raise ErroreOfficina(NON_SI_CAPISCE, codice="sagoma_non_si_capisce") from None
+
+
+async def _nodi_del_corpo(richiesta: Request) -> tuple:
+    dati = await _corpo(richiesta)
+    try:
+        return leggi_i_nodi(dati.get("nodi"))
+    except (ValueError, TypeError):
+        raise ErroreOfficina(NON_SI_CAPISCE, codice="sagoma_non_si_capisce") from None
+
+
+@strada.get("/api/sagome/insieme/{file_id}")
+async def api_insieme(file_id: int, nodi: str = ""):
+    return await consegna.subito(_insieme, file_id, _nodi_della_richiesta(nodi))
+
+
+@strada.post("/api/sagome/insieme/{file_id}/segui")
+async def api_segui_insieme(file_id: int, richiesta: Request):
+    nodi = await _nodi_del_corpo(richiesta)
+    return await consegna.subito(_segui_insieme, file_id, nodi)
+
+
+@strada.post("/api/sagome/insieme/{file_id}/ferma")
+async def api_ferma_insieme(file_id: int, richiesta: Request):
+    nodi = await _nodi_del_corpo(richiesta)
+    return await consegna.subito(_ferma_insieme, file_id, nodi)
+
+
 @strada.get("/api/sagome/scatto/{scatto_id}")
 async def api_di_scatto(scatto_id: int):
     return await consegna.subito(_di_scatto, scatto_id)
@@ -315,5 +413,66 @@ async def api_buona(sagoma_id: int, richiesta: Request):
     dati = await _corpo(richiesta)
     if not isinstance(dati.get("buona"), bool):
         raise ErroreOfficina(NON_SI_CAPISCE, codice="sagoma_non_si_capisce")
-    return await consegna.subito(_buona, sagoma_id, dati["buona"])
+    return await consegna.subito(_buona, sagoma_id, dati["buona"], _vista(dati))
 
+
+
+def _il_principale(connessione, scatto_id: int) -> tuple[int | None, bool]:
+    riga = connessione.execute(
+        "SELECT id, genere FROM file_media WHERE scatto_id = ? AND ruolo = 'principale' "
+        "ORDER BY id LIMIT 1", (scatto_id,)).fetchone()
+    if riga is None:
+        return None, False
+    return riga["id"], riga["genere"] == "video"
+
+
+def _a_parole(scatto_id: int, nodo_id: int) -> dict:
+    archivio = accesso.aperto()
+    with archivio.lettura() as connessione:
+        da_fare = a_parole.mancanti(connessione, archivio.dove.modelli, nodo_id)
+    if da_fare["frasi"]:
+        calcolati = a_parole.calcola(archivio.dove.modelli, da_fare)
+        with archivio.scrittura() as connessione:
+            a_parole.salva_i_vettori(connessione, da_fare, calcolati)
+    with archivio.lettura() as connessione:
+        file_id, video = _il_principale(connessione, scatto_id)
+        return a_parole.proposta(connessione, archivio.dove.modelli, scatto_id, nodo_id,
+                                 file_id, video=video)
+
+
+def _rispondi_a_parole(scatto_id: int, nodo_id: int, dati: dict) -> dict:
+    giusta = dati.get("giusta")
+    if giusta is not True and giusta is not False:
+        raise ValueError
+    volte_ia = dati.get("volte_ia")
+    volte_giuste = dati.get("volte_giuste")
+    for numero in (volte_ia, volte_giuste):
+        if numero is not None:
+            _intero(numero)
+    segni = dati.get("segni")
+    if segni is not None:
+        if not isinstance(segni, list) or len(segni) > frasi.VOLTE_MASSIME:
+            raise ValueError
+        segni = [_intero(t) for t in segni]
+    perche_no = dati.get("perche_no")
+    if perche_no is not None and not isinstance(perche_no, str):
+        raise ValueError
+    with accesso.aperto().scrittura() as connessione:
+        file_id, _ = _il_principale(connessione, scatto_id)
+        return a_parole.rispondi(connessione, scatto_id, nodo_id, giusta, file_id=file_id,
+                                 volte_ia=volte_ia, volte_giuste=volte_giuste, segni=segni,
+                                 perche_no=perche_no)
+
+
+@strada.get("/api/parole/{scatto_id}/{nodo_id}")
+async def api_a_parole(scatto_id: int, nodo_id: int):
+    return await consegna.subito(_a_parole, scatto_id, nodo_id)
+
+
+@strada.post("/api/parole/{scatto_id}/{nodo_id}/risposta")
+async def api_rispondi_a_parole(scatto_id: int, nodo_id: int, richiesta: Request):
+    dati = await _corpo(richiesta)
+    try:
+        return await consegna.subito(_rispondi_a_parole, scatto_id, nodo_id, dati)
+    except (ValueError, TypeError):
+        raise ErroreOfficina(NON_SI_CAPISCE, codice="parole_non_si_capisce") from None

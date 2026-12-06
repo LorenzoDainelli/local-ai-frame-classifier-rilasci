@@ -49,7 +49,7 @@ def resoconto(versione: str, quante: int = 30) -> str:
         fuori.append("Le ultime lente (da quanti secondi fa · richiesta · ms · esito):")
         fuori += [f"{adesso - quando:.0f} s fa · {chiave} · {secondi * 1000:.0f} · {stato}"
                   for quando, chiave, secondi, stato in reversed(lente)]
-    from officina.programma import cronometro
+    from officina.programma import cronometro, partenza
 
-    fuori += ["", cronometro.resoconto()]
+    fuori += ["", cronometro.resoconto(), "", partenza.resoconto()]
     return "\n".join(fuori)

@@ -1,0 +1,161 @@
+from __future__ import annotations
+
+import pytest
+
+from officina.archivio.database import tutti, uno
+from officina.modello import etichette, nodi, sagome
+from officina.web import seguire_sagome
+from prove import sceglitore_finto
+from prove import test_ritocco_video as nel_video
+from prove.test_ritocco_lavoro import _file_di
+from prove.test_sagome_nel_browser import SCHERMI, _apri, _punto
+
+sync_api = pytest.importorskip("playwright.sync_api")
+
+apri = nel_video.apri
+cartella = nel_video.cartella
+importato = nel_video.importato
+sam3 = nel_video.sam3
+turno_pulito = nel_video.turno_pulito
+
+
+@pytest.fixture(autouse=True)
+def seguitore_nuovo(monkeypatch):
+    nuovo = seguire_sagome.SeguitoreDelleSagome()
+    monkeypatch.setattr(seguire_sagome, "seguitore", nuovo)
+    yield nuovo
+    nuovo.lascia_tutto()
+    nuovo.lavoro.aspetta_che_finisca(5.0)
+
+
+@pytest.fixture
+def pronto(importato):
+    file_id = _file_di(importato, "giro.mp4")
+    with importato.scrittura() as connessione:
+        scatto_id = uno(connessione, "SELECT scatto_id FROM file_media WHERE id = ?",
+                        file_id)["scatto_id"]
+        coppia = []
+        for nome in ("cosa_finta", "altra_finta"):
+            nodo_id = nodi.crea(connessione, nome)
+            etichette.metti(connessione, scatto_id, nodo_id)
+            coppia.append(nodo_id)
+    return {"archivio": importato, "file_id": file_id, "scatto_id": scatto_id, "nodi": coppia}
+
+
+def _tinta(pagina, selettore: str) -> str:
+    return pagina.locator(selettore).evaluate(
+        "el => getComputedStyle(el).getPropertyValue('--sg-tinta').trim()")
+
+
+def _tono(pagina, nome: str) -> str:
+    return pagina.evaluate(
+        "n => getComputedStyle(document.documentElement).getPropertyValue(n).trim()", nome)
+
+
+def _nome_della_tinta(pagina, nodo: int) -> str:
+    scritta = pagina.locator(f'.sg-riga-nodo:has([data-sg-nodo="{nodo}"])').evaluate(
+        "el => el.style.getPropertyValue('--sg-tinta')")
+    return scritta.strip()[4:-1]
+
+
+def _vista_ha_il_colore(pagina, nome: str) -> bool:
+    return pagina.evaluate(
+        """nome => {
+            const v = document.querySelector('#sg-vista');
+            const voluto = getComputedStyle(document.documentElement).getPropertyValue(nome).trim();
+            const [r, g, b] = [1, 3, 5].map((i) => parseInt(voluto.slice(i, i + 2), 16));
+            const d = v.getContext('2d').getImageData(0, 0, v.width, v.height).data;
+            for (let i = 0; i < d.length; i += 4) {
+                if (d[i + 3] < 20) continue;
+                if (Math.abs(d[i] - r) < 24 && Math.abs(d[i + 1] - g) < 24
+                    && Math.abs(d[i + 2] - b) < 24) return true;
+            }
+            return false;
+        }""", nome)
+
+
+@pytest.mark.parametrize("larga,alta", SCHERMI)
+def test_piu_nodi_si_disegnano_e_si_seguono_tutti_insieme(apri, pronto, sam3, larga, alta):
+    cliente = apri("Lentissimo")
+    primo, secondo = pronto["nodi"]
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, larga, alta)
+        pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
+        pagina.locator(f'[data-disegna="{primo}"]').click()
+        pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
+        pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
+        quanti = pagina.locator(".sg-fg").count()
+        assert pagina.locator("#sg-piu").count() == 0
+        assert pagina.locator(".sg-riga-nodo").count() == 2
+        assert pagina.locator("#sg-segui").text_content() == "Segui tutti (0 sagome)"
+        assert pagina.locator("#sg-segui").is_disabled()
+        assert pagina.locator(".sg-scheda").bounding_box()["height"] <= alta
+        tinta_primo = _nome_della_tinta(pagina, primo)
+        tinta_secondo = _nome_della_tinta(pagina, secondo)
+
+        pagina.mouse.click(*_punto(pagina, 0.2, 0.45))
+        pagina.wait_for_function(
+            "() => document.querySelector('#sg-stato').textContent.startsWith('Fatto')")
+        assert _vista_ha_il_colore(pagina, tinta_primo)
+
+        assert pagina.locator("#sg-segui").text_content() == "Segui tutti (1 sagoma)"
+        pagina.locator(f'[data-sg="attiva-nodo"][data-sg-nodo="{secondo}"]').click()
+        pagina.wait_for_selector(f'.sg-riga-nodo.attivo [data-sg-nodo="{secondo}"]')
+        assert pagina.locator("#sg-nome").text_content() == "altra_finta"
+        assert "Ora disegni la sagoma di altra_finta" in pagina.locator("#sg-stato").text_content()
+        tinte = {_tinta(pagina, f'.sg-riga-nodo:has([data-sg-nodo="{n}"])') for n in (primo, secondo)}
+        assert tinte == {_tono(pagina, "--sagoma"), _tono(pagina, "--sagoma-2")}
+        assert _tinta(pagina, "#sg-video") == _tono(pagina, tinta_secondo)
+        assert pagina.locator("#sg-video").get_attribute("data-insieme") is not None
+        assert _vista_ha_il_colore(pagina, tinta_primo)
+
+        pagina.mouse.click(*_punto(pagina, 0.75, 0.45))
+        pagina.wait_for_function(
+            "() => document.querySelector('#sg-stato').textContent.startsWith('Fatto')")
+        assert _vista_ha_il_colore(pagina, tinta_secondo)
+        assert pagina.locator("#sg-segui").text_content() == "Segui tutti (2 sagome)"
+        assert pagina.locator(f'[data-sg-stato="{secondo}"]').text_content() == "disegnata"
+        assert pagina.locator(f'[data-sg-stato="{primo}"]').text_content() == "disegnata"
+        with pronto["archivio"].lettura() as connessione:
+            assert uno(connessione, "SELECT count(*) AS q FROM sagome")["q"] == 0
+
+        pagina.locator("#sg-segui").click()
+        pagina.wait_for_function(
+            "() => /L'IA li sta seguendo tutti… \\d+ di \\d+ · 2 nodi/"
+            ".test(document.querySelector('#sg-seguita').textContent)", timeout=30000)
+        pagina.wait_for_function(
+            "() => document.querySelector('#sg-seguita').textContent"
+            ".startsWith(\"Fatto: l'IA ha seguito 2 nodi\")", timeout=60000)
+        pagina.wait_for_function(
+            f"() => document.querySelectorAll('.sg-fg.sicura').length === {quanti - 1}")
+        assert pagina.locator(".sg-fg.utente").count() == 1
+        pagina.wait_for_function(
+            "() => [...document.querySelectorAll('[data-sg-stato]')]"
+            ".every((v) => v.textContent === 'seguita')")
+
+        pagina.locator(f'[data-sg="attiva-nodo"][data-sg-nodo="{primo}"]').click()
+        pagina.wait_for_selector(f'.sg-riga-nodo.attivo [data-sg-nodo="{primo}"]')
+        assert pagina.locator("#sg-nome").text_content() == "cosa_finta"
+        assert pagina.locator("#sg-qui").text_content().startswith("cosa_finta · ")
+        pagina.wait_for_function(
+            f"() => document.querySelectorAll('.sg-fg.sicura').length === {quanti - 1}")
+        pagina.locator(".sg-fg.sicura").last.click()
+        pagina.wait_for_selector("#sg-non-buona:not([hidden])")
+        pagina.locator("#sg-non-buona").click()
+        pagina.wait_for_selector(".sg-fg.nonbuona.qui")
+        assert _vista_ha_il_colore(pagina, tinta_secondo)
+        pagina.keyboard.press("Escape")
+        pagina.wait_for_selector(".sg-velo", state="detached")
+        pagina.wait_for_selector(f'[data-disegna="{secondo}"].con')
+        assert not errori, errori
+        browser.close()
+    with pronto["archivio"].lettura() as connessione:
+        righe = [dict(r) for r in tutti(
+            connessione, "SELECT nodo_id, come, buona FROM sagome ORDER BY nodo_id, fotogramma")]
+    for nodo in (primo, secondo):
+        sue = [r for r in righe if r["nodo_id"] == nodo]
+        assert len(sue) == quanti
+        assert len([r for r in sue if r["come"] != sagome.SEGUITA]) == 1
+    assert [r["nodo_id"] for r in righe if not r["buona"]] == [primo]
+    giri = sceglitore_finto.seguiti(sam3)
+    assert len(giri) == 1 and giri[0]["insieme"] and len(giri[0]["passaggi"]) == 1

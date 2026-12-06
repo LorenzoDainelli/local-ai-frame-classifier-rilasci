@@ -38,8 +38,9 @@ def _buone_da_fare_sql(con_quale: str) -> str:
         "AND e.stato = 'si' "
         "JOIN nodi n ON n.id = s.nodo_id AND n.stato = 'attivo' "
         "WHERE s.buona = 1 AND ("
-        f"s.come IN ({fatte_dall_utente}) OR (s.come = 'seguita' AND s.da_controllare = 0 "
-        f"AND coalesce(s.sicurezza, 0) >= {SICURA} AND s.fotogramma % {OGNI_FOTOGRAMMI} = 0)) "
+        f"s.come IN ({fatte_dall_utente}) OR (s.come = 'seguita' "
+        f"AND s.fotogramma % {OGNI_FOTOGRAMMI} = 0 AND (s.controllata = 1 OR "
+        f"(s.da_controllare = 0 AND coalesce(s.sicurezza, 0) >= {SICURA})))) "
         f"{con_quale}")
 
 

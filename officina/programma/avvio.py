@@ -631,6 +631,9 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         from officina.impostazioni import REALE
 
         partenza = time.monotonic()
+        from officina.programma import partenza as misura_dell_avvio
+
+        misura_dell_avvio.una_volta(self.versione)
         librerie.metti_nel_percorso()
         caricamento = threading.Thread(target=_carica_il_server, name="caricamento",
                                        daemon=True)

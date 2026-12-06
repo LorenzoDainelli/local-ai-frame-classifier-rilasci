@@ -57,6 +57,11 @@
     --su-foto:    #FFFFFF;
     --velo-foto:  rgba(20, 20, 19, .62);
     --sagoma:     #FF40A0;
+    --sagoma-2:   #40FFA0;
+    --sagoma-3:   #FFA040;
+    --sagoma-4:   #40A0FF;
+    --sagoma-5:   #A0FF40;
+    --sagoma-6:   #A040FF;
     --as-carta:   var(--superficie);
     --as-fondo:   var(--fondo);
     --as-ink:     var(--ink);

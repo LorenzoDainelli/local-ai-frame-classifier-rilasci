@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from officina.archivio.database import adesso, inserisci, tutti, uno
 from officina.errori import OperazioneNonPermessa
 from officina.modello import cambiamenti
+from officina.modello import frasi
 from officina.modello import nomi
 
 SEPARATORE = " › "
@@ -259,6 +260,7 @@ def copia_ramo(connessione: sqlite3.Connection, da_id: int, dentro_id: int) -> i
         connessione.execute(
             "UPDATE nodi SET soglia = ?, scegline_uno = ? WHERE id = ?",
             (riga["soglia"], riga["scegline_uno"], nuovo))
+        frasi.copia(connessione, riga["id"], nuovo)
         for figlio in tutti(connessione,
                             "SELECT * FROM nodi WHERE genitore_id = ? AND stato = 'attivo' "
                             "ORDER BY id", riga["id"]):
@@ -413,6 +415,7 @@ def _unisci(connessione: sqlite3.Connection, da_id: int, a_id: int) -> dict:
                            scatto_id=riga["scatto_id"], nodo_id=da_id,
                            origine="utente")
     connessione.execute("DELETE FROM etichette WHERE nodo_id = ?", (da_id,))
+    frasi.unisci(connessione, da_id, a_id)
     cambia_stato(connessione, da_id, "congelato")
 
     figli_spostati = 0

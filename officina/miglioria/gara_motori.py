@@ -92,7 +92,65 @@ class GaraMotori(stampa.Stampa):
     def _lancia_la_stanza(self, lavoro: dict, al_passo: Callable[[int, int], None]) -> dict:
         from officina.miglioria.lavoro import lancia_la_stanza
 
-        return lancia_la_stanza(lavoro, al_passo, self._ricorda, MODULO)
+        return lancia_la_stanza(lavoro, al_passo, self._ricorda, MODULO,
+                                al_dentro=self._al_dentro)
+
+    def _al_dentro(self, dentro: dict) -> None:
+        from officina.miglioria import gara_stima
+
+        chiave = str(dentro.get("chiave") or "")
+        self.lavoro.numeri["dentro"] = {
+            "chi": gara_stima.NOMI.get(chiave, chiave), "chiave": chiave,
+            "foto_id": dentro.get("foto_id"), "foto": int(dentro.get("foto") or 0),
+            "di": int(dentro.get("di") or 0), "da": time.time(), "quota": 0.0,
+            **({"pezzi_da": int(dentro["pezzi_da"])} if "pezzi_da" in dentro else {})}
+
+    def _pezzi_per_la_stima(self) -> list:
+        from officina.miglioria import gara_stima
+        from officina.miglioria import misura as misure
+
+        pezzi = []
+        for uno in self._stato()["foto"]:
+            if not uno.get("arrivo"):
+                continue
+            cartella = self.cartella_di(uno)
+            tempi = gs.leggi_json(cartella / gs.TEMPI, {})
+            guasti = gs.leggi_json(cartella / gs.GUASTI, {})
+            arrivo = (int(uno["arrivo"][0]), int(uno["arrivo"][1]))
+            grande = arrivo[0] * arrivo[1]
+            prima = misure.di_lucidflux(int(uno["larghezza"]), int(uno["altezza"]),
+                                        uno.get("tetto"))
+            mezzo = gs.file_base(cartella, gs.MEZZO_LUCIDFLUX).is_file()
+            finita = gs.file_base(cartella, gs.LUCIDFLUX).is_file()
+            lavori = [(gs.MEZZO_LUCIDFLUX, prima[0] * prima[1], mezzo or finita,
+                       gs.LUCIDFLUX)]
+            if sorted(prima) != sorted(arrivo):
+                lavori.append((gs.LUCIDFLUX, grande, finita, gs.SETTE))
+            for nome in (gs.SETTE, gs.TRE, gs.KANDINSKY):
+                lavori.append((nome, grande, gs.file_base(cartella, nome).is_file(), nome))
+            for chiave, quanto, fatto, motore in lavori:
+                if motore in guasti and not fatto:
+                    continue
+                pezzi.append(gara_stima.Pezzo(int(uno["id"]), chiave, quanto, fatto,
+                                              tempi.get(chiave)))
+            basi = [base for base in gs.BASI if base not in guasti]
+            for volti, chiave in zip(gs.VOLTI, gara_stima.VOLTI, strict=True):
+                if volti in guasti:
+                    continue
+                fatti = sum(gs.file_fatto(cartella, base, volti).is_file() for base in basi)
+                pezzi.append(gara_stima.Pezzo(int(uno["id"]), chiave, fatti, True,
+                                              tempi.get(chiave)))
+                pezzi.append(gara_stima.Pezzo(int(uno["id"]), chiave, len(basi) - fatti, False))
+        return pezzi
+
+    def _stima(self) -> dict | None:
+        from officina.miglioria import gara_stima
+
+        try:
+            pezzi = self._pezzi_per_la_stima()
+        except (OSError, ValueError, KeyError, TypeError, IndexError):
+            return None
+        return gara_stima.stima(pezzi, self.lavoro.numeri.get("dentro"), time.time())
 
     def _stato(self) -> dict:
         dati = gs.leggi_json(self.cartella / STATO, {})
@@ -260,6 +318,14 @@ class GaraMotori(stampa.Stampa):
         stato["foto"] = [self._per_la_pagina(uno) for uno in self._stato()["foto"]]
         stato["pronta"] = bool(self._pronta())
         stato["voto"] = self.a_che_punto()
+        if stato.get("sta_lavorando") and not stato.get("in_pausa") and isinstance(
+                stato.get("dentro"), dict):
+            stima = self._stima()
+            if stima is not None:
+                stato["manca"] = stima["manca"]
+                stato["manca_almeno"] = stima["ignoti"]
+                if "tutto" in stima:
+                    stato["tutto"] = stima["tutto"]
         return stato
 
     def voto(self) -> dict:
@@ -432,6 +498,7 @@ class GaraMotori(stampa.Stampa):
             (cartella / gs.GUASTI).unlink(missing_ok=True)
             (cartella / gs.PASSI).unlink(missing_ok=True)
             (cartella / gs.SCHEDA).unlink(missing_ok=True)
+            (cartella / gs.IN_CORSO).unlink(missing_ok=True)
             foto.append({"id": uno["id"], "cartella": str(cartella),
                          "originale": str(self.cartella / ORIGINALI / uno["file"]),
                          "larghezza": uno["arrivo"][0], "altezza": uno["arrivo"][1],
@@ -458,6 +525,7 @@ class GaraMotori(stampa.Stampa):
         self.lavoro.fasi(**{f"giro{numero}": 1 for numero in range(len(GIRI))})
         for numero, (giro, detto) in enumerate(zip(GIRI, detti, strict=True)):
             self.lavoro.fase(f"giro{numero}")
+            self.lavoro.numeri.pop("dentro", None)
             self.lavoro.di(detto)
             inizio = time.monotonic()
             esito = self._lancia({**base, **giro}, self._al_passo)
@@ -480,8 +548,12 @@ class GaraMotori(stampa.Stampa):
         self.lavoro.di(f"finito in {ore:.1f} ore: ora puoi votare")
 
     def _al_passo(self, fatti: int, totale: int) -> None:
-        if not self._fermati.is_set():
-            self.lavoro.a_che_punto_a_pezzi(fatti, totale)
+        if self._fermati.is_set():
+            return
+        self.lavoro.a_che_punto_a_pezzi(fatti, totale)
+        dentro = self.lavoro.numeri.get("dentro")
+        if isinstance(dentro, dict) and "pezzi_da" in dentro:
+            dentro["quota"] = max(0.0, min(1.0, (fatti - dentro["pezzi_da"]) / gs.PEZZI_PER_FOTO))
 
     def _motori_in_casa(self) -> dict:
         from officina.miglioria import (
@@ -573,6 +645,10 @@ class GaraMotori(stampa.Stampa):
         for chi, volte in sorted(gs.leggi_json(self.cartella_di(uno) / gs.SCHEDA, {}).items()):
             for numeri in volte if isinstance(volte, list) else []:
                 righe.append(f"  scheda {rs.parola(chi)}: {rs.numeri(numeri)}")
+        in_corso = gs.leggi_json(self.cartella_di(uno) / gs.IN_CORSO, {})
+        if in_corso:
+            chi = in_corso.pop("chi", None)
+            righe.append(f"  mentre lavorava {rs.parola(chi)}: {rs.numeri(in_corso)}")
         return righe
 
     def parti(self) -> bool:

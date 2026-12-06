@@ -39,6 +39,7 @@
     </section>
     <p class="gm-messaggio" id="gm-messaggio" role="alert" hidden></p>
     <p class="gm-nota" id="gm-adesso"></p>
+    <p class="gm-nota" id="gm-dentro" hidden></p>
     <div class="gm-barra"><div id="gm-barra-dentro"></div></div>
     <details class="gm-claude">
         <summary>Cosa copia «Copia i dettagli tecnici»</summary>
@@ -154,6 +155,23 @@ function nomeBello(nome, conVolti = true) {
     return `${primo} · ${VOLTI[volti] || volti}`;
 }
 
+function durata(secondi) {
+    const minuti = Math.max(1, Math.round(secondi / 60));
+    if (minuti < 60) return `${minuti} min`;
+    const ore = Math.floor(minuti / 60);
+    const resto = minuti % 60;
+    return resto ? `${ore} h ${resto} min` : `${ore} h`;
+}
+
+function testoDentro(dentro) {
+    if (!dentro || !dentro.chi) return "";
+    const pezzi = [`Ora: ${dentro.chi}`];
+    if (dentro.di) pezzi.push(`foto ${dentro.foto} di ${dentro.di}`);
+    if (dentro.quota > 0) pezzi.push(`${Math.round(dentro.quota * 100)}% di questa foto`);
+    if (dentro.da) pezzi.push(`da ${durata(Date.now() / 1000 - dentro.da)}`);
+    return pezzi.join(" · ");
+}
+
 function dico(testo) {
     $("gm-messaggio").textContent = testo;
     $("gm-messaggio").hidden = !testo;
@@ -227,9 +245,14 @@ function disegna() {
         const gb = (n) => (n / 2 ** 30).toFixed(1).replace(".", ",");
         $("gm-adesso").textContent += ` (${stato.percento || 0}% · ${gb(stato.scaricati || 0)} di ${gb(stato.da_scaricare)} GB)`;
     } else if (stato.sta_lavorando && stato.tutto) {
-        const manca = stato.manca ? ` · manca circa ${Math.max(1, Math.round(stato.manca / 60))} min` : "";
-        $("gm-adesso").textContent += ` (${stato.tutto}%${manca})`;
+        const almeno = (stato.manca_almeno || []).length;
+        const manca = stato.manca ? ` · manca ${almeno ? "almeno" : "circa"} ${durata(stato.manca)}` : "";
+        const senza = almeno ? `, senza ${stato.manca_almeno.join(", ")} che ${almeno > 1 ? "non hanno" : "non ha"} ancora tempi misurati` : "";
+        $("gm-adesso").textContent += ` (${stato.tutto}%${manca}${senza})`;
     }
+    const dentro = stato.sta_lavorando && !stato.guasto ? testoDentro(stato.dentro) : "";
+    $("gm-dentro").hidden = !dentro;
+    $("gm-dentro").textContent = dentro;
     if (stato.guasto) $("gm-adesso").textContent = `Fermato: ${stato.guasto} · Premi «Copia i dettagli tecnici» e mandameli.`;
     $("gm-avvia").disabled = !!stato.sta_lavorando;
     $("gm-ferma").disabled = !stato.sta_lavorando;

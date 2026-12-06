@@ -24,6 +24,8 @@ GUASTI = "guasti.json"
 PASSI = "passi.json"
 SCHEDA = "scheda.json"
 TEMPI = "tempi.json"
+IN_CORSO = "in-corso.json"
+OGNI_QUANTO_SCRIVO = 60.0
 TENTATIVI_SE_MANCA_MEMORIA = 2
 MEGA = 2 ** 20
 RIQUADRO = "volto.json"
@@ -190,8 +192,12 @@ def mb_chiesti(errore: BaseException | None) -> int | None:
 
 class Sentinella:
 
-    def __init__(self, ogni: float = OGNI_QUANTO_GUARDO) -> None:
+    def __init__(self, ogni: float = OGNI_QUANTO_GUARDO, verso: Path | None = None,
+                 chi: str = "", ogni_scrittura: float = OGNI_QUANTO_SCRIVO) -> None:
         self.ogni = ogni
+        self.verso, self.chi, self.ogni_scrittura = verso, chi, ogni_scrittura
+        self.partita = time.monotonic()
+        self._scritta = self.partita
         self.ram_minima: int | None = None
         self.scambio_massimo: int | None = None
         self.scheda: list[dict] = []
@@ -221,8 +227,22 @@ class Sentinella:
     def _gira(self) -> None:
         while True:
             self._guarda()
+            if self.verso is not None and time.monotonic() - self._scritta >= self.ogni_scrittura:
+                self.scrivi()
             if self._basta.wait(self.ogni):
                 return
+
+    def scrivi(self) -> None:
+        self._scritta = time.monotonic()
+        dati = {"chi": self.chi, "secondi": round(self._scritta - self.partita)}
+        dati.update({f"{chiave}_ora": valore
+                     for chiave, valore in (numeri_della_scheda() or {}).items()})
+        dati.update(numeri_della_ram())
+        dati.update(self.numeri())
+        try:
+            _scrivi_json(dati, self.verso)
+        except OSError:
+            pass
 
     def __enter__(self):
         self._filo = threading.Thread(target=self._gira, name="gara-sentinella", daemon=True)
@@ -234,6 +254,8 @@ class Sentinella:
         if self._filo is not None:
             self._filo.join(timeout=5)
         self._guarda()
+        if self.verso is not None:
+            Path(self.verso).unlink(missing_ok=True)
 
     def numeri(self) -> dict:
         dati = {}
@@ -412,7 +434,8 @@ def _fine_di_lucidflux(uno: dict) -> None:
             _salva(aperta.convert("RGB"), file_base(cartella, LUCIDFLUX))
 
 
-def gli_ingranditori(lavoro: dict, al_passo, freno=None, motore_di=None) -> None:
+def gli_ingranditori(lavoro: dict, al_passo, freno=None, motore_di=None,
+                     al_dentro=None) -> None:
     from officina.miglioria import metadati, motori
 
     foto = lavoro["foto"]
@@ -431,10 +454,13 @@ def gli_ingranditori(lavoro: dict, al_passo, freno=None, motore_di=None) -> None
                 _fine_di_lucidflux(uno)
         motore = None
         try:
-            for uno in foto:
+            for numero, uno in enumerate(foto, start=1):
                 for sorgente, verso, misura in _da_fare(nome, uno):
                     if nome in leggi_json(Path(uno["cartella"]) / GUASTI, {}):
                         continue
+                    if al_dentro is not None:
+                        al_dentro({"chiave": verso.stem, "foto_id": uno["id"], "foto": numero,
+                                   "di": len(foto), "pezzi_da": fatti})
                     for tentativo in range(1, TENTATIVI_SE_MANCA_MEMORIA + 1):
                         sentinella = None
                         try:
@@ -449,7 +475,8 @@ def gli_ingranditori(lavoro: dict, al_passo, freno=None, motore_di=None) -> None
                             immagine = metadati.apri(sorgente).immagine
                             _azzera_il_picco()
                             partito = time.monotonic()
-                            sentinella = Sentinella()
+                            sentinella = Sentinella(verso=Path(uno["cartella"]) / IN_CORSO,
+                                                    chi=nome)
                             with sentinella:
                                 grande = motore.foto(immagine, *misura)
                             segna_il_tempo(Path(uno["cartella"]), verso.stem,
@@ -577,7 +604,8 @@ def _ritagli(uno: dict, facce: list) -> None:
                 _salva(aperta.convert("RGB").crop(riquadro), verso)
 
 
-def i_volti(lavoro: dict, al_passo, rilevatore_di=None, volti_di=None) -> None:
+def i_volti(lavoro: dict, al_passo, rilevatore_di=None, volti_di=None,
+            al_dentro=None) -> None:
     from officina.errori import ErroreOfficina
     from officina.miglioria import motori
 
@@ -608,7 +636,10 @@ def i_volti(lavoro: dict, al_passo, rilevatore_di=None, volti_di=None) -> None:
             if volti != NIENTE:
                 nome = motori.FACEME if volti == FACEME else motori.CODEFORMER
                 motore = (volti_di or (lambda n: motori.apri(motori.VOLTI, n, **opzioni)))(nome)
-            for uno in foto:
+            for numero, uno in enumerate(foto, start=1):
+                if al_dentro is not None:
+                    al_dentro({"chiave": f"volti_{volti}", "foto_id": uno["id"], "foto": numero,
+                               "di": len(foto)})
                 partito = time.monotonic()
                 try:
                     _con_i_volti(uno, volti, motore, facce[uno["id"]])
@@ -639,11 +670,11 @@ def _il_rilevatore(cartella_modelli: str):
     return rilevatore
 
 
-def corri(lavoro: dict, al_passo, freno=None) -> dict:
+def corri(lavoro: dict, al_passo, freno=None, al_dentro=None) -> dict:
     if lavoro.get("fase") == "volti":
-        i_volti(lavoro, al_passo)
+        i_volti(lavoro, al_passo, al_dentro=al_dentro)
     else:
-        gli_ingranditori(lavoro, al_passo, freno)
+        gli_ingranditori(lavoro, al_passo, freno, al_dentro=al_dentro)
     return {"fatte": len(lavoro["foto"])}
 
 
@@ -658,7 +689,10 @@ def main() -> int:
         return 2
     from officina.miglioria import stampa_stanza
 
-    return stampa_stanza.un_lavoro(lavoro, manda, corri)
+    def con_dentro(lavoro: dict, al_passo, freno=None) -> dict:
+        return corri(lavoro, al_passo, freno, al_dentro=lambda dentro: manda({"dentro": dentro}))
+
+    return stampa_stanza.un_lavoro(lavoro, manda, con_dentro)
 
 
 if __name__ == "__main__":

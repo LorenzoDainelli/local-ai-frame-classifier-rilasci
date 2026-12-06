@@ -44,6 +44,7 @@ OGNI_QUANTI = 8
 CODICI_DEL_SEGUIRE = ("ritocco_senza_scheda", "ritocco_scheda_piena", "motore_mancante")
 FERMATI = ("fermati", "ferma", "basta")
 DI_MANO = ("guarda", "scegli", "prepara")
+SEGUONO = ("segui", "segui_insieme")
 PRIMA_DI_RIPRENDERE = 3.0
 
 
@@ -167,11 +168,43 @@ def _segui(sceglitore, numero, chiave, percorso, scelte, tratti, sulla_scheda, n
     return ("fatto", numero, {**dati, "fermato": bool(fermati())})
 
 
+def _segui_insieme(sceglitore, numero, chiave, percorso, scelte_per, sulla_scheda, notizia,
+                   fermati) -> tuple:
+    pila: list = []
+    conto = {"seguiti": 0, "da_seguire": 0}
+
+    def manda() -> None:
+        notizia(("passo", numero, {"fotogrammi": list(pila), **conto}))
+        pila.clear()
+
+    def al_fotogramma(chi, indice: int, da: int, maschera: bytes, sicurezza: float) -> None:
+        pila.append((chi, int(indice), int(da), maschera, round(float(sicurezza), 4)))
+        if len(pila) >= OGNI_QUANTI:
+            manda()
+
+    def al_conto(fatti: int, attesi: int) -> None:
+        conto.update(seguiti=int(fatti), da_seguire=int(attesi))
+
+    def al_passo(fatti: int, attesi: int) -> None:
+        if fatti % OGNI_QUANTI == 0:
+            notizia(("passo", numero, {"preparati": fatti, "attesi": attesi}))
+
+    with _la_foto(percorso) as video:
+        dati = _solo_sulla_scheda(
+            sceglitore, lambda scheda: sceglitore.segui_insieme(
+                chiave, video, scelte_per, scheda, al_fotogramma, al_passo, fermati,
+                al_conto),
+            sulla_scheda)
+    if pila or conto["seguiti"]:
+        manda()
+    return ("fatto", numero, {**dati, "fermato": bool(fermati())})
+
+
 def esegui(sceglitore, comando: tuple, notizia=None, fermati=None) -> tuple:
     tipo, numero, *resto = comando
     notizia = notizia or (lambda _: None)
     fermati = fermati or _mai
-    messaggio = NON_SEGUE if tipo in ("prepara", "segui") else NON_GUARDA
+    messaggio = NON_SEGUE if tipo in ("prepara", *SEGUONO) else NON_GUARDA
     try:
         if tipo == "guarda":
             chiave, percorso, fotogramma, sulla_scheda = resto
@@ -199,6 +232,10 @@ def esegui(sceglitore, comando: tuple, notizia=None, fermati=None) -> tuple:
             chiave, percorso, scelte, tratti, sulla_scheda = resto
             return _segui(sceglitore, numero, chiave, percorso, scelte, tratti, sulla_scheda,
                           notizia, fermati)
+        if tipo == "segui_insieme":
+            chiave, percorso, scelte_per, sulla_scheda = resto
+            return _segui_insieme(sceglitore, numero, chiave, percorso, scelte_per,
+                                  sulla_scheda, notizia, fermati)
     except filmato.Fermato:
         return ("fatto", numero, {"fermato": True})
     except ErroreOfficina as guasto:
@@ -320,6 +357,12 @@ class AlClic:
         return self._chiedi(cartella, "segui", chiave, _da_mandare(percorso), dict(scelte),
                             pezzi, al_passo=al_passo, scheda=scheda, sfondo=sfondo)
 
+    def segui_insieme(self, cartella: Path, chiave: str, percorso: Path, scelte_per: dict,
+                      al_passo=None, scheda: bool | None = None, sfondo=None) -> dict:
+        mandate = {chi: dict(scelte) for chi, scelte in scelte_per.items()}
+        return self._chiedi(cartella, "segui_insieme", chiave, _da_mandare(percorso), mandate,
+                            al_passo=al_passo, scheda=scheda, sfondo=sfondo)
+
     def ferma(self) -> None:
         self._fermo.set()
         if self._processo is not None:
@@ -407,13 +450,13 @@ class AlClic:
         elif self._sfondo is not None:
             lavori.turno.passa(self._sfondo, self.lavoro)
         self._accendi(Path(cartella))
-        if tipo == "segui" and not self._scheda:
+        if tipo in SEGUONO and not self._scheda:
             raise ErroreOfficina(SENZA_SCHEDA, codice="ritocco_senza_scheda")
         if sfondo is not None:
             sulla_scheda = self._scheda
         elif scheda is None:
             sulla_scheda = self._scheda and lavori.turno.prendi_se_libera(self.lavoro)
-            if tipo == "segui" and not sulla_scheda:
+            if tipo in SEGUONO and not sulla_scheda:
                 raise SchedaOccupata(SCHEDA_OCCUPATA)
         else:
             sulla_scheda = bool(scheda) and self._scheda
@@ -421,7 +464,7 @@ class AlClic:
         self._fermo.clear()
         numero = next(self._numeri)
         self._in_sfondo = sfondo is not None
-        self._seguendo = sfondo is None and tipo == "segui"
+        self._seguendo = sfondo is None and tipo in SEGUONO
         if self._seguendo:
             self._ceduto = False
         try:

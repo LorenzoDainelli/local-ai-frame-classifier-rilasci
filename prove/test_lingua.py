@@ -178,6 +178,11 @@ def test_nessun_filo_puo_morire_in_silenzio():
     from pathlib import Path
 
     SAPUTI = {
+        "officina/web/fotogrammi_in_ram.py":
+            "`Magazzino._gira` prende dentro gli errori della lettura, li "
+            "scrive nel registro e, per qualunque altro, segna comunque il video "
+            "come interrotto e lo toglie dalla RAM alla scadenza: i fotogrammi "
+            "che mancano si leggono dal video come prima",
         "officina/telefono/cavo.py":
             "la seconda strada della copia col cavo prende dentro qualunque "
             "errore, rimette in fila il file che stava mandando e si ferma: la "
@@ -315,9 +320,14 @@ def test_nessun_filo_puo_morire_in_silenzio():
             "errore e lo scrive nel registro: quelle rimaste si cifrano alla "
             "prossima apertura dell'archivio o quando si leggono",
         "officina/miglioria/gara_motori_stanza.py":
-            "il filo della `Sentinella` legge solo la RAM con `numeri_della_ram`, "
-            "che prende dentro qualunque errore e torna vuoto: se mai si fermasse, "
-            "mancherebbero solo i numeri della RAM in quella riga, la foto va avanti",
+            "il filo della `Sentinella` legge RAM, scheda, processore e disco con "
+            "funzioni che prendono dentro qualunque errore e tornano vuote, e scrive "
+            "i numeri di metà lavoro ignorando gli errori del disco: se mai si "
+            "fermasse, mancherebbero solo dei numeri, la foto va avanti",
+        "officina/programma/partenza.py":
+            "il filo che misura i primi minuti dopo l'avvio legge i contatori con "
+            "funzioni che prendono dentro gli errori e tornano vuote, e se non può "
+            "scrivere il file lo salta: se mai si fermasse, mancherebbe solo la misura",
     }
 
     radice = Path(__file__).resolve().parent.parent

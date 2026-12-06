@@ -105,6 +105,13 @@ def _pennellata(pagina, da, a):
     pagina.mouse.up()
 
 
+def _e_chiudi(pagina, inizio: str):
+    pagina.wait_for_function(
+        "t => document.querySelector('#sg-stato').textContent.startsWith(t)", arg=inizio)
+    pagina.keyboard.press("Escape")
+    pagina.wait_for_selector(".sg-velo", state="detached")
+
+
 def _apri_l_editor(pagina, pronto):
     pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
     tasto = pagina.locator(f'[data-disegna="{pronto["nodo"]}"]')
@@ -131,7 +138,7 @@ def test_un_clic_e_una_pennellata_fanno_la_sagoma(cliente, pronto, con_sam, larg
         assert pagina.locator('[data-strumento="pennello"].acceso').count() == 1
         _pennellata(pagina, (0.1, 0.1), (0.2, 0.2))
         pagina.locator('[data-sg="salva"]').click()
-        pagina.wait_for_selector(".sg-velo", state="detached")
+        _e_chiudi(pagina, "Salvata")
         pagina.wait_for_selector(f'[data-disegna="{pronto["nodo"]}"].con')
         pagina.hover(f'[data-disegna="{pronto["nodo"]}"]')
         pagina.wait_for_selector(".et-sg-strato .et-sg-pezzo")
@@ -162,7 +169,7 @@ def test_senza_sam_si_disegna_a_mano_e_si_toglie(cliente, pronto, larga, alta):
         pagina.keyboard.press("Control+z")
         _pennellata(pagina, (0.5, 0.35), (0.5, 0.65))
         pagina.keyboard.press("Enter")
-        pagina.wait_for_selector(".sg-velo", state="detached")
+        _e_chiudi(pagina, "Salvata")
         [sagoma] = _sagome(pronto)
         assert sagoma["come"] == "mano"
         assert sagoma["w"] == pytest.approx(0.4, abs=0.03)
@@ -177,9 +184,36 @@ def test_senza_sam_si_disegna_a_mano_e_si_toglie(cliente, pronto, larga, alta):
         assert len(_sagome(pronto)) == 1
         pagina.locator(f'[data-disegna="{pronto["nodo"]}"].con').click()
         pagina.locator('[data-sg="togli"]').click()
-        pagina.wait_for_selector(".sg-velo", state="detached")
+        _e_chiudi(pagina, "Tolta")
         pagina.wait_for_selector(f'[data-disegna="{pronto["nodo"]}"]:not(.con)')
         assert _sagome(pronto) == []
         attesi = [e for e in errori if "status of 400" not in e]
         assert not attesi, attesi
         browser.close()
+
+
+def test_la_sagoma_di_sam_segue_la_forma_e_non_il_rettangolo(cliente, pronto, con_sam):
+    from officina.ritocco import maschere
+    from prove.sceglitore_finto import LATO
+    from prove.test_ritocco import ALTA, LARGA
+
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, 1920, 1080)
+        _apri_l_editor(pagina, pronto)
+        pagina.mouse.click(*_punto(pagina, 0.5, 0.5))
+        pagina.wait_for_function(
+            "() => document.querySelector('#sg-stato').textContent.startsWith('Fatto')")
+        pagina.evaluate("() => { document.querySelector('#sg-stato').textContent = ''; }")
+        pagina.mouse.click(*_punto(pagina, 0.5 + LATO / 2 / LARGA, 0.5 + LATO / 2 / ALTA),
+                           button="right")
+        pagina.wait_for_function(
+            "() => document.querySelector('#sg-stato').textContent.startsWith('Fatto')")
+        pagina.locator('[data-sg="salva"]').click()
+        _e_chiudi(pagina, "Salvata")
+        assert not errori, errori
+        browser.close()
+    [sagoma] = _sagome(pronto)
+    pezzo = maschere.apri(sagoma["maschera"])
+    pieni = int(pezzo.maschera.sum())
+    assert 0.6 * LATO * LATO <= pieni <= 0.85 * LATO * LATO
+    assert pieni < 0.9 * pezzo.maschera.size

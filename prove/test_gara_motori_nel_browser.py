@@ -107,3 +107,24 @@ def test_a_pagina_nascosta_non_chiede_niente(pagina):
     }""")
     pagina.wait_for_timeout(300)
     assert _stati(pagina) > 0 and len(pagina.chieste) > prima
+
+
+def test_si_vede_quale_motore_e_quale_foto_e_quanto_manca(pagina, monkeypatch):
+    import time
+
+    from officina.web.strade import gara_motori as strada
+
+    stato = {"sta_lavorando": True, "righe": ["SeedVR2 7B, il 3B e LucidFlux su tutte le foto"],
+             "foto": [], "pronta": True, "voto": {"domande": 0, "votate": 0},
+             "unita": "pezzi", "tutto": 41, "manca": 3 * 3600 + 25 * 60,
+             "manca_almeno": ["Kandinsky"],
+             "dentro": {"chi": "LucidFlux", "foto": 6, "di": 15, "quota": 0.3,
+                        "da": time.time() - 34 * 60}}
+    monkeypatch.setattr(strada, "_stato", lambda: stato)
+    pagina.reload(wait_until="load")
+    pagina.wait_for_function("() => !document.getElementById('gm-dentro').hidden")
+    dentro = pagina.locator("#gm-dentro").text_content()
+    assert dentro == "Ora: LucidFlux · foto 6 di 15 · 30% di questa foto · da 34 min"
+    adesso = pagina.locator("#gm-adesso").text_content()
+    assert "(41% · manca almeno 3 h 25 min, senza Kandinsky che non ha ancora tempi misurati)" in adesso
+    assert not pagina.errori

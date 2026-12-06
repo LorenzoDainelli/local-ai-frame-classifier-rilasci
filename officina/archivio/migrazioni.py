@@ -2172,6 +2172,56 @@ def _versione_105(connessione: sqlite3.Connection) -> None:
     connessione.execute("DROP INDEX IF EXISTS scritte_da_cercare")
 
 
+def _versione_106(connessione: sqlite3.Connection) -> None:
+    connessione.execute(
+        "ALTER TABLE sagome ADD COLUMN controllata INTEGER NOT NULL DEFAULT 0")
+    connessione.execute(
+        "UPDATE sagome SET controllata = 1 WHERE come = 'seguita' AND (buona = 0 OR "
+        "(da_controllare = 0 AND coalesce(sicurezza, 0) < 0.5))")
+
+
+def _versione_107(connessione: sqlite3.Connection) -> None:
+    connessione.execute(
+        "CREATE TABLE frasi_dei_nodi ("
+        " id INTEGER PRIMARY KEY,"
+        " nodo_id INTEGER NOT NULL REFERENCES nodi(id) ON DELETE CASCADE,"
+        " testo TEXT NOT NULL CHECK (length(trim(testo)) > 0),"
+        " contro INTEGER NOT NULL DEFAULT 0 CHECK (contro IN (0, 1)),"
+        " creato_il TEXT NOT NULL)")
+    connessione.execute(
+        "CREATE UNIQUE INDEX frasi_dei_nodi_uniche ON frasi_dei_nodi(nodo_id, contro, testo)")
+    connessione.execute(
+        "ALTER TABLE nodi ADD COLUMN conta_le_volte INTEGER NOT NULL DEFAULT 0")
+    connessione.execute("ALTER TABLE nodi ADD COLUMN volte_da INTEGER")
+    connessione.execute("ALTER TABLE nodi ADD COLUMN volte_a INTEGER")
+
+
+def _versione_108(connessione: sqlite3.Connection) -> None:
+    connessione.execute(
+        "CREATE TABLE vettori_delle_frasi ("
+        " frase_id INTEGER NOT NULL REFERENCES frasi_dei_nodi(id) ON DELETE CASCADE,"
+        " descrittore TEXT NOT NULL,"
+        " versione TEXT NOT NULL,"
+        " modi INTEGER NOT NULL CHECK (modi > 0),"
+        " valori BLOB NOT NULL,"
+        " creato_il TEXT NOT NULL,"
+        " PRIMARY KEY (frase_id, descrittore, versione))")
+    connessione.execute(
+        "CREATE TABLE risposte_a_parole ("
+        " id INTEGER PRIMARY KEY,"
+        " scatto_id INTEGER NOT NULL REFERENCES scatti(id) ON DELETE CASCADE,"
+        " file_id INTEGER REFERENCES file_media(id) ON DELETE SET NULL,"
+        " nodo_id INTEGER NOT NULL REFERENCES nodi(id) ON DELETE CASCADE,"
+        " giusta INTEGER NOT NULL CHECK (giusta IN (0, 1)),"
+        " volte_ia INTEGER,"
+        " volte_giuste INTEGER,"
+        " segni TEXT,"
+        " data_il TEXT NOT NULL,"
+        " UNIQUE (scatto_id, nodo_id))")
+    connessione.execute("CREATE INDEX risposte_a_parole_per_nodo ON risposte_a_parole(nodo_id)")
+    connessione.execute("CREATE INDEX risposte_a_parole_per_file ON risposte_a_parole(file_id)")
+
+
 MIGRAZIONI: list[Migrazione] = [
     Migrazione(1, "schema iniziale: file, scatti, percorsi, nodi, etichette", _versione_1),
     Migrazione(2, "i dispositivi autorizzati sulla rete di casa", _versione_2),
@@ -2365,6 +2415,12 @@ MIGRAZIONI: list[Migrazione] = [
                _versione_104),
     Migrazione(105, "via un indice delle scritte che la ricerca non usa mai",
                _versione_105),
+    Migrazione(106, "le sagome seguite nel video ricordano se le hai già controllate",
+               _versione_106),
+    Migrazione(107, "i nodi si spiegano con delle frasi e i figli possono dire quante volte",
+               _versione_107),
+    Migrazione(108, "le frasi dei nodi diventano numeri e le tue risposte insegnano quando proporle",
+               _versione_108),
 ]
 
 

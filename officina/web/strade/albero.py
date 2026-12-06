@@ -7,7 +7,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from officina.archivio import accesso
 from officina.archivio.database import tutti, uno
 from officina.errori import ErroreOfficina
-from officina.modello import etichette, fotografie, nodi, persone
+from officina.modello import etichette, fotografie, frasi, nodi, persone
+from officina.parole import a_parole
 from officina.web import vista
 
 from officina.web.strade import base, comune, luoghi
@@ -57,15 +58,18 @@ def forma_dell_albero(connessione, con_archiviati: bool = True) -> list[dict]:
 
     stati = ("attivo", "congelato") if con_archiviati else ("attivo",)
     segnaposti = ",".join("?" * len(stati))
+    idee = frasi.con_le_frasi(connessione)
     return [
         {"id": riga["id"], "genitore": riga["genitore_id"], "nome": riga["nome"],
          "esempi": conti.get(riga["id"], 0),
          "corsia": corsie.get(riga["id"]),
          "archiviato": riga["stato"] == "congelato",
-         "da_solo": bool(riga["anche_da_solo"])}
+         "da_solo": bool(riga["anche_da_solo"]),
+         "idea": riga["id"] in idee,
+         "volte": frasi.Volte(riga["volte_da"], riga["volte_a"]).a_parole()}
         for riga in tutti(
             connessione,
-            f"SELECT id, genitore_id, nome, stato, anche_da_solo FROM nodi "
+            f"SELECT id, genitore_id, nome, stato, anche_da_solo, volte_da, volte_a FROM nodi "
             f"WHERE stato IN ({segnaposti}) ORDER BY id", *stati)
     ]
 
@@ -277,3 +281,41 @@ def cestina_nodo(nodo_id: int):
     with accesso.aperto().scrittura() as connessione:
         nodi.cestina_ramo(connessione, nodo_id)
     return RedirectResponse("/albero", status_code=303)
+
+
+@strada.get("/api/albero/nodo/{nodo_id}/frasi")
+def api_frasi(nodo_id: int):
+    with accesso.aperto().lettura() as connessione:
+        return frasi.del_nodo(connessione, nodo_id)
+
+
+@strada.post("/api/albero/nodo/{nodo_id}/frasi")
+def api_aggiungi_frase(nodo_id: int, testo: str = Form(...), contro: str = Form("0")):
+    archivio = accesso.aperto()
+    with archivio.scrittura() as connessione:
+        frasi.aggiungi(connessione, nodo_id, testo, contro == "1")
+        dati = frasi.del_nodo(connessione, nodo_id)
+    a_parole.prepara_in_disparte(archivio, nodo_id)
+    return dati
+
+
+@strada.post("/api/albero/nodo/{nodo_id}/frasi/{frase_id}/togli")
+def api_togli_frase(nodo_id: int, frase_id: int):
+    with accesso.aperto().scrittura() as connessione:
+        frasi.togli(connessione, nodo_id, frase_id)
+        return frasi.del_nodo(connessione, nodo_id)
+
+
+@strada.post("/api/albero/nodo/{nodo_id}/conta-le-volte")
+def api_conta_le_volte(nodo_id: int, acceso: str = Form("1")):
+    with accesso.aperto().scrittura() as connessione:
+        frasi.conta_le_volte(connessione, nodo_id, acceso == "1")
+        return frasi.del_nodo(connessione, nodo_id)
+
+
+@strada.post("/api/albero/nodo/{nodo_id}/volte")
+def api_volte(nodo_id: int, volte: str = Form("")):
+    with accesso.aperto().scrittura() as connessione:
+        frasi.metti_le_volte(connessione, nodo_id, volte)
+        genitore = nodi.per_id(connessione, nodo_id)["genitore_id"]
+        return frasi.del_nodo(connessione, genitore)

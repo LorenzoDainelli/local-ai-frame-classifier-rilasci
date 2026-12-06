@@ -157,9 +157,19 @@ function larghezza(n) {
 
     misuratore.font = "400 11px system-ui, sans-serif";
     const conto = misuratore.measureText(String(n.esempi)).width;
+    const segno = segnoDellIdea(n);
+    const extra = segno ? misuratore.measureText(segno).width + 6 : 0;
     const haFigli = figliDi(n.id).length > 0;
 
-    return Math.max(150, Math.ceil(24 + (haFigli ? 24 : 0) + 14 + nome + 8 + conto + 8 + 16));
+    return Math.max(150, Math.ceil(24 + (haFigli ? 24 : 0) + 14 + nome + extra + 8 + conto + 8 + 16));
+}
+
+function segnoDellIdea(n) {
+    if (LUOGHI) return "";
+    const pezzi = [];
+    if (n.idea) pezzi.push("· idea");
+    if (n.volte) pezzi.push(`= ${n.volte}`);
+    return pezzi.join(" ");
 }
 
 function colonne() {
@@ -354,6 +364,7 @@ function disegnaTutto() {
                      `${stato.chiusi[n.id] ? "+" : "−"}</span>` : "") +
             `<span class="salute corsia-${n.corsia || "nessuna"}" title="${SALUTE[n.corsia] || (LUOGHI ? "senza coordinate" : "non ancora misurato")}"></span>` +
             `<span class="nome">${scampa(n.nome)}</span>` +
+            (segnoDellIdea(n) ? `<span class="idea">${scampa(segnoDellIdea(n))}</span>` : "") +
             `<span class="conto numeri">${n.esempi}</span>` +
             `<span class="maniglia" data-maniglia="${n.id}" title="prendi">✥</span>`;
         mondo.appendChild(elemento);
@@ -733,6 +744,11 @@ async function apriPannello(id, dalNodo = false) {
     pannello.innerHTML =
         `<p class="pn-cammino minuscolo tenue">Tutto${dati.percorso ? ` › ${scampa(dati.percorso)}` : ""} ›</p>` +
         `<h2>${scampa(dati.nome)}</h2>` +
+        `<div class="pn-linguette" role="tablist">` +
+        `<button type="button" role="tab" data-pn-vai="nodo" aria-selected="${linguetta !== "parole"}">Il nodo</button>` +
+        `<button type="button" role="tab" data-pn-vai="parole" aria-selected="${linguetta === "parole"}">A parole</button>` +
+        `</div>` +
+        `<div class="pn-parte" data-pn="nodo"${linguetta === "parole" ? " hidden" : ""}>` +
         `<span class="bollino ${corsia === "salute" ? "bene" : corsia === "nutrire" ? "attenzione" : ""}">${
             SALUTE[corsia] || "non ancora misurato"}</span>` +
         `<div class="conti">` +
@@ -765,12 +781,83 @@ async function apriPannello(id, dalNodo = false) {
             dati.archiviato ? "Ripristina" : "Archivia"}</button>` +
         `<button class="tasto-comando piccolo nudo pericolo" data-fa="cestina">Metti nel cestino</button>` +
         `</div>` +
-        `<a class="tasto-comando principale pn-etichetta" href="/officina?nodo=${dati.nodo_id}">Etichetta scatti per «${scampa(dati.nome)}»</a>`;
+        `<a class="tasto-comando principale pn-etichetta" href="/officina?nodo=${dati.nodo_id}">Etichetta scatti per «${scampa(dati.nome)}»</a>` +
+        `</div>` +
+        `<div class="pn-parte pn-parole" data-pn="parole"${linguetta === "parole" ? "" : " hidden"}></div>`;
 
+    pannello.querySelectorAll("[data-pn-vai]").forEach((bottone) => {
+        bottone.addEventListener("click", () => {
+            linguetta = bottone.dataset.pnVai;
+            pannello.querySelectorAll("[data-pn-vai]").forEach((b) => b.setAttribute("aria-selected", String(b === bottone)));
+            pannello.querySelectorAll("[data-pn]").forEach((parte) => { parte.hidden = parte.dataset.pn !== linguetta; });
+            if (linguetta === "parole") disegnaLeParole(pannello.querySelector(".pn-parole"), dati);
+        });
+    });
+    if (linguetta === "parole") disegnaLeParole(pannello.querySelector(".pn-parole"), dati);
     pannello.querySelectorAll("[data-fa]").forEach((bottone) => {
         bottone.addEventListener("click", () => azione(bottone.dataset.fa, dati));
     });
     animaDalNodo(pannello, partenza);
+}
+
+let linguetta = "nodo";
+
+async function disegnaLeParole(box, dati, gia = null) {
+    if (!box) return;
+    let frasi = gia;
+    if (!frasi) {
+        box.innerHTML = '<p class="tenue minuscolo">Guardo…</p>';
+        try { frasi = await chiedi(`/api/albero/nodo/${dati.nodo_id}/frasi`); } catch (errore) {
+            box.innerHTML = `<p class="tenue minuscolo">${scampa(errore.message)}</p>`;
+            return;
+        }
+    }
+    const fila = (voci) => voci.map((f) =>
+        `<div class="pn-frase"><span>${scampa(f.testo)}</span><button type="button" data-togli-frase="${f.id}" aria-label="Togli la frase" title="Togli la frase">×</button></div>`).join("");
+    const figli = frasi.figli || [];
+    box.innerHTML =
+        `<div class="pn-frasi">` +
+        `<b>Come lo riconosci</b>` +
+        `<span class="minuscolo tenue">Una frase per riga, come lo descriveresti a qualcuno. Più sono diverse fra loro, meglio è.</span>` +
+        fila(frasi.si) +
+        `<input class="campo pn-nuova" data-nuova="0" type="text" maxlength="300" placeholder="Aggiungi una frase e premi Invio" aria-label="Nuova frase">` +
+        `</div>` +
+        `<div class="pn-frasi">` +
+        `<b>Non è «${scampa(dati.nome)}» quando…</b>` +
+        fila(frasi.no) +
+        `<input class="campo pn-nuova" data-nuova="1" type="text" maxlength="300" placeholder="Per esempio: è solo in punta di piedi" aria-label="Nuova frase di quando non è">` +
+        `</div>` +
+        (figli.length ? `<div class="pn-volte">` +
+            `<label class="pn-interruttore"><input type="checkbox" data-conta${frasi.conta_le_volte ? " checked" : ""}> I figli dicono quante volte</label>` +
+            (frasi.conta_le_volte
+                ? `<div class="pn-valori">${figli.map((f) =>
+                    `<label><span>«${scampa(f.nome)}»</span><input class="campo" type="text" maxlength="20" data-volte="${f.nodo_id}" value="${scampa(f.volte)}" placeholder="es. 3 o «2 o più»"></label>`).join("")}</div>` +
+                  `<span class="minuscolo tenue">Nei video il programma conta le volte e propone il figlio col numero giusto. Il nome del figlio è libero: conta solo il numero.</span>`
+                : "") +
+            `</div>` : "");
+
+    const dopo = async (indirizzo, campi) => {
+        try {
+            const nuove = await scrivi(indirizzo, campi);
+            await ricarica(); disegna();
+            disegnaLeParole(box, dati, nuove);
+        } catch (errore) { avvisa(errore.message); }
+    };
+    box.querySelectorAll("[data-nuova]").forEach((campo) => {
+        campo.addEventListener("keydown", (evento) => {
+            if (evento.key !== "Enter" || !campo.value.trim()) return;
+            evento.preventDefault();
+            dopo(`/api/albero/nodo/${dati.nodo_id}/frasi`, { testo: campo.value.trim(), contro: campo.dataset.nuova });
+        });
+    });
+    box.querySelectorAll("[data-togli-frase]").forEach((b) => {
+        b.addEventListener("click", () => dopo(`/api/albero/nodo/${dati.nodo_id}/frasi/${b.dataset.togliFrase}/togli`, {}));
+    });
+    const conta = box.querySelector("[data-conta]");
+    if (conta) conta.addEventListener("change", () => dopo(`/api/albero/nodo/${dati.nodo_id}/conta-le-volte`, { acceso: conta.checked ? "1" : "0" }));
+    box.querySelectorAll("[data-volte]").forEach((campo) => {
+        campo.addEventListener("change", () => dopo(`/api/albero/nodo/${campo.dataset.volte}/volte`, { volte: campo.value }));
+    });
 }
 
 function riga(etichetta, valore) {

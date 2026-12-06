@@ -4,6 +4,7 @@ import json
 import sqlite3
 from pathlib import PureWindowsPath
 
+from officina import registro
 from officina.archivio import memoria
 from officina.corpi import chi_e
 from officina.volti import gruppi as volti_gruppi
@@ -14,6 +15,8 @@ from officina.modello import (file_media, fotocamere, indizi_persone, nodi, nomi
                               scatti)
 from officina.archivio.database import tutti
 from officina.ritocco import elenco as elenco_ritocchi, tagli
+from officina.errori import ErroreOfficina
+from officina.parole import a_parole
 
 TASTI = "123456789 0".replace(" ", "")
 
@@ -26,7 +29,8 @@ _sotto_per_cercare = memoria.Ricordi("i nodi sotto per cercare", 16)
 
 
 def stato_dello_scatto(connessione: sqlite3.Connection, bottega, scatto_id: int,
-                       filtro, quante_proposte: int = QUANTE_PROPOSTE) -> dict | None:
+                       filtro, quante_proposte: int = QUANTE_PROPOSTE,
+                       cartella_modelli=None) -> dict | None:
     scatto = scatti.per_id(connessione, scatto_id)
     if scatto is None:
         return None
@@ -65,6 +69,10 @@ def stato_dello_scatto(connessione: sqlite3.Connection, bottega, scatto_id: int,
             "esempi": proposta.esempi,
             "perche_il_luogo": proposta.perche_il_luogo,
         })
+
+    if cartella_modelli is not None:
+        elenco_proposte.extend(_a_parole(connessione, cartella_modelli, scatto_id,
+                                         gia | {voce["nodo_id"] for voce in elenco_proposte}))
 
     for indice, pillola in enumerate(confermate + elenco_proposte):
         pillola["tasto"] = TASTI[indice] if indice < len(TASTI) else ""
@@ -119,6 +127,27 @@ def stato_dello_scatto(connessione: sqlite3.Connection, bottega, scatto_id: int,
         "senza_proposte": _perche_niente_proposte(connessione, bottega),
         "taglio_da_rivedere": tagli.da_rivedere(connessione, scatto_id),
     }
+
+
+def _a_parole(connessione: sqlite3.Connection, cartella_modelli, scatto_id: int,
+              escludi: set[int]) -> list[dict]:
+    try:
+        trovate = a_parole.proposte_dello_scatto(connessione, cartella_modelli, scatto_id, escludi)
+    except (ErroreOfficina, ValueError) as errore:
+        registro.avviso("parole.proposte_non_fatte", tipo=registro.tipo_di(errore))
+        return []
+    return [{
+        "nodo_id": voce["nodo_id"],
+        "nome": voce["nome"],
+        "percorso": _percorso_del_genitore(connessione, voce["nodo_id"]),
+        "ci_crede": True,
+        "perche": a_parole.perche_a_parole(voce),
+        "simili": [],
+        "esempi": 0,
+        "perche_il_luogo": None,
+        "a_parole": True,
+        "incerta": voce["incerta"],
+    } for voce in trovate]
 
 
 def _parti_in_ordine(connessione: sqlite3.Connection, bottega, scatto_id: int,

@@ -532,6 +532,19 @@ def _uno_col_decodificatore(percorso: Path, numero: int, istante_ms: int | None,
     return None
 
 
+def in_fila(percorso: Path, lato: int | None, resa: str = colori_video.SCENA,
+            ) -> Iterator[tuple[float | None, Image.Image]]:
+    av = _av()
+    with per_av(percorso) as sorgente, av.open(sorgente) as contenitore:
+        traccia = _la_traccia(contenitore, FILI_PER_UNO)
+        if traccia is None:
+            return
+        base = float(traccia.time_base or 1)
+        for quadro in contenitore.decode(traccia):
+            istante = None if quadro.pts is None else quadro.pts * base * 1000
+            yield istante, _quadro_a_immagine(quadro, lato, traccia, resa)
+
+
 def tanti(percorso: Path, richieste: Iterable[tuple[int, int | None]],
           lato: int | None = None, resa: str = colori_video.SCENA,
           ) -> Iterator[tuple[int, Image.Image | None]]:

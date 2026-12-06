@@ -19,6 +19,7 @@ from officina.sicuro.cache_cifrata import CHIUSA
 from officina.sicuro.dall_archivio import DallArchivio
 
 RICETTA_DEI_VIDEO = "chiara:colori:finestra"
+LATO_DEI_FOTOGRAMMI_TENUTI = 480
 
 COLORI_TENUTI = 256
 
@@ -97,6 +98,29 @@ def copertina_grande(archivio: Archivio, impronta: str,
         return dati, "image/avif" if nome.endswith(".avif") else "image/jpeg"
     immagine = fotogrammi.uno(percorso, 0, None, consegna.LATO_PER_GUARDARE,
                               colori_video.FINESTRA)
+    if immagine is None:
+        return None
+    fatta = consegna.da_immagine(immagine)
+    archivio.scrivi_miniatura(nome, fatta[0])
+    return fatta
+
+
+def nome_del_fotogramma(archivio: Archivio, impronta: str, numero: int, istante: int,
+                        lato: int) -> str:
+    coda, _ = formato_in_cache()
+    return archivio.nome_miniatura(f"{impronta}:{RICETTA_DEI_VIDEO}:{numero}:{istante}",
+                                   lato, coda)
+
+
+def fotogramma_tenuto(archivio: Archivio, impronta: str, percorso: Path, numero: int,
+                      istante: int, lato: int) -> tuple[bytes, str] | None:
+    if lato > LATO_DEI_FOTOGRAMMI_TENUTI or archivio.cache_delle_miniature()[0] == CHIUSA:
+        return None
+    nome = nome_del_fotogramma(archivio, impronta, numero, istante, lato)
+    dati = archivio.leggi_miniatura(nome)
+    if dati:
+        return dati, "image/avif" if nome.endswith(".avif") else "image/jpeg"
+    immagine = fotogrammi.uno(percorso, numero, istante or None, lato, colori_video.FINESTRA)
     if immagine is None:
         return None
     fatta = consegna.da_immagine(immagine)

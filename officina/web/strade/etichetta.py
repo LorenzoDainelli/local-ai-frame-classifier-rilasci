@@ -41,7 +41,7 @@ def pagina_officina(richiesta: Request, scatto: int | None = None, da: str = "")
         if scatto is not None:
             partenza = etichettatura.stato_dello_scatto(
                 connessione, comune.bottega, scatto, filtro,
-                _quante_proposte(archivio))
+                _quante_proposte(archivio), cartella_modelli=archivio.dove.modelli)
         albero_vicino = etichettatura.dintorni(connessione, None)
         albero_intero = albero.forma_dell_albero(connessione, con_archiviati=False)
         senza_etichetta = etichette.quanti_senza_etichetta(connessione)
@@ -123,7 +123,8 @@ def api_officina(richiesta: Request, scatto_id: int):
     with archivio.lettura() as connessione:
         filtro = scatti.risolvi_simili(connessione, filtro)
         stato = etichettatura.stato_dello_scatto(
-            connessione, comune.bottega, scatto_id, filtro, _quante_proposte(archivio))
+            connessione, comune.bottega, scatto_id, filtro, _quante_proposte(archivio),
+            cartella_modelli=archivio.dove.modelli)
     if stato is None:
         raise ErroreOfficina("Questo scatto non c'è più.")
     with archivio.lettura() as connessione:

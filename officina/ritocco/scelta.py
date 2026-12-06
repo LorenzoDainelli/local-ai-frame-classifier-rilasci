@@ -100,6 +100,16 @@ def in_png(dati: bytes) -> tuple[bytes, dict] | None:
                                 "x": pezzo.x, "y": pezzo.y, "larga": larga, "alta": alta}
 
 
+def piene_per_misura(scelte: dict, larghezza: int, altezza: int) -> dict:
+    piene = {}
+    for indice, dati in scelte.items():
+        pezzo = maschere.apri(dati)
+        if pezzo is None:
+            raise ValueError
+        piene[int(indice)] = maschere.intera(maschere.per_misura(pezzo, larghezza, altezza))
+    return piene
+
+
 class Sceglitore:
 
     def __init__(self, cartella: Path):
@@ -192,6 +202,25 @@ class Sceglitore:
                                       fermati or segui._mai)
         return {"fatti": fatti, "dove": self._chi_segue.dove(), "quanti": pronto.quanti,
                 "larghezza": pronto.larghezza, "altezza": pronto.altezza}
+
+    def segui_insieme(self, chiave: str, percorso: Path, scelte_per: dict, sulla_scheda: bool,
+                      al_fotogramma, al_passo=None, fermati=None, al_conto=None) -> dict:
+        from officina.ritocco import segui
+
+        pronto = self.prepara(chiave, percorso, al_passo, fermati)
+        piene = {chi: piene_per_misura(scelte, pronto.larghezza, pronto.altezza)
+                 for chi, scelte in scelte_per.items()}
+        piani = segui.passaggi(piene, pronto.quanti)
+        if self._modello is not None:
+            self._spegni_solo_l_immagine()
+        if self._chi_segue is None:
+            self._chi_segue = segui.Seguitore(self.cartella)
+        self._chi_segue.accendi(sulla_scheda)
+        fatti = self._chi_segue.segui_insieme(pronto, piene, piani, al_fotogramma,
+                                              fermati or segui._mai, al_conto)
+        return {"fatti": fatti, "dove": self._chi_segue.dove(), "quanti": pronto.quanti,
+                "passaggi": len(piani), "larghezza": pronto.larghezza,
+                "altezza": pronto.altezza}
 
     def _spegni_solo_l_immagine(self) -> None:
         from officina.descrittori import torcia

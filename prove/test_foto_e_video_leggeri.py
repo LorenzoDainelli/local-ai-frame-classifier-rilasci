@@ -230,3 +230,25 @@ def test_le_immagini_pesanti_fanno_la_fila(archivio_misurabile):
     finally:
         via.set()
     assert fatto.wait(30)
+
+
+def test_i_fotogrammi_piccoli_dei_video_restano_su_disco(archivio_misurabile, monkeypatch):
+    file_id = _file_di(archivio_misurabile, "video")
+    cliente = _cliente()
+    consegna.gia_pronte.svuota()
+    primo = cliente.get(f"/fotogramma/{file_id}?numero=1&istante=40&lato=240")
+    assert primo.status_code == 200
+    consegna.gia_pronte.svuota()
+    chiesti = []
+    vero = fotogrammi.uno
+
+    def conta(*argomenti, **chiavi):
+        chiesti.append(argomenti[3] if len(argomenti) > 3 else chiavi.get("lato"))
+        return vero(*argomenti, **chiavi)
+
+    monkeypatch.setattr(fotogrammi, "uno", conta)
+    secondo = cliente.get(f"/fotogramma/{file_id}?numero=1&istante=40&lato=240")
+    assert secondo.status_code == 200 and secondo.content == primo.content
+    assert chiesti == []
+    assert cliente.get(f"/fotogramma/{file_id}?numero=1&istante=40&lato=900").status_code == 200
+    assert chiesti == [900]

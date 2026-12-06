@@ -99,7 +99,7 @@ def salva(connessione, *, scatto_id: int, file_id: int, nodo_id: int, maschera: 
     if gia is not None:
         connessione.execute(
             "UPDATE sagome SET maschera = ?, x = ?, y = ?, w = ?, h = ?, area = ?, come = ?, "
-            "sicurezza = ?, da_controllare = ?, buona = 1, origine_id = ?, "
+            "sicurezza = ?, da_controllare = ?, buona = 1, controllata = 0, origine_id = ?, "
             "parte_persa = coalesce(?, parte_persa), istante_ms = ?, cambiata_il = ? "
             "WHERE id = ?",
             (maschera, x, y, w, h, area, come, sicurezza, int(da_controllare), origine_id,
@@ -125,8 +125,17 @@ def togli(connessione, sagoma_id: int) -> bool:
 
 def segna_buona(connessione, sagoma_id: int, buona: bool) -> bool:
     return connessione.execute(
-        "UPDATE sagome SET buona = ?, da_controllare = 0, cambiata_il = ? WHERE id = ?",
+        "UPDATE sagome SET buona = ?, da_controllare = 0, controllata = 1, cambiata_il = ? "
+        "WHERE id = ?",
         (int(buona), adesso(), sagoma_id)).rowcount > 0
+
+
+def voti_seguiti(connessione, file_id: int, nodo_id: int) -> dict[int, dict]:
+    return {riga["fotogramma"]: {"buona": bool(riga["buona"]), "maschera": riga["maschera"]}
+            for riga in tutti(
+                connessione,
+                "SELECT fotogramma, buona, maschera FROM sagome WHERE file_id = ? "
+                "AND nodo_id = ? AND come = ? AND controllata = 1", file_id, nodo_id, SEGUITA)}
 
 
 def di_scatto(connessione, scatto_id: int) -> list[dict]:

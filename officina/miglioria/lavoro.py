@@ -275,13 +275,18 @@ def _chiudi(entrata) -> None:
 
 
 def apri_la_stanza(modulo: str) -> subprocess.Popen:
-    from officina.programma import librerie, scheda
+    from officina.programma import librerie, riguardo, scheda
 
     comando = [librerie.python_per_i_comandi(), "-m", modulo]
-    return subprocess.Popen(
+    processo = subprocess.Popen(
         comando, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL, cwd=str(librerie.RADICE), text=True,
-        encoding="utf-8", creationflags=scheda.SENZA_FINESTRA)
+        encoding="utf-8", creationflags=scheda.SENZA_FINESTRA | riguardo.bandiere())
+    esito = riguardo.con_riguardo(processo)
+    if esito and not all(esito.values()):
+        registro.avviso("miglioria.stanza_senza_riguardo",
+                        **{k: int(v) for k, v in esito.items()})
+    return processo
 
 
 def ascolta_la_stanza(processo: subprocess.Popen, allo_sportello,

@@ -678,3 +678,74 @@ def test_i_dettagli_della_scheda_portano_tempi_e_passi_del_motore(tmp_path, monk
     assert riga["picco_passi_mb"] == 13890 and riga["oltre_la_scheda_mb"] == 1603
     assert riga["tempo_passi_s"] == 512.4 and riga["passo_medio_s"] == 25.6
     assert riga["caricato_da_capo"] == 1 and "strano" not in riga
+
+
+def test_la_pagina_sa_quale_motore_e_quale_foto_stanno_lavorando(gara):
+    g = gara.gara
+    uno = g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+    due = g.aggiungi("paesaggio.jpg", _jpeg(320, 240, 2))
+    visti = []
+
+    def al_dentro(dentro):
+        g._al_dentro(dentro)
+        visti.append({k: g.lavoro.numeri["dentro"][k] for k in ("chi", "foto", "di", "foto_id")})
+
+    g._lancia = lambda lavoro, al_passo: {"fatto": gs.corri(lavoro, al_passo, al_dentro=al_dentro)}
+    g._gira()
+    assert visti[0] == {"chi": "LucidFlux", "foto": 1, "di": 2, "foto_id": uno["id"]}
+    assert {"chi": "SeedVR2 3B", "foto": 2, "di": 2, "foto_id": due["id"]} in visti
+    assert {"chi": "Kandinsky", "foto": 1, "di": 2, "foto_id": uno["id"]} in visti
+    assert {"chi": "FaceMe", "foto": 2, "di": 2, "foto_id": due["id"]} in visti
+    assert len(visti) == 2 * 4 + 2 * 3
+
+
+def test_i_minuti_che_mancano_vengono_dai_tempi_veri_dei_motori(gara, monkeypatch):
+    g = gara.gara
+    uno = g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+    g._gira()
+    due = g.aggiungi("paesaggio.jpg", _jpeg(320, 240, 2))
+    tempi = {"lucidflux-mezzo": 600.0, "7b": 120.0, "3b": 60.0, "kandinsky": 30.0,
+             "volti_niente": 5.0, "volti_faceme": 10.0, "volti_codeformer": 5.0}
+    gs._scrivi_json(tempi, g.cartella_di(uno) / gs.TEMPI)
+    g._al_dentro({"chiave": "lucidflux-mezzo", "foto_id": due["id"], "foto": 2, "di": 2,
+                  "pezzi_da": 100})
+    g._al_passo(150, 1000)
+    assert g.lavoro.numeri["dentro"]["quota"] == 0.5
+    g.lavoro.numeri["dentro"]["da"] = time.time() - 300
+    esito = g._stima()
+    assert esito["ignoti"] == []
+    assert esito["manca"] == pytest.approx(300 + 120 + 60 + 30 + 20, abs=2)
+    assert esito["tutto"] == int((830 + 300) * 100 / (830 + 300 + 530))
+    monkeypatch.setattr(type(g.lavoro), "sta_lavorando", property(lambda self: True))
+    stato = g.come_va()
+    assert stato["dentro"]["chi"] == "LucidFlux" and stato["manca_almeno"] == []
+    assert stato["manca"] == pytest.approx(530, abs=2)
+
+
+def test_mentre_lavora_la_sentinella_scrive_i_numeri_ogni_tanto(tmp_path, monkeypatch):
+    monkeypatch.setattr(gs, "numeri_della_ram", lambda: {"ram_libera_mb": 700})
+    monkeypatch.setattr(gs, "numeri_della_scheda", lambda: {"picco_mb": 13890})
+    verso = tmp_path / gs.IN_CORSO
+    sentinella = gs.Sentinella(ogni=0.01, verso=verso, chi="lucidflux", ogni_scrittura=0)
+    with sentinella:
+        for _ in range(500):
+            if verso.is_file():
+                break
+            time.sleep(0.01)
+        scritti = gs.leggi_json(verso, {})
+    assert scritti["chi"] == "lucidflux" and scritti["picco_mb_ora"] == 13890
+    assert scritti["ram_libera_mb"] == 700 and scritti["ram_libera_minima_mb"] == 700
+    assert not verso.exists()
+
+
+def test_i_dettagli_mostrano_i_numeri_della_foto_rimasta_a_meta(gara):
+    g = gara.gara
+    g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+    uno = g._stato()["foto"][0]
+    cartella = g.cartella_di(uno)
+    cartella.mkdir(parents=True, exist_ok=True)
+    gs._scrivi_json({"chi": "lucidflux", "secondi": 7200, "ram_libera_minima_mb": 410},
+                    cartella / gs.IN_CORSO)
+    righe = g.resoconto().splitlines()
+    assert any(r.startswith("  mentre lavorava lucidflux: ") and "7200" in r and "410" in r
+               for r in righe)

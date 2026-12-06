@@ -126,7 +126,8 @@ def test_la_mappa_manda_la_forma_non_le_coordinate(cliente):
     dati = cliente.get("/api/albero").json()
     assert dati["nodi"]
     prima = dati["nodi"][0]
-    assert set(prima) == {"id", "genitore", "nome", "esempi", "archiviato", "corsia", "da_solo"}
+    assert set(prima) == {"id", "genitore", "nome", "esempi", "archiviato", "corsia", "da_solo",
+                          "idea", "volte"}
 
 
 def test_la_mappa_non_e_piu_una_pagina(cliente):
