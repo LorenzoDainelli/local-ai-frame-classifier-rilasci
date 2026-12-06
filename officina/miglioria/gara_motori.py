@@ -351,7 +351,9 @@ class GaraMotori(stampa.Stampa):
             cambiato = False
             for uno, domanda, nomi in self._pronte():
                 chiave = chiave_di(uno["id"], domanda)
-                if chiave not in voto["lettere"] and not self.lavoro.sta_lavorando:
+                if self.lavoro.sta_lavorando or chiave in voto["voti"]:
+                    continue
+                if sorted(voto["lettere"].get(chiave, {}).values()) != sorted(nomi):
                     voto["lettere"][chiave] = lettere_di(chiave, nomi)
                     cambiato = True
             if cambiato:
@@ -642,6 +644,10 @@ class GaraMotori(stampa.Stampa):
         tempi = gs.leggi_json(self.cartella_di(uno) / gs.TEMPI, {})
         if tempi:
             righe.append(f"  secondi: {rs.numeri(dict(sorted(tempi.items())))}")
+        differenze = gs.leggi_json(self.cartella_di(uno) / gs.DIFFERENZE, {})
+        if differenze:
+            righe.append("  volti diversi da quello senza ritocco: "
+                         f"{rs.numeri(dict(sorted(differenze.items())))}")
         for chi, volte in sorted(gs.leggi_json(self.cartella_di(uno) / gs.SCHEDA, {}).items()):
             for numeri in volte if isinstance(volte, list) else []:
                 righe.append(f"  scheda {rs.parola(chi)}: {rs.numeri(numeri)}")

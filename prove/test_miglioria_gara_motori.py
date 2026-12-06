@@ -749,3 +749,88 @@ def test_i_dettagli_mostrano_i_numeri_della_foto_rimasta_a_meta(gara):
     righe = g.resoconto().splitlines()
     assert any(r.startswith("  mentre lavorava lucidflux: ") and "7200" in r and "410" in r
                for r in righe)
+
+
+def test_una_domanda_senza_voto_si_allarga_quando_arrivano_altre_versioni(gara):
+    g = gara.gara
+    uno = g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+    g._gira()
+    cartella = g.cartella_di(uno)
+    da_parte = cartella.parent / "da_parte"
+    da_parte.mkdir()
+    tolte = []
+    for base in (gs.SETTE, gs.TRE, gs.IBRIDO, gs.LUCIDFLUX):
+        for volti in gs.VOLTI:
+            for posto in (gs.file_fatto(cartella, base, volti), gs.file_volto(cartella, base, volti)):
+                verso = da_parte / f"{len(tolte)}{posto.suffix}"
+                posto.rename(verso)
+                tolte.append((verso, posto))
+    assert [len(d["lettere"]) for d in g.domande()] == [3]
+    for verso, posto in tolte:
+        verso.rename(posto)
+    assert [len(d["lettere"]) for d in g.domande()] == [5, 15]
+    g.vota(uno["id"], "volto", "A")
+    votata = dict(g.voto()["lettere"][f"{uno['id']}|volto"])
+    for verso, posto in tolte[:2]:
+        posto.rename(verso)
+    g.domande()
+    assert g.voto()["lettere"][f"{uno['id']}|volto"] == votata
+
+
+def test_se_la_ram_non_basta_il_giro_riparte_col_disco(gara, monkeypatch):
+    from officina.miglioria.seedvr2_blocchi import RamPoca
+
+    g = gara.gara
+    chiesti = []
+
+    def motore_di(nome, opzioni):
+        motore = Ingranditore(nome)
+        chiesti.append((nome, bool(opzioni.get("disco"))))
+        if nome == "7b" and not opzioni.get("disco"):
+            motore.foto = lambda *_a: (_ for _ in ()).throw(RamPoca(30 * 2 ** 30, 20 * 2 ** 30))
+        return motore
+
+    def lancia(lavoro, al_passo):
+        gara.lanciati.append({k: v for k, v in lavoro.items() if k in ("motori", "fase")})
+        try:
+            return {"fatto": gs.corri(lavoro, al_passo)}
+        except ErroreOfficina as errore:
+            return {"guasto": errore.codice}
+
+    monkeypatch.setattr(gs, "_motore", motore_di)
+    monkeypatch.setattr(g, "_lancia", lancia)
+    uno = g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+    due = g.aggiungi("altro.jpg", _jpeg(320, 240, 1))
+    g._gira()
+    assert chiesti.count(("7b", False)) == 1 and ("7b", True) in chiesti
+    for foto in (uno, due):
+        cartella = g.cartella_di(foto)
+        assert gs.leggi_json(cartella / gs.GUASTI, {}) == {}
+        assert gs.file_base(cartella, gs.SETTE).is_file()
+
+
+def test_il_resoconto_dice_quanto_ogni_volto_cambia(gara, monkeypatch):
+    g = gara.gara
+
+    class Schiarisce(Volti):
+        def sistema(self, immagine, persone=None):
+            pixel = np.asarray(immagine).copy()
+            pixel[...] = 255
+            return Image.fromarray(pixel)
+
+    def apri(elenco, nome, **_k):
+        return Schiarisce(nome) if nome == motori.FACEME else Volti(nome)
+
+    monkeypatch.setattr(motori, "apri", apri)
+    uno = g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+    g._gira()
+    differenze = gs.leggi_json(g.cartella_di(uno) / gs.DIFFERENZE, {})
+    for base in gs.BASI:
+        assert differenze[f"{base}_faceme_cambiati_pct"] > 50
+        assert differenze[f"{base}_faceme_media_pct"] > 10
+        assert differenze[f"{base}_codeformer_cambiati_pct"] == 0
+        assert differenze[f"{base}_codeformer_media_pct"] == 0
+    righe = g.resoconto().splitlines()
+    assert any(r.startswith("  volti diversi da quello senza ritocco: 3b_codeformer_cambiati_pct 0")
+               for r in righe)
+    _nessun_dato_personale("\n".join(righe))

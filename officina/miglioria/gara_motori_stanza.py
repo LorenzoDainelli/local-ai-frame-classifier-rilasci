@@ -29,6 +29,8 @@ OGNI_QUANTO_SCRIVO = 60.0
 TENTATIVI_SE_MANCA_MEMORIA = 2
 MEGA = 2 ** 20
 RIQUADRO = "volto.json"
+DIFFERENZE = "differenze.json"
+SOGLIA_DEL_CAMBIATO = 8
 RILEVATORE = "rilevatore"
 LARGO_DEL_VOLTO = 1.8
 PRIMA_DI_KANDINSKY = (LUCIDFLUX, SETTE, TRE)
@@ -437,6 +439,7 @@ def _fine_di_lucidflux(uno: dict) -> None:
 def gli_ingranditori(lavoro: dict, al_passo, freno=None, motore_di=None,
                      al_dentro=None) -> None:
     from officina.miglioria import metadati, motori
+    from officina.miglioria.seedvr2_blocchi import RamPoca
 
     foto = lavoro["foto"]
     opzioni = dict(lavoro.get("opzioni") or {})
@@ -494,7 +497,7 @@ def gli_ingranditori(lavoro: dict, al_passo, freno=None, motore_di=None,
                             segna_il_tempo(Path(uno["cartella"]), f"salva_{nome}",
                                            time.monotonic() - salvato)
                             break
-                        except Exception as errore:              # noqa: BLE001
+                        except Exception as errore:
                             from officina.descrittori import torcia
 
                             manca = torcia.memoria_finita(errore)
@@ -506,6 +509,8 @@ def gli_ingranditori(lavoro: dict, al_passo, freno=None, motore_di=None,
                                     motore.spegni()
                                 finally:
                                     motore = None
+                            if isinstance(errore, RamPoca) and not opzioni.get("disco"):
+                                raise
                             if manca and tentativo < TENTATIVI_SE_MANCA_MEMORIA:
                                 motori.spegni_tutti()
                                 _svuota_la_scheda()
@@ -602,6 +607,33 @@ def _ritagli(uno: dict, facce: list) -> None:
                 continue
             with Image.open(sorgente) as aperta:
                 _salva(aperta.convert("RGB").crop(riquadro), verso)
+    _misura_le_differenze(cartella)
+
+
+def _misura_le_differenze(cartella: Path) -> None:
+    import numpy as np
+    from PIL import Image
+
+    numeri = {}
+    for base in BASI:
+        senza = file_volto(cartella, base, NIENTE)
+        if not senza.is_file():
+            continue
+        with Image.open(senza) as aperta:
+            prima = np.asarray(aperta.convert("RGB"), dtype=np.int16)
+        for volti in VOLTI:
+            posto = file_volto(cartella, base, volti)
+            if volti == NIENTE or not posto.is_file():
+                continue
+            with Image.open(posto) as aperta:
+                dopo = np.asarray(aperta.convert("RGB"), dtype=np.int16)
+            if dopo.shape != prima.shape:
+                continue
+            scarto = np.abs(dopo - prima).max(axis=2)
+            numeri[f"{base}_{volti}_media_pct"] = round(float(scarto.mean()) / 255 * 100, 2)
+            numeri[f"{base}_{volti}_cambiati_pct"] = round(
+                float((scarto > SOGLIA_DEL_CAMBIATO).mean()) * 100, 1)
+    _scrivi_json(numeri, cartella / DIFFERENZE)
 
 
 def i_volti(lavoro: dict, al_passo, rilevatore_di=None, volti_di=None,
