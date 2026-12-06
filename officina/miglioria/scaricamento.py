@@ -161,7 +161,7 @@ def _posti_del_modulo(modulo) -> list[str]:
     posti = [getattr(modulo, "__file__", None)]
     try:
         posti.extend(list(getattr(modulo, "__path__", None) or []))
-    except TypeError:
+    except (TypeError, KeyError):
         pass
     return [p for p in posti if p]
 
@@ -171,11 +171,14 @@ def _butta_gli_omonimi_di_fuori(radice: Path) -> None:
         cartella = radice.resolve()
     except (OSError, ValueError):
         return
+    via = []
     for cima in _nomi_in_cima(radice):
         for nome in [n for n in sys.modules if n == cima or n.startswith(cima + ".")]:
             posti = _posti_del_modulo(sys.modules[nome])
             if not posti or not all(_sta_in(p, [cartella]) for p in posti):
-                sys.modules.pop(nome, None)
+                via.append(nome)
+    for nome in via:
+        sys.modules.pop(nome, None)
 
 
 def _sta_in(dove: str | None, cartelle: list[Path]) -> bool:
@@ -195,9 +198,10 @@ def _butta_i_moduli_di(codici: list[str]) -> None:
             cartelle.append(Path(codice).resolve())
         except (OSError, ValueError):
             continue
-    for nome, modulo in list(sys.modules.items()):
-        if any(_sta_in(posto, cartelle) for posto in _posti_del_modulo(modulo)):
-            sys.modules.pop(nome, None)
+    via = [nome for nome, modulo in list(sys.modules.items())
+           if any(_sta_in(posto, cartelle) for posto in _posti_del_modulo(modulo))]
+    for nome in via:
+        sys.modules.pop(nome, None)
 
 
 @contextlib.contextmanager

@@ -127,3 +127,19 @@ def test_swinir_a_strisce_da_lo_stesso_risultato_di_tutto_insieme(monkeypatch):
     assert tuple(a_strisce.shape[-2:]) == (200, 136)
     assert torch.allclose(a_strisce, intera.float().clamp(0.0, 1.0), rtol=0, atol=1e-6)
 
+
+
+def test_un_codice_con_cartelle_senza_init_lascia_il_posto_al_motore_dopo(due_codici):
+    import importlib
+
+    primo, secondo = due_codici
+    profonda = primo / scaricamento.CODICE / "src" / "pezzi" / "dentro"
+    profonda.mkdir(parents=True)
+    (profonda / "modulo.py").write_text("CHI = 'profondo'\n")
+    for _ in range(2):
+        scaricamento.metti_il_codice_in_fondo(primo)
+        assert importlib.import_module("src.pezzi.dentro.modulo").CHI == "profondo"
+        assert importlib.import_module("src.flux").CHI == "primo"
+        scaricamento.metti_il_codice_in_fondo(secondo)
+        assert importlib.import_module("src.core").CHI == "secondo"
+        assert not [n for n in sys.modules if n.startswith("src.pezzi")]
