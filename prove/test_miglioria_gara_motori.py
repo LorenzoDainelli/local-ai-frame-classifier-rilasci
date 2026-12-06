@@ -50,6 +50,15 @@ class Volti:
         pass
 
 
+class Segna(Volti):
+
+    def sistema(self, immagine, persone=None):
+        super().sistema(immagine, persone)
+        pixel = np.asarray(immagine).copy()
+        pixel[0, 0] = 255 if self.nome == motori.FACEME else 0
+        return Image.fromarray(pixel)
+
+
 class Occhio:
 
     def guarda(self, immagine):
@@ -126,8 +135,14 @@ def test_il_ritaglio_del_volto_e_quadrato_e_dentro_la_foto():
     assert bordo[2] == 1000 and bordo[1] == 0
 
 
-def test_dalla_foto_alle_quindici_versioni_e_al_voto(gara):
+def test_dalla_foto_alle_quindici_versioni_e_al_voto(gara, monkeypatch):
     g = gara.gara
+
+    def apri(elenco, nome, **_k):
+        gara.volti[nome] = Segna(nome)
+        return gara.volti[nome]
+
+    monkeypatch.setattr(motori, "apri", apri)
     uno = g.aggiungi("ritratto.jpg", _jpeg(320, 240))
     grande = g.aggiungi("grande.jpg", _jpeg(1920, 1440, 1))
     assert grande["arrivo"] is None and uno["arrivo"] == list(ARRIVO)
@@ -291,7 +306,7 @@ def test_togli_e_svuota(gara):
     g._gira()
     g.domande()
     g.togli(uno["id"])
-    assert g.come_va()["foto"] == [] and g.voto() == {"lettere": {}, "voti": {}}
+    assert g.come_va()["foto"] == [] and g.voto() == {"lettere": {}, "voti": {}, "ricordi": {}}
     assert not g.cartella_di(uno).exists()
     g.svuota()
     assert not Path(g.cartella).exists()
@@ -485,7 +500,7 @@ def test_se_nel_frattempo_dai_il_nome_al_volto_faceme_si_rifa(gara):
     g._gira()
     assert fatto.is_file()
     assert g._stato()["foto"][0]["persone"] == nomi
-    assert gm.chiave_di(uno["id"], gm.VOLTO) not in g.voto()["voti"]
+    assert not gm.risposta_di(g.voto()["voti"].get(gm.chiave_di(uno["id"], gm.VOLTO)))["fatta"]
     assert gara.accesi == {}
     assert "faceme" in gara.volti
     assert fatto.stat().st_mtime_ns != prima
@@ -796,8 +811,9 @@ def test_i_dettagli_mostrano_i_numeri_della_foto_rimasta_a_meta(gara):
                for r in righe)
 
 
-def test_una_domanda_senza_voto_si_allarga_quando_arrivano_altre_versioni(gara):
+def test_una_domanda_senza_voto_si_allarga_quando_arrivano_altre_versioni(gara, monkeypatch):
     g = gara.gara
+    monkeypatch.setattr(motori, "apri", lambda elenco, nome, **_k: Segna(nome))
     uno = g.aggiungi("ritratto.jpg", _jpeg(320, 240))
     g._gira()
     cartella = g.cartella_di(uno)
@@ -879,3 +895,141 @@ def test_il_resoconto_dice_quanto_ogni_volto_cambia(gara, monkeypatch):
     assert any(r.startswith("  volti diversi da quello senza ritocco: 3b_codeformer_cambiati_pct 0")
                for r in righe)
     _nessun_dato_personale("\n".join(righe))
+
+
+def test_i_volti_identici_al_pixel_diventano_una_lettera_e_il_voto_vale_per_tutti(gara):
+    g = gara.gara
+    uno = g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+    g._gira()
+    uniti = [sorted(gs.nome_di(base, volti) for volti in gs.VOLTI) for base in gs.BASI]
+    assert gs.leggi_json(g.cartella_di(uno) / gs.UGUALI, []) == uniti
+    domanda = next(d for d in g.domande() if d["domanda"] == gm.VOLTO)
+    assert len(domanda["lettere"]) == len(gs.BASI)
+    lettere = g.voto()["lettere"][gm.chiave_di(uno["id"], gm.VOLTO)]
+    assert sorted(lettere.values()) == sorted(gm.UNITI.join(g_) for g_ in uniti)
+    unita = next(lettera for lettera, nome in lettere.items()
+                 if nome == gm.UNITI.join(uniti[0]))
+    altra = next(lettera for lettera in lettere if lettera != unita)
+    assert g.immagine(uno["id"], gm.VOLTO, unita) != g.immagine(uno["id"], gm.VOLTO, altra)
+    with Image.open(g.immagine(uno["id"], gm.VOLTO, unita, tutta=True)) as tutta:
+        assert tutta.size == ARRIVO
+    g.finisci(uno["id"], gm.INTERA)
+    g.segna(uno["id"], gm.VOLTO, unita, "migliore")
+    g.finisci(uno["id"], gm.VOLTO)
+    sotto = {c["nome"]: c for c in g.conto()["classifiche"]["volto"]}
+    assert len(sotto) == 1 + len(gs.BASI) * len(gs.VOLTI)
+    assert all(c["domande"] == 1 for c in sotto.values())
+    for nome in uniti[0]:
+        assert sotto[nome]["punti"] == 3 and sotto[nome]["migliore"] == 1
+    for gruppo in uniti[1:]:
+        for nome in gruppo:
+            assert sotto[nome]["punti"] == 0 and sotto[nome]["niente"] == 1
+    righe = g.resoconto().splitlines()
+    assert ("  volti identici, uniti in una lettera: "
+            + " · ".join(gm.UNITI.join(g_) for g_ in uniti)) in righe
+
+
+def test_i_ritocchi_diversi_restano_lettere_separate(gara, monkeypatch):
+    g = gara.gara
+
+    monkeypatch.setattr(motori, "apri", lambda elenco, nome, **_k: Segna(nome))
+    uno = g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+    g._gira()
+    assert gs.leggi_json(g.cartella_di(uno) / gs.UGUALI, ["mancante"]) == []
+    domanda = next(d for d in g.domande() if d["domanda"] == gm.VOLTO)
+    assert len(domanda["lettere"]) == len(gs.BASI) * len(gs.VOLTI)
+
+
+def test_un_giro_vecchio_dei_volti_rifa_solo_faceme_e_codeformer(gara, monkeypatch):
+    g = gara.gara
+    chiesti = []
+
+    def apri(elenco, nome, **opzioni):
+        chiesti.append(opzioni)
+        gara.volti[nome] = Volti(nome)
+        return gara.volti[nome]
+
+    monkeypatch.setattr(motori, "apri", apri)
+    uno = g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+    g._gira()
+    assert chiesti and all(opzioni.get("anche_grandi") is True for opzioni in chiesti)
+    cartella = g.cartella_di(uno)
+    segno = cartella / gm.SEGNO_DEI_VOLTI
+    assert gs.leggi_json(segno, 0) == gm.GIRO_DEI_VOLTI
+    g._gira()
+    assert set(gara.volti) == {motori.FACEME, motori.CODEFORMER}
+    voto = g.voto()
+    for domanda in gm.DOMANDE:
+        voto["voti"][gm.chiave_di(uno["id"], domanda)] = "A"
+    g._salva_il_voto(voto)
+    tempi = {(base, volti): gs.file_fatto(cartella, base, volti).stat().st_mtime_ns
+             for base in gs.BASI for volti in gs.VOLTI}
+    segno.unlink()
+    gara.accesi.clear()
+    gara.volti.clear()
+    g._gira()
+    assert gara.accesi == {}
+    assert set(gara.volti) == {motori.FACEME, motori.CODEFORMER}
+    for (base, volti), prima in tempi.items():
+        dopo = gs.file_fatto(cartella, base, volti).stat().st_mtime_ns
+        assert (dopo == prima) == (volti == gs.NIENTE)
+    voti = g.voto()["voti"]
+    assert voti[gm.chiave_di(uno["id"], gm.INTERA)] == "A"
+    assert not gm.risposta_di(voti.get(gm.chiave_di(uno["id"], gm.VOLTO)))["fatta"]
+    assert gs.leggi_json(segno, 0) == gm.GIRO_DEI_VOLTI
+
+
+def test_i_voti_del_volto_passano_alle_lettere_nuove_e_la_foto_intera_resta(gara, monkeypatch):
+    g = gara.gara
+
+    class Prima(Volti):
+        def sistema(self, immagine, persone=None):
+            if self.nome != motori.FACEME:
+                return immagine
+            pixel = np.asarray(immagine).copy()
+            pixel[...] = 255
+            return Image.fromarray(pixel)
+
+    monkeypatch.setattr(motori, "apri", lambda elenco, nome, **_k: Prima(nome))
+    uno = g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+    g._gira()
+    sette, tre = gs.BASI[0], gs.BASI[1]
+    volto = gm.chiave_di(uno["id"], gm.VOLTO)
+    intera = gm.chiave_di(uno["id"], gm.INTERA)
+    g.domande()
+    di = {nome: lettera for lettera, nome in g.voto()["lettere"][volto].items()}
+    unita = gm.UNITI.join(sorted(gs.nome_di(sette, v) for v in (gs.NIENTE, gs.CODEFORMER)))
+    g.segna(uno["id"], gm.VOLTO, di[unita], "buona")
+    g.segna(uno["id"], gm.VOLTO, di[gs.nome_di(tre, gs.FACEME)], "migliore")
+    g.segna(uno["id"], gm.VOLTO, gm.ORIGINALE, "decente")
+    g.finisci(uno["id"], gm.VOLTO)
+    g.segna(uno["id"], gm.INTERA, "A", "migliore")
+    g.finisci(uno["id"], gm.INTERA)
+    prima_intera = g.voto()["voti"][intera]
+    (g.cartella_di(uno) / gm.SEGNO_DEI_VOLTI).unlink()
+    monkeypatch.setattr(motori, "apri", lambda elenco, nome, **_k: Segna(nome))
+    g._gira()
+    g.domande()
+    voto = g.voto()
+    assert voto["voti"][intera] == prima_intera
+    assert voto["ricordi"] == {}
+    nuove = {nome: lettera for lettera, nome in voto["lettere"][volto].items()}
+    assert len(nuove) == len(gs.BASI) * len(gs.VOLTI)
+    assert gm.risposta_di(voto["voti"][volto]) == {
+        "livelli": {nuove[gs.nome_di(sette, gs.NIENTE)]: "buona", gm.ORIGINALE: "decente"},
+        "fatta": False}
+
+
+def test_dare_un_nome_al_volto_non_toglie_i_voti_della_foto_intera(gara):
+    g = gara.gara
+    nomi = list(gara.persone)
+    gara.persone.clear()
+    uno = g.aggiungi("ritratto.jpg", _jpeg(320, 240))
+    g._gira()
+    g.domande()
+    g.segna(uno["id"], gm.INTERA, "B", "buona")
+    g.finisci(uno["id"], gm.INTERA)
+    prima = g.voto()["voti"][gm.chiave_di(uno["id"], gm.INTERA)]
+    gara.persone.extend(nomi)
+    g._gira()
+    assert g.voto()["voti"][gm.chiave_di(uno["id"], gm.INTERA)] == prima

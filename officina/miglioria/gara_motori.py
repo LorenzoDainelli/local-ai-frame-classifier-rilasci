@@ -28,6 +28,9 @@ VOLTO = "volto"
 DOMANDE = (INTERA, VOLTO)
 LETTERE = tuple("ABCDEFGHIJKLMNO")
 ORIGINALE = "originale"
+UNITI = "="
+GIRO_DEI_VOLTI = 2
+SEGNO_DEI_VOLTI = "giro_volti.json"
 LIVELLI = {"migliore": 3, "buona": 2, "decente": 1}
 QUALITA_VISTA = 95
 GIRO_DELLE_VISTE = 2
@@ -68,6 +71,41 @@ def risposta_di(valore) -> dict:
     return {"livelli": {str(chi): livello for chi, livello in livelli.items()
                         if livello in LIVELLI},
             "fatta": bool(valore.get("fatta"))}
+
+
+def _ricordo_dei_volti(lettere: dict, valore, ricordo: dict, differenze: dict,
+                      rifatti: tuple[str, ...]) -> dict:
+    sparsi = {str(nome): livello for nome, livello in (ricordo or {}).items()
+              if livello in LIVELLI}
+    for lettera, livello in risposta_di(valore)["livelli"].items():
+        nomi = [ORIGINALE] if lettera == ORIGINALE else str(lettere.get(lettera, "")).split(UNITI)
+        for nome in nomi:
+            if nome and LIVELLI[livello] > LIVELLI.get(sparsi.get(nome), 0):
+                sparsi[nome] = livello
+    tenuti = {}
+    for nome, livello in sparsi.items():
+        base, _, volti = nome.partition("+")
+        if volti in rifatti:
+            if not (differenze.get(f"{base}_{volti}_cambiati_pct") == 0
+                    and differenze.get(f"{base}_{volti}_media_pct") == 0):
+                continue
+            nome = gs.nome_di(base, gs.NIENTE)
+        elif nome != ORIGINALE and not volti:
+            continue
+        if LIVELLI[livello] > LIVELLI.get(tenuti.get(nome), 0):
+            tenuti[nome] = livello
+    return tenuti
+
+
+def _dal_ricordo(ricordo: dict, lettere: dict) -> dict:
+    livelli = {}
+    if ricordo.get(ORIGINALE) in LIVELLI:
+        livelli[ORIGINALE] = ricordo[ORIGINALE]
+    for lettera, uniti in lettere.items():
+        dati = [ricordo[nome] for nome in uniti.split(UNITI) if ricordo.get(nome) in LIVELLI]
+        if dati:
+            livelli[lettera] = max(dati, key=LIVELLI.__getitem__)
+    return {"livelli": livelli, "fatta": False}
 
 
 def _quante_fatte(voto: dict) -> int:
@@ -299,6 +337,7 @@ class GaraMotori(stampa.Stampa):
                 chiave = chiave_di(foto_id, domanda)
                 voto["lettere"].pop(chiave, None)
                 voto["voti"].pop(chiave, None)
+                voto["ricordi"].pop(chiave, None)
             self._salva_il_voto(voto)
 
     def svuota(self) -> None:
@@ -313,8 +352,23 @@ class GaraMotori(stampa.Stampa):
                           if self._file_della(uno, domanda, nome).is_file()]
                 for domanda in DOMANDE}
 
+    def _da_votare(self, uno: dict, domanda: str, nomi: list[str]) -> list[str]:
+        if domanda != VOLTO:
+            return nomi
+        gruppi = gs.leggi_json(self.cartella_di(uno) / gs.UGUALI, [])
+        presenti = set(nomi)
+        insieme = {}
+        for gruppo in gruppi:
+            if not isinstance(gruppo, list):
+                continue
+            dentro = sorted(n for n in gruppo if n in presenti)
+            if len(dentro) > 1:
+                for nome in dentro:
+                    insieme[nome] = UNITI.join(dentro)
+        return sorted({insieme.get(nome, nome) for nome in nomi})
+
     def _file_della(self, uno: dict, domanda: str, nome: str) -> Path:
-        base, volti = nome.split("+")
+        base, volti = nome.split(UNITI)[0].split("+")
         if domanda == INTERA:
             return gs.file_fatto(self.cartella_di(uno), base, volti)
         return gs.file_volto(self.cartella_di(uno), base, volti)
@@ -348,7 +402,8 @@ class GaraMotori(stampa.Stampa):
 
     def voto(self) -> dict:
         dati = gs.leggi_json(self.cartella / VOTO, {})
-        return {"lettere": dict(dati.get("lettere") or {}), "voti": dict(dati.get("voti") or {})}
+        return {"lettere": dict(dati.get("lettere") or {}), "voti": dict(dati.get("voti") or {}),
+                "ricordi": dict(dati.get("ricordi") or {})}
 
     def _salva_il_voto(self, dati: dict) -> None:
         self.cartella.mkdir(parents=True, exist_ok=True)
@@ -359,8 +414,9 @@ class GaraMotori(stampa.Stampa):
         for uno in self._stato()["foto"]:
             fatte = self._fatte_di(uno)
             for domanda in DOMANDE:
-                if len(fatte[domanda]) >= 2:
-                    pronte.append((uno, domanda, fatte[domanda]))
+                nomi = self._da_votare(uno, domanda, fatte[domanda])
+                if len(nomi) >= 2:
+                    pronte.append((uno, domanda, nomi))
         return pronte
 
     def _lettere(self) -> dict:
@@ -373,6 +429,10 @@ class GaraMotori(stampa.Stampa):
                     continue
                 if sorted(voto["lettere"].get(chiave, {}).values()) != sorted(nomi):
                     voto["lettere"][chiave] = lettere_di(chiave, nomi)
+                    cambiato = True
+                ricordo = voto["ricordi"].pop(chiave, None)
+                if isinstance(ricordo, dict):
+                    voto["voti"][chiave] = _dal_ricordo(ricordo, voto["lettere"][chiave])
                     cambiato = True
             if cambiato:
                 self._salva_il_voto(voto)
@@ -455,13 +515,14 @@ class GaraMotori(stampa.Stampa):
             nome = self.voto()["lettere"].get(chiave_di(foto_id, domanda), {}).get(lettera)
             if nome is None:
                 return None
-            sorgente = (gs.file_fatto(self.cartella_di(uno), *nome.split("+")) if intera
+            sorgente = (gs.file_fatto(self.cartella_di(uno), *nome.split(UNITI)[0].split("+"))
+                        if intera
                         else self._file_della(uno, domanda, nome))
         if not sorgente.is_file():
             return None
         quale = f"{domanda}-tutta" if tutta and domanda != INTERA else domanda
         verso = (self.cartella / VISTE / str(int(uno["id"]))
-                 / f"{quale}-{lettera}-{GIRO_DELLE_VISTE}.jpg")
+                 / f"{quale}-{sorgente.stem}-{GIRO_DELLE_VISTE}.jpg")
         if not verso.is_file() or verso.stat().st_mtime < sorgente.stat().st_mtime:
             self._vista(uno, sorgente, verso)
         return verso
@@ -503,17 +564,18 @@ class GaraMotori(stampa.Stampa):
                         "niente": 0, "domande": 0}
                  for nome in [ORIGINALE, *concorrenti(domanda)]}
         for lettere, livelli in self._risposte(voto, domanda):
-            for lettera, nome in lettere.items():
-                if nome not in righe:
-                    continue
-                riga = righe[nome]
-                riga["domande"] += 1
-                livello = livelli.get(lettera)
-                if livello is None:
-                    riga["niente"] += 1
-                else:
-                    riga[livello] += 1
-                    riga["punti"] += LIVELLI[livello]
+            for lettera, uniti in lettere.items():
+                for nome in uniti.split(UNITI):
+                    if nome not in righe:
+                        continue
+                    riga = righe[nome]
+                    riga["domande"] += 1
+                    livello = livelli.get(lettera)
+                    if livello is None:
+                        riga["niente"] += 1
+                    else:
+                        riga[livello] += 1
+                        riga["punti"] += LIVELLI[livello]
         return sorted(righe.values(), key=lambda c: (-c["punti"], -c["migliore"], -c["buona"],
                                                      -c["decente"], c["nome"]))
 
@@ -565,18 +627,44 @@ class GaraMotori(stampa.Stampa):
             self._salva(stato)
         for uno in cambiate:
             self._via_faceme(uno)
+        for uno in stato["foto"]:
+            segno = self.cartella_di(uno) / SEGNO_DEI_VOLTI
+            if gs.leggi_json(segno, 0) != GIRO_DEI_VOLTI:
+                self._via_i_ritocchi(uno)
+                segno.parent.mkdir(parents=True, exist_ok=True)
+                stampa._scrivi_json(segno, GIRO_DEI_VOLTI)
         return stato
 
+    def _via_i_ritocchi(self, uno: dict) -> None:
+        cartella = self.cartella_di(uno)
+        differenze = gs.leggi_json(cartella / gs.DIFFERENZE, {})
+        for base in gs.BASI:
+            for volti in (gs.FACEME, gs.CODEFORMER):
+                gs.file_fatto(cartella, base, volti).unlink(missing_ok=True)
+                gs.file_volto(cartella, base, volti).unlink(missing_ok=True)
+        (cartella / gs.DIFFERENZE).unlink(missing_ok=True)
+        (cartella / gs.UGUALI).unlink(missing_ok=True)
+        self._ricorda_i_volti(uno, differenze, (gs.FACEME, gs.CODEFORMER))
+
+    def _ricorda_i_volti(self, uno: dict, differenze: dict, rifatti: tuple[str, ...]) -> None:
+        with self._serratura:
+            voto = self.voto()
+            chiave = chiave_di(uno["id"], VOLTO)
+            ricordo = _ricordo_dei_volti(voto["lettere"].pop(chiave, {}),
+                                         voto["voti"].pop(chiave, None),
+                                         voto["ricordi"].pop(chiave, None), differenze, rifatti)
+            if ricordo:
+                voto["ricordi"][chiave] = ricordo
+            self._salva_il_voto(voto)
+
     def _via_faceme(self, uno: dict) -> None:
+        differenze = gs.leggi_json(self.cartella_di(uno) / gs.DIFFERENZE, {})
         for base in gs.BASI:
             gs.file_fatto(self.cartella_di(uno), base, gs.FACEME).unlink(missing_ok=True)
             gs.file_volto(self.cartella_di(uno), base, gs.FACEME).unlink(missing_ok=True)
-        voto = self.voto()
-        for domanda in DOMANDE:
-            chiave = chiave_di(uno["id"], domanda)
-            voto["lettere"].pop(chiave, None)
-            voto["voti"].pop(chiave, None)
-        self._salva_il_voto(voto)
+        (self.cartella_di(uno) / gs.DIFFERENZE).unlink(missing_ok=True)
+        (self.cartella_di(uno) / gs.UGUALI).unlink(missing_ok=True)
+        self._ricorda_i_volti(uno, differenze, (gs.FACEME,))
 
     def _corri_dentro(self, sosta) -> None:
         stato = self._ripassa_le_persone()
@@ -753,6 +841,10 @@ class GaraMotori(stampa.Stampa):
         if differenze:
             righe.append("  volti diversi da quello senza ritocco: "
                          f"{rs.numeri(dict(sorted(differenze.items())))}")
+        uguali = gs.leggi_json(self.cartella_di(uno) / gs.UGUALI, [])
+        if uguali:
+            righe.append("  volti identici, uniti in una lettera: "
+                         + " · ".join(UNITI.join(g) for g in uguali if isinstance(g, list)))
         for chi, volte in sorted(gs.leggi_json(self.cartella_di(uno) / gs.SCHEDA, {}).items()):
             for numeri in volte if isinstance(volte, list) else []:
                 righe.append(f"  scheda {rs.parola(chi)}: {rs.numeri(numeri)}")

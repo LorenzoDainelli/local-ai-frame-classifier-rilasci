@@ -277,6 +277,45 @@ def test_un_volto_piu_grande_del_modello_non_si_rifa(finto, monkeypatch):
     assert (np.asarray(motore.sistema(foto)) == 40).all()
 
 
+def test_un_volto_grande_si_rifa_solo_se_chiesto(finto, monkeypatch):
+    pytest.importorskip("cv2")
+    import numpy as np
+    from PIL import Image
+
+    punti = np.asarray(codeformer.MODELLO, np.float32) * 2
+    rifatto = np.full((512, 512, 3), 250, np.uint8)
+    motore = _con_volto(finto, monkeypatch, punti, rifatto)
+    assert not motore.anche_grandi and not motore.versione.endswith("-grandi")
+    motore.anche_grandi = True
+    foto = Image.new("RGB", (1400, 1300), (40, 40, 40))
+    dopo = np.asarray(motore.sistema(foto)).astype(int)
+    centro = dopo[int(punti[:, 1].mean()), int(punti[:, 0].mean())]
+    assert (centro > 240).all()
+    assert (dopo[:, 1100:] == 40).all() and (dopo[1100:, :] == 40).all()
+    acceso = codeformer.CodeFormer(cartella_modelli=str(finto["modelli"]), anche_grandi=True)
+    assert acceso.anche_grandi and acceso.versione.endswith("-grandi")
+
+
+def test_un_volto_grande_si_rimpicciolisce_senza_fili(finto, monkeypatch):
+    pytest.importorskip("cv2")
+    import numpy as np
+    from PIL import Image
+
+    punti = np.asarray(codeformer.MODELLO, np.float32) * 2
+    visti = []
+    motore = _con_volto(finto, monkeypatch, punti, None)
+    monkeypatch.setattr(motore, "_rifai", lambda ritaglio: visti.append(ritaglio) or ritaglio)
+    motore.anche_grandi = True
+    righe = np.indices((1000, 1200)).sum(axis=0) % 2
+    foto = Image.fromarray(np.repeat((righe * 255).astype(np.uint8)[:, :, None], 3, axis=2))
+    motore.sistema(foto)
+    centro = visti[0][156:356, 156:356].astype(float)
+    assert abs(centro.mean() - 127.5) < 4
+    assert centro.std() < 4
+    nudo = motore.ritaglia(np.asarray(foto)[:, :, ::-1].copy(), punti)[1][156:356, 156:356]
+    assert abs(nudo.astype(float).mean() - 127.5) > 60
+
+
 def test_un_volto_piccolo_si_rimette_senza_scalini(finto, monkeypatch):
     pytest.importorskip("cv2")
     import numpy as np

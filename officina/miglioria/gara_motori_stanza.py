@@ -30,6 +30,7 @@ TENTATIVI_SE_MANCA_MEMORIA = 2
 MEGA = 2 ** 20
 RIQUADRO = "volto.json"
 DIFFERENZE = "differenze.json"
+UGUALI = "uguali.json"
 SOGLIA_DEL_CAMBIATO = 8
 RILEVATORE = "rilevatore"
 LARGO_DEL_VOLTO = 1.8
@@ -608,6 +609,30 @@ def _ritagli(uno: dict, facce: list) -> None:
             with Image.open(sorgente) as aperta:
                 _salva(aperta.convert("RGB").crop(riquadro), verso)
     _misura_le_differenze(cartella)
+    _trova_gli_uguali(cartella)
+
+
+def _impronta_del_file(posto: Path) -> str:
+    import hashlib
+
+    impronta = hashlib.sha256()
+    with open(posto, "rb") as aperto:
+        for pezzo in iter(lambda: aperto.read(1 << 20), b""):
+            impronta.update(pezzo)
+    return impronta.hexdigest()
+
+
+def _trova_gli_uguali(cartella: Path) -> None:
+    gruppi = []
+    for base in BASI:
+        per_impronta: dict[str, list[str]] = {}
+        for volti in VOLTI:
+            posto = file_fatto(cartella, base, volti)
+            if posto.is_file():
+                per_impronta.setdefault(_impronta_del_file(posto), []).append(
+                    nome_di(base, volti))
+        gruppi.extend(sorted(nomi) for nomi in per_impronta.values() if len(nomi) > 1)
+    _scrivi_json(gruppi, cartella / UGUALI)
 
 
 def _misura_le_differenze(cartella: Path) -> None:
@@ -667,7 +692,8 @@ def i_volti(lavoro: dict, al_passo, rilevatore_di=None, volti_di=None,
         try:
             if volti != NIENTE:
                 nome = motori.FACEME if volti == FACEME else motori.CODEFORMER
-                motore = (volti_di or (lambda n: motori.apri(motori.VOLTI, n, **opzioni)))(nome)
+                motore = (volti_di or (lambda n: motori.apri(
+                    motori.VOLTI, n, **{**opzioni, "anche_grandi": True})))(nome)
             for numero, uno in enumerate(foto, start=1):
                 if al_dentro is not None:
                     al_dentro({"chiave": f"volti_{volti}", "foto_id": uno["id"], "foto": numero,

@@ -70,7 +70,10 @@ class FaceMe:
         if not cartella_modelli or not faceme_pesi.e_in_casa(Path(cartella_modelli)):
             raise MancaFaceMe("FaceMe, che sistema i volti con le foto di riferimento, "
                               "non è ancora stato scaricato.")
-        self.volti = codeformer.CodeFormer(cartella_modelli=cartella_modelli)
+        self.volti = codeformer.CodeFormer(cartella_modelli=cartella_modelli,
+                                           anche_grandi=bool(_opzioni.get("anche_grandi")))
+        if self.volti.anche_grandi:
+            self.versione = f"{self.versione}-grandi"
         self.casa = faceme_pesi.dove(Path(cartella_modelli))
         self._pezzi = None
         self._occhi = None

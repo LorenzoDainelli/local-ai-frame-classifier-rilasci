@@ -31,6 +31,24 @@ def ingrandimento(matrice) -> float:
     return float(abs(np.linalg.det(np.asarray(matrice, np.float64)[:, :2])) ** 0.5)
 
 
+def senza_fili(quadro, matrice, scala: float):
+    import cv2
+    import numpy as np
+
+    altezza, larghezza = quadro.shape[:2]
+    larga = max(1, round(larghezza * scala))
+    alta = max(1, round(altezza * scala))
+    piccolo = cv2.resize(quadro, (larga, alta), interpolation=cv2.INTER_AREA)
+    fx, fy = larga / larghezza, alta / altezza
+    matrice = np.asarray(matrice, np.float64)
+    adattata = matrice.copy()
+    adattata[:, 0] = matrice[:, 0] / fx
+    adattata[:, 1] = matrice[:, 1] / fy
+    adattata[:, 2] = matrice[:, :2] @ np.array([0.5 / fx - 0.5, 0.5 / fy - 0.5]) + matrice[:, 2]
+    return cv2.warpAffine(piccolo, adattata, (LATO, LATO),
+                          borderMode=cv2.BORDER_CONSTANT, borderValue=GRIGIO)
+
+
 def senza_scalini(rifatto, scala: float):
     import cv2
 
@@ -57,7 +75,7 @@ class CodeFormer:
     versione = f"0.2.0-w{FEDELTA}"
 
     def __init__(self, cartella_modelli: str | None = None, fedelta: float = FEDELTA,
-                 **_opzioni) -> None:
+                 anche_grandi: bool = False, **_opzioni) -> None:
         from officina.volti import rilevatore
 
         if not cartella_modelli or not codeformer_pesi.e_in_casa(Path(cartella_modelli)):
@@ -72,8 +90,11 @@ class CodeFormer:
         self._reti = None
         self._trova = None
         self.fedelta = float(fedelta)
+        self.anche_grandi = bool(anche_grandi)
         if self.fedelta != FEDELTA:
             self.versione = f"0.2.0-w{self.fedelta:g}"
+        if self.anche_grandi:
+            self.versione += "-grandi"
 
     def _accendi(self):
         if self._reti is not None:
@@ -168,12 +189,15 @@ class CodeFormer:
             return tela
         scala = ingrandimento(matrice)
         if scala < 1.0:
-            return tela
+            if not self.anche_grandi:
+                return tela
+            ritaglio = senza_fili(quadro, matrice, scala)
         rifatto = (rifai or self._rifai)(ritaglio)
         inversa = cv2.invertAffineTransform(matrice)
         altezza, larghezza = quadro.shape[:2]
-        rimesso = cv2.warpAffine(senza_scalini(rifatto, scala), inversa,
-                                 (larghezza, altezza)).astype(np.float32)
+        rimesso = cv2.warpAffine(senza_scalini(rifatto, scala), inversa, (larghezza, altezza),
+                                 flags=cv2.INTER_LANCZOS4 if scala < 1.0 else cv2.INTER_LINEAR
+                                 ).astype(np.float32)
         maschera = cv2.warpAffine(np.ones((LATO, LATO), np.float32), inversa,
                                   (larghezza, altezza))
         maschera = cv2.erode(maschera, np.ones((2, 2), np.uint8))
