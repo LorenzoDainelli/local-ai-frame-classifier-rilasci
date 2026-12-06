@@ -15,6 +15,7 @@
         <p class="sottotitolo">Può durare una notte. Poi voti alla cieca.{% call spiega("Come funziona il voto") %}
             <p>Per ogni foto ci sono due domande: quale foto intera è la migliore e quale volto è il migliore.</p>
             <p>Le versioni hanno solo una lettera, A, B, C…: i nomi dei motori si vedono solo quando hai votato tutto.</p>
+            <p>A ogni versione, e anche all'originale, puoi dare Migliore (3 punti), Buona (2) o Decente (1); quelle senza segno prendono 0. Se nessuna va bene non segni niente. Poi premi «Ho finito questa».</p>
             <p>Clicca una versione per vederla intera, adattata allo schermo. Un clic sulla foto la porta al 100% in quel punto, un altro clic la rimette intera. Con le frecce ← e → passi alle altre lettere restando nello stesso punto.</p>
         {% endcall %}</p>
         <p><a class="tasto-comando piccolo" href="/miglioramento">{{ icona('su', 14) }} Torna al miglioramento</a></p>
@@ -63,18 +64,22 @@
             <h3 id="gm-domanda"></h3>
             <p class="gm-nota" id="gm-foto-nome"></p>
             <div class="gm-originale">
-                <div class="gm-originale-scritta">Originale<br><span class="gm-nota">solo per confronto, non si vota</span></div>
+                <div class="gm-originale-scritta">Originale<br><span class="gm-nota">puoi segnarlo anche lui, se è meglio delle versioni</span><div id="gm-originale-livelli"></div></div>
                 <img id="gm-originale" alt="Originale" draggable="false">
             </div>
             <div class="gm-lettere" id="gm-lettere"></div>
+            <div class="gm-fine">
+                <button class="tasto-comando primario" id="gm-finita" type="button">Ho finito questa</button>
+                <span class="gm-nota" id="gm-finita-nota"></span>
+            </div>
         </div>
     </section>
 
     <section class="gm-classifiche" id="gm-classifiche" hidden>
         <h2>Classifiche</h2>
         <div class="gm-colonne">
-            <div><h3>Foto intera</h3><ol id="gm-classifica-intera"></ol></div>
-            <div><h3>Volto</h3><ol id="gm-classifica-volto"></ol></div>
+            <div><h3>Foto intera</h3><p class="gm-nota" id="gm-sorprese-intera"></p><ol id="gm-classifica-intera"></ol></div>
+            <div><h3>Volto</h3><p class="gm-nota" id="gm-sorprese-volto"></p><ol id="gm-classifica-volto"></ol></div>
         </div>
     </section>
 
@@ -86,8 +91,8 @@
             <strong id="gm-guarda-scala"></strong>
             <button class="tasto-comando piccolo" id="gm-guarda-zoom" type="button"></button>
             <button class="tasto-comando piccolo" id="gm-guarda-volto" type="button" hidden>Volto al 100%</button>
-            <span class="gm-nota">clic sulla foto: 100% in quel punto, un altro clic: di nuovo intera · frecce ← →: cambi lettera nello stesso punto · Canc: scarti questa lettera, Ctrl+Z la rimetti, Ctrl+Y la scarti di nuovo · trascina o scorri per spostarti · Esc: chiudi</span>
-            <button class="tasto-comando piccolo primario" id="gm-guarda-scelgo" type="button">Scelgo questa</button>
+            <span class="gm-nota">clic sulla foto: 100% in quel punto, un altro clic: di nuovo intera · frecce ← →: cambi lettera nello stesso punto · 1 Migliore · 2 Buona · 3 Decente · 0 toglie il segno · Canc: scarti questa lettera, Ctrl+Z la rimetti, Ctrl+Y la scarti di nuovo · trascina o scorri per spostarti · Esc: chiudi</span>
+            <div id="gm-guarda-livelli"></div>
             <button class="tasto-comando piccolo" id="gm-guarda-chiudi" type="button">Chiudi</button>
         </div>
         <div class="gm-vetro" id="gm-vetro"><img id="gm-grande" alt="" draggable="false"></div>
@@ -124,7 +129,13 @@
 .gm-lettere.volti { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .gm-lettera[hidden] { display: none; }
 .gm-lettera { border: 3px solid transparent; border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 6px; background: color-mix(in srgb, currentColor 5%, transparent); }
-.gm-lettera.scelta { border-color: var(--bene); }
+.gm-lettera.migliore { border-color: var(--bene); }
+.gm-lettera.buona { border-color: var(--accento); }
+.gm-lettera.decente { border-color: color-mix(in srgb, currentColor 45%, transparent); }
+.gm-livelli { display: flex; gap: 4px; flex-wrap: wrap; }
+.gm-livelli button { padding-inline: 6px; }
+.gm-fine { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.gm-colonne li { padding: 3px 0; }
 .gm-lettera img { width: 100%; height: auto; background: var(--pozzo); border-radius: 4px; cursor: zoom-in; }
 .gm-lettera .gm-riga { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .gm-lettera strong { font-size: 1.3em; }
@@ -144,6 +155,8 @@
 const $ = (id) => document.getElementById(id);
 const BASI = { "7b": "SeedVR2 7B", "3b": "SeedVR2 3B", ibrido: "Ibrido 7B+3B", lucidflux: "LucidFlux", kandinsky: "Kandinsky" };
 const VOLTI = { niente: "volti: niente", faceme: "volti: FaceMe", codeformer: "volti: CodeFormer" };
+const LIVELLI = { migliore: "Migliore", buona: "Buona", decente: "Decente" };
+const TASTI = { "1": "migliore", "2": "buona", "3": "decente" };
 const TITOLI = { intera: "Foto intera: quale è la migliore?", volto: "Volto: quale è il migliore?" };
 let stato = { foto: [] };
 let domande = [];
@@ -267,7 +280,7 @@ function disegna() {
     $("gm-ferma").disabled = !stato.sta_lavorando;
     $("gm-svuota").disabled = !!stato.sta_lavorando;
     const voto = stato.voto || {};
-    if (voto.domande !== domande.length || voto.votate !== domande.filter((d) => d.votata).length) prendiLeDomande();
+    if (voto.domande !== domande.length || voto.votate !== domande.filter((d) => d.fatta).length) prendiLeDomande();
 }
 
 let firmaDelResoconto = null;
@@ -308,7 +321,7 @@ async function prendiLeDomande() {
         conto = await chiedi("/api/gara-motori/conto");
     } catch (e) { dico(e.message); return; }
     if (!domande.some((d) => chiaveDi(d) === qui)) {
-        const prima = domande.find((d) => !d.votata) || domande[0];
+        const prima = domande.find((d) => !d.fatta) || domande[0];
         qui = prima ? chiaveDi(prima) : null;
     }
     disegnaIlVoto();
@@ -403,7 +416,7 @@ function disegnaIlVoto() {
     if (!d) return;
     const indice = domande.indexOf(d);
     $("gm-contatore").textContent = `domanda ${indice + 1} di ${domande.length}`;
-    $("gm-votate").textContent = `votate ${domande.filter((x) => x.votata).length} di ${domande.length}`;
+    $("gm-votate").textContent = `finite ${domande.filter((x) => x.fatta).length} di ${domande.length}`;
     $("gm-prima").disabled = indice === 0;
     $("gm-dopo").disabled = indice === domande.length - 1;
     $("gm-domanda").textContent = TITOLI[d.domanda] || d.domanda;
@@ -426,12 +439,42 @@ function disegnaIlVoto() {
     griglia.style.gridTemplateColumns = d.domanda === "volto" ? `repeat(${Math.min(5, Math.max(1, restano.length))}, minmax(0, 1fr))` : "";
     for (const div of griglia.children) {
         div.hidden = !restano.includes(div.dataset.lettera);
-        const scelta = d.votata === div.dataset.lettera;
-        div.classList.toggle("scelta", scelta);
-        const tasto = div.querySelector("button");
-        tasto.classList.toggle("primario", scelta);
-        tasto.textContent = scelta ? "✓ Scelta" : "Scelgo questa";
+        segnaLaCasella(div, d, div.dataset.lettera);
     }
+    const scatola = $("gm-originale-livelli");
+    if (!scatola.firstChild) scatola.append(tastiDeiLivelli("originale"));
+    segnaLaCasella(scatola, d, "originale");
+    const segnate = Object.keys(d.livelli || {}).length;
+    $("gm-finita").textContent = d.fatta ? "✓ Finita (premi per riaprirla)" : "Ho finito questa";
+    $("gm-finita").classList.toggle("primario", !d.fatta);
+    $("gm-finita-nota").textContent = d.fatta ? "conta nella classifica" : (segnate ? `${segnate} segnate: le altre prendono 0` : "nessuna segnata: se premi, vuol dire che nessuna va bene");
+}
+
+function livelloDi(d, lettera) { return (d.livelli || {})[lettera] || null; }
+
+function segnaLaCasella(div, d, lettera) {
+    const livello = livelloDi(d, lettera);
+    for (const nome of Object.keys(LIVELLI)) div.classList.toggle(nome, livello === nome);
+    for (const tasto of div.querySelectorAll("button[data-livello]")) {
+        const su = tasto.dataset.livello === livello;
+        tasto.classList.toggle("primario", su);
+        tasto.textContent = `${su ? "✓ " : ""}${LIVELLI[tasto.dataset.livello]}`;
+    }
+}
+
+function tastiDeiLivelli(lettera) {
+    const riga = document.createElement("div");
+    riga.className = "gm-livelli";
+    for (const [nome, scritta] of Object.entries(LIVELLI)) {
+        const tasto = document.createElement("button");
+        tasto.className = "tasto-comando piccolo";
+        tasto.type = "button";
+        tasto.dataset.livello = nome;
+        tasto.textContent = scritta;
+        tasto.addEventListener("click", () => segna(lettera, nome));
+        riga.append(tasto);
+    }
+    return riga;
 }
 
 function casella(lettera) {
@@ -450,11 +493,7 @@ function casella(lettera) {
     riga.className = "gm-riga";
     const nome = document.createElement("strong");
     nome.textContent = lettera;
-    const tasto = document.createElement("button");
-    tasto.className = "tasto-comando piccolo";
-    tasto.type = "button";
-    tasto.addEventListener("click", () => vota(lettera));
-    riga.append(nome, tasto);
+    riga.append(nome, tastiDeiLivelli(lettera));
     div.append(img, riga);
     return div;
 }
@@ -464,9 +503,12 @@ function disegnaLeClassifiche() {
     $("gm-classifiche").hidden = !finita;
     if (!finita) return;
     for (const domanda of ["intera", "volto"]) {
-        $(`gm-classifica-${domanda}`).replaceChildren(...(conto.classifiche[domanda] || []).map(([nome, punti]) => {
+        const sorprese = (conto.sorprese || {})[domanda] || {};
+        $(`gm-sorprese-${domanda}`).textContent = `nessuna decente: ${sorprese.nessuna_decente || 0} volte · originale meglio di tutte: ${sorprese.originale_meglio || 0} volte`;
+        $(`gm-classifica-${domanda}`).replaceChildren(...(conto.classifiche[domanda] || []).map((riga) => {
             const li = document.createElement("li");
-            li.textContent = `${nomeBello(nome, domanda === "volto")} — ${punti} ${punti === 1 ? "voto" : "voti"}`;
+            const nome = riga.nome === "originale" ? "Originale" : nomeBello(riga.nome, domanda === "volto");
+            li.textContent = `${nome} — ${riga.punti} ${riga.punti === 1 ? "punto" : "punti"} · migliore ${riga.migliore} · buona ${riga.buona} · decente ${riga.decente} · niente ${riga.niente}`;
             return li;
         }));
     }
@@ -479,18 +521,33 @@ function vai(passo) {
     if (prossima) { qui = chiaveDi(prossima); disegnaIlVoto(); }
 }
 
-async function vota(lettera) {
+async function manda(d, dove, corpo) {
+    const risposta = await chiedi(`/api/gara-motori/${d.foto_id}/${dove}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ domanda: d.domanda, ...corpo }) });
+    d.livelli = risposta.livelli || {};
+    d.fatta = !!risposta.fatta;
+    dico("");
+}
+
+async function segna(lettera, livello) {
+    const d = domandaQui();
+    if (!d || !lettera) return;
+    const nuovo = livello && livelloDi(d, lettera) !== livello ? livello : "";
+    try { await manda(d, "segna", { lettera, livello: nuovo }); } catch (e) { dico(e.message); return; }
+    disegnaIlVoto();
+    segnaNelGuarda();
+}
+
+async function finisci() {
     const d = domandaQui();
     if (!d) return;
-    try {
-        await chiedi(`/api/gara-motori/${d.foto_id}/vota`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ domanda: d.domanda, lettera }) });
-        dico("");
-    } catch (e) { dico(e.message); return; }
-    d.votata = lettera;
-    const dopo = domande.slice(domande.indexOf(d) + 1).find((x) => !x.votata);
-    if (guarda === null && dopo) qui = chiaveDi(dopo);
+    const fatta = !d.fatta;
+    try { await manda(d, "finita", { fatta }); } catch (e) { dico(e.message); return; }
+    if (fatta) {
+        const dopo = domande.slice(domande.indexOf(d) + 1).find((x) => !x.fatta) || domande.find((x) => !x.fatta);
+        if (guarda !== null) chiudi();
+        if (dopo) qui = chiaveDi(dopo);
+    }
     await prendiLeDomande();
-    if (guarda !== null) segnaNelGuarda();
 }
 
 function puntoDi(e, img) {
@@ -519,9 +576,17 @@ function segnaNelGuarda() {
     const d = domandaQui();
     if (!d || guarda === null) return;
     const originale = guarda.quale === "originale";
-    $("gm-guarda-lettera").textContent = originale ? "Originale" : `${guarda.quale}${d.votata === guarda.quale ? " ✓" : ""}`;
-    $("gm-guarda-scelgo").hidden = originale;
-    $("gm-guarda-scelgo").textContent = d.votata === guarda.quale ? "✓ Scelta" : "Scelgo questa";
+    const livello = livelloDi(d, guarda.quale);
+    $("gm-guarda-lettera").textContent = `${originale ? "Originale" : guarda.quale}${livello ? ` · ${LIVELLI[livello]}` : ""}`;
+    const scatola = $("gm-guarda-livelli");
+    if (!scatola.firstChild) {
+        const riga = tastiDeiLivelli(null);
+        for (const tasto of riga.querySelectorAll("button")) {
+            tasto.addEventListener("click", () => { if (guarda) segna(guarda.quale, tasto.dataset.livello); });
+        }
+        scatola.append(riga);
+    }
+    segnaLaCasella(scatola, d, guarda.quale);
 }
 
 function disponi() {
@@ -650,7 +715,9 @@ $("gm-originale").addEventListener("click", () => apri("originale"));
 $("gm-guarda-prima").addEventListener("click", () => giraLettera(-1));
 $("gm-guarda-dopo").addEventListener("click", () => giraLettera(1));
 $("gm-guarda-chiudi").addEventListener("click", chiudi);
-$("gm-guarda-scelgo").addEventListener("click", () => { if (guarda && guarda.quale !== "originale") vota(guarda.quale); });
+$("gm-finita").addEventListener("click", finisci);
+document.querySelector(".gm-originale").addEventListener("mouseenter", () => { sopra = "originale"; });
+document.querySelector(".gm-originale").addEventListener("mouseleave", () => { if (sopra === "originale") sopra = null; });
 $("gm-prima").addEventListener("click", () => vai(-1));
 $("gm-dopo").addEventListener("click", () => vai(1));
 document.addEventListener("keydown", (e) => {
@@ -660,6 +727,13 @@ document.addEventListener("keydown", (e) => {
         if (!domandaQui()) return;
         e.preventDefault();
         if (tasto === "y" || e.shiftKey) rifaiLoScarto(); else annullaLoScarto();
+        return;
+    }
+    if (!e.ctrlKey && !e.altKey && !e.metaKey && (TASTI[e.key] || e.key === "0")) {
+        const chi = guarda !== null ? guarda.quale : sopra;
+        if (!domandaQui() || !chi) return;
+        e.preventDefault();
+        segna(chi, TASTI[e.key] || "");
         return;
     }
     if (e.key === "Delete" && !e.ctrlKey && !e.altKey && !e.metaKey) {

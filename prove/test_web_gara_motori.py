@@ -88,23 +88,39 @@ def test_voto_alla_cieca_e_classifica(archivio, monkeypatch):
     assert len(domande) == 1
     domanda = domande[0]
     assert domanda["domanda"] == "intera" and domanda["lettere"] == list("ABCDE")
-    assert domanda["votata"] is None
+    assert domanda["livelli"] == {} and domanda["fatta"] is False
     assert "7b" not in str(domande) and "kandinsky" not in str(domande)
     assert cliente.get("/api/gara-motori/conto").json()["classifiche"] is None
     vista = cliente.get(f"/api/gara-motori/{uno['id']}/intera/C.jpg")
     assert vista.status_code == 200 and vista.headers["content-type"] == "image/jpeg"
-    for corpo in ({"domanda": "intera", "lettera": "Z"}, {"domanda": "storta", "lettera": "A"},
-                  {"domanda": "volto", "lettera": "A"}, {"domanda": 3, "lettera": None}):
-        assert cliente.post(f"/api/gara-motori/{uno['id']}/vota", json=corpo).status_code == 409
-    assert cliente.post(f"/api/gara-motori/{uno['id']}/vota", content="non json",
+    for corpo in ({"domanda": "intera", "lettera": "Z", "livello": "buona"},
+                  {"domanda": "storta", "lettera": "A", "livello": "buona"},
+                  {"domanda": "volto", "lettera": "A", "livello": "buona"},
+                  {"domanda": "intera", "lettera": "A", "livello": "stupenda"},
+                  {"domanda": 3, "lettera": None}):
+        assert cliente.post(f"/api/gara-motori/{uno['id']}/segna", json=corpo).status_code == 409
+    for corpo in ({"domanda": "volto"}, {"domanda": "intera", "fatta": "si"}, []):
+        assert cliente.post(f"/api/gara-motori/{uno['id']}/finita", json=corpo).status_code == 409
+    assert cliente.post(f"/api/gara-motori/{uno['id']}/segna", content="non json",
                         headers={"content-type": "application/json"}).status_code == 409
-    risposta = cliente.post(f"/api/gara-motori/{uno['id']}/vota",
-                            json={"domanda": "intera", "lettera": "B"})
-    assert risposta.status_code == 200 and risposta.json() == {"domande": 1, "votate": 1}
+    risposta = cliente.post(f"/api/gara-motori/{uno['id']}/segna",
+                            json={"domanda": "intera", "lettera": "B", "livello": "migliore"})
+    assert risposta.status_code == 200 and risposta.json() == {
+        "domande": 1, "votate": 0, "livelli": {"B": "migliore"}, "fatta": False}
+    assert cliente.post(f"/api/gara-motori/{uno['id']}/segna", json={
+        "domanda": "intera", "lettera": "originale", "livello": "buona"}).status_code == 200
+    assert cliente.post(f"/api/gara-motori/{uno['id']}/segna", json={
+        "domanda": "intera", "lettera": "originale", "livello": ""}).json()["livelli"] == {
+        "B": "migliore"}
+    assert cliente.get("/api/gara-motori/conto").json()["finita"] is False
+    risposta = cliente.post(f"/api/gara-motori/{uno['id']}/finita", json={"domanda": "intera"})
+    assert risposta.status_code == 200 and risposta.json()["votate"] == 1
+    assert cliente.get("/api/gara-motori/domande").json()["domande"][0]["fatta"] is True
     conto = cliente.get("/api/gara-motori/conto").json()
     assert conto["finita"] is True
     scelto = gara.voto()["lettere"][f"{uno['id']}|intera"]["B"]
-    assert conto["classifiche"]["intera"][0] == [scelto, 1]
+    assert conto["classifiche"]["intera"][0]["nome"] == scelto
+    assert conto["classifiche"]["intera"][0]["punti"] == 3
     assert cliente.post("/api/gara-motori/svuota").status_code == 200
     gara.ferma()
 
@@ -201,7 +217,10 @@ def test_pagina_nel_browser(archivio, monkeypatch):
         pagina.keyboard.press("ArrowLeft")
         pagina.wait_for_function(
             "() => document.getElementById('gm-guarda-lettera').textContent === 'Originale'")
-        assert not pagina.locator("#gm-guarda-scelgo").is_visible()
+        pagina.keyboard.press("2")
+        pagina.wait_for_function(
+            "() => document.getElementById('gm-guarda-lettera').textContent === 'Originale · Buona'")
+        assert pagina.locator("#gm-guarda-livelli [data-livello='buona']").inner_text() == "✓ Buona"
         assert round(pagina.locator("#gm-grande").bounding_box()["width"]) == larga
         pagina.mouse.click(vetro["x"] + 50, vetro["y"] + 50)
         assert pagina.locator("#gm-guarda-scala").inner_text().startswith("foto intera")
@@ -212,10 +231,35 @@ def test_pagina_nel_browser(archivio, monkeypatch):
         assert pagina.locator("#gm-grande").bounding_box()["width"] <= vetro["width"] + 1
         pagina.keyboard.press("Escape")
         assert not pagina.locator("#gm-guarda").is_visible()
-        pagina.locator(".gm-lettera button").nth(2).click()
+        assert pagina.locator("#gm-originale-livelli [data-livello='buona']").inner_text() == "✓ Buona"
+        pagina.locator(".gm-lettera[data-lettera='A'] [data-livello='migliore']").click()
+        pagina.wait_for_function(
+            "() => document.querySelector(\".gm-lettera[data-lettera='A']\").classList.contains('migliore')")
+        pagina.locator(".gm-lettera[data-lettera='C']").hover()
+        pagina.keyboard.press("3")
+        pagina.wait_for_function(
+            "() => document.querySelector(\".gm-lettera[data-lettera='C']\").classList.contains('decente')")
+        pagina.keyboard.press("1")
+        pagina.wait_for_function(
+            "() => document.querySelector(\".gm-lettera[data-lettera='C']\").classList.contains('migliore')")
+        pagina.keyboard.press("0")
+        pagina.wait_for_function(
+            "() => !document.querySelector(\".gm-lettera[data-lettera='C']\").className.match(/migliore|buona|decente/)")
+        pagina.keyboard.press("3")
+        pagina.wait_for_function(
+            "() => document.querySelector(\".gm-lettera[data-lettera='C']\").classList.contains('decente')")
+        assert "3 segnate" in pagina.locator("#gm-finita-nota").inner_text()
+        assert not pagina.locator("#gm-classifiche").is_visible()
+        pagina.click("#gm-finita")
         pagina.locator("#gm-classifiche").wait_for(state="visible", timeout=10000)
+        assert pagina.locator("#gm-finita").inner_text().startswith("✓ Finita")
         testo = pagina.locator("#gm-classifica-intera").inner_text()
-        assert "1 voto" in testo
+        righe = testo.splitlines()
+        assert righe[0].endswith("3 punti · migliore 1 · buona 0 · decente 0 · niente 0")
+        assert righe[1] == "Originale — 2 punti · migliore 0 · buona 1 · decente 0 · niente 0"
+        assert righe[2].endswith("1 punto · migliore 0 · buona 0 · decente 1 · niente 0")
+        assert pagina.locator("#gm-sorprese-intera").inner_text() == (
+            "nessuna decente: 0 volte · originale meglio di tutte: 0 volte")
         assert all(nome in testo for nome in ("SeedVR2 7B", "SeedVR2 3B", "Ibrido 7B+3B",
                                               "LucidFlux", "Kandinsky"))
         assert "+" not in testo.replace("7B+3B", "")

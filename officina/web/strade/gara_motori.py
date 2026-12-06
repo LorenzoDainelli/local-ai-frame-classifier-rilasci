@@ -152,20 +152,43 @@ def _testo(dati, chiave: str) -> str:
     return valore if isinstance(valore, str) else ""
 
 
-@strada.post("/api/gara-motori/{foto_id}/vota")
-async def api_vota(foto_id: int, richiesta: Request):
+async def _dati(richiesta: Request):
+    try:
+        return await richiesta.json()
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
+@strada.post("/api/gara-motori/{foto_id}/segna")
+async def api_segna(foto_id: int, richiesta: Request):
     from officina.miglioria import gara_motori
 
-    try:
-        dati = await richiesta.json()
-    except (ValueError, TypeError, AttributeError):
-        dati = None
-    domanda, lettera = _testo(dati, "domanda"), _testo(dati, "lettera")
-    if domanda not in gara_motori.DOMANDE or lettera not in gara_motori.LETTERE:
+    dati = await _dati(richiesta)
+    domanda, lettera, livello = (_testo(dati, "domanda"), _testo(dati, "lettera"),
+                                 _testo(dati, "livello") or None)
+    if (domanda not in gara_motori.DOMANDE
+            or lettera not in (*gara_motori.LETTERE, gara_motori.ORIGINALE)
+            or (livello is not None and livello not in gara_motori.LIVELLI)):
         return _errore(ErroreOfficina("Scelta sconosciuta.", codice="gara_motori_lettera"))
     try:
-        return await consegna.subito(la_gara(accesso.aperto()).vota, foto_id, domanda,
-                                      lettera)
+        return await consegna.subito(la_gara(accesso.aperto()).segna, foto_id, domanda,
+                                      lettera, livello)
+    except ErroreOfficina as errore:
+        return _errore(errore)
+
+
+@strada.post("/api/gara-motori/{foto_id}/finita")
+async def api_finita(foto_id: int, richiesta: Request):
+    from officina.miglioria import gara_motori
+
+    dati = await _dati(richiesta)
+    domanda = _testo(dati, "domanda")
+    fatta = dati.get("fatta", True) if isinstance(dati, dict) else None
+    if domanda not in gara_motori.DOMANDE or not isinstance(fatta, bool):
+        return _errore(ErroreOfficina("Scelta sconosciuta.", codice="gara_motori_lettera"))
+    try:
+        return await consegna.subito(la_gara(accesso.aperto()).finisci, foto_id, domanda,
+                                      fatta)
     except ErroreOfficina as errore:
         return _errore(errore)
 

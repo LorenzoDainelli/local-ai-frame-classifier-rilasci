@@ -169,19 +169,54 @@ def test_dalla_foto_alle_quindici_versioni_e_al_voto(gara):
     assert g.immagine(uno["id"], "intera", "Z") is None
     assert g.immagine(uno["id"], "../x", "A") is None
     with pytest.raises(ErroreOfficina):
-        g.vota(uno["id"], "intera", "N")
+        g.segna(uno["id"], "intera", "N", "migliore")
+    with pytest.raises(ErroreOfficina):
+        g.segna(uno["id"], "intera", "A", "bellissima")
+    with pytest.raises(ErroreOfficina):
+        g.finisci(999, "intera")
     assert g.conto()["classifiche"] is None
-    g.vota(uno["id"], "intera", "B")
-    assert g.conto() == {"finita": False, "votate": 1, "domande": 2, "classifiche": None}
-    g.vota(uno["id"], "volto", "K")
+    g.segna(uno["id"], "intera", "B", "migliore")
+    g.segna(uno["id"], "intera", "C", "buona")
+    g.segna(uno["id"], "intera", "D", "decente")
+    g.segna(uno["id"], "intera", "E", "buona")
+    risposta = g.segna(uno["id"], "intera", "E", None)
+    assert risposta["livelli"] == {"B": "migliore", "C": "buona", "D": "decente"}
+    assert not risposta["fatta"] and g.conto()["votate"] == 0
+    assert g.finisci(uno["id"], "intera")["fatta"]
+    assert g.conto() == {"finita": False, "votate": 1, "domande": 2, "classifiche": None,
+                         "sorprese": None}
+    g.segna(uno["id"], "volto", "originale", "decente")
+    g.finisci(uno["id"], "volto")
     conto = g.conto()
     lettere = g.voto()["lettere"]
-    vince_intera = lettere[f"{uno['id']}|intera"]["B"]
-    vince_volto = lettere[f"{uno['id']}|volto"]["K"]
+    intera = lettere[f"{uno['id']}|intera"]
     assert conto["finita"]
-    assert conto["classifiche"]["intera"][0] == [vince_intera, 1]
-    assert conto["classifiche"]["volto"][0] == [vince_volto, 1]
-    assert vince_intera.endswith("+niente")
+    prima = conto["classifiche"]["intera"][0]
+    assert prima == {"nome": intera["B"], "punti": 3, "migliore": 1, "buona": 0,
+                     "decente": 0, "niente": 0, "domande": 1}
+    assert [c["punti"] for c in conto["classifiche"]["intera"]] == [3, 2, 1, 0, 0, 0]
+    sotto = {c["nome"]: c for c in conto["classifiche"]["intera"]}
+    assert sotto[intera["A"]]["niente"] == 1 and sotto["originale"]["niente"] == 1
+    assert conto["classifiche"]["volto"][0]["nome"] == "originale"
+    assert all(c["punti"] == 0 for c in conto["classifiche"]["volto"][1:])
+    assert len(conto["classifiche"]["volto"]) == 16
+    assert conto["sorprese"] == {"intera": {"nessuna_decente": 0, "originale_meglio": 0},
+                                 "volto": {"nessuna_decente": 1, "originale_meglio": 1}}
+    righe = g.resoconto().splitlines()
+    assert "Classifica volto: nessuna decente 1 · originale meglio di tutte 1" in righe
+    assert (f"  {intera['B']}: 3 punti · migliore 1 · buona 0 · decente 0 · niente 0 · su 1"
+            in righe)
+    g.finisci(uno["id"], "volto", False)
+    assert g.conto()["classifiche"] is None
+    assert not any(r.startswith("Classifica") for r in g.resoconto().splitlines())
+    assert intera["B"].endswith("+niente")
+
+
+def test_un_voto_vecchio_conta_come_migliore():
+    assert gm.risposta_di("C") == {"livelli": {"C": "migliore"}, "fatta": True}
+    assert gm.risposta_di(None) == {"livelli": {}, "fatta": False}
+    assert gm.risposta_di({"livelli": {"A": "buona", "B": "strana", "C": 3}, "fatta": 1}) == {
+        "livelli": {"A": "buona"}, "fatta": True}
 
 
 def test_lucidflux_sopra_il_2k_finisce_col_7b_come_nel_programma(tmp_path):
@@ -779,7 +814,7 @@ def test_una_domanda_senza_voto_si_allarga_quando_arrivano_altre_versioni(gara):
     for verso, posto in tolte:
         verso.rename(posto)
     assert [len(d["lettere"]) for d in g.domande()] == [5, 15]
-    g.vota(uno["id"], "volto", "A")
+    g.segna(uno["id"], "volto", "A", "buona")
     votata = dict(g.voto()["lettere"][f"{uno['id']}|volto"])
     for verso, posto in tolte[:2]:
         posto.rename(verso)
