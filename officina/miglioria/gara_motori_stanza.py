@@ -91,6 +91,37 @@ def numeri_della_scheda() -> dict | None:
         return None
 
 
+def letti_dal_disco() -> int | None:
+    try:
+        import psutil
+
+        return int(psutil.disk_io_counters().read_bytes)
+    except Exception:                                            # noqa: BLE001
+        return None
+
+
+def uso_del_processore() -> float | None:
+    try:
+        import psutil
+
+        return float(psutil.cpu_percent(None))
+    except Exception:                                            # noqa: BLE001
+        return None
+
+
+def stato_della_scheda() -> dict:
+    try:
+        from officina.descrittori import torcia
+
+        return torcia.stato_della_scheda()
+    except Exception:                                            # noqa: BLE001
+        return {}
+
+
+def _media(valori: list) -> int:
+    return round(sum(valori) / len(valori))
+
+
 def numeri_della_ram() -> dict:
     try:
         import psutil
@@ -163,6 +194,9 @@ class Sentinella:
         self.ogni = ogni
         self.ram_minima: int | None = None
         self.scambio_massimo: int | None = None
+        self.scheda: list[dict] = []
+        self.processore: list[float] = []
+        self.disco: list[tuple[float, int]] = []
         self._basta = threading.Event()
         self._filo: threading.Thread | None = None
 
@@ -174,6 +208,15 @@ class Sentinella:
         if isinstance(scambio, int):
             self.scambio_massimo = (scambio if self.scambio_massimo is None
                                     else max(self.scambio_massimo, scambio))
+        stato = stato_della_scheda()
+        if stato:
+            self.scheda.append(stato)
+        processore = uso_del_processore()
+        if processore is not None:
+            self.processore.append(processore)
+        letti = letti_dal_disco()
+        if letti is not None:
+            self.disco.append((time.monotonic(), letti))
 
     def _gira(self) -> None:
         while True:
@@ -198,6 +241,45 @@ class Sentinella:
             dati["ram_libera_minima_mb"] = self.ram_minima
         if self.scambio_massimo is not None:
             dati["scambio_massimo_mb"] = self.scambio_massimo
+        dati.update(self._numeri_della_scheda())
+        if len(self.processore) > 1:
+            dati["processore_medio_pct"] = _media(self.processore[1:])
+        if len(self.disco) > 1:
+            velocita = [(b - a) / MEGA / max(tb - ta, 1e-3)
+                        for (ta, a), (tb, b) in zip(self.disco, self.disco[1:], strict=False)]
+            durata = max(self.disco[-1][0] - self.disco[0][0], 1e-3)
+            dati["disco_letto_medio_mb_s"] = round((self.disco[-1][1] - self.disco[0][1])
+                                                   / MEGA / durata)
+            dati["disco_letto_massimo_mb_s"] = round(max(velocita))
+        return dati
+
+    def _numeri_della_scheda(self) -> dict:
+        dati: dict = {}
+
+        def tutti(chiave: str) -> list:
+            return [int(stato[chiave]) for stato in self.scheda
+                    if isinstance(stato.get(chiave), int)]
+
+        uso = tutti("uso")
+        if uso:
+            dati["uso_scheda_medio_pct"] = _media(uso)
+            dati["scheda_ferma_pct"] = _media([100 * (u < 50) for u in uso])
+        if gradi := tutti("gradi"):
+            dati["gradi_massimi"] = max(gradi)
+        if mhz := tutti("mhz"):
+            dati["mhz_medi"] = _media(mhz)
+            dati["mhz_minimi"] = min(mhz)
+        if watt := tutti("watt"):
+            dati["watt_medi"] = _media(watt)
+        if pcie := tutti("pcie_entrata_mb_s"):
+            dati["pcie_entrata_media_mb_s"] = _media(pcie)
+        if freni := tutti("freni"):
+            from officina.descrittori import torcia
+
+            dati["frenata_potenza_pct"] = _media(
+                [100 * bool(f & torcia.FRENO_PER_POTENZA) for f in freni])
+            dati["frenata_calore_pct"] = _media(
+                [100 * bool(f & torcia.FRENO_PER_CALORE) for f in freni])
         return dati
 
 
@@ -217,6 +299,17 @@ def _segna_la_scheda(cartella: Path, chi: str, tentativo: int, motore,
     if isinstance(posti, dict):
         numeri.update({f"blocchi_{k}_gb": float(v) for k, v in posti.items()
                        if isinstance(v, (int, float)) and k in ("scheda", "ram", "disco")})
+    picchi = getattr(vero, "picchi", None)
+    if isinstance(picchi, dict):
+        numeri.update({f"picco_{k}_mb": int(v) for k, v in picchi.items() if isinstance(v, int)})
+        tutta = numeri.get("tutta_mb")
+        if isinstance(tutta, int) and picchi:
+            numeri["oltre_la_scheda_mb"] = max(0, max(int(v) for v in picchi.values()) - tutta,
+                                               int(numeri.get("picco_mb") or 0) - tutta)
+    misure = getattr(vero, "misure", None)
+    if isinstance(misure, dict):
+        numeri.update({k: v for k, v in misure.items()
+                       if isinstance(k, str) and type(v) in (int, float)})
     numeri["tentativo"] = tentativo
     numeri["riuscito"] = int(errore is None)
     chiesti = mb_chiesti(errore)
@@ -364,9 +457,15 @@ def gli_ingranditori(lavoro: dict, al_passo, freno=None, motore_di=None) -> None
                             _segna_la_scheda(Path(uno["cartella"]), nome, tentativo, motore,
                                              sentinella=sentinella)
                             if freno is not None:
-                                freno.riposa(time.monotonic() - partito)
+                                riposo = freno.riposa(time.monotonic() - partito)
+                                if riposo:
+                                    segna_il_tempo(Path(uno["cartella"]), f"riposo_{nome}",
+                                                   riposo)
+                            salvato = time.monotonic()
                             _salva(_a_misura(grande, {"larghezza": misura[0],
                                                       "altezza": misura[1]}), verso)
+                            segna_il_tempo(Path(uno["cartella"]), f"salva_{nome}",
+                                           time.monotonic() - salvato)
                             break
                         except Exception as errore:              # noqa: BLE001
                             from officina.descrittori import torcia

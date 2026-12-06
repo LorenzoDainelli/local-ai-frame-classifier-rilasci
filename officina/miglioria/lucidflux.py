@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 import os
 import sys
+import time
 import types
 from pathlib import Path
 
@@ -167,6 +168,11 @@ class Scambiatore:
         self._ganci: list = []
         self._lettori: list = []
         self.precarico = Precarico()
+        self.conti = {"attesa": 0.0, "disco": 0, "ram": 0}
+
+    def azzera(self) -> dict:
+        fatti, self.conti = self.conti, {"attesa": 0.0, "disco": 0, "ram": 0}
+        return fatti
 
     def _aggancia(self, blocco) -> None:
         blocco._officina_numero = len(self.fuori)
@@ -209,13 +215,22 @@ class Scambiatore:
         self._aggancia(blocco)
 
     def _entra(self, blocco, _ingresso) -> None:
-        if self.precarico.attivo(self.dispositivo):
-            self.precarico.entra(self.fuori, blocco._officina_numero, self.dispositivo,
-                                 _parti_di)
-            return
+        partito = time.perf_counter()
         parti = _parti_di(blocco)
-        for parte, dato in zip(parti, porta_tutte(parti, self.dispositivo), strict=True):
-            parte.data = dato
+        for parte in parti:
+            if getattr(parte, "_lettore", None) is not None:
+                self.conti["disco"] += int(parte._nel_file[1])
+            else:
+                self.conti["ram"] += ram_fissata.byte_di(parte._in_ram)
+        try:
+            if self.precarico.attivo(self.dispositivo):
+                self.precarico.entra(self.fuori, blocco._officina_numero, self.dispositivo,
+                                     _parti_di)
+                return
+            for parte, dato in zip(parti, porta_tutte(parti, self.dispositivo), strict=True):
+                parte.data = dato
+        finally:
+            self.conti["attesa"] += time.perf_counter() - partito
 
     def _esce(self, blocco, _ingresso, _uscita) -> None:
         for parte in list(blocco.parameters()) + list(blocco.buffers()):
@@ -313,6 +328,9 @@ class LucidFlux:
         self._pezzi = None
         self._scambio: Scambiatore | None = None
         self.dove_stanno: dict | None = None
+        self.picchi: dict[str, int] = {}
+        self.misure: dict[str, float | int] = {}
+        self._segno = 0.0
         self.tieni = bool(tieni)
         self._parcheggiati: list | None = None
         self.precarico = False
@@ -478,13 +496,49 @@ class LucidFlux:
             if dispositivo.type == "cuda":
                 torch.cuda.empty_cache()
 
+    def _fase(self, nome: str, dispositivo) -> None:
+        import torch
+
+        if dispositivo.type == "cuda":
+            torch.cuda.synchronize(dispositivo)
+            self.picchi[nome] = int(torch.cuda.max_memory_reserved(dispositivo)) // 2 ** 20
+            torch.cuda.reset_peak_memory_stats(dispositivo)
+        adesso = time.perf_counter()
+        self.misure[f"tempo_{nome}_s"] = round(adesso - self._segno, 1)
+        self._segno = adesso
+
+    def _misura_i_passi(self, inizio: float, fine: list[float]) -> None:
+        durate = [b - a for a, b in zip([inizio, *fine], fine, strict=False)]
+        if not durate:
+            return
+        self.misure["passi_fatti"] = len(durate)
+        self.misure["passo_primo_s"] = round(durate[0], 2)
+        resto = durate[1:] or durate
+        self.misure["passo_medio_s"] = round(sum(resto) / len(resto), 2)
+        self.misure["passo_minimo_s"] = round(min(resto), 2)
+        self.misure["passo_massimo_s"] = round(max(resto), 2)
+        scambio = getattr(self, "_scambio", None)
+        if scambio is None:
+            return
+        conti = scambio.azzera()
+        self.misure["blocchi_dal_disco_gb"] = round(conti["disco"] / GIGA, 1)
+        self.misure["blocchi_dalla_ram_gb"] = round(conti["ram"] / GIGA, 1)
+        self.misure["attesa_blocchi_s"] = round(conti["attesa"], 1)
+        riassunto = scambio.precarico.riassunto()
+        self.misure["precarico_usati"] = int(riassunto.get("usati", 0))
+        self.misure["precarico_tolto"] = int("tolto" in riassunto)
+
     def foto(self, immagine: Image.Image, larghezza: int, altezza: int) -> Image.Image:
         import numpy as np
         import torch
         from einops import rearrange
 
+        self.picchi = {}
+        self.misure = {"caricato_da_capo": int(self._pezzi is None)}
+        self._segno = time.perf_counter()
         p = self._carica()
         s, dispositivo, tipo = p["s"], p["dispositivo"], p["tipo"]
+        self._fase("carica", dispositivo)
         lavoro_l, lavoro_a = misura_di_lavoro(larghezza, altezza)
         bassa = immagine.convert("RGB").resize((lavoro_l, lavoro_a),
                                                Image.Resampling.BICUBIC)
@@ -496,6 +550,7 @@ class LucidFlux:
             pulita = self._a_turno(p["swinir"], dispositivo,
                                    lambda: per_swinir(p["swinir"], unita))
             condizione_pulita = (pulita * 2.0 - 1.0).to(torch.bfloat16)
+            self._fase("pulizia", dispositivo)
 
             rumore = s["sampling"].get_noise(1, lavoro_a, lavoro_l, device=dispositivo,
                                              dtype=torch.bfloat16, seed=SEME)
@@ -520,14 +575,22 @@ class LucidFlux:
             in_piu = torch.zeros((quanti, vista.shape[1], canali), device=dispositivo,
                                  dtype=torch.bfloat16)
             con_vista_ids = torch.cat([testo_ids, in_piu], dim=1)
+            self._fase("vista", dispositivo)
+            if self._scambio is not None:
+                self._scambio.azzera()
 
             tempi = s["sampling"].get_schedule(
                 PASSI, (lavoro_l // 8) * (lavoro_a // 8) // (16 * 16), shift=True)
             avvisa = getattr(self, "al_passo_interno", None)
             contati = [0]
+            finiti: list[float] = []
+            iniziati = time.perf_counter()
 
             def un_passo(_modulo, _ingresso, _uscita) -> None:
                 contati[0] += 1
+                if dispositivo.type == "cuda":
+                    torch.cuda.synchronize(dispositivo)
+                finiti.append(time.perf_counter())
                 if avvisa is not None:
                     avvisa(min(1.0, contati[0] / PASSI) * PARTE_DEI_PASSI)
 
@@ -541,11 +604,14 @@ class LucidFlux:
                     condition_cond_lq=condizione, condition_cond_pre=condizione_pulita)
             finally:
                 gancio.remove()
+            self._misura_i_passi(iniziati, finiti)
+            self._fase("passi", dispositivo)
             self._libera_la_scheda(p)
             latente = s["sampling"].unpack(fatto.float(), lavoro_a, lavoro_l)
             decodificata = self._a_turno(p["ae"], dispositivo,
                                          lambda: lucidflux_strisce.decodifica(
                                              p["ae"], latente))
+            self._fase("decodifica", dispositivo)
 
         uscita = rearrange(decodificata.clamp(-1, 1)[-1], "c h w -> h w c")
         alta = s["align_color"].wavelet_reconstruction(
@@ -554,6 +620,7 @@ class LucidFlux:
         grande = Image.fromarray(quadro)
         if grande.size != (larghezza, altezza):
             grande = grande.resize((larghezza, altezza), Image.Resampling.LANCZOS)
+        self._fase("colore", dispositivo)
         return grande
 
     def _in_scheda(self, pezzi: dict) -> list:

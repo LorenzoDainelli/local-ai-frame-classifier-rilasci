@@ -362,3 +362,84 @@ def test_un_peso_storto_si_butta_e_non_resta_per_la_volta_dopo(finto):
     pesi = lucidflux_pesi.dove(finto["modelli"]).with_name("lucidflux.nuova") / lucidflux_pesi.PESI
     assert not (pesi / "ae.safetensors").exists()
     assert (pesi / "flux1-dev.safetensors").is_file()
+
+
+def test_i_passi_e_i_blocchi_portati_si_misurano():
+    motore = object.__new__(lucidflux.LucidFlux)
+    motore.misure = {}
+    scambio = lucidflux.Scambiatore("cuda", fissa=False)
+    scambio.conti = {"attesa": 61.26, "disco": 3 * lucidflux.GIGA, "ram": lucidflux.GIGA // 2}
+    scambio.precarico.usati = 7
+    motore._scambio = scambio
+    motore._misura_i_passi(10.0, [40.0, 66.0, 90.0, 118.0])
+    assert motore.misure == {"passi_fatti": 4, "passo_primo_s": 30.0, "passo_medio_s": 26.0,
+                             "passo_minimo_s": 24.0, "passo_massimo_s": 28.0,
+                             "blocchi_dal_disco_gb": 3.0, "blocchi_dalla_ram_gb": 0.5,
+                             "attesa_blocchi_s": 61.3, "precarico_usati": 7,
+                             "precarico_tolto": 0}
+    assert scambio.conti == {"attesa": 0.0, "disco": 0, "ram": 0}
+    vuoto = object.__new__(lucidflux.LucidFlux)
+    vuoto.misure = {}
+    vuoto._misura_i_passi(1.0, [])
+    assert vuoto.misure == {}
+
+
+class _InRam:
+
+    def __init__(self, quanti: int) -> None:
+        self.quanti = quanti
+
+    def numel(self) -> int:
+        return self.quanti
+
+    def element_size(self) -> int:
+        return 2
+
+    def to(self, dove, non_blocking=False):
+        return (dove, self.quanti)
+
+
+class _Blocco:
+
+    def __init__(self, parti) -> None:
+        self.parti = parti
+        self._officina_numero = 0
+
+    def parameters(self):
+        return list(self.parti)
+
+    def buffers(self):
+        return []
+
+
+def test_lo_scambiatore_conta_quanto_porta_e_da_dove():
+    import types
+
+    dalla_ram = types.SimpleNamespace(_in_ram=_InRam(1000))
+    letti = []
+    lettore = types.SimpleNamespace(
+        porta_insieme=lambda gruppo, dove: [letti.append(len(gruppo)) or ("file", 0)
+                                           for _ in gruppo])
+    dal_disco = types.SimpleNamespace(_in_ram=_InRam(500), _lettore=lettore,
+                                      _nel_file=(64, 1000))
+    scambio = lucidflux.Scambiatore("cuda", fissa=False)
+    scambio._entra(_Blocco([dalla_ram, dal_disco]), None)
+    assert scambio.conti["ram"] == 2000 and scambio.conti["disco"] == 1000
+    assert scambio.conti["attesa"] >= 0.0
+    assert dalla_ram.data == ("cuda", 1000) and dal_disco.data == ("file", 0)
+
+
+def test_ogni_fase_segna_il_suo_tempo(monkeypatch):
+    import sys
+    import types
+
+    monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace())
+    motore = object.__new__(lucidflux.LucidFlux)
+    motore.misure, motore.picchi = {}, {}
+    orologio = iter([100.0, 112.34])
+    monkeypatch.setattr(lucidflux.time, "perf_counter", lambda: next(orologio))
+    motore._segno = 90.0
+    motore._fase("carica", types.SimpleNamespace(type="cpu"))
+    motore._fase("pulizia", types.SimpleNamespace(type="cpu"))
+    assert motore.misure == {"tempo_carica_s": 10.0, "tempo_pulizia_s": 12.3}
+    assert motore.picchi == {}

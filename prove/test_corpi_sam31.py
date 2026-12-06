@@ -193,3 +193,47 @@ def test_i_nomi_dei_pesi_vanno_al_posto_del_seguitore():
     assert sam31.pesi_del_seguire(stato) == {
         "maskmem_tpos_enc": 1,
         "backbone.vision_backbone.trunk.patch_embed.proj.weight": 2}
+
+
+def test_l_attenzione_di_sam31_puo_ripiegare_se_manca_flash(monkeypatch):
+    import enum
+    import sys
+    import types
+
+    class Modi(enum.Enum):
+        FLASH_ATTENTION = 1
+        EFFICIENT_ATTENTION = 2
+        MATH = 3
+
+    chiesti = []
+
+    def sdpa_kernel(quali, set_priority=False):
+        chiesti.append((quali, set_priority))
+        return "contesto"
+
+    ripiego = sam31.con_ripiego(sdpa_kernel, Modi)
+    assert ripiego(Modi.FLASH_ATTENTION) == "contesto"
+    assert ripiego([Modi.MATH, Modi.FLASH_ATTENTION], set_priority=True) == "contesto"
+    assert chiesti == [([Modi.FLASH_ATTENTION, Modi.EFFICIENT_ATTENTION, Modi.MATH], False),
+                       ([Modi.MATH, Modi.FLASH_ATTENTION, Modi.EFFICIENT_ATTENTION], True)]
+    assert sam31.con_ripiego(ripiego, Modi) is ripiego
+    parte = types.SimpleNamespace(sdpa_kernel=sdpa_kernel, SDPBackend=Modi)
+    monkeypatch.setitem(sys.modules, f"{sam31.PACCHETTO}.model.{sam31.SOLO_FLASH}", parte)
+    sam31._attenzione_ovunque()
+    sam31._attenzione_ovunque()
+    assert parte.sdpa_kernel._officina_ripiego is True
+    chiesti.clear()
+    parte.sdpa_kernel(Modi.FLASH_ATTENTION)
+    assert chiesti == [([Modi.FLASH_ATTENTION, Modi.EFFICIENT_ATTENTION, Modi.MATH], False)]
+
+
+def test_senza_flash_l_attenzione_ripiegata_da_lo_stesso_risultato():
+    torch = pytest.importorskip("torch")
+    from torch.nn.attention import SDPBackend, sdpa_kernel
+
+    generatore = torch.Generator().manual_seed(7)
+    q, k, v = (torch.randn(1, 8, 64, 32, generator=generatore) for _ in range(3))
+    with sam31.con_ripiego(sdpa_kernel, SDPBackend)(SDPBackend.FLASH_ATTENTION):
+        fuori = torch.nn.functional.scaled_dot_product_attention(q, k, v)
+    pesi = torch.softmax(q @ k.transpose(-1, -2) / 32 ** 0.5, dim=-1)
+    assert torch.allclose(fuori, pesi @ v, atol=1e-5)

@@ -642,3 +642,39 @@ def test_un_guasto_vero_della_stanza_dice_il_codice(gara):
     g._gira()
     righe = g.resoconto().splitlines()
     assert any(" · guasto stanza_caduta · uscita 0xC0000409" in r for r in righe)
+
+
+def test_la_sentinella_misura_scheda_processore_e_disco(monkeypatch):
+    stati = iter([{"uso": 98, "gradi": 70, "mhz": 1800, "watt": 160, "freni": 0x4,
+                   "pcie_entrata_mb_s": 9000},
+                  {"uso": 20, "gradi": 76, "mhz": 1500, "watt": 120, "freni": 0x20,
+                   "pcie_entrata_mb_s": 3000}])
+    monkeypatch.setattr(gs, "numeri_della_ram", dict)
+    monkeypatch.setattr(gs, "stato_della_scheda", lambda: next(stati, {}))
+    monkeypatch.setattr(gs, "uso_del_processore", lambda: 12.0)
+    monkeypatch.setattr(gs, "letti_dal_disco", lambda: None)
+    sentinella = gs.Sentinella()
+    sentinella._guarda()
+    sentinella._guarda()
+    sentinella.processore = [0.0, 10.0, 21.0]
+    sentinella.disco = [(0.0, 0), (2.0, 200 * gs.MEGA), (3.0, 500 * gs.MEGA)]
+    assert sentinella.numeri() == {
+        "uso_scheda_medio_pct": 59, "scheda_ferma_pct": 50, "gradi_massimi": 76,
+        "mhz_medi": 1650, "mhz_minimi": 1500, "watt_medi": 140,
+        "pcie_entrata_media_mb_s": 6000, "frenata_potenza_pct": 50, "frenata_calore_pct": 50,
+        "processore_medio_pct": 16, "disco_letto_medio_mb_s": 167,
+        "disco_letto_massimo_mb_s": 300}
+
+
+def test_i_dettagli_della_scheda_portano_tempi_e_passi_del_motore(tmp_path, monkeypatch):
+    monkeypatch.setattr(gs, "numeri_della_scheda", lambda: {"tutta_mb": 12287, "picco_mb": 13890})
+    monkeypatch.setattr(gs, "numeri_della_ram", dict)
+    motore = SimpleNamespace(
+        picchi={"carica": 9000, "passi": 13890},
+        misure={"tempo_passi_s": 512.4, "passo_medio_s": 25.6, "caricato_da_capo": 1,
+                "strano": "no", 3: 4})
+    gs._segna_la_scheda(tmp_path, "lucidflux", 1, motore)
+    riga = gs.leggi_json(tmp_path / gs.SCHEDA, {})["lucidflux"][0]
+    assert riga["picco_passi_mb"] == 13890 and riga["oltre_la_scheda_mb"] == 1603
+    assert riga["tempo_passi_s"] == 512.4 and riga["passo_medio_s"] == 25.6
+    assert riga["caricato_da_capo"] == 1 and "strano" not in riga

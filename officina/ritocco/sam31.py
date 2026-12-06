@@ -25,6 +25,7 @@ VUOTI = ("sam3.perflib.triton",)
 PARTI = ("memory", "position_encoding", "decoder", "model_misc", "vitdet", "necks",
          "vl_combiner", "multiplex_utils", "video_tracking_multiplex_demo")
 PAGINA = "https://huggingface.co/facebook/sam3.1"
+SOLO_FLASH = "decoder"
 
 
 class MancaSam31(ErroreOfficina):
@@ -40,6 +41,27 @@ def _vuoto(nome: str) -> types.ModuleType:
     forma = importlib.machinery.ModuleSpec(nome, None, is_package=True)
     forma.submodule_search_locations = []
     return importlib.util.module_from_spec(forma)
+
+
+def con_ripiego(sdpa_kernel, modi):
+    if getattr(sdpa_kernel, "_officina_ripiego", False):
+        return sdpa_kernel
+    di_riserva = (modi.EFFICIENT_ATTENTION, modi.MATH)
+
+    def scegli(quali, *altro, **opzioni):
+        elenco = list(quali) if isinstance(quali, (list, tuple)) else [quali]
+        elenco += [modo for modo in di_riserva if modo not in elenco]
+        return sdpa_kernel(elenco, *altro, **opzioni)
+
+    scegli._officina_ripiego = True
+    return scegli
+
+
+def _attenzione_ovunque() -> None:
+    parte = sys.modules.get(f"{PACCHETTO}.model.{SOLO_FLASH}")
+    if parte is None or not hasattr(parte, "sdpa_kernel"):
+        return
+    parte.sdpa_kernel = con_ripiego(parte.sdpa_kernel, parte.SDPBackend)
 
 
 def carica_il_pacchetto(codice: Path):
@@ -62,6 +84,7 @@ def carica_il_pacchetto(codice: Path):
         with scaricamento.senza_scrivere_bytecode():
             for parte in PARTI:
                 importlib.import_module(f"{PACCHETTO}.model.{parte}")
+        _attenzione_ovunque()
     except BaseException:
         _via_il_pacchetto()
         raise
@@ -255,5 +278,5 @@ def carica(cartella_modelli: Path, dispositivo: str):
     return modello.to(dispositivo).eval()
 
 
-__all__ = ["MancaSam31", "Quadri", "carica", "carica_il_pacchetto", "costruisci",
+__all__ = ["MancaSam31", "Quadri", "carica", "carica_il_pacchetto", "con_ripiego", "costruisci",
            "moduli_fuori", "perche_manca", "pesi_del_seguire", "prepara"]

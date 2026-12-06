@@ -219,6 +219,38 @@ def temperatura() -> int | None:
         return None
 
 
+FRENO_PER_POTENZA = 0x4 | 0x80
+FRENO_PER_CALORE = 0x8 | 0x20 | 0x40
+
+
+def stato_della_scheda() -> dict:
+    aperto = _maniglia_del_termometro()
+    if aperto is None:
+        return {}
+    nvml, maniglia = aperto
+    stato: dict = {}
+    letture = (
+        ("uso", lambda: int(nvml.nvmlDeviceGetUtilizationRates(maniglia).gpu)),
+        ("gradi", lambda: int(nvml.nvmlDeviceGetTemperature(maniglia, nvml.NVML_TEMPERATURE_GPU))),
+        ("mhz", lambda: int(nvml.nvmlDeviceGetClockInfo(maniglia, nvml.NVML_CLOCK_SM))),
+        ("watt", lambda: int(nvml.nvmlDeviceGetPowerUsage(maniglia)) // 1000),
+        ("freni", lambda: int(nvml.nvmlDeviceGetCurrentClocksThrottleReasons(maniglia))),
+        ("pcie_entrata_mb_s", lambda: int(nvml.nvmlDeviceGetPcieThroughput(maniglia, 1)) // 1024),
+    )
+    for nome, leggi in letture:
+        valore = _leggi_la_scheda(nvml, leggi)
+        if valore is not None:
+            stato[nome] = valore
+    return stato
+
+
+def _leggi_la_scheda(nvml, leggi) -> int | None:
+    try:
+        return leggi()
+    except (getattr(nvml, "NVMLError", OSError), AttributeError, TypeError, ValueError):
+        return None
+
+
 GRADI_DI_ALLARME = 83
 
 
