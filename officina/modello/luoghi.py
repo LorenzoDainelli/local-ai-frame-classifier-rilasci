@@ -99,13 +99,17 @@ def raggruppa(connessione: sqlite3.Connection,
     conosciuti = [luogo for luogo in conosciuti
                   if coordinate_valide(luogo["lat"], luogo["lon"]) != (None, None)]
 
+    fasce = _Fasce(raggio)
+    for luogo in conosciuti:
+        fasce.metti(luogo)
+
     nuovi, sistemati = 0, 0
     for scatto in da_sistemare:
         lat, lon = coordinate_valide(scatto["latitudine"], scatto["longitudine"])
         if lat is None:
             continue
         vicino, quanto = None, None
-        for luogo in conosciuti:
+        for luogo in fasce.vicine(lat):
             quanti_metri = distanza_metri(lat, lon, luogo["lat"], luogo["lon"])
             if quanti_metri <= raggio and (quanto is None or quanti_metri < quanto):
                 vicino, quanto = luogo, quanti_metri
@@ -116,13 +120,13 @@ def raggruppa(connessione: sqlite3.Connection,
                 "raggio_metri, quanti, nato_il) VALUES (NULL, ?, ?, 0, 0, ?)",
                 lat, lon, adesso()), "lat": lat, "lon": lon}
             conosciuti.append(vicino)
+            fasce.metti(vicino)
             nuovi += 1
         esegui(connessione, "UPDATE scatti SET luogo_id = ? WHERE id = ?",
                vicino["id"], scatto["id"])
         sistemati += 1
 
-    for luogo in conosciuti:
-        _riassesta(connessione, luogo["id"])
+    _riassesta_tutti(connessione, [luogo["id"] for luogo in conosciuti])
 
     senza = valore(connessione,
                    "SELECT count(*) FROM scatti WHERE latitudine IS NULL",
@@ -131,20 +135,74 @@ def raggruppa(connessione: sqlite3.Connection,
             "luoghi": len(conosciuti), "senza_coordinate": senza}
 
 
-def _riassesta(connessione: sqlite3.Connection, luogo_id: int) -> None:
-    righe = [riga for riga in tutti(
-        connessione,
-        "SELECT latitudine, longitudine FROM scatti "
-        "WHERE luogo_id = ? AND latitudine IS NOT NULL", luogo_id)
-        if coordinate_valide(riga["latitudine"], riga["longitudine"]) != (None, None)]
+class _Fasce:
+
+    def __init__(self, raggio: float):
+        self.larga = max(raggio, 1.0) / METRI_PER_GRADO
+        self._per_fascia: dict[int, list[tuple[int, dict]]] = {}
+        self._quanti = 0
+
+    def _fascia(self, lat: float) -> int:
+        return math.floor(lat / self.larga)
+
+    def metti(self, luogo: dict) -> None:
+        self._per_fascia.setdefault(self._fascia(luogo["lat"]), []).append(
+            (self._quanti, luogo))
+        self._quanti += 1
+
+    def vicine(self, lat: float) -> list[dict]:
+        qui = self._fascia(lat)
+        trovati = [voce for fascia in range(qui - 2, qui + 3)
+                   for voce in self._per_fascia.get(fascia, ())]
+        trovati.sort(key=lambda voce: voce[0])
+        return [luogo for _, luogo in trovati]
+
+
+def _nuovo_centro(righe: list) -> tuple[float, float, float, int] | None:
+    righe = [riga for riga in righe
+             if coordinate_valide(riga[0], riga[1]) != (None, None)]
     if not righe:
-        esegui(connessione, "UPDATE luoghi SET quanti = 0 WHERE id = ?", luogo_id)
+        return None
+    lat = sum(r[0] for r in righe) / len(righe)
+    lon = sum(r[1] for r in righe) / len(righe)
+    raggio = max(distanza_metri(lat, lon, r[0], r[1]) for r in righe)
+    return lat, lon, raggio, len(righe)
+
+
+def _riassesta(connessione: sqlite3.Connection, luogo_id: int) -> None:
+    _riassesta_tutti(connessione, [luogo_id])
+
+
+def _riassesta_tutti(connessione: sqlite3.Connection, quali: list[int]) -> None:
+    da_fare = set(quali)
+    if not da_fare:
         return
-    lat = sum(r["latitudine"] for r in righe) / len(righe)
-    lon = sum(r["longitudine"] for r in righe) / len(righe)
-    raggio = max(distanza_metri(lat, lon, r["latitudine"], r["longitudine"])
-                 for r in righe)
-    esegui(connessione,
-           "UPDATE luoghi SET centro_lat = ?, centro_lon = ?, "
-           "raggio_metri = ?, quanti = ? WHERE id = ?",
-           lat, lon, raggio, len(righe), luogo_id)
+    coordinate: dict[int, list] = {}
+    if len(da_fare) == 1:
+        righe = connessione.execute(
+            "SELECT luogo_id, latitudine, longitudine FROM scatti "
+            "WHERE luogo_id = ? AND latitudine IS NOT NULL ORDER BY id", (quali[0],))
+    else:
+        righe = connessione.execute(
+            "SELECT luogo_id, latitudine, longitudine FROM scatti "
+            "WHERE luogo_id IS NOT NULL AND latitudine IS NOT NULL "
+            "ORDER BY luogo_id, id")
+    for luogo_id, latitudine, longitudine in righe:
+        if luogo_id in da_fare:
+            coordinate.setdefault(luogo_id, []).append((latitudine, longitudine))
+    adesso_sono = {riga[0]: tuple(riga[1:]) for riga in connessione.execute(
+        "SELECT id, centro_lat, centro_lon, raggio_metri, quanti FROM luoghi")}
+    for luogo_id in quali:
+        if luogo_id not in adesso_sono:
+            continue
+        centro = _nuovo_centro(coordinate.get(luogo_id, []))
+        if centro is None:
+            if adesso_sono[luogo_id][3] != 0:
+                esegui(connessione, "UPDATE luoghi SET quanti = 0 WHERE id = ?", luogo_id)
+            continue
+        if adesso_sono[luogo_id] == centro:
+            continue
+        esegui(connessione,
+               "UPDATE luoghi SET centro_lat = ?, centro_lon = ?, "
+               "raggio_metri = ?, quanti = ? WHERE id = ?",
+               *centro, luogo_id)

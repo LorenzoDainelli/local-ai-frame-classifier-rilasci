@@ -147,14 +147,27 @@ function schede(zona) {
 
 function ricordaPosizione(griglia) {
     const zona = griglia.elemento;
-    zona.addEventListener("scroll", () => {
+    let inAttesa = null;
+    let daSalvare = false;
+    const salva = () => {
+        if (inAttesa !== null) { clearTimeout(inAttesa); inAttesa = null; }
+        if (!daSalvare) return;
+        daSalvare = false;
         try {
             sessionStorage.setItem(CHIAVE_POSIZIONE, JSON.stringify({
                 scorrimento: zona.scrollTop,
                 quando: Date.now(),
             }));
         } catch (errore) {  }
+    };
+    zona.addEventListener("scroll", () => {
+        daSalvare = true;
+        if (inAttesa === null) inAttesa = setTimeout(salva, 500);
     }, { passive: true });
+    window.addEventListener("pagehide", salva);
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") salva();
+    });
 }
 
 function offriIlRitorno(griglia) {

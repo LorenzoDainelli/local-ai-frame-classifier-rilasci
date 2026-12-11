@@ -123,9 +123,27 @@ class Separatore:
                         else uscita.presence_logits.float()))
                 fuori[parola] = [
                     ((x / larga, y / alta, (x2 - x) / larga, (y2 - y) / alta), sicurezza)
-                    for (x, y, x2, y2), sicurezza, _maschera in self.scegli(
+                    for (x, y, x2, y2), sicurezza in self.riquadri(
                         leggibile, (alta, larga), sicurezza_minima)]
         return fuori
+
+    def riquadri(self, uscita, misura, sicurezza_minima: float | None = None):
+        import torch
+
+        alta, larga = misura
+        senza_maschere = SimpleNamespace(
+            pred_logits=uscita.pred_logits, pred_boxes=uscita.pred_boxes,
+            pred_masks=uscita.pred_masks[:, :, :1, :1],
+            presence_logits=uscita.presence_logits)
+        esito = self._preparatore.post_process_instance_segmentation(
+            senza_maschere,
+            threshold=self.sicurezza_minima if sicurezza_minima is None else sicurezza_minima,
+            mask_threshold=SOGLIA_MASCHERA, target_sizes=None)[0]
+        scala = torch.tensor([larga, alta, larga, alta], dtype=esito["boxes"].dtype,
+                             device=esito["boxes"].device)
+        return [(tuple(float(v) for v in riquadro), float(sicurezza))
+                for sicurezza, riquadro in zip(esito["scores"].tolist(),
+                                               (esito["boxes"] * scala).tolist(), strict=True)]
 
     def scegli(self, uscita, misura, sicurezza_minima: float | None = None,
                soglia_maschera: float = SOGLIA_MASCHERA):

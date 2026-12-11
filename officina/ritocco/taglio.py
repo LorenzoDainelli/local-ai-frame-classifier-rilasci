@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import bisect
 import contextlib
+import copy
 import math
 import os
+import threading
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from fractions import Fraction
 from pathlib import Path
@@ -100,9 +103,30 @@ def _durata(contenitore, traccia, ultimo: float) -> float:
     return ultimo
 
 
+MAPPE_RICORDATE = 32
+_ricordate: OrderedDict = OrderedDict()
+_ricordate_chiuse = threading.Lock()
+
+
 def chiavi(percorso: Path) -> Chiavi:
     formato_di(percorso)
-    return mappa_di(percorso)
+    if not isinstance(percorso, (str, os.PathLike)):
+        return mappa_di(percorso)
+    try:
+        info = os.stat(percorso)
+    except OSError:
+        return mappa_di(percorso)
+    segno = (os.fspath(percorso), info.st_size, info.st_mtime_ns, info.st_ino)
+    with _ricordate_chiuse:
+        if segno in _ricordate:
+            _ricordate.move_to_end(segno)
+            return copy.deepcopy(_ricordate[segno])
+    mappa = mappa_di(percorso)
+    with _ricordate_chiuse:
+        _ricordate[segno] = copy.deepcopy(mappa)
+        while len(_ricordate) > MAPPE_RICORDATE:
+            _ricordate.popitem(last=False)
+    return mappa
 
 
 def mappa_di(percorso) -> Chiavi:

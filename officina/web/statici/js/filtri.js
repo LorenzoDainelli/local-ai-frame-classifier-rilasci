@@ -4,6 +4,17 @@ function senzaAccenti(testo) {
     return testo.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
+const nomiPronti = new WeakMap();
+
+function nomeDi(voce) {
+    const testo = voce.textContent;
+    const pronto = nomiPronti.get(voce);
+    if (pronto && pronto.testo === testo) return pronto.nome;
+    const nome = senzaAccenti(testo);
+    nomiPronti.set(voce, { testo, nome });
+    return nome;
+}
+
 function chiudiLeAltre(tranne) {
     for (const tendina of tendine) if (tendina !== tranne) tendina.open = false;
 }
@@ -13,7 +24,7 @@ function filtraLeVoci(tendina, parola) {
     let trovate = 0;
     for (const voce of tendina.querySelectorAll(".voce-filtro")) {
         const ci_sta = !cercata || voce.classList.contains("piena")
-            || senzaAccenti(voce.textContent).includes(cercata);
+            || nomeDi(voce).includes(cercata);
         voce.hidden = !ci_sta;
         if (ci_sta) trovate += 1;
     }

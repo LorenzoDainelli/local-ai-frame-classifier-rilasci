@@ -626,3 +626,81 @@ def adesso_dopo() -> str:
 
     return (datetime.now(timezone.utc) + timedelta(seconds=5)).strftime(
         "%Y-%m-%dT%H:%M:%SZ")
+
+
+def _tutte_da_rifare(archivio) -> dict[int, str]:
+    with archivio.lettura() as connessione:
+        prima = {int(r["id"]): r["impronta_occhio"] for r in connessione.execute(
+            "SELECT id, impronta_occhio FROM file_media WHERE genere = 'immagine'")}
+    with archivio.scrittura() as connessione:
+        connessione.execute(
+            "UPDATE file_media SET impronta_occhio = NULL WHERE genere = 'immagine'")
+    return prima
+
+
+def _segni(archivio) -> dict[int, str]:
+    with archivio.lettura() as connessione:
+        return {int(r["id"]): r["impronta_occhio"] for r in connessione.execute(
+            "SELECT id, impronta_occhio FROM file_media WHERE genere = 'immagine'")}
+
+
+def test_con_piu_fili_i_segni_sono_identici_a_uno_solo(archivio_pieno):
+    _tutte_da_rifare(archivio_pieno)
+    uno_solo = motore.Passata(archivio_pieno)
+    uno_solo.fili = 1
+    uno_solo.esegui()
+    con_uno = _segni(archivio_pieno)
+
+    _tutte_da_rifare(archivio_pieno)
+    tanti = motore.Passata(archivio_pieno)
+    tanti.fili = 4
+    tanti.esegui()
+
+    assert _segni(archivio_pieno) == con_uno
+    assert all(segno for segno in con_uno.values())
+
+
+def test_i_segni_si_scrivono_a_gruppi_e_non_uno_per_foto(archivio_pieno, monkeypatch):
+    _tutte_da_rifare(archivio_pieno)
+    mancano = motore.Passata(archivio_pieno).quante_mancano()
+    assert mancano >= 4
+    scritture = []
+    vera = archivio_pieno.scrittura
+
+    def contata():
+        scritture.append(1)
+        return vera()
+
+    monkeypatch.setattr(archivio_pieno, "scrittura", contata)
+    motore.Passata(archivio_pieno).esegui()
+
+    assert len(scritture) == -(-mancano // motore.SCRIVI_OGNI)
+    assert motore.Passata(archivio_pieno).quante_mancano() == 0
+
+
+def test_se_il_percorso_c_e_non_si_chiede_di_nuovo(archivio_pieno, monkeypatch):
+    _tutte_da_rifare(archivio_pieno)
+    chieste = []
+    monkeypatch.setattr(motore.file_media, "da_guardare",
+                        lambda *argomenti: chieste.append(argomenti))
+
+    motore.Passata(archivio_pieno).esegui()
+
+    assert chieste == []
+    assert motore.Passata(archivio_pieno).quante_mancano() == 0
+
+
+def test_fermata_a_meta_salva_quelle_gia_guardate(archivio_pieno):
+    _tutte_da_rifare(archivio_pieno)
+    tutte = motore.Passata(archivio_pieno).quante_mancano()
+    passata = motore.Passata(archivio_pieno)
+    passata.fili = 1
+
+    def al_passo(avanzamento):
+        if avanzamento.guardate == 2:
+            passata.ferma()
+
+    avanzamento = passata.esegui(al_passo=al_passo)
+
+    assert avanzamento.guardate == 2
+    assert motore.Passata(archivio_pieno).quante_mancano() == tutte - 2

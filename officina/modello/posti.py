@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import sqlite3
 import threading
 from collections import Counter
@@ -37,6 +38,7 @@ def per_id(connessione: sqlite3.Connection, posto_id: int) -> sqlite3.Row | None
 
 
 _ATTIVI = memoria.Ricordo("posti.attivi")
+_RIEPILOGO = memoria.Ricordo("posti.riepilogo")
 
 
 def attivi(connessione: sqlite3.Connection) -> list[sqlite3.Row]:
@@ -622,6 +624,10 @@ FOTO_PER_GIORNATA = 8
 
 
 def riepilogo(connessione: sqlite3.Connection) -> list[dict]:
+    return copy.deepcopy(_RIEPILOGO.prendi(connessione, lambda: _riepilogo(connessione)))
+
+
+def _riepilogo(connessione: sqlite3.Connection) -> list[dict]:
     righe = attivi(connessione)
     vivi = {r["id"]: r for r in righe}
     padri = {r["id"]: (r["genitore_id"] if r["genitore_id"] in vivi else None) for r in righe}

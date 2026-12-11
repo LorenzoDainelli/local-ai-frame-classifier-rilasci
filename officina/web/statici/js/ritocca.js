@@ -281,14 +281,44 @@ function scala() {
     return st.larga / Math.max(1, foglio.clientWidth);
 }
 
+function pronta(cosa, nome, fai) {
+    if (st.mano && st.mano.cosa === cosa) return fai();
+    const segno = [cosa.maschera, cosa.per, cosa.genere, cosa.cosa, cosa.volto, cosa.corpo, st.pixel, st.volti, st.corpi];
+    const tenuta = cosa[nome];
+    if (tenuta && tenuta.segno.length === segno.length && tenuta.segno.every((x, i) => x === segno[i])) return tenuta.tela;
+    const tela = fai();
+    Object.defineProperty(cosa, nome, { value: { segno, tela }, writable: true, configurable: true, enumerable: false });
+    return tela;
+}
+
+function pixelataDi(cosa) {
+    if (cosa.genere === "togli") return null;
+    const v = vista(cosa);
+    const bordi = v && confini(v);
+    if (!bordi) return null;
+    const { lato: passo } = lato(cosa, v, bordi);
+    const destra = Math.min(st.larga, bordi.x1 + Math.ceil((bordi.x2 - bordi.x1) / passo) * passo);
+    const sotto = Math.min(st.alta, bordi.y1 + Math.ceil((bordi.y2 - bordi.y1) / passo) * passo);
+    const tela = document.createElement("canvas");
+    tela.width = destra - bordi.x1;
+    tela.height = sotto - bordi.y1;
+    const penna = tela.getContext("2d");
+    penna.translate(-bordi.x1, -bordi.y1);
+    pixelaQui(penna, cosa);
+    return { tela, x: bordi.x1, y: bordi.y1 };
+}
+
 function ridisegnaAnteprima() {
     const penna = qui("[data-rt-anteprima]").getContext("2d");
     penna.clearRect(0, 0, st.larga, st.alta);
-    for (const cosa of st.cose) pixelaQui(penna, cosa);
+    for (const cosa of st.cose) {
+        const fatta = pronta(cosa, "pixelata", () => pixelataDi(cosa));
+        if (fatta) penna.drawImage(fatta.tela, fatta.x, fatta.y);
+    }
     for (const cosa of st.cose) {
         if (cosa.genere !== "togli") continue;
         const v = vista(cosa);
-        if (v) penna.drawImage(tinta(v, [20, 20, 19], 120, 200, 1), v.x, v.y);
+        if (v) penna.drawImage(pronta(cosa, "tinta", () => tinta(v, [20, 20, 19], 120, 200, 1)), v.x, v.y);
     }
 }
 

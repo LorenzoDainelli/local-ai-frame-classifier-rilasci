@@ -3,6 +3,7 @@ from __future__ import annotations
 import sqlite3
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Callable
@@ -11,11 +12,16 @@ from officina import registro
 from officina.insiemi import InsiemiUniti
 from officina.archivio.accesso import Archivio
 from officina.doppioni import occhio
+from officina.miglioria import veloce
 from officina.errori import DaRifare, ErroreOfficina, FileNonLeggibile
 from officina.modello import file_media
 from officina.sicuro import dall_archivio
 
 QUANTE_ALLA_VOLTA = 200
+
+SCRIVI_OGNI = 100
+
+FILI = 4
 
 NON_SI_E_POTUTA = ""
 
@@ -54,6 +60,8 @@ class Passata:
         self.archivio = archivio
         self._fermare = threading.Event()
         self._misure: list[float] = []
+        self.fili = FILI if _piu_fili(archivio) else 1
+        self._da_scrivere: list[tuple[str, int]] = []
 
     def ferma(self) -> None:
         self._fermare.set()
@@ -76,74 +84,112 @@ class Passata:
             avanzamento.totale = min(avanzamento.totale, quante_al_massimo)
 
         dopo = 0
-        while not self.fermata() and avanzamento.resta > 0:
-            righe = self._prossime(min(QUANTE_ALLA_VOLTA, avanzamento.resta), dopo)
-            if not righe:
-                break
-            dopo = righe[-1]["id"]
-            for riga in righe:
-                if self.fermata():
+        try:
+            while not self.fermata() and avanzamento.resta > 0:
+                righe = self._prossime(min(QUANTE_ALLA_VOLTA, avanzamento.resta), dopo)
+                if not righe:
                     break
-                self._una(riga, avanzamento)
-                if al_passo is not None:
-                    al_passo(avanzamento)
+                dopo = righe[-1]["id"]
+                for gruppo in _a_gruppi(righe, max(self.fili * 4, 1)):
+                    if self.fermata():
+                        break
+                    principio = time.monotonic()
+                    guardate_prima = avanzamento.guardate
+                    for riga, esito in zip(gruppo, self._guarda(gruppo)):
+                        self._conta(riga, esito, avanzamento)
+                        if al_passo is not None:
+                            al_passo(avanzamento)
+                    nuove = avanzamento.guardate - guardate_prima
+                    if nuove:
+                        self._segna_tempo((time.monotonic() - principio) / nuove)
+                        avanzamento.ms_per_immagine = self._media_misurata()
+        finally:
+            self._scrivi_quelle_pronte()
         return avanzamento
 
     def _prossime(self, quante: int, dopo: int = 0) -> list[sqlite3.Row]:
         with self.archivio.lettura() as connessione:
             return list(connessione.execute(
                 "SELECT f.id, f.impronta, (SELECT MIN(p.percorso) FROM percorsi AS p "
-                "WHERE p.file_id = f.id AND p.presente = 1) AS percorso "
+                "WHERE p.file_id = f.id AND p.presente = 1) AS percorso, "
+                "(SELECT p.percorso FROM percorsi AS p "
+                "WHERE p.file_id = f.id AND p.presente = 1 ORDER BY p.id LIMIT 1) AS primo "
                 "FROM file_media AS f "
                 "WHERE f.genere = 'immagine' AND f.impronta_occhio IS NULL AND f.id > ? "
                 "ORDER BY f.id LIMIT ?",
                 (dopo, quante),
             ))
 
+    def _guarda(self, righe: list[sqlite3.Row]):
+        if self.fili <= 1 or len(righe) <= 1:
+            return (self._segno_di(riga) for riga in righe)
+        with ThreadPoolExecutor(max_workers=min(self.fili, len(righe)),
+                                thread_name_prefix="doppioni-fili") as fili:
+            return list(fili.map(self._segno_di, righe))
+
     def _rimanda(self, codice: str, avanzamento: Avanzamento) -> None:
         avanzamento.saltate += 1
         avanzamento.motivi_saltate[codice] = avanzamento.motivi_saltate.get(codice, 0) + 1
 
-    def _una(self, riga: sqlite3.Row, avanzamento: Avanzamento) -> None:
-        principio = time.monotonic()
+    def _dove(self, riga: sqlite3.Row):
+        primo = riga["primo"]
+        if primo is not None:
+            percorso = Path(primo)
+            if percorso.exists():
+                return percorso
+        with self.archivio.lettura() as connessione:
+            return file_media.da_guardare(connessione, riga["id"])
+
+    def _segno_di(self, riga: sqlite3.Row) -> tuple[str, object]:
+        if self.fermata():
+            return _FERMA, None
         try:
-            with self.archivio.lettura() as connessione:
-                percorso = file_media.da_guardare(connessione, riga["id"])
+            percorso = self._dove(riga)
         except DaRifare as errore:
-            self._rimanda(errore.codice, avanzamento)
-            return
+            return _RIMANDA, errore.codice
         except FileNonLeggibile as errore:
-            self._non_si_e_potuta(riga["id"], registro.Parola(errore.codice), avanzamento)
-            return
+            return _ROTTA, registro.Parola(errore.codice)
         if percorso is None:
             if riga["percorso"] is None:
-                return
+                return _NIENTE, None
             percorso = Path(riga["percorso"])
         try:
             with dall_archivio.attento(percorso):
-                segno = occhio.del_percorso(percorso)
+                return _FATTA, occhio.del_percorso(percorso)
         except DaRifare as errore:
-            self._rimanda(errore.codice, avanzamento)
-            return
+            return _RIMANDA, errore.codice
         except (FileNonLeggibile, ErroreOfficina, OSError, ValueError) as errore:
-            self._non_si_e_potuta(riga["id"], registro.tipo_di(errore), avanzamento)
-            return
-        self._scrivi(riga["id"], segno)
-        avanzamento.guardate += 1
-        self._segna_tempo(time.monotonic() - principio)
-        avanzamento.ms_per_immagine = self._media_misurata()
+            return _ROTTA, registro.tipo_di(errore)
+
+    def _conta(self, riga: sqlite3.Row, esito: tuple[str, object],
+               avanzamento: Avanzamento) -> None:
+        tipo, valore = esito
+        if tipo == _FATTA:
+            self._metti(riga["id"], str(valore))
+            avanzamento.guardate += 1
+        elif tipo == _RIMANDA:
+            self._rimanda(str(valore), avanzamento)
+        elif tipo == _ROTTA:
+            self._non_si_e_potuta(riga["id"], valore, avanzamento)
 
     def _non_si_e_potuta(self, file_id: int, motivo, avanzamento: Avanzamento) -> None:
-        self._scrivi(file_id, NON_SI_E_POTUTA)
+        self._metti(file_id, NON_SI_E_POTUTA)
         avanzamento.saltate += 1
         avanzamento.motivi_saltate[motivo] = avanzamento.motivi_saltate.get(motivo, 0) + 1
         registro.avviso("doppioni_immagine_non_guardata", file_id=file_id, motivo=motivo)
 
-    def _scrivi(self, file_id: int, segno: str) -> None:
+    def _metti(self, file_id: int, segno: str) -> None:
+        self._da_scrivere.append((segno, file_id))
+        if len(self._da_scrivere) >= SCRIVI_OGNI:
+            self._scrivi_quelle_pronte()
+
+    def _scrivi_quelle_pronte(self) -> None:
+        if not self._da_scrivere:
+            return
+        pronte, self._da_scrivere = self._da_scrivere, []
         with self.archivio.scrittura() as connessione:
-            connessione.execute(
-                "UPDATE file_media SET impronta_occhio = ? WHERE id = ?",
-                (segno, file_id))
+            connessione.executemany(
+                "UPDATE file_media SET impronta_occhio = ? WHERE id = ?", pronte)
 
     def _segna_tempo(self, secondi: float) -> None:
         self._misure.append(secondi)
@@ -153,6 +199,26 @@ class Passata:
         if not self._misure:
             return None
         return sum(self._misure) / len(self._misure) * 1000.0
+
+
+def _piu_fili(archivio: Archivio) -> bool:
+    try:
+        valore = archivio.impostazione(veloce.CHIAVE)
+    except (sqlite3.Error, ErroreOfficina):
+        return False
+    return veloce.IMPRONTE_FILI in veloce.accese(valore)
+
+
+_FATTA = "fatta"
+_RIMANDA = "rimanda"
+_ROTTA = "rotta"
+_NIENTE = "niente"
+_FERMA = "ferma"
+
+
+def _a_gruppi(righe: list, quante: int):
+    for principio in range(0, len(righe), quante):
+        yield righe[principio:principio + quante]
 
 
 @dataclass

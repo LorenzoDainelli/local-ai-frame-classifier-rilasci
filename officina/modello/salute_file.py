@@ -74,6 +74,8 @@ def da_guardare(connessione: sqlite3.Connection, quanti: int = QUANTI_PER_GIRO) 
         """,
         _prima_di(GIORNI_FRA_UN_CONTROLLO), quanti,
     )
+    if len(scaduti) >= quanti:
+        return scaduti[:quanti]
     da_riprovare = tutti(
         connessione,
         f"""
@@ -86,8 +88,11 @@ def da_guardare(connessione: sqlite3.Connection, quanti: int = QUANTI_PER_GIRO) 
          ORDER BY s.controllato_il
          LIMIT ?
         """,
-        _prima_di(GIORNI_PER_RIPROVARE), _prima_di(GIORNI_FRA_UN_CONTROLLO), quanti,
+        _prima_di(GIORNI_PER_RIPROVARE), _prima_di(GIORNI_FRA_UN_CONTROLLO), quanti - len(scaduti),
     )
+    gia = scaduti + da_riprovare
+    if len(gia) >= quanti:
+        return gia[:quanti]
     mai_visti = tutti(
         connessione,
         f"""
@@ -99,9 +104,9 @@ def da_guardare(connessione: sqlite3.Connection, quanti: int = QUANTI_PER_GIRO) 
          ORDER BY p.id
          LIMIT ?
         """,
-        quanti,
+        quanti - len(gia),
     )
-    return (scaduti + da_riprovare + mai_visti)[:quanti]
+    return (gia + mai_visti)[:quanti]
 
 
 def _giudica(riga: sqlite3.Row, toccato_ns: int, dimensione: int) -> tuple[str, str | None]:

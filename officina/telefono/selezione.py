@@ -390,10 +390,6 @@ def perche_fuori(connessione, scelta: Selezione,
                  ia: tuple[str, ...] = ()) -> tuple[int, list[tuple[str, int]]]:
     from officina.miglioria import coda
 
-    def quanti(dove: str, parametri: list) -> int:
-        riga = uno(connessione, f"SELECT count(*) AS q FROM scatti s WHERE {dove}", *parametri)
-        return riga["q"] if riga else 0
-
     con_data = Selezione(**{**scelta.__dict__, "senza_data": True})
     passi: list[tuple[str, str, list]] = [
         ("", "s.fuori_archivio = 0", []),
@@ -419,7 +415,10 @@ def perche_fuori(connessione, scelta: Selezione,
         dove, parametri = f"{dove} AND {sql}", parametri + valori
         passi.append((nome, dove, parametri))
 
-    conti = [quanti(d, p) for _, d, p in passi]
+    riga = connessione.execute(
+        "SELECT " + ", ".join(f"count(CASE WHEN ({d}) THEN 1 END)" for _, d, _ in passi)
+        + " FROM scatti s", [valore for _, _, p in passi for valore in p]).fetchone()
+    conti = list(riga)
     pezzi = [(passi[i][0], conti[i - 1] - conti[i])
              for i in range(1, len(passi)) if conti[i - 1] > conti[i]]
     return conti[0], pezzi

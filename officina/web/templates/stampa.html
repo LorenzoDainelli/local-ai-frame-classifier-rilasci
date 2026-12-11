@@ -178,9 +178,31 @@ function riga(uno) {
     return div;
 }
 
+const tessere = new Map();
+
+function tessera(uno) {
+    const chiave = JSON.stringify(uno);
+    const vecchia = tessere.get(uno.id);
+    if (vecchia && vecchia.chiave === chiave) return vecchia.el;
+    const el = riga(uno);
+    const vecchiaFoto = vecchia && vecchia.el.querySelector("img");
+    const nuovaFoto = el.querySelector("img");
+    if (vecchiaFoto && nuovaFoto && vecchiaFoto.getAttribute("src") === nuovaFoto.getAttribute("src")) {
+        vecchiaFoto.alt = nuovaFoto.alt;
+        nuovaFoto.replaceWith(vecchiaFoto);
+    }
+    tessere.set(uno.id, { chiave, el });
+    return el;
+}
+
 function disegna() {
     const elenco = $("st-elenco");
-    elenco.replaceChildren(...stato.foto.map(riga));
+    const nuove = stato.foto.map(tessera);
+    const restano = new Set(stato.foto.map((uno) => uno.id));
+    for (const id of [...tessere.keys()]) if (!restano.has(id)) tessere.delete(id);
+    const uguali = nuove.length === elenco.children.length
+        && nuove.every((el, posto) => elenco.children[posto] === el);
+    if (!uguali) elenco.replaceChildren(...nuove);
     $("st-approvate").textContent = stato.approvate || 0;
     const storte = stato.foto.filter((f) => !f.due_terzi);
     const forma = $("st-forma");

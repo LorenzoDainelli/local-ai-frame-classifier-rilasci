@@ -398,6 +398,7 @@ class Ritoccatore:
         dove = da.in_attesa(self.archivio)
         attesa.prepara(dove)
         toppe = copia.dove_le_toppe(da.copia)
+        sotto, disegnati = None, 0
         for indice, ritocco in enumerate(ritocchi):
             if (ritocco["genere"] != elenco.TOGLI or ritocco["stato"] != elenco.IN_CODA
                     or (not lato_b and copia.toppa_gia_fatta(ritocco))):
@@ -405,7 +406,10 @@ class Ritoccatore:
             if self._fermati.is_set():
                 raise pellicola.Fermato()
             da.ancora_lei()
-            sotto = copia.disegna(copia.apri(da.sorgente).immagine, ritocchi[:indice])
+            if sotto is None:
+                sotto = copia.apri(da.sorgente).immagine
+            sotto = copia.disegna(sotto, ritocchi[disegnati:indice])
+            disegnati = indice
             pezzo = maschere.apri(ritocco["maschera"])
             if pezzo is None:
                 raise RitoccoFermato(coda.NIENTE)
@@ -413,8 +417,8 @@ class Ritoccatore:
             base = dove / f"{copia.PREFISSO}-{int(file_id)}-{int(lavoro_id)}-sotto.png"
             forma = base.with_name(base.name.replace("-sotto", "-buco"))
             uscita = self._dove_la_toppa(da, dove, toppe, ritocco["id"], lato_b)
-            sotto.convert("RGB").save(base)
-            Image.fromarray(buco.astype("uint8") * 255, "L").save(forma)
+            sotto.convert("RGB").save(base, compress_level=1)
+            Image.fromarray(buco.astype("uint8") * 255, "L").save(forma, compress_level=1)
             self.adesso.update(nome=da.copia.name, fatti=indice, totale=len(ritocchi))
             self.lavoro.di(f"tolgo una cosa da «{da.copia.name}»")
             try:
@@ -550,7 +554,7 @@ class Ritoccatore:
             dopo = toppa.metti(sotto.convert("RGB"))
             guardata = base.with_name(base.name.replace("-sotto", "-dopo"))
             try:
-                dopo.save(guardata)
+                dopo.save(guardata, compress_level=1)
                 visto = ricontrollo.controlla(dopo, toppa, buco, self._chi_cerca(), guardata)
             finally:
                 guardata.unlink(missing_ok=True)

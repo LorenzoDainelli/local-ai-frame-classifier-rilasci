@@ -101,7 +101,17 @@ def _onda_dell_anteprima(chiave: str, quante: int) -> dict:
     percorso = tagli.percorso_anteprima(accesso.aperto(), chiave)
     if percorso is None:
         raise ErroreOfficina(ANTEPRIMA_SPARITA, codice="anteprima_sparita")
-    return {"picchi": taglio.onda(percorso, quante)}
+    try:
+        info = percorso.stat()
+    except OSError:
+        return {"picchi": taglio.onda(percorso, quante)}
+    segno = f"onda-anteprima#{chiave}#{info.st_size}#{info.st_mtime_ns}#{quante}"
+    pronta = consegna.gia_pronte.prendi(segno)
+    if pronta is not None:
+        return {"picchi": [float(x) for x in pronta[0].decode().split(",") if x]}
+    picchi = taglio.onda(percorso, quante)
+    consegna.gia_pronte.metti(segno, ",".join(str(p) for p in picchi).encode(), "text/plain")
+    return {"picchi": picchi}
 
 
 def _salva_dall_anteprima(scelti: list[int], pezzi, giunte: list[dict] | None = None) -> dict:

@@ -74,3 +74,35 @@ def test_sta_con_non_conta_lo_scatto_che_si_sta_guardando(archivio_pieno):
 
     _, perche = indizi_persone.punteggi(connessione, scatti[6], {uno}, {uno})[due]
     assert "6 volte su 6" in perche, perche
+
+
+def test_i_conti_del_luogo_si_ricordano_e_si_rifanno_quando_cambia_qualcosa(archivio_pieno):
+    from officina.modello import posti
+
+    archivio = archivio_pieno
+    connessione = archivio.connessione
+    scatti = [riga[0] for riga in connessione.execute("SELECT id FROM scatti ORDER BY id LIMIT 7")]
+    casa = posti.crea(connessione, "luogo 1")
+    uno = persone.crea(connessione, "persona 1")
+    due = persone.crea(connessione, "persona 2")
+    for scatto_id in scatti:
+        posti.metti(connessione, scatto_id, casa)
+    for scatto_id in scatti[:5]:
+        persone.metti_a_mano(connessione, scatto_id, uno)
+    connessione.commit()
+    indizi_persone._CONTI.scorda()
+
+    with archivio.lettura() as lettura:
+        prima = indizi_persone.punteggi(lettura, scatti[6], set())
+        domande = []
+        lettura.set_trace_callback(domande.append)
+        assert indizi_persone.punteggi(lettura, scatti[6], set()) == prima
+        lettura.set_trace_callback(None)
+    assert "5 volte su 5" in prima[uno][1]
+    assert not any("GROUP BY 1 ORDER BY 1" in domanda for domanda in domande)
+
+    with archivio.scrittura() as scrittura:
+        persone.metti_a_mano(scrittura, scatti[5], due)
+    with archivio.lettura() as lettura:
+        dopo = indizi_persone.punteggi(lettura, scatti[6], set())
+    assert "5 volte su 6" in dopo[uno][1]

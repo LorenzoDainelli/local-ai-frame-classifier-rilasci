@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -23,6 +24,7 @@ AGGANCI = 16
 NUOVE_A_TURNO = 24
 DA3_A_TURNO = 24
 LATO_DI_LETTURA = 3840
+FILI_DI_LETTURA = 4
 LATO_PER_METTERE = 1024
 LATO_DELLE_PERSONE = 1024
 STANZE_DI_FILA_SENZA_MEMORIA = 3
@@ -417,6 +419,14 @@ class Passata:
             persone = self._persone(connessione, scatto_id, *immagine.size)
         return Foto(scatto_id, immagine, persone, quando=quando["data_locale"] if quando else None)
 
+    def _leggi_insieme(self, leggi: Callable, quali: list) -> list[Foto | None]:
+        def una(quale) -> Foto | None:
+            return None if self.fermata else leggi(quale)
+
+        with ThreadPoolExecutor(max_workers=FILI_DI_LETTURA,
+                                thread_name_prefix="stanza_foto") as fila:
+            return list(fila.map(una, quali))
+
     def _leggi_aiuto(self, voce: dict, lato: int = LATO_DI_LETTURA) -> Foto | None:
         from officina.immagini import lettura
         from officina.modello import aiuti
@@ -495,19 +505,14 @@ class Passata:
         with self.archivio.lettura() as connessione:
             tutte = foto_del_posto(connessione, posto_id)
             di_aiuto = aiuti.di_posto(connessione, posto_id)
-        foto = []
-        for voce in di_aiuto[:FOTO_MASSIME]:
-            if self.fermata:
-                return
-            letta = self._leggi_aiuto(voce)
-            if letta is not None:
-                foto.append(letta)
-        for scatto_id in self._scegli(tutte, FOTO_MASSIME - len(foto)):
-            if self.fermata:
-                return
-            letta = self._leggi(scatto_id)
-            if letta is not None:
-                foto.append(letta)
+        foto = [letta for letta in self._leggi_insieme(self._leggi_aiuto, di_aiuto[:FOTO_MASSIME])
+                if letta is not None]
+        if self.fermata:
+            return
+        foto += [letta for letta in self._leggi_insieme(
+            self._leggi, self._scegli(tutte, FOTO_MASSIME - len(foto))) if letta is not None]
+        if self.fermata:
+            return
         if len(foto) < FOTO_MINIME:
             raise ErroreOfficina(f"Servono almeno {FOTO_MINIME} foto che si aprono, qui ce ne sono {len(foto)}.")
         posizioni = self._posizioni_robuste(foto)

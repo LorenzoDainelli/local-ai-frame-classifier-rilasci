@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Request
@@ -25,6 +26,16 @@ _detto_della_salute: dict = {}
 def _cartella_di(percorso: str) -> str:
     pezzi = Path(percorso).parent.parts
     return "/".join(pezzi[-2:]) if pezzi else ""
+
+
+def _principali(connessione, quali: list[int]) -> dict[int, int]:
+    trovati: dict[int, int] = {}
+    for riga in tutti(connessione,
+                      "SELECT scatto_id, id FROM file_media WHERE ruolo = 'principale' "
+                      "AND scatto_id IN (SELECT value FROM json_each(?)) ORDER BY scatto_id, id",
+                      json.dumps(sorted(set(quali)))):
+        trovati.setdefault(riga["scatto_id"], riga["id"])
+    return trovati
 
 
 @strada.get("/elenchi")
@@ -81,11 +92,9 @@ def da_sistemare(richiesta: Request):
         schermate_voci = [
             {"id": v["id"], "file_id": v.get("file_id"), "nome": v.get("nome") or ""}
             for v in scatti.pagina(connessione, Filtro(solo_schermate=True), 0, 300)]
+        principali = _principali(connessione, [voce["scatto_id"] for voce in messi_da_parte])
         for numero, voce in enumerate(messi_da_parte):
-            riga = uno(connessione,
-                       "SELECT id FROM file_media WHERE scatto_id = ? AND ruolo = 'principale' "
-                       "LIMIT 1", voce["scatto_id"])
-            voce["file_id"] = riga["id"] if riga else None
+            voce["file_id"] = principali.get(voce["scatto_id"])
             voce["inizio_di"] = (inizi.sano_che_lo_contiene(connessione, voce["scatto_id"])
                                  if numero < 50 else None)
             voce["gemello_di"] = (inizi.gemello_probabile(connessione, voce["scatto_id"])
@@ -99,12 +108,14 @@ def da_sistemare(richiesta: Request):
                             "WHERE tipo = 'doppione_percorso'")["q"],
         }
 
+        cartelle: dict[int, list[str]] = {}
+        for q in tutti(connessione,
+                       "SELECT file_id, percorso FROM percorsi WHERE file_id IN "
+                       "(SELECT value FROM json_each(?)) ORDER BY file_id, id",
+                       json.dumps([riga["file_id"] for riga in doppioni])):
+            cartelle.setdefault(q["file_id"], []).append(_cartella_di(q["percorso"]))
         for riga in doppioni:
-            riga["cartelle"] = [
-                _cartella_di(q["percorso"])
-                for q in tutti(connessione,
-                               "SELECT percorso FROM percorsi WHERE file_id = ? ORDER BY id",
-                               riga["file_id"])]
+            riga["cartelle"] = cartelle.get(riga["file_id"], [])
 
     detto_salute = _detto_della_salute.copy()
     _detto_della_salute.clear()
@@ -198,8 +209,7 @@ def schermate_fuori():
 
 @strada.post("/elenchi/controlla-i-file")
 def controlla_i_file():
-    with accesso.aperto().scrittura() as connessione:
-        esito = file_media.controlla_presenza(connessione)
+    esito = file_media.controlla_presenza_senza_fermare(accesso.aperto())
     registro.evento("archivio.controllo_file", spariti=esito["spariti"],
                     tornati=esito["tornati"],
                     rimessi_in_coda=esito["rimessi_in_coda"])

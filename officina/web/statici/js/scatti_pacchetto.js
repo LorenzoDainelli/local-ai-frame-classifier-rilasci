@@ -654,13 +654,27 @@ function mostraAnteprima(id, el) {
 function nascondiAnteprima() { clearTimeout(tAnteprima); if (anteprima) anteprima.classList.remove("su"); }
 
 function lazo() {
-    let da = null, box = null, base = null, presi = [], metti = false;
+    let da = null, box = null, base = null, presi = [], metti = false, qui = null, attesa = 0;
     const g = corpo;
+    const prendi = () => {
+        attesa = 0;
+        if (!box || !qui) return;
+        const r = g.getBoundingClientRect(), { x, y } = qui;
+        const L = Math.min(x, da.x), T = Math.min(y, da.y), W = Math.abs(x - da.x), H = Math.abs(y - da.y);
+        Object.assign(box.style, { left: L + "px", top: T + "px", width: W + "px", height: H + "px" });
+        presi = [];
+        $$(".ms-tessera", g).forEach((t) => {
+            const q = t.getBoundingClientRect(), tl = q.left - r.left, tt = q.top - r.top + g.scrollTop;
+            const dentro = tl < L + W && tl + q.width > L && tt < T + H && tt + q.height > T;
+            if (dentro) presi.push(+t.dataset.id);
+            t.classList.toggle("presa", dentro);
+        });
+    };
     g.onpointerdown = (e) => {
         if (e.button !== 0 || e.target.closest(".ms-fascia, button")) return;
         const r = g.getBoundingClientRect();
         da = { x: e.clientX - r.left, y: e.clientY - r.top + g.scrollTop };
-        base = new Set(S.scelti); S.lazoFatto = false; presi = [];
+        base = new Set(S.scelti); S.lazoFatto = false; presi = []; qui = null;
         const t0 = e.target.closest("[data-id]");
         metti = t0 ? !base.has(+t0.dataset.id) : false;
     };
@@ -672,18 +686,12 @@ function lazo() {
             box = document.createElement("div"); box.className = "ms-lazo"; g.appendChild(box);
             S.trascina = true; nascondiAnteprima(); g.setPointerCapture(e.pointerId);
         }
-        const L = Math.min(x, da.x), T = Math.min(y, da.y), W = Math.abs(x - da.x), H = Math.abs(y - da.y);
-        Object.assign(box.style, { left: L + "px", top: T + "px", width: W + "px", height: H + "px" });
-        presi = [];
-        $$(".ms-tessera", g).forEach((t) => {
-            const q = t.getBoundingClientRect(), tl = q.left - r.left, tt = q.top - r.top + g.scrollTop;
-            const dentro = tl < L + W && tl + q.width > L && tt < T + H && tt + q.height > T;
-            if (dentro) presi.push(+t.dataset.id);
-            t.classList.toggle("presa", dentro);
-        });
+        qui = { x, y };
+        if (!attesa) attesa = requestAnimationFrame(prendi);
         if (e.clientY > r.bottom - 40) g.scrollTop += 14; else if (e.clientY < r.top + 40) g.scrollTop -= 14;
     };
     const fine = () => {
+        if (attesa) { cancelAnimationFrame(attesa); prendi(); }
         if (box) {
             const prima = new Set(base);
             presi.forEach((id) => metti ? S.scelti.add(id) : S.scelti.delete(id));

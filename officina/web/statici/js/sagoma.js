@@ -378,12 +378,15 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         };
         ridisegna();
     });
+    let daRidisegnare = 0;
     vista.addEventListener("pointermove", (evento) => {
         if (!s.inCorso) return;
         s.inCorso.punti.push(dove(evento));
-        ridisegna();
+        if (!daRidisegnare) daRidisegnare = requestAnimationFrame(() => { daRidisegnare = 0; ridisegna(); });
     });
     const finisci = () => {
+        cancelAnimationFrame(daRidisegnare);
+        daRidisegnare = 0;
         if (!s.inCorso) return;
         s.gesti.push(s.inCorso);
         s.inCorso = null;

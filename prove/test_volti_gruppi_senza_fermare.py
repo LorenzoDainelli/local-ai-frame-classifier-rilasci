@@ -175,3 +175,37 @@ def test_mentre_pensa_gli_altri_possono_scrivere(archivio, monkeypatch):
     monkeypatch.setattr(gruppi, "_prepara", prepara_e_lascia_scrivere)
     gruppi.raggruppa_nell_archivio(archivio)
     assert scritto.is_set()
+
+
+@pytest.mark.parametrize("seme", range(4))
+def test_le_impronte_lette_insieme_sono_quelle_di_una_persona_alla_volta(
+        tmp_path, monkeypatch, seme):
+    from officina.archivio import accesso
+
+    try:
+        archivio = _apri(tmp_path, monkeypatch, "insieme")
+        _riempi(archivio, seme)
+        caso = random.Random(seme)
+        connessione = archivio.connessione
+        persone_qui = [r[0] for r in connessione.execute("SELECT id FROM persone")]
+        for volto_id, in list(connessione.execute("SELECT id FROM volti")):
+            connessione.execute(
+                "UPDATE volti SET area = ?, persona_id = coalesce(persona_id, ?) "
+                "WHERE id = ?",
+                (caso.choice([0.01, 0.05, 0.05, 0.2]),
+                 caso.choice([*persone_qui, None]), volto_id))
+        connessione.commit()
+        with archivio.lettura() as lettura:
+            insieme = gruppi._impronte_per_persona(lettura)
+            una_alla_volta = {}
+            for persona_id in persone_qui:
+                righe = [r["impronta"] for r in lettura.execute(
+                    "SELECT impronta FROM volti WHERE persona_id = ? "
+                    "AND impronta IS NOT NULL", (persona_id,))]
+                if righe:
+                    una_alla_volta[persona_id] = righe
+    finally:
+        accesso.chiudi(con_copia=False)
+
+    assert insieme == una_alla_volta
+    assert sum(len(v) for v in insieme.values()) > len(persone_qui)

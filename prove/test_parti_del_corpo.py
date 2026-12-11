@@ -160,11 +160,14 @@ class _Preparatore:
     def post_process_instance_segmentation(self, uscita, threshold, mask_threshold,
                                            target_sizes):
         torch = pytest.importorskip("torch")
-        alta, larga = target_sizes[0]
         lunga = float(uscita.pred_logits.reshape(-1)[0])
-        return [{"scores": torch.tensor([0.9]),
-                 "boxes": torch.tensor([[0.0, 0.0, larga / 2, alta / lunga]]),
-                 "masks": torch.zeros(1, alta, larga)}]
+        riquadri = torch.tensor([[0.0, 0.0, 0.5, 1 / lunga]])
+        maschere = uscita.pred_masks[0, :1]
+        if target_sizes is not None:
+            alta, larga = target_sizes[0]
+            riquadri = riquadri * torch.tensor([larga, alta, larga, alta])
+            maschere = torch.zeros(1, alta, larga)
+        return [{"scores": torch.tensor([0.9]), "boxes": riquadri, "masks": maschere}]
 
 
 class _Modello:
@@ -187,8 +190,8 @@ class _Modello:
         torch = pytest.importorskip("torch")
         if vision_embeds is None:
             self.intere += 1
-        return SimpleNamespace(pred_logits=input_ids.float(), pred_boxes=torch.zeros(1),
-                               pred_masks=torch.zeros(1), presence_logits=None)
+        return SimpleNamespace(pred_logits=input_ids.float(), pred_boxes=torch.zeros(1, 1, 4),
+                               pred_masks=torch.zeros(1, 1, 4, 4), presence_logits=None)
 
 
 def _separatore(tmp_path, modello):

@@ -553,7 +553,7 @@ function mettiFine() {
     tutto();
 }
 
-function zoomA(larga, perno) {
+function zoomA(larga, perno, disegna = disegnaLinea) {
     const s = daX(perno);
     const minimo = Math.min(durata(), ZOOM_MINIMO);
     const nuova = Math.max(minimo, Math.min(durata(), larga));
@@ -561,7 +561,12 @@ function zoomA(larga, perno) {
     vista.larga = nuova;
     const gradini = Math.log(durata() / minimo);
     $("tg-zoom").value = String(gradini > 0 ? Math.round((100 * Math.log(durata() / nuova)) / gradini) : 0);
-    disegnaLinea();
+    disegna();
+}
+
+let lineaPresto = 0;
+function disegnaLineaPresto() {
+    if (!lineaPresto) lineaPresto = requestAnimationFrame(() => { lineaPresto = 0; disegnaLinea(); });
 }
 
 function smettiDiIncrociare() {
@@ -957,8 +962,8 @@ $("tg-prendi").addEventListener("pointermove", (evento) => {
     $("tg-prendi").style.cursor = (trascino && !trascino.cerca) || vicino ? "ew-resize" : "text";
     if (!trascino) return;
     if (trascino.cerca) {
-        video.currentTime = Math.max(0, Math.min(durata(), s));
-        disegnaSopra();
+        cercaA = s;
+        if (!cercaPresto) cercaPresto = requestAnimationFrame(cercaOra);
         return;
     }
     const p = pezzi[trascino.i];
@@ -971,7 +976,16 @@ $("tg-prendi").addEventListener("pointermove", (evento) => {
     }
     disegnaSopra();
 });
+let cercaA = 0;
+let cercaPresto = 0;
+function cercaOra() {
+    cercaPresto = 0;
+    if (!mappa) return;
+    video.currentTime = Math.max(0, Math.min(durata(), cercaA));
+    disegnaSopra();
+}
 function lascia() {
+    if (cercaPresto) { cancelAnimationFrame(cercaPresto); cercaOra(); }
     if (!trascino) return;
     const eraUnBordo = !trascino.cerca;
     trascino = null;
@@ -986,10 +1000,10 @@ $("tg-piste").addEventListener("wheel", (evento) => {
     if (evento.shiftKey || Math.abs(evento.deltaX) > Math.abs(evento.deltaY)) {
         const spinta = ((evento.deltaX || evento.deltaY) / riquadro.width) * vista.larga;
         vista.da = Math.max(0, Math.min(durata() - vista.larga, vista.da + spinta));
-        disegnaLinea();
+        disegnaLineaPresto();
         return;
     }
-    zoomA(vista.larga * (evento.deltaY > 0 ? 1.25 : 0.8), Math.max(0, Math.min(riquadro.width, evento.clientX - riquadro.left)));
+    zoomA(vista.larga * (evento.deltaY > 0 ? 1.25 : 0.8), Math.max(0, Math.min(riquadro.width, evento.clientX - riquadro.left)), disegnaLineaPresto);
 }, { passive: false });
 $("tg-zoom").addEventListener("input", (evento) => {
     if (!mappa) return;

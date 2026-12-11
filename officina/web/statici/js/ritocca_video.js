@@ -683,14 +683,18 @@ function vaiA(numero) {
 async function caricaQuadro(n) {
     const mio = st;
     mio.vuole = n;
+    if (mio.quadroInArrivo) mio.quadroInArrivo.src = "";
     const immagine = new Image();
+    mio.quadroInArrivo = immagine;
     immagine.src = `/fotogramma/${mio.fileId}?sotto=1&numero=${n}&istante=${mio.inizio + (mio.istanti[n] || 0)}&lato=${Math.max(mio.larga, mio.alta)}`;
     try {
         await immagine.decode();
     } catch (errore) {
+        if (mio.quadroInArrivo === immagine) mio.quadroInArrivo = null;
         if (st === mio && mio.vuole === n) avvisa("Questo fotogramma non si riesce a leggere: prova quello dopo.");
         return;
     }
+    if (mio.quadroInArrivo === immagine) mio.quadroInArrivo = null;
     if (st !== mio || mio.vuole !== n || mio.gira) return;
     const quadro = qui("[data-rv-quadro]");
     quadro.getContext("2d").drawImage(immagine, 0, 0, mio.larga, mio.alta);

@@ -604,3 +604,66 @@ def test_la_pagina_dice_se_un_volto_e_cambiato(archivio, monkeypatch):
     assert "1 volto troppo piccolo" in pannelli[1]
     assert "1 volto cambiato: guarda" in pannelli[2]
     assert "SeedVR2 + grana" in pannelli[2]
+
+
+def test_ogni_4_secondi_non_si_riscaricano_le_foto(archivio, monkeypatch):
+    sync_api = pytest.importorskip("playwright.sync_api")
+    from fastapi.testclient import TestClient
+
+    from officina.web.server import app
+    from officina.web.strade import stampa as strada
+
+    monkeypatch.setattr(strada, "_stampa", None)
+    cliente = TestClient(app, client=("127.0.0.1", 51000))
+    for nome, misura in (("a.jpg", (300, 200)), ("b.jpg", (400, 300))):
+        cliente.post("/api/stampa/aggiungi",
+                     files=[("foto", (nome, _jpeg(*misura).getvalue(), "image/jpeg"))])
+    foto_chieste, stati_chiesti, errori = [], [], []
+
+    def passa(rotta):
+        richiesta = rotta.request
+        indirizzo = richiesta.url.replace("http://prova", "")
+        if indirizzo.endswith(".jpg"):
+            foto_chieste.append(indirizzo)
+        if indirizzo == "/api/stampa":
+            stati_chiesti.append(indirizzo)
+        risposta = cliente.request(richiesta.method, indirizzo,
+                                   content=richiesta.post_data_buffer,
+                                   headers={k: v.replace("http://prova", "http://testserver")
+                                            for k, v in richiesta.headers.items()
+                                            if k != "host"})
+        rotta.fulfill(status=risposta.status_code, body=risposta.content,
+                      headers={k: v for k, v in risposta.headers.items()
+                               if k.lower() not in ("content-length", "content-encoding")})
+
+    with sync_api.sync_playwright() as p:
+        pronto = Path("/opt/pw-browsers/chromium")
+        try:
+            browser = p.chromium.launch(
+                executable_path=str(pronto) if pronto.exists() else None)
+        except sync_api.Error as guasto:
+            pytest.skip(f"niente browser: {guasto}")
+        pagina = browser.new_page(viewport={"width": 1440, "height": 900})
+        pagina.on("pageerror", lambda e: errori.append(str(e)))
+        pagina.clock.install()
+        pagina.route("http://prova/**", passa)
+        pagina.goto("http://prova/stampa", wait_until="load")
+        pagina.locator("#st-elenco img").nth(1).wait_for(state="attached", timeout=10000)
+        pagina.wait_for_function(
+            "() => [...document.querySelectorAll('#st-elenco img')].every((i) => i.complete)")
+        prime = list(foto_chieste)
+        tessere = pagina.evaluate("() => [...document.querySelectorAll('#st-elenco img')]"
+                                  ".map((img, n) => { img.dataset.segno = String(n); return n; })")
+        for _ in range(5):
+            pagina.clock.run_for(4000)
+            pagina.wait_for_timeout(150)
+        segni = pagina.evaluate(
+            "() => [...document.querySelectorAll('#st-elenco img')].map((img) => img.dataset.segno)")
+        browser.close()
+    strada.la_stampa(archivio).ferma()
+
+    assert len(prime) == 2
+    assert len(stati_chiesti) >= 5
+    assert foto_chieste == prime
+    assert segni == [str(n) for n in tessere]
+    assert errori == []

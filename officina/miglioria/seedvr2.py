@@ -412,7 +412,9 @@ class SeedVR2:
         partito = self._misura(torch, tempi, "prepara", partito)
         profondi = quadri.dtype == np.uint16
         if profondi:
-            tensore = torch.from_numpy(quadri.astype(np.float32) / 65535.0).to(torch.float16)
+            tensore = torch.empty(quadri.shape, dtype=torch.float16)
+            for numero in range(len(quadri)):
+                tensore[numero] = torch.from_numpy(quadri[numero].astype(np.float32) / 65535.0)
         else:
             tensore = torch.from_numpy(quadri).to(torch.float16).div_(255.0)
         tensore, _info = utili.compute_generation_info(

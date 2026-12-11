@@ -157,23 +157,23 @@ def calcola(connessione: sqlite3.Connection, descrittore: str | None = None,
                                               solo_scatti=tutti_gli_scatti), strict=True))
     raffica_di = divisione.per_divisione(connessione, tutti_gli_scatti)
 
+    albero = _Albero(connessione)
     righe: list[Riga] = []
     for nodo_id, gli_esempi in con_esempi:
-        riga_nodo = nodi.per_id(connessione, nodo_id)
+        riga_nodo = albero.per_id(nodo_id)
         if riga_nodo is None:
             continue
         riga = Riga(
             nodo_id=nodo_id,
             nome=riga_nodo["nome"],
-            percorso=_percorso_del_genitore(connessione, riga_nodo),
+            percorso=albero.percorso(riga_nodo["genitore_id"]),
             esempi=gli_esempi.quanti,
             esempi_si=len(gli_esempi.si),
-            figli_sotto=len(nodi.discendenti(connessione, nodo_id)) - 1,
+            figli_sotto=albero.sotto(nodo_id),
             giorni_dall_ultimo=_quanti_giorni(ultimo_tocco.get(nodo_id)),
         )
         riga.voto, sbagliati = _voto_di(connessione, gli_esempi, impronta_di, raffica_di)
-        riga.confusi = _con_chi_lo_confonde(connessione, nodo_id, sbagliati,
-                                            si_per_nodo)
+        riga.confusi = _con_chi_lo_confonde(albero, nodo_id, sbagliati, si_per_nodo)
         righe.append(riga)
 
     righe.sort(key=lambda r: (r.azzecca if r.azzecca is not None else -1.0,
@@ -221,8 +221,7 @@ def _si_per_nodo(connessione: sqlite3.Connection) -> dict[int, set[int]]:
     return per_nodo
 
 
-def _con_chi_lo_confonde(connessione: sqlite3.Connection, nodo_id: int,
-                         sbagliati: list[int],
+def _con_chi_lo_confonde(albero: _Albero, nodo_id: int, sbagliati: list[int],
                          si_per_nodo: dict[int, set[int]]) -> list[dict]:
     if not sbagliati:
         return []
@@ -238,17 +237,43 @@ def _con_chi_lo_confonde(connessione: sqlite3.Connection, nodo_id: int,
 
     fuori = []
     for quanti, altro_id in conti[:3]:
-        riga = nodi.per_id(connessione, altro_id)
+        riga = albero.per_id(altro_id)
         if riga is not None:
             fuori.append({"nodo_id": altro_id, "nome": riga["nome"],
                           "quante_volte": quanti})
     return fuori
 
 
-def _percorso_del_genitore(connessione: sqlite3.Connection, riga) -> str:
-    if riga["genitore_id"] is None:
-        return ""
-    return nodi.percorso(connessione, riga["genitore_id"])
+class _Albero:
+
+    def __init__(self, connessione: sqlite3.Connection):
+        self._righe = {riga["id"]: riga for riga in tutti(connessione, "SELECT * FROM nodi")}
+        self._figli: dict[int, list[int]] = {}
+        for riga in self._righe.values():
+            if riga["genitore_id"] is not None:
+                self._figli.setdefault(riga["genitore_id"], []).append(riga["id"])
+
+    def per_id(self, nodo_id: int):
+        return self._righe.get(nodo_id)
+
+    def percorso(self, nodo_id: int | None) -> str:
+        if nodo_id is None:
+            return ""
+        nomi = []
+        corrente = self._righe.get(nodo_id)
+        while corrente is not None and len(nomi) <= 1000:
+            nomi.append(corrente["nome"])
+            corrente = self._righe.get(corrente["genitore_id"])
+        return nodi.SEPARATORE.join(reversed(nomi))
+
+    def sotto(self, nodo_id: int) -> int:
+        if nodo_id not in self._righe:
+            return -1
+        quanti, da_guardare = 0, list(self._figli.get(nodo_id, ()))
+        while da_guardare:
+            quanti += 1
+            da_guardare.extend(self._figli.get(da_guardare.pop(), ()))
+        return quanti
 
 
 def _quanti_giorni(quando: str | None) -> int | None:

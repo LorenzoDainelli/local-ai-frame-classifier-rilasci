@@ -166,3 +166,45 @@ def test_linterruttore_spento_scade_la_bottega(connessione):
            "VALUES ('luogo_aiuta', 'false')")
 
     assert bottega.scaduta(connessione)
+
+
+def test_le_fasce_trovano_lo_stesso_luogo_di_quando_si_guardano_tutti():
+    import random
+
+    caso = random.Random(5)
+    fasce = luoghi._Fasce(luoghi.RAGGIO_METRI)
+    tutti_i_luoghi = []
+    for numero in range(400):
+        lat = caso.choice([caso.uniform(-90, 90), caso.uniform(89.99, 90), 43.77])
+        luogo = {"id": numero, "lat": lat, "lon": caso.uniform(-180, 180)}
+        tutti_i_luoghi.append(luogo)
+        fasce.metti(luogo)
+
+    def il_piu_vicino(lat, lon, fra):
+        vicino, quanto = None, None
+        for luogo in fra:
+            metri = luoghi.distanza_metri(lat, lon, luogo["lat"], luogo["lon"])
+            if metri <= luoghi.RAGGIO_METRI and (quanto is None or metri < quanto):
+                vicino, quanto = luogo, metri
+        return vicino
+
+    trovati = 0
+    for luogo in tutti_i_luoghi * 3:
+        lat = max(-90.0, min(90.0, luogo["lat"] + caso.gauss(0, 0.0015)))
+        lon = luogo["lon"] + caso.gauss(0, 0.0015)
+        atteso = il_piu_vicino(lat, lon, tutti_i_luoghi)
+        assert il_piu_vicino(lat, lon, fasce.vicine(lat)) is atteso
+        trovati += atteso is not None
+    assert trovati > 300
+
+
+def test_se_un_luogo_non_cambia_non_si_riscrive(connessione):
+    _scatto(connessione, CASA)
+    _scatto(connessione, CASA_DI_FIANCO)
+    luoghi.raggruppa(connessione)
+    scritte = []
+    connessione.set_trace_callback(
+        lambda domanda: scritte.append(domanda) if domanda.startswith("UPDATE luoghi") else None)
+    luoghi.raggruppa(connessione)
+    connessione.set_trace_callback(None)
+    assert scritte == []

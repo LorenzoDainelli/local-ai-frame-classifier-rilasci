@@ -97,11 +97,17 @@ def controlla_che_non_manchi_niente(carta: formato.Carta,
 
 def _figlio(connessione: sqlite3.Connection, genitore_id: int | None,
             nome: str) -> sqlite3.Row | None:
+    if genitore_id is None:
+        return uno(
+            connessione,
+            "SELECT * FROM nodi WHERE genitore_id IS NULL AND nome = ? "
+            "ORDER BY stato = 'attivo' DESC, id LIMIT 1",
+            nome)
     return uno(
         connessione,
-        "SELECT * FROM nodi WHERE nome = ? AND ifnull(genitore_id, -1) = ifnull(?, -1) "
+        "SELECT * FROM nodi WHERE genitore_id = ? AND nome = ? "
         "ORDER BY stato = 'attivo' DESC, id LIMIT 1",
-        nome, genitore_id)
+        genitore_id, nome)
 
 
 def nodo_al_sentiero(connessione: sqlite3.Connection,

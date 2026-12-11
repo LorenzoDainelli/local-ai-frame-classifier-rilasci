@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Form, Request
@@ -122,6 +123,11 @@ def _dove_sta_il_volto(volto_id: int, tabella: str = "volti") -> tuple:
     return riga, percorso, istante
 
 
+APERTE_TENUTE = 3
+
+_aperte: dict[tuple, list] = {}
+_lucchetto_delle_aperte = threading.Lock()
+
 ARIA_DEL_VOLTO = 0.18
 ARIA_DEL_CORPO = 0.06
 
@@ -135,13 +141,7 @@ def _segno_del_ritaglio(riga, lato: int, aria: float) -> str:
     return strade_scatto.segno_di_passaggio(_chiave_del_ritaglio(riga, lato, aria))
 
 
-def _ritaglia_il_volto(riga, percorso: Path, istante: int | None,
-                       lato: int, aria: float = ARIA_DEL_VOLTO) -> tuple[bytes, str]:
-    chiave = _chiave_del_ritaglio(riga, lato, aria)
-    pronto = consegna.gia_pronte.prendi(chiave)
-    if pronto is not None:
-        return pronto
-
+def _apri(riga, percorso: Path, istante: int | None):
     if riga["genere"] == "video":
         from officina.immagini import fotogrammi as estrattore
 
@@ -150,6 +150,39 @@ def _ritaglia_il_volto(riga, percorso: Path, istante: int | None,
         immagine = lettura.copia_di_lavoro(percorso, 1600)
     if immagine is None:
         raise ErroreOfficina("Questo scatto non si è lasciato aprire.")
+    immagine.load()
+    return immagine
+
+
+def _aperta(riga, percorso: Path, istante: int | None):
+    chiave = (riga["impronta"], riga["genere"], riga["fotogramma"] or 0, istante)
+    with _lucchetto_delle_aperte:
+        tenuta = _aperte.pop(chiave, None)
+        if tenuta is None:
+            tenuta = [None, threading.Lock()]
+        _aperte[chiave] = tenuta
+        while len(_aperte) > APERTE_TENUTE:
+            _aperte.pop(next(iter(_aperte)))
+    with tenuta[1]:
+        if tenuta[0] is None:
+            try:
+                tenuta[0] = _apri(riga, percorso, istante)
+            except BaseException:
+                with _lucchetto_delle_aperte:
+                    if _aperte.get(chiave) is tenuta:
+                        del _aperte[chiave]
+                raise
+        return tenuta[0], tenuta[1]
+
+
+def _ritaglia_il_volto(riga, percorso: Path, istante: int | None,
+                       lato: int, aria: float = ARIA_DEL_VOLTO) -> tuple[bytes, str]:
+    chiave = _chiave_del_ritaglio(riga, lato, aria)
+    pronto = consegna.gia_pronte.prendi(chiave)
+    if pronto is not None:
+        return pronto
+
+    immagine, suo_lucchetto = _aperta(riga, percorso, istante)
 
     x, y, larga, alta = json.loads(riga["riquadro"])
     larghezza, altezza = immagine.size
@@ -159,7 +192,8 @@ def _ritaglia_il_volto(riga, percorso: Path, istante: int | None,
         min(larghezza, int((x + larga * (1 + aria)) * larghezza)),
         min(altezza, int((y + alta * (1 + aria)) * altezza)),
     )
-    ritaglio = immagine.crop(riquadro)
+    with suo_lucchetto:
+        ritaglio = immagine.crop(riquadro)
     ritaglio.thumbnail((lato, lato))
     dati, tipo = consegna.da_immagine(ritaglio)
     consegna.gia_pronte.metti(chiave, dati, tipo)

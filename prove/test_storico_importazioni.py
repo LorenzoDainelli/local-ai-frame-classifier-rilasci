@@ -181,3 +181,16 @@ def test_si_ricorda_quali_erano_gia_presenti_e_si_vedono(archivio, tmp_path, mon
     assert elenco.status_code == 200
     assert gia[0]["nome"] in elenco.text
     assert f"/scatto/{gia[0]['scatto_id']}" in elenco.text
+
+
+def test_una_mandata_sola_e_uguale_a_quella_dell_elenco(archivio, tmp_path):
+    motore = Motore(archivio)
+    for nome, quanti in (("prime", 3), ("seconde", 2)):
+        motore.prepara([_cartella(tmp_path, nome, quanti)])
+        motore.esegui()
+    with archivio.lettura() as connessione:
+        elenco = storico.mandate(connessione, quante=10_000)
+        assert len(elenco) == 2
+        for intera in elenco:
+            assert storico.mandata(connessione, intera.id) == intera
+        assert storico.mandata(connessione, max(m.id for m in elenco) + 1) is None

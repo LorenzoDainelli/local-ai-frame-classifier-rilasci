@@ -139,15 +139,15 @@ def _ritoccati(connessione: sqlite3.Connection, righe) -> list[sqlite3.Row]:
             if _gia(connessione, riga["id"]) is None and e_ritoccato(connessione, riga["id"])]
 
 
-def video_ritoccato(connessione: sqlite3.Connection, righe) -> bool:
-    return any(riga["genere"] != "immagine" for riga in _ritoccati(connessione, righe))
+def _con_video(ritoccati: list[sqlite3.Row]) -> bool:
+    return any(riga["genere"] != "immagine" for riga in ritoccati)
 
 
 def ritoccati_da_chiedere(connessione: sqlite3.Connection, scatti) -> int:
     conta = 0
     for scatto_id in scatti:
-        righe = file_da_guardare(connessione, scatto_id)
-        if _ritoccati(connessione, righe) and not video_ritoccato(connessione, righe):
+        suoi_ritocchi = _ritoccati(connessione, file_da_guardare(connessione, scatto_id))
+        if suoi_ritocchi and not _con_video(suoi_ritocchi):
             conta += 1
     return conta
 
@@ -202,8 +202,9 @@ def _metti_tutti(connessione: sqlite3.Connection, scelti: list[int],
                  ritoccati: bool | None, esito: Esito) -> None:
     for scatto_id in scelti:
         righe = file_da_guardare(connessione, scatto_id)
-        ritoccato = bool(_ritoccati(connessione, righe))
-        if ritoccato and video_ritoccato(connessione, righe):
+        suoi_ritocchi = _ritoccati(connessione, righe)
+        ritoccato = bool(suoi_ritocchi)
+        if ritoccato and _con_video(suoi_ritocchi):
             esito.video_ritoccati += 1
             continue
         if ritoccato and not ritoccati:

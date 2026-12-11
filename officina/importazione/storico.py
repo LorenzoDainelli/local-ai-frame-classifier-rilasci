@@ -65,12 +65,27 @@ def mandate(connessione: sqlite3.Connection, quante: int = QUANTE) -> list[Manda
     righe = tutti(
         connessione,
         "SELECT * FROM importazioni ORDER BY id DESC LIMIT ?", quante)
-    radici = tutti(connessione, "SELECT id, percorso FROM cartelle_sorgente")
     quanti = {r["importazione_id"]: r["quanti"] for r in tutti(
         connessione,
         "SELECT importazione_id, count(*) AS quanti FROM scatti "
         "WHERE fuori_archivio = 0 AND importazione_id IS NOT NULL "
         "GROUP BY importazione_id")}
+    return _mandate_da(connessione, righe, quanti)
+
+
+def mandata(connessione: sqlite3.Connection, importazione_id: int) -> Mandata | None:
+    righe = tutti(connessione, "SELECT * FROM importazioni WHERE id = ?", importazione_id)
+    quanti = {r["importazione_id"]: r["quanti"] for r in tutti(
+        connessione,
+        "SELECT importazione_id, count(*) AS quanti FROM scatti "
+        "WHERE fuori_archivio = 0 AND importazione_id = ? "
+        "GROUP BY importazione_id", importazione_id)}
+    trovate = _mandate_da(connessione, righe, quanti)
+    return trovate[0] if trovate else None
+
+
+def _mandate_da(connessione: sqlite3.Connection, righe, quanti: dict) -> list[Mandata]:
+    radici = tutti(connessione, "SELECT id, percorso FROM cartelle_sorgente")
     return [
         Mandata(
             id=riga["id"], stato=riga["stato"],

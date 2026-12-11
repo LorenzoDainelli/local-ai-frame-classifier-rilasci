@@ -152,8 +152,7 @@ def gia_presenti(richiesta: Request, importazione_id: int):
     from officina.importazione import storico
 
     with accesso.aperto().lettura() as connessione:
-        mandata = next((m for m in storico.mandate(connessione, quante=10_000)
-                        if m.id == importazione_id), None)
+        mandata = storico.mandata(connessione, importazione_id)
         if mandata is None:
             raise ErroreOfficina("Questa importazione non c'è più.")
         file = storico.gia_presenti(connessione, importazione_id)

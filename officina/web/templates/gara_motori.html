@@ -252,7 +252,13 @@ function tessera(uno) {
     return div;
 }
 
+let firmaDisegnata = null;
+function controllaIlVoto() {
+    const voto = stato.voto || {};
+    if (voto.domande !== domande.length || voto.votate !== domande.filter((d) => d.fatta).length) prendiLeDomande();
+}
 function disegna() {
+    firmaDisegnata = JSON.stringify(stato);
     for (const id of [...anteprime.keys()]) if (!stato.foto.some((f) => f.id === id)) anteprime.delete(id);
     $("gm-elenco").replaceChildren(...stato.foto.map(tessera));
     $("gm-manca").hidden = stato.pronta !== false;
@@ -279,8 +285,7 @@ function disegna() {
     $("gm-avvia").disabled = !!stato.sta_lavorando;
     $("gm-ferma").disabled = !stato.sta_lavorando;
     $("gm-svuota").disabled = !!stato.sta_lavorando;
-    const voto = stato.voto || {};
-    if (voto.domande !== domande.length || voto.votate !== domande.filter((d) => d.fatta).length) prendiLeDomande();
+    controllaIlVoto();
 }
 
 let firmaDelResoconto = null;
@@ -291,7 +296,10 @@ async function prendiIlResoconto() {
 }
 async function aggiorna() {
     if (document.hidden) return;
-    try { stato = await chiedi("/api/gara-motori"); disegna(); } catch (e) { $("gm-adesso").textContent = e.message; }
+    try {
+        stato = await chiedi("/api/gara-motori");
+        if (stato.sta_lavorando || JSON.stringify(stato) !== firmaDisegnata) disegna(); else controllaIlVoto();
+    } catch (e) { firmaDisegnata = null; $("gm-adesso").textContent = e.message; }
     if (!$("gm-resoconto").closest("details").open || JSON.stringify(stato) === firmaDelResoconto) return;
     try { await prendiIlResoconto(); } catch (e) { return; }
 }

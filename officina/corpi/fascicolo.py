@@ -24,9 +24,11 @@ SQL_DEI_SUOI_CORPI = (
     "SELECT c.id, c.scatto_id, c.file_id, c.area, c.sicurezza, "
     "COALESCE(s.data_locale, s.istante_utc) AS quando "
     "FROM corpi c JOIN scatti s ON s.id = c.scatto_id "
-    "LEFT JOIN corpi_delle_persone d ON d.corpo_id = c.id AND d.risposta = 'si' "
-    "LEFT JOIN volti v ON v.id = c.volto_id "
-    "WHERE COALESCE(d.persona_id, v.persona_id) = ? "
+    "WHERE c.id IN (SELECT corpo_id FROM corpi_delle_persone "
+    "WHERE persona_id = ? AND risposta = 'si') "
+    "OR (c.volto_id IN (SELECT id FROM volti WHERE persona_id = ?) "
+    "AND NOT EXISTS (SELECT 1 FROM corpi_delle_persone d "
+    "WHERE d.corpo_id = c.id AND d.risposta = 'si')) "
     "ORDER BY quando IS NULL, quando, c.id")
 
 SQL_DEI_SUOI_SCATTI = (
@@ -94,7 +96,7 @@ def durata(giorni: float) -> str:
 
 
 def suoi_corpi(connessione: sqlite3.Connection, persona_id: int) -> list[dict]:
-    return [dict(riga) for riga in tutti(connessione, SQL_DEI_SUOI_CORPI, persona_id)]
+    return [dict(riga) for riga in tutti(connessione, SQL_DEI_SUOI_CORPI, persona_id, persona_id)]
 
 
 def sparsi_negli_anni(righe: list[dict], quanti: int = CORPI_DA_MOSTRARE) -> list[dict]:

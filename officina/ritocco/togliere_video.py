@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import os
 import time
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterator
@@ -18,6 +20,7 @@ TREMOLIO_MINIMO = 3.0
 ANELLO = 8
 FORMATO = "bgr0"
 CODEC = "ffv1"
+IN_SCRITTURA = 8
 
 
 def _mai() -> bool:
@@ -164,6 +167,17 @@ def togli_nel_video(sorgente: Path, strato: pellicola.Strato, motore, verso: Pat
     attesa: list[tuple[Image.Image, object]] = []
     coda_di_prima: list[Image.Image] = []
     letti = [0]
+    in_scrittura: deque = deque()
+    fila = ThreadPoolExecutor(max_workers=1, thread_name_prefix="scrittura")
+
+    def consegna(rifatto: Image.Image, ritaglio: Image.Image, dentro) -> None:
+        tremolio.guarda(rifatto, ritaglio, dentro)
+        scrittore.scrivi(rifatto)
+
+    def scrivi(rifatto: Image.Image, ritaglio: Image.Image, dentro) -> None:
+        while in_scrittura and (in_scrittura[0].done() or len(in_scrittura) >= IN_SCRITTURA):
+            in_scrittura.popleft().result()
+        in_scrittura.append(fila.submit(consegna, rifatto, ritaglio, dentro))
 
     def lavora(pezzi: list, ultimi: bool) -> None:
         nonlocal coda_di_prima
@@ -187,30 +201,34 @@ def togli_nel_video(sorgente: Path, strato: pellicola.Strato, motore, verso: Pat
                 rifatto = Image.blend(coda_di_prima[indice], rifatto, peso)
             if not ultimi and indice >= len(rifatti) - SOVRAPPOSTI:
                 continue
-            tremolio.guarda(rifatto, ritaglio, dentro)
-            scrittore.scrivi(rifatto)
+            scrivi(rifatto, ritaglio, dentro)
         coda_di_prima = [] if ultimi else [voce[0] for voce in rifatti[-SOVRAPPOSTI:]]
 
     try:
-        for numero, quadro in enumerate(video.dritti(Path(sorgente))):
-            if fermati():
-                raise pellicola.Fermato()
-            if numero >= strato.quanti:
-                raise togliere.ErroreOfficina(pellicola.NON_TORNA,
-                                              codice="ritocco_video_non_torna")
-            immagine = Image.fromarray(numpy.asarray(quadro, dtype=numpy.uint8), "RGB")
-            buco = _buco_intero(pronto, numero, larga, alta)
-            scatola = (zona.x, zona.y, zona.x + zona.larghezza, zona.y + zona.altezza)
-            attesa.append((immagine.crop(scatola),
-                           buco[zona.y:zona.y + zona.altezza, zona.x:zona.x + zona.larghezza]))
-            letti[0] = numero + 1
-            if len(attesa) >= finestra:
-                lavora(attesa, False)
-                attesa = attesa[-SOVRAPPOSTI:]
-            if al_passo is not None:
-                al_passo(letti[0], strato.quanti)
-        if attesa:
-            lavora(attesa, True)
+        try:
+            for numero, quadro in enumerate(video.dritti(Path(sorgente))):
+                if fermati():
+                    raise pellicola.Fermato()
+                if numero >= strato.quanti:
+                    raise togliere.ErroreOfficina(pellicola.NON_TORNA,
+                                                  codice="ritocco_video_non_torna")
+                immagine = Image.fromarray(numpy.asarray(quadro, dtype=numpy.uint8), "RGB")
+                buco = _buco_intero(pronto, numero, larga, alta)
+                scatola = (zona.x, zona.y, zona.x + zona.larghezza, zona.y + zona.altezza)
+                attesa.append((immagine.crop(scatola),
+                               buco[zona.y:zona.y + zona.altezza, zona.x:zona.x + zona.larghezza]))
+                letti[0] = numero + 1
+                if len(attesa) >= finestra:
+                    lavora(attesa, False)
+                    attesa = attesa[-SOVRAPPOSTI:]
+                if al_passo is not None:
+                    al_passo(letti[0], strato.quanti)
+            if attesa:
+                lavora(attesa, True)
+            while in_scrittura:
+                in_scrittura.popleft().result()
+        finally:
+            fila.shutdown(wait=True, cancel_futures=True)
     except BaseException:
         scrittore.chiudi()
         parziale.unlink(missing_ok=True)

@@ -245,18 +245,26 @@ def _amici_degli_amici(tabella, soglia: float) -> list[list[int]]:
     return insiemi.gruppi(anche_i_soli=True)
 
 
+def _impronte_per_persona(connessione: sqlite3.Connection) -> dict[int, list[bytes]]:
+    fatte: dict[int, list[bytes]] = {}
+    for riga in connessione.execute(
+            "SELECT persona_id, impronta FROM volti "
+            "WHERE persona_id IS NOT NULL AND impronta IS NOT NULL "
+            "ORDER BY persona_id, area DESC, id"):
+        fatte.setdefault(riga["persona_id"], []).append(riga["impronta"])
+    return fatte
+
+
 def _cerca_i_forse(connessione: sqlite3.Connection, fuori: Raccolto,
                    soglia: float = FORSE, insieme: float = INSIEME) -> None:
     voci = [voce for voce in persone.elenco(connessione) if voce["volti"]]
     if len(voci) < 2:
         return
 
+    per_persona = _impronte_per_persona(connessione)
     centri, numeri = [], []
     for voce in voci:
-        impronte = [riga["impronta"] for riga in tutti(
-            connessione,
-            "SELECT impronta FROM volti WHERE persona_id = ? "
-            "AND impronta IS NOT NULL", voce["id"])]
+        impronte = per_persona.get(voce["id"], [])
         if impronte:
             centri.append(_centro(impronte))
             numeri.append(voce["id"])

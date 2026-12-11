@@ -67,6 +67,18 @@ def test_le_chiavi_sono_dove_comincia_ogni_gruppo(tmp_path):
     assert mappa.durata == pytest.approx(QUANTI / AL_SECONDO, abs=0.15)
 
 
+def test_le_chiavi_ricordate_sono_quelle_lette_e_si_rileggono_se_il_file_cambia(tmp_path):
+    video = _video(tmp_path / "v.mp4")
+    prima = taglio.chiavi(video)
+    assert prima == taglio.mappa_di(video)
+    prima.chiavi.append(99.0)
+    prima.aperte[1.0] = 2.0
+    assert taglio.chiavi(video) == taglio.mappa_di(video)
+    altro = _video(tmp_path / "altro.mp4", con_il_suono=False)
+    video.write_bytes(altro.read_bytes() + b"\0" * 7)
+    assert taglio.chiavi(video) == taglio.mappa_di(video)
+
+
 def test_i_pezzi_si_allargano_sulle_chiavi_e_si_uniscono():
     mappa = taglio.Chiavi(6.0, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
     assert taglio.sistema([(4.6, 5.8), (0.2, 1.4)], mappa) == [(0.0, 2.0), (4.0, 6.0)]

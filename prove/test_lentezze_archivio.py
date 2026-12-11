@@ -294,3 +294,33 @@ def test_la_ricerca_tiene_due_modelli_e_vede_le_impronte_riscritte(archivio_pien
     connessione.commit()
     ricerca._le_impronte(connessione, "secondo", "1")
     assert [k[1] for k in ricerca._impronte] == ["secondo"]
+
+
+def test_il_riepilogo_dei_luoghi_si_ricorda_finche_non_cambia_niente(archivio_pieno):
+    from officina.modello import posti
+
+    archivio = archivio_pieno
+    with archivio.scrittura() as scrittura:
+        casa = posti.crea(scrittura, "luogo 1")
+        dentro = posti.crea(scrittura, "luogo 2", genitore_id=casa)
+        primo = scrittura.execute("SELECT min(id) FROM scatti").fetchone()[0]
+        posti.metti(scrittura, primo, dentro)
+
+    with archivio.lettura() as lettura:
+        prima = posti.riepilogo(lettura)
+        prima[0]["nome"] = "cambiato fuori"
+        domande = []
+        lettura.set_trace_callback(domande.append)
+        di_nuovo = posti.riepilogo(lettura)
+        lettura.set_trace_callback(None)
+    assert not any("posti_negli_scatti" in domanda for domanda in domande)
+    assert [voce["nome"] for voce in di_nuovo] == ["luogo 1", "luogo 2"]
+    assert [voce["scatti"] for voce in di_nuovo] == [1, 1]
+
+    with archivio.scrittura() as scrittura:
+        secondo = scrittura.execute(
+            "SELECT min(id) FROM scatti WHERE id > ?", (primo,)).fetchone()[0]
+        posti.metti(scrittura, secondo, casa)
+    with archivio.lettura() as lettura:
+        dopo = posti.riepilogo(lettura)
+    assert [voce["scatti"] for voce in dopo] == [2, 1]

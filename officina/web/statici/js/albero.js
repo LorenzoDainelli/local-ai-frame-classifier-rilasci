@@ -225,20 +225,48 @@ function curva(x1, y1, x2, y2) {
     return `M${x1} ${y1}C${mezzo} ${y1} ${mezzo} ${y2} ${x2} ${y2}`;
 }
 
+function validiDelTrascino() {
+    const trascino = stato.trascino;
+    if (trascino.validiDi !== stato.nodi) {
+        const tutti = perNumero();
+        const chi = trascino.nodo;
+        const sotto = (n) => {
+            for (let corrente = n; corrente; corrente = corrente.genitore ? tutti[corrente.genitore] : null) {
+                if (corrente.id === chi.id) return true;
+            }
+            return false;
+        };
+        const fili = new Set();
+        const bersagli = new Set();
+        const conFiloSotto = new Set();
+        stato.nodi.forEach((n) => {
+            if (!sotto(n) && n.id !== chi.genitore) bersagli.add(n.id);
+            if (calcolaFiloValido(n, sotto, tutti)) {
+                fili.add(n.id);
+                if (n.genitore) conFiloSotto.add(n.genitore);
+            }
+        });
+        trascino.validiDi = stato.nodi;
+        trascino.validi = { fili, bersagli, conFiloSotto };
+    }
+    return trascino.validi;
+}
+
 function bersaglioValido(candidato) {
     if (!stato.trascino) return false;
-    if (dentro(candidato, stato.trascino.nodo)) return false;
-    if (candidato.id === stato.trascino.nodo.genitore) return false;
-    return true;
+    return validiDelTrascino().bersagli.has(candidato.id);
 }
 
 function filoValido(figlio) {
     if (!stato.trascino) return true;
-    const chi = stato.trascino.nodo;
-    if (dentro(figlio, chi)) return false;
-    if (figlio.id === chi.id) return false;
-    const suo = figlio.genitore ? nodo(figlio.genitore) : null;
-    if (suo && dentro(suo, chi)) return false;
+    return validiDelTrascino().fili.has(figlio.id);
+}
+
+function calcolaFiloValido(figlio, sotto, tutti) {
+    if (sotto(figlio)) return false;
+    if (figlio.id === stato.trascino.nodo.id) return false;
+    const suo = figlio.genitore ? tutti[figlio.genitore] || null : null;
+    if (suo && sotto(suo)) return false;
     return true;
 }
 
@@ -397,7 +425,8 @@ function disegnaTutto() {
 
 function filoVicino(n) {
     if (!stato.trascino) return false;
-    return filoValido(n) || stato.nodi.some((x) => x.genitore === n.id && filoValido(x));
+    const validi = validiDelTrascino();
+    return validi.fili.has(n.id) || validi.conFiloSotto.has(n.id);
 }
 
 function applicaVista() {
@@ -519,6 +548,21 @@ function muoviVolante(x, y) {
 
 function mentreTrascino(evento) {
     muoviVolante(evento.clientX, evento.clientY);
+    const trascino = stato.trascino;
+    trascino.ultimo = evento;
+    if (trascino.attesa) return;
+    trascino.attesa = requestAnimationFrame(() => scegliIlBersaglio(trascino));
+}
+
+function scegliIlBersaglio(trascino) {
+    trascino.attesa = 0;
+    if (stato.trascino !== trascino || !trascino.ultimo) return;
+    const evento = trascino.ultimo;
+    trascino.ultimo = null;
+    const tela = $("albero-tela").getBoundingClientRect();
+    const sulloSchermo = (x, y) => ({ x: tela.left + stato.vista.x + x * stato.vista.k,
+                                     y: tela.top + stato.vista.y + y * stato.vista.k });
+    const fili = validiDelTrascino().fili;
     let migliore = null;
     let distanza = 1e9;
 
@@ -532,7 +576,7 @@ function mentreTrascino(evento) {
     });
     stato.nodi.forEach((n) => {
         if (!disposizione[n.id] || !n.genitore || !disposizione[n.genitore]) return;
-        if (!filoValido(n)) return;
+        if (!fili.has(n.id)) return;
         const padre = disposizione[n.genitore];
         const mio = disposizione[n.id];
         const punto = sulloSchermo((padre.x + padre.w + mio.x) / 2, (padre.y + mio.y) / 2);
@@ -554,6 +598,10 @@ function mentreTrascino(evento) {
 function finitoTrascino(evento) {
     window.removeEventListener("mousemove", mentreTrascino);
     window.removeEventListener("mouseup", finitoTrascino);
+    if (stato.trascino.attesa) {
+        cancelAnimationFrame(stato.trascino.attesa);
+        scegliIlBersaglio(stato.trascino);
+    }
     const volante = $("in-volo");
     if (volante) volante.remove();
     $("albero-tela").classList.remove("trascina");

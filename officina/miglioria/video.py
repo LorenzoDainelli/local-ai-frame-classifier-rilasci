@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import contextlib
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
@@ -33,6 +35,8 @@ PESI = {1: (0.2126, 0.0722), 4: (0.30, 0.11), 5: (0.299, 0.114), 6: (0.299, 0.11
 SEDICI = 65535.0
 
 CHIAVE_VERA = {"forced-idr": "1"}
+
+ANTICIPO = 2
 
 
 @dataclass(frozen=True)
@@ -314,6 +318,25 @@ def _dritto(quadro, rotazione: int):
     return quadro
 
 
+def _in_anticipo(produci: Callable[[], Iterator], quanti: int = ANTICIPO) -> Iterator:
+    sorgente = produci()
+    fine = object()
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="fotogrammi") as fila:
+        attese = deque(fila.submit(next, sorgente, fine) for _ in range(quanti))
+        try:
+            while True:
+                cosa = attese.popleft().result()
+                if cosa is fine:
+                    return
+                attese.append(fila.submit(next, sorgente, fine))
+                yield cosa
+        finally:
+            for attesa in attese:
+                attesa.cancel()
+            wait(attese)
+            fila.submit(sorgente.close).result()
+
+
 def dritti(originale, profondo: bool = False, colori: Colori | None = None) -> Iterator:
     from officina.immagini import fotogrammi
 
@@ -321,13 +344,18 @@ def dritti(originale, profondo: bool = False, colori: Colori | None = None) -> I
     with per_av(originale) as sorgente, av.open(sorgente) as dentro:
         entrata = dentro.streams.video[0]
         entrata.thread_type = "AUTO"
-        for pacchetto in dentro.demux(entrata):
-            for fotogramma in pacchetto.decode():
-                if colori is None:
-                    colori = colori_di(entrata.codec_context, fotogramma,
-                                       min(fotogramma.width, fotogramma.height))
-                rotazione = int(getattr(fotogramma, "rotation", 0) or 0) % 360
-                yield _dritto(in_rgb(fotogramma, colori, profondo), rotazione)
+        scelti = [colori]
+
+        def produci() -> Iterator:
+            for pacchetto in dentro.demux(entrata):
+                for fotogramma in pacchetto.decode():
+                    if scelti[0] is None:
+                        scelti[0] = colori_di(entrata.codec_context, fotogramma,
+                                              min(fotogramma.width, fotogramma.height))
+                    rotazione = int(getattr(fotogramma, "rotation", 0) or 0) % 360
+                    yield _dritto(in_rgb(fotogramma, scelti[0], profondo), rotazione)
+
+        yield from _in_anticipo(produci)
 
 
 def lavora(originale, verso: Path, larghezza: int, altezza: int,
@@ -376,34 +404,42 @@ def lavora(originale, verso: Path, larghezza: int, altezza: int,
         tempi: deque = deque()
         fatti = [0]
 
-        def quadri() -> Iterator:
+        def produci() -> Iterator:
             for pacchetto in dentro.demux([entrata] + [dentro.streams[i]
                                                       for i in suoni]):
                 if pacchetto.stream.index in suoni:
-                    if pacchetto.dts is None:
-                        continue
-                    pacchetto.stream = suoni[pacchetto.stream.index]
-                    fuori.mux(pacchetto)
+                    if pacchetto.dts is not None:
+                        yield False, pacchetto
                     continue
                 for fotogramma in pacchetto.decode():
                     tempi.append((fotogramma.pts, fotogramma.time_base,
                                   bool(fotogramma.key_frame)))
                     rotazione = int(getattr(fotogramma, "rotation", 0) or 0) % 360
-                    yield _dritto(in_rgb(fotogramma, colori, profondo), rotazione)
+                    yield True, _dritto(in_rgb(fotogramma, colori, profondo), rotazione)
 
-        for quadro in trasforma(quadri()):
-            pts, base, chiave = tempi.popleft() if tempi else (None, None, False)
-            nuovo = da_rgb(av, quadro, larghezza, altezza, colori, formato_pixel)
-            if pts is not None:
-                nuovo.pts = pts
-                nuovo.time_base = base
-            if chiave:
-                nuovo.pict_type = av.video.frame.PictureType.I
-            for fatto in uscita.encode(nuovo):
-                fuori.mux(fatto)
-            fatti[0] += 1
-            if al_passo is not None:
-                al_passo(fatti[0], piano.fotogrammi)
+        def quadri() -> Iterator:
+            with contextlib.closing(_in_anticipo(produci)) as anticipo:
+                for e_un_quadro, cosa in anticipo:
+                    if e_un_quadro:
+                        yield cosa
+                        continue
+                    cosa.stream = suoni[cosa.stream.index]
+                    fuori.mux(cosa)
+
+        with contextlib.closing(quadri()) as letti:
+            for quadro in trasforma(letti):
+                pts, base, chiave = tempi.popleft() if tempi else (None, None, False)
+                nuovo = da_rgb(av, quadro, larghezza, altezza, colori, formato_pixel)
+                if pts is not None:
+                    nuovo.pts = pts
+                    nuovo.time_base = base
+                if chiave:
+                    nuovo.pict_type = av.video.frame.PictureType.I
+                for fatto in uscita.encode(nuovo):
+                    fuori.mux(fatto)
+                fatti[0] += 1
+                if al_passo is not None:
+                    al_passo(fatti[0], piano.fotogrammi)
         for fatto in uscita.encode():
             fuori.mux(fatto)
     return piano

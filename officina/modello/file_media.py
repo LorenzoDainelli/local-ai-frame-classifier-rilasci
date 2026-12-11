@@ -319,6 +319,36 @@ def senza_miniatura(connessione: sqlite3.Connection, quanti: int = 200) -> list[
 
 
 def controlla_presenza(connessione: sqlite3.Connection) -> dict:
+    return _segna_la_presenza(connessione, _sul_disco(_percorsi_da_guardare(connessione)))
+
+
+def controlla_presenza_senza_fermare(archivio) -> dict:
+    with archivio.lettura() as connessione:
+        righe = _percorsi_da_guardare(connessione)
+    visti = _sul_disco(righe)
+    with archivio.scrittura() as connessione:
+        return _segna_la_presenza(connessione, visti)
+
+
+def _percorsi_da_guardare(connessione: sqlite3.Connection) -> list:
+    return tutti(connessione,
+                 "SELECT p.id, p.file_id, p.percorso, p.presente, "
+                 "f.dimensione FROM percorsi p "
+                 "JOIN file_media f ON f.id = p.file_id")
+
+
+def _sul_disco(righe) -> list[tuple]:
+    visti = []
+    for riga in righe:
+        try:
+            misura = Path(riga["percorso"]).stat().st_size
+        except OSError:
+            misura = None
+        visti.append((riga, misura))
+    return visti
+
+
+def _segna_la_presenza(connessione: sqlite3.Connection, visti) -> dict:
     spariti = 0
     tornati = 0
     da_riprovare: set[int] = set()
@@ -327,23 +357,18 @@ def controlla_presenza(connessione: sqlite3.Connection) -> dict:
         for riga in segnalazioni.aperte(connessione, segnalazioni.NON_SI_APRE)
         if riga["file_id"]
     }
-    for riga in tutti(connessione,
-                      "SELECT p.id, p.file_id, p.percorso, p.presente, "
-                      "f.dimensione FROM percorsi p "
-                      "JOIN file_media f ON f.id = p.file_id"):
-        try:
-            misura = Path(riga["percorso"]).stat()
-        except OSError:
-            misura = None
+    for riga, misura in visti:
         if misura is not None and not riga["presente"]:
-            connessione.execute("UPDATE percorsi SET presente = 1 WHERE id = ?", (riga["id"],))
-            tornati += 1
+            tornati += connessione.execute(
+                "UPDATE percorsi SET presente = 1 WHERE id = ? AND presente = 0",
+                (riga["id"],)).rowcount
         elif misura is None and riga["presente"]:
-            connessione.execute("UPDATE percorsi SET presente = 0 WHERE id = ?", (riga["id"],))
-            spariti += 1
+            spariti += connessione.execute(
+                "UPDATE percorsi SET presente = 0 WHERE id = ? AND presente != 0",
+                (riga["id"],)).rowcount
         if (misura is not None and riga["file_id"] in messi_da_parte
                 and (not riga["presente"]
-                     or misura.st_size != riga["dimensione"])):
+                     or misura != riga["dimensione"])):
             da_riprovare.add(riga["file_id"])
 
     rimessi_in_coda = segnalazioni.riprova_i_file(connessione,

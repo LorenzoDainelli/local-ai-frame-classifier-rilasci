@@ -1108,3 +1108,52 @@ def test_in_silenzio_una_persona_va_su_un_volto_solo_per_foto(archivio):
     assert di[piu] == marco
     assert di[meno] != marco, "nella stessa foto la stessa persona non ha due volti"
     assert di[accanto] != marco, "in questa foto la persona ha già il suo volto"
+
+
+def test_i_volti_della_stessa_foto_la_aprono_una_volta_sola(archivio_pieno, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from officina.immagini import consegna
+    from officina.web import server
+    from officina.web.strade import persone as strade_persone
+
+    connessione = archivio_pieno.connessione
+    riga = connessione.execute(
+        "SELECT s.id, f.id AS file FROM scatti s "
+        "JOIN file_media f ON f.scatto_id = s.id AND f.ruolo = 'principale' "
+        "WHERE s.genere = 'foto' LIMIT 1").fetchone()
+    riquadri = ([0.1, 0.1, 0.2, 0.2], [0.5, 0.2, 0.2, 0.3], [0.3, 0.6, 0.25, 0.2])
+    volti = []
+    for riquadro in riquadri:
+        connessione.execute(
+            """
+            INSERT INTO volti (scatto_id, file_id, fotogramma, riquadro, area,
+                               nitidezza, sicurezza, modello, versione, trovato_il)
+            VALUES (?, ?, 0, ?, 0.04, 4.0, 0.9, 'volti', '1', ?)
+            """,
+            (riga["id"], riga["file"], json.dumps(riquadro), adesso()))
+        volti.append(connessione.execute("SELECT max(id) FROM volti").fetchone()[0])
+    connessione.commit()
+
+    client = TestClient(server.app, client=("127.0.0.1", 51000))
+    vero = strade_persone._apri
+    aperte = []
+
+    def conta(*a):
+        aperte.append(1)
+        return vero(*a)
+
+    def tutti():
+        consegna.gia_pronte.svuota()
+        strade_persone._aperte.clear()
+        return [client.get(f"/volto/{volto_id}?lato=80").content for volto_id in volti]
+
+    monkeypatch.setattr(strade_persone, "_apri", conta)
+    monkeypatch.setattr(strade_persone, "APERTE_TENUTE", 0)
+    prima = tutti()
+    assert len(aperte) == 3
+    monkeypatch.setattr(strade_persone, "APERTE_TENUTE", 3)
+    aperte.clear()
+    assert tutti() == prima
+    assert len(aperte) == 1
+    assert len(set(prima)) == 3
