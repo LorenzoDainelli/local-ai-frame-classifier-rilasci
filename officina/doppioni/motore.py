@@ -95,7 +95,7 @@ class Passata:
                         break
                     principio = time.monotonic()
                     guardate_prima = avanzamento.guardate
-                    for riga, esito in zip(gruppo, self._guarda(gruppo)):
+                    for riga, esito in zip(gruppo, self._guarda(gruppo), strict=True):
                         self._conta(riga, esito, avanzamento)
                         if al_passo is not None:
                             al_passo(avanzamento)
