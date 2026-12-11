@@ -1,6 +1,11 @@
 name: Gara degli oggetti
 
 on:
+  push:
+    branches: [prove]
+    paths:
+      - "strumenti/gara_oggetti.py"
+      - ".github/workflows/gara-oggetti.yml"
   workflow_dispatch:
 
 permissions:
