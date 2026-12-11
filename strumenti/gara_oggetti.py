@@ -18,7 +18,7 @@ sys.path.insert(0, str(RADICE))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 RISPOSTE = ("https://dl.fbaipublicfiles.com/LVIS/lvis_v1_val.json.zip",
-            "", 0)
+            "5cae9a3c79aadb667550c2b5dcf7f4d86e059a41ec91ef690225b667e28e9ba5", 64026968)
 FOTO = "http://images.cocodataset.org/val2017/"
 
 OGGETTI = (
