@@ -60,8 +60,7 @@ def svelto(monkeypatch):
 
 
 def _parti(archivio, stanza_finta) -> lavoro.Miglioratore:
-    miglioratore = lavoro.Miglioratore(archivio, lancia=stanza_finta, motori_scelti=SCELTI,
-                                       sfidanti_pronti=lambda: False)
+    miglioratore = lavoro.Miglioratore(archivio, lancia=stanza_finta, motori_scelti=SCELTI)
     assert miglioratore.parti()
     return miglioratore
 
@@ -258,27 +257,6 @@ def test_i_pezzi_del_video_restano_quando_la_ram_non_basta(importato, svelto, mo
     assert buttati == []
 
 
-def test_nella_sfida_la_ram_poca_butta_le_versioni_e_chiede(importato, svelto, monkeypatch):
-    from officina.miglioria import sfida
-
-    buttate: list = []
-    monkeypatch.setattr(sfida, "butta", buttate.append)
-    _metti(importato, "piccola.jpg")
-    finta = _Stanza(_poca(), FATTO, FATTO)
-    miglioratore = lavoro.Miglioratore(importato, lancia=finta, motori_scelti=SCELTI,
-                                       sfidanti_pronti=lambda: True)
-    assert miglioratore.parti()
-    _chiede(miglioratore)
-    assert buttate == [[]]
-    [riga] = _riga(importato, coda.IN_CODA)
-    assert riga["guasto"] == "ram_poca"
-    miglioratore.rispondi_per_la_ram("disco")
-    _fine(miglioratore)
-    assert [lavoro_["motori"]["foto"] for lavoro_ in finta.lavori] == [
-        motori.SEEDVR2, motori.SEEDVR2, motori.LUCIDFLUX]
-    assert all(lavoro_["opzioni"].get("disco") for lavoro_ in finta.lavori[1:])
-
-
 def test_fermare_mentre_aspetta_non_riprende(importato, svelto, monkeypatch):
     _metti(importato, "piccola.jpg")
     finta = _Stanza(_poca(), FATTO)
@@ -363,17 +341,6 @@ def test_la_riga_dei_pesi_di_seedvr2(monkeypatch):
     assert lavoro.misura_di_seedvr2({"dove_stanno": None}) == ""
     assert lavoro.misura_di_seedvr2({"dove_stanno": [("ram", 1)]}) == ""
     assert lavoro.misura_del_motore({"motori": [{"nome": "seedvr2"}]}) == ""
-
-
-def test_gli_altri_motori_dicono_la_misura_di_lucidflux():
-    stanno = {"secondi": 61.0, "dove_stanno": {"scheda": 1.0, "ram": 0.0, "disco": 2.0}}
-    atteso = lavoro.misura_di_lucidflux(stanno)
-    assert atteso
-    assert lavoro.misura_del_motore({**stanno, "motori": [{"nome": "lucidflux"}]}) == atteso
-    assert lavoro.misura_del_motore({**stanno, "motori": ["seedvr2"]}) == atteso
-    assert lavoro.misura_del_motore({**stanno, "motori": [{"nome": "codeformer"},
-                                                          {"nome": "seedvr2"}]}) == atteso
-    assert lavoro.misura_del_motore(stanno) == atteso
 
 
 def _video(monkeypatch, tmp_path, stanno):

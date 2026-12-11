@@ -10,7 +10,7 @@
         <div class="rt-sopra">
             <span class="rt-pillola"><b id="ritocca-titolo">Ritocca</b> · Esc per uscire<span data-rt-numero></span></span>
             <div class="rt-scelte" role="list" aria-label="Le cose scelte" data-rt-scelte></div>
-            <button class="rt-tasto" type="button" data-rt-nuova title="Comincia una cosa nuova (Invio)">{{ icona('piu', 14) }} Nuova</button>
+            <button class="rt-tasto" type="button" data-rt-nuova title="Comincia una cosa nuova (Invio)" data-tasto-titolo="ritocco.finisci">{{ icona('piu', 14) }} Nuova</button>
             <button class="rt-tondo" type="button" data-rt-esci aria-label="Esci">{{ icona('x', 16) }}</button>
         </div>
         <div class="rt-tela" data-rt-tela>
@@ -22,9 +22,9 @@
             </div>
             <p class="rt-stato" role="status" data-rt-stato>Preparo lo scatto…</p>
             <div class="rt-barra" role="toolbar" aria-label="Gli attrezzi del ritocco" data-rt-barra>
-                <button class="rt-tondo" type="button" aria-pressed="true" data-rt-attrezzo="clic" aria-label="Clic" title="Clic: scegli una cosa (C)">{{ icona('puntatore', 19) }}</button>
-                <button class="rt-tondo" type="button" aria-pressed="false" data-rt-attrezzo="pennello" aria-label="Pennello" title="Pennello: aggiungi a mano (P)">{{ icona('pennello', 19) }}</button>
-                <button class="rt-tondo" type="button" aria-pressed="false" data-rt-attrezzo="gomma" aria-label="Gomma" title="Gomma: togli a mano (G)">{{ icona('gomma', 19) }}</button>
+                <button class="rt-tondo" type="button" aria-pressed="true" data-rt-attrezzo="clic" aria-label="Clic" title="Clic: scegli una cosa (C)" data-tasto-titolo="ritocco.clic">{{ icona('puntatore', 19) }}</button>
+                <button class="rt-tondo" type="button" aria-pressed="false" data-rt-attrezzo="pennello" aria-label="Pennello" title="Pennello: aggiungi a mano (P)" data-tasto-titolo="ritocco.pennello">{{ icona('pennello', 19) }}</button>
+                <button class="rt-tondo" type="button" aria-pressed="false" data-rt-attrezzo="gomma" aria-label="Gomma" title="Gomma: togli a mano (G)" data-tasto-titolo="ritocco.gomma">{{ icona('gomma', 19) }}</button>
                 <button class="rt-tondo" type="button" data-rt-volti aria-label="Tutti i volti" title="Tutti i volti: ognuno un po' più grande, con capelli e mento">{{ icona('volto', 19) }}</button>
                 <button class="rt-tondo" type="button" data-rt-persona aria-label="Tutta la persona" title="Tutta la persona: scegli un contorno trovato dall'IA">{{ icona('persona', 19) }}</button>
                 <span class="rt-sbarra" aria-hidden="true"></span>

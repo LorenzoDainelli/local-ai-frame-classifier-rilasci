@@ -54,7 +54,6 @@ _DOVE_SI_GUARDA = {
 
 
 _NOMI_BELLI = {"ritocchi": "Ritocco", "importazione": "L'aggiunta delle foto", "ritocco": "Ritocca", "miglioramento": "Miglioramento",
-               "gara_motori": "La gara dei motori", "gara_pelle": "La gara della pelle",
                "gara_120": "La gara dei 120 FPS", "gara_video": "La gara dei video",
                "prova_veloce": "La prova di velocità", "stampa_veloce": "Le foto a parte"}
 

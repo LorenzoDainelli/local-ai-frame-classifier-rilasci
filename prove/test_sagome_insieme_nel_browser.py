@@ -81,10 +81,12 @@ def test_piu_nodi_si_disegnano_e_si_seguono_tutti_insieme(apri, pronto, sam3, la
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente, larga, alta)
         pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
-        pagina.locator(f'[data-disegna="{primo}"]').click()
+        pagina.locator('#pallino-sagome').click()
         pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
         pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
         quanti = pagina.locator(".sg-fg").count()
+        pagina.locator(f'[data-sg="attiva-nodo"][data-sg-nodo="{primo}"]').click()
+        pagina.wait_for_selector(f'.sg-riga-nodo.attivo [data-sg-nodo="{primo}"]')
         assert pagina.locator("#sg-piu").count() == 0
         assert pagina.locator(".sg-riga-nodo").count() == 2
         assert pagina.locator("#sg-segui").text_content() == "Segui tutti (0 sagome)"
@@ -146,7 +148,7 @@ def test_piu_nodi_si_disegnano_e_si_seguono_tutti_insieme(apri, pronto, sam3, la
         assert _vista_ha_il_colore(pagina, tinta_secondo)
         pagina.keyboard.press("Escape")
         pagina.wait_for_selector(".sg-velo", state="detached")
-        pagina.wait_for_selector(f'[data-disegna="{secondo}"].con')
+        pagina.wait_for_selector('#pallino-sagome.con')
         assert not errori, errori
         browser.close()
     with pronto["archivio"].lettura() as connessione:

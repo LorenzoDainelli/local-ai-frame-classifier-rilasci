@@ -9,6 +9,7 @@ ULTIME_LENTE = 40
 _lucchetto = threading.Lock()
 _per_strada: dict[str, list] = {}
 _lente: deque = deque(maxlen=ULTIME_LENTE)
+_nella_finestra: dict[str, float] = {}
 _dal = time.monotonic()
 
 
@@ -17,6 +18,7 @@ def azzera() -> None:
     with _lucchetto:
         _per_strada.clear()
         _lente.clear()
+        _nella_finestra.clear()
         _dal = time.monotonic()
 
 
@@ -32,6 +34,14 @@ def segna(metodo: str, strada: str, secondi: float, stato: int) -> None:
             voce[3] += 1
         if secondi >= LENTA / 2:
             _lente.append((adesso, chiave, secondi, stato))
+        _nella_finestra[chiave] = _nella_finestra.get(chiave, 0.0) + secondi
+
+
+def prendi_la_finestra() -> dict[str, float]:
+    with _lucchetto:
+        presi = dict(_nella_finestra)
+        _nella_finestra.clear()
+    return presi
 
 
 def resoconto(versione: str, quante: int = 30) -> str:

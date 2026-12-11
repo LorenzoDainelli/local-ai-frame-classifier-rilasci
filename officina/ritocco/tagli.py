@@ -1373,6 +1373,7 @@ def anteprima(archivio, scatti_ids: list[int]) -> dict:
             cartella.mkdir(parents=True, exist_ok=True)
             taglio.unisci([(f.percorso, [(0.0, m.durata)]) for f, m in
                            zip(fonti, mappe, strict=True)], esito.tracce, percorso)
+            compatibile.rendi_guardabile(percorso)
         os.utime(percorso)
         _sfoltisci(cartella, percorso)
     base = _base_dell_unione(archivio, fonti[0])

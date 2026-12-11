@@ -449,7 +449,7 @@
             <div class="mg-mosaico">
                 {% for riga in da_guardare[:4] %}<img src="/miniatura/{{ riga.file_id }}" alt="{{ riga.nome }}" title="{{ riga.nome }}" loading="lazy">{% endfor %}
             </div>
-            <p class="minuscolo tenue"><kbd>A</kbd> approva, <kbd>R</kbd> rifiuta.</p>
+            <p class="minuscolo tenue"><kbd data-tasto-di="rivedi.approva">A</kbd> approva, <kbd data-tasto-di="rivedi.rifiuta">R</kbd> rifiuta.</p>
             {% else %}
             <p class="piccolo tenue">Niente da rivedere. Quando una foto migliorata è pronta, la trovi qui per dire sì o no.</p>
             {% endif %}

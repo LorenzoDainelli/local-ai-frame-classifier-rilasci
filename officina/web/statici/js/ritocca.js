@@ -1,4 +1,5 @@
 import { chiedi, manda, tono } from "/statici/js/comune.js";
+import { e as tastoDi, quale } from "/statici/js/tasti.js";
 
 const NOMI = { volto: "Volto", persona: "Persona", oggetto: "Parte" };
 const QUADRATI_SUL_VOLTO = 6;
@@ -976,41 +977,38 @@ function tasti(evento) {
     if (!st) return;
     evento.stopPropagation();
     const conferma = !qui("[data-rt-conferma]").hidden;
-    const ctrl = evento.ctrlKey || evento.metaKey;
-    const tasto = evento.key.toLowerCase();
     if (evento.key === "Escape") {
         evento.preventDefault();
         esci();
         return;
     }
     if (conferma || st.salvando) return;
-    if (ctrl && tasto === "z" && !evento.shiftKey) {
+    if (tastoDi(evento, "ritocco.annulla")) {
         evento.preventDefault();
         annulla();
         return;
     }
     if (evento.target instanceof HTMLInputElement && evento.target.type === "range" && evento.key.startsWith("Arrow")) return;
-    if (evento.key === " ") {
+    if (tastoDi(evento, "ritocco.vedi_sotto")) {
         evento.preventDefault();
-        if (!evento.repeat) vediSotto(true);
+        if (!evento.repeat) { st.tenuto = evento.key; vediSotto(true); }
         return;
     }
-    if (evento.key === "Enter") {
+    if (tastoDi(evento, "ritocco.finisci")) {
         evento.preventDefault();
         if (st.corrente >= 0) finisciLaCosa();
         return;
     }
-    if (ctrl || evento.altKey) return;
-    if (tasto === "c") scegliAttrezzo("clic");
-    else if (tasto === "p") scegliAttrezzo("pennello");
-    else if (tasto === "g") scegliAttrezzo("gomma");
+    const attrezzo = quale(evento, ["ritocco.clic", "ritocco.pennello", "ritocco.gomma"]);
+    if (attrezzo) scegliAttrezzo(attrezzo.split(".")[1]);
 }
 
 function tastiSu(evento) {
     if (!st) return;
     evento.stopPropagation();
-    if (evento.key === " ") {
+    if (st.tenuto && evento.key === st.tenuto) {
         evento.preventDefault();
+        st.tenuto = null;
         vediSotto(false);
     }
 }

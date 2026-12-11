@@ -12,9 +12,9 @@ DA_NON_TOCCARE = ("fermati", "chiudi", "spegni", "esci", "aggiorna")
 @pytest.fixture
 def cliente(archivio_pieno, monkeypatch):
     from officina.web import server
-    from officina.web.strade import gara120, gara_pelle
+    from officina.web.strade import gara120
 
-    for modulo in (gara120, gara_pelle):
+    for modulo in (gara120,):
         monkeypatch.setattr(modulo, "parti_la_gara", lambda archivio: None)
     return TestClient(server.app, client=("127.0.0.1", 51000), raise_server_exceptions=False)
 

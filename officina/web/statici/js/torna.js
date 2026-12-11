@@ -2,6 +2,7 @@ const POSTI = "torna.posti";
 const STRADA = "torna.strada";
 const RIPRISTINA = "torna.ripristina";
 const QUANTI_POSTI = 40;
+const RIMETTI_PER = 5000;
 const SCORRONO = ".griglia, .zona-principale, .contenuto > main, .contenuto > .pagina, .mondo, [data-ricorda-scroll]";
 
 const qui = () => location.pathname + location.search;
@@ -102,16 +103,34 @@ export function postoDellaGriglia(lei) {
 function rimetti() {
     if (!daRipristinare) return;
     if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+    const vicino = (a, b) => Math.abs(a - b) <= 1;
     const fai = () => {
+        let arrivato = true;
         daRipristinare.scorrono.forEach(([dove, alto, lato]) => {
             const el = trova(dove);
-            if (el && !el.classList.contains("griglia")) { el.scrollTop = alto; el.scrollLeft = lato; }
+            if (!el) { arrivato = false; return; }
+            if (el.classList.contains("griglia")) return;
+            el.scrollTop = alto;
+            el.scrollLeft = lato;
+            if (!vicino(el.scrollTop, alto) || !vicino(el.scrollLeft, lato)) arrivato = false;
         });
-        if (daRipristinare.y || daRipristinare.x) scrollTo(daRipristinare.x, daRipristinare.y);
+        if (daRipristinare.y || daRipristinare.x) {
+            scrollTo(daRipristinare.x, daRipristinare.y);
+            if (!vicino(scrollY, daRipristinare.y) || !vicino(scrollX, daRipristinare.x)) arrivato = false;
+        }
+        return arrivato;
     };
-    fai();
-    requestAnimationFrame(fai);
-    setTimeout(fai, 250);
+    const fine = performance.now() + RIMETTI_PER;
+    let toccato = false;
+    const tocca = () => { toccato = true; };
+    const mani = ["wheel", "pointerdown", "keydown", "touchstart"];
+    mani.forEach((nome) => addEventListener(nome, tocca, { capture: true, passive: true, once: true }));
+    const smetti = () => mani.forEach((nome) => removeEventListener(nome, tocca, { capture: true }));
+    const giro = () => {
+        if (toccato || fai() || performance.now() > fine) { smetti(); return; }
+        requestAnimationFrame(giro);
+    };
+    giro();
 }
 
 export function rimettiLaGriglia(lei, posto) {

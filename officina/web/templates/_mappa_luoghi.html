@@ -8,7 +8,7 @@
 </div>
 <span class="solo-luoghi" style="flex:1"></span>
 <button class="tasto-comando nudo piccolo solo-luoghi" id="{{ p }}rimetti-a-fuoco" type="button">{{ icona('bersaglio', 14) }} Rimetti a fuoco</button>
-<button class="tasto-comando piccolo solo-luoghi" id="{{ p }}nuovo-nodo" type="button">{{ icona('piu', 14) }} Nuovo luogo <kbd>N</kbd></button>
+<button class="tasto-comando piccolo solo-luoghi" id="{{ p }}nuovo-nodo" type="button">{{ icona('piu', 14) }} Nuovo luogo <kbd data-tasto-di="albero.nuovo">N</kbd></button>
 {% endmacro %}
 
 {% macro corpo(p, dati, nascosto=True) %}

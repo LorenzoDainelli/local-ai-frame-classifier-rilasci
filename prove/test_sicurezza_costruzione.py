@@ -115,10 +115,9 @@ def test_python_incorporata_e_fissata_con_l_impronta():
 
 def test_i_modelli_sono_fissati_a_una_revisione_e_a_un_impronta():
     from officina.descrittori import scaricamento as descrittori
-    from officina.miglioria import faceme_pesi, lucidflux_pesi
     from officina.volti import scaricamento as volti
 
-    for modulo in (descrittori, faceme_pesi, lucidflux_pesi):
+    for modulo in (descrittori,):
         for repo, revisione in modulo.REVISIONI.items():
             assert re.fullmatch(r"[0-9a-f]{40}", revisione), (modulo.__name__, repo)
     for fonte in volti.DA_DOVE.values():

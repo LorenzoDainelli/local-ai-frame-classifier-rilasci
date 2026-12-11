@@ -1,6 +1,9 @@
 import { aspettaLArchivio, chiedi, leggiDatiIncorporati, manda, seLArchivioSiChiude,
          siStaScrivendo } from "./comune.js";
 import { confronta, suUnCursore } from "./confronto.js";
+import { quale, usaZona } from "./tasti.js";
+
+usaZona("rivedi");
 
 const CHIAVE_DETTO = "officina.rivedi.detto";
 const OGNI_QUANTO = 1000;
@@ -103,16 +106,15 @@ document.querySelectorAll("[data-principale]").forEach((tasto) => {
 });
 
 document.addEventListener("keydown", (evento) => {
-    if (evento.ctrlKey || evento.metaKey || evento.altKey) return;
     if (siStaScrivendo(evento.target)) return;
-    const tasto = evento.key;
-    if (tasto === "a" || tasto === "A") {
+    const comando = quale(evento, ["rivedi.approva", "rivedi.rifiuta", "rivedi.dopo", "rivedi.prima"]);
+    if (comando === "rivedi.approva") {
         if (scelta && scelta.ci_sono && !scelta.sfida) { evento.preventDefault(); decidi("approva"); }
-    } else if (tasto === "r" || tasto === "R") {
+    } else if (comando === "rivedi.rifiuta") {
         if (scelta && !scelta.sfida) { evento.preventDefault(); decidi("rifiuta"); }
-    } else if (tasto === "ArrowRight" || tasto === "ArrowLeft") {
+    } else if (comando === "rivedi.dopo" || comando === "rivedi.prima") {
         if (!scelta || suUnCursore(evento.target)) return;
-        const dove = tasto === "ArrowRight" ? scelta.successiva : scelta.precedente;
+        const dove = comando === "rivedi.dopo" ? scelta.successiva : scelta.precedente;
         if (dove) { evento.preventDefault(); vaiA(dove); }
     } else {
         confronto.tasto(evento);

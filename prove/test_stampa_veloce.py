@@ -505,7 +505,7 @@ def test_la_versione_dei_volti_di_prima_non_si_sceglie_piu(tmp_path, monkeypatch
 def test_la_grana_si_sceglie_e_va_nello_zip(tmp_path, monkeypatch):
     import numpy as np
 
-    from officina.miglioria.pelle_stanza import rimetti_la_grana
+    from officina.miglioria.stampa_stanza import rimetti_la_grana
 
     fatta, _sosta = _stampa(tmp_path, monkeypatch)
     sorgente = io.BytesIO()

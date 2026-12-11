@@ -220,9 +220,6 @@ def test_nessun_filo_puo_morire_in_silenzio():
             "il filo del `Sorvegliante` chiama solo `guarda_una_volta`, che si "
             "prende dentro qualunque errore: chi racconta non deve poter "
             "fermare chi lavora",
-        "officina/miglioria/pelle_gara.py":
-            "il filo dei pesi di SeedVR2 sharp prende qualunque errore in "
-            "`_scarica_i_pesi` e lo tiene: la corsa lo mostra con le parole esatte",
         "officina/miglioria/catena.py":
             "`_Scrittore._scrivi` prende dentro qualunque guasto e lo tiene: "
             "`aspetta` lo rilancia nel filo del lavoro, `butta` toglie il video a metà",
@@ -319,11 +316,6 @@ def test_nessun_filo_puo_morire_in_silenzio():
             "il filo che cifra le miniature vecchie prende dentro qualunque "
             "errore e lo scrive nel registro: quelle rimaste si cifrano alla "
             "prossima apertura dell'archivio o quando si leggono",
-        "officina/miglioria/gara_motori_stanza.py":
-            "il filo della `Sentinella` legge RAM, scheda, processore e disco con "
-            "funzioni che prendono dentro qualunque errore e tornano vuote, e scrive "
-            "i numeri di metà lavoro ignorando gli errori del disco: se mai si "
-            "fermasse, mancherebbero solo dei numeri, la foto va avanti",
         "officina/parole/a_parole.py":
             "il filo che trasforma in numeri le frasi nuove di un nodo scrive nel "
             "registro gli errori che conosce, gli altri li scrive `racconta_filo` "

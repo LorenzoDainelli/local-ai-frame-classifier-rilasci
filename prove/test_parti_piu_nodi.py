@@ -274,7 +274,7 @@ def test_nel_browser_il_piu_conta_i_nodi_nascosti_non_i_tasti_della_sagoma(archi
                 return {
                     nodi: dove.querySelectorAll('[data-pmio]').length,
                     mostrati: visibili('[data-pmio]').length,
-                    sagome: visibili('[data-disegna]').map((el) => el.dataset.disegna),
+                    sagome: dove.querySelectorAll('.et-sg-tasto').length,
                     pmio: visibili('[data-pmio]').map((el) => el.dataset.pmio),
                     piu: piu.length ? piu[0].textContent : null,
                 };
@@ -291,5 +291,5 @@ def test_nel_browser_il_piu_conta_i_nodi_nascosti_non_i_tasti_della_sagoma(archi
             assert misura["piu"] == f"+{nascosti} altre", misura
         else:
             assert misura["piu"] is None, misura
-        assert set(misura["sagome"]) <= set(misura["pmio"]), misura
+        assert misura["sagome"] == 0, misura
     assert nascosti_almeno_una_volta, misure

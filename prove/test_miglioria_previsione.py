@@ -535,47 +535,6 @@ def test_solo_il_primo_file_parte_a_freddo_e_solo_da_fermo(importato):
     assert fermo - acceso == pytest.approx(300.0, rel=0.1)
 
 
-def test_la_sfida_conta_solo_per_le_foto_che_ci_stanno(importato):
-    _metti(importato, "piccola.jpg", "grande.jpg", "breve.MOV")
-    _impara_i_video(importato)
-    with importato.scrittura() as connessione:
-        for sfida, secondi in ((False, 100.0), (True, 300.0)):
-            for _ in range(QUANTE):
-                previsione.registra(connessione, 1, NUOVA, secondi, None,
-                                    {**_foto(640, 480), "sfida": sfida})
-    senza = _manca(importato, sta_lavorando=True)["secondi"]
-    una = _manca(importato, sta_lavorando=True, posti_in_sfida=1)["secondi"]
-    tutte = _manca(importato, sta_lavorando=True, posti_in_sfida=5)["secondi"]
-    assert una - senza == pytest.approx(200.0, rel=0.1)
-    assert tutte - senza == pytest.approx(400.0, rel=0.1)
-
-
-def test_anche_la_foto_in_lavoro_prende_un_posto_nella_sfida(importato):
-    _metti(importato, "piccola.jpg", "grande.jpg")
-    with importato.scrittura() as connessione:
-        for sfida, secondi in ((False, 100.0), (True, 300.0)):
-            for _ in range(QUANTE):
-                previsione.registra(connessione, 1, NUOVA, secondi, None,
-                                    {**_foto(640, 480), "sfida": sfida})
-    _segna(importato, "piccola.jpg", coda.IN_LAVORO)
-    senza = _manca(importato, sta_lavorando=True)["secondi"]
-    una = _manca(importato, sta_lavorando=True, posti_in_sfida=1)["secondi"]
-    assert una - senza == pytest.approx(200.0, rel=0.1)
-
-
-def test_il_video_non_prende_il_posto_nella_sfida(importato):
-    _metti(importato, "breve.MOV", "piccola.jpg")
-    _impara_i_video(importato)
-    with importato.scrittura() as connessione:
-        for sfida, secondi in ((False, 100.0), (True, 300.0)):
-            for _ in range(QUANTE):
-                previsione.registra(connessione, 1, NUOVA, secondi, None,
-                                    {**_foto(640, 480), "sfida": sfida})
-    senza = _manca(importato, sta_lavorando=True)["secondi"]
-    una = _manca(importato, sta_lavorando=True, posti_in_sfida=1)["secondi"]
-    assert una - senza == pytest.approx(200.0, rel=0.1)
-
-
 def test_conta_l_intensita_della_scheda(importato):
     _metti(importato, "piccola.jpg")
     with importato.scrittura() as connessione:
@@ -619,46 +578,6 @@ def test_disco_e_archivio_contano(importato, nome):
             pytest.approx(250.0, rel=0.1))
 
 
-def test_i_volti_contano_solo_con_faceme(importato, monkeypatch):
-    _metti(importato, "piccola.jpg")
-    with importato.scrittura() as connessione:
-        for volti, secondi in ((0, 100.0), (2, 400.0)):
-            for _ in range(QUANTE):
-                previsione.registra(connessione, 1, NUOVA, secondi, None,
-                                    {**_foto(640, 480), "volti": volti})
-    with importato.lettura() as connessione:
-        file_id = uno(connessione, "SELECT file_id FROM migliorie")["file_id"]
-    monkeypatch.setattr(previsione, "_volti", lambda connessione: {file_id: 2})
-    assert _manca(importato, sta_lavorando=True, faceme=True)["secondi"] == (
-        pytest.approx(400.0, rel=0.1))
-    assert _manca(importato, sta_lavorando=True)["secondi"] == pytest.approx(100.0, rel=0.1)
-
-
-def test_conta_le_persone_con_un_nome(importato):
-    _metti(importato, "piccola.jpg", "grande.jpg")
-    with importato.scrittura() as connessione:
-        piccola, grande = (riga["file_id"] for riga in tutti(
-            connessione, "SELECT file_id FROM migliorie ORDER BY id"))
-        for nome, stato in (("Anna", "attiva"), ("Bruno", "attiva"), (None, "attiva"),
-                            ("Carla", "ignora")):
-            connessione.execute("INSERT INTO persone (nome, stato, nata_il) "
-                                "VALUES (?, ?, 'x')", (nome, stato))
-        persone = [riga["id"] for riga in tutti(connessione,
-                                                "SELECT id FROM persone ORDER BY id")]
-        for file_id, persona, fotogramma in (
-                (piccola, persone[0], 0), (piccola, persone[0], 0),
-                (piccola, persone[1], 0), (piccola, persone[2], 0),
-                (piccola, persone[3], 0), (grande, persone[1], 5)):
-            connessione.execute(
-                "INSERT INTO volti (file_id, scatto_id, persona_id, riquadro, fotogramma, "
-                "area, nitidezza, sicurezza, modello, versione, trovato_il) "
-                "SELECT ?, scatto_id, ?, '[0,0,1,1]', ?, 1, 1, 1, 'm', 'v', 'x' "
-                "FROM file_media WHERE id = ?",
-                (file_id, persona, fotogramma, file_id))
-    with importato.lettura() as connessione:
-        assert previsione._volti(connessione) == {piccola: 2}
-
-
 def _fatta(versione=NUOVA, visti=None, miglioratore_di=None):
     def lancia(lavoro_da_fare, al_passo, ricorda):
         if visti is not None:
@@ -673,8 +592,7 @@ def _fatta(versione=NUOVA, visti=None, miglioratore_di=None):
 
 
 def _gira(archivio, lancia, sfida=False, miglioratore_di=None):
-    miglioratore = lavoro.Miglioratore(archivio, lancia=lancia, motori_scelti=SCELTI,
-                                       sfidanti_pronti=lambda: sfida)
+    miglioratore = lavoro.Miglioratore(archivio, lancia=lancia, motori_scelti=SCELTI)
     if miglioratore_di is not None:
         miglioratore_di.append(miglioratore)
     assert miglioratore.parti()
@@ -754,8 +672,7 @@ def test_tiene_conto_di_disco_e_intensita(importato, monkeypatch):
 
 
 def test_un_file_si_misura_una_volta_sola(importato):
-    miglioratore = lavoro.Miglioratore(importato, lancia=_fatta(), motori_scelti=SCELTI,
-                                       sfidanti_pronti=lambda: False)
+    miglioratore = lavoro.Miglioratore(importato, lancia=_fatta(), motori_scelti=SCELTI)
     miglioratore._misura = {"partito": 0.0, "fattori": _foto(640, 480), "prevista": None,
                             "versione": NUOVA}
     fatto = {"motori": [{"nome": "seedvr2", "versione": NUOVA}]}
@@ -765,19 +682,19 @@ def test_un_file_si_misura_una_volta_sola(importato):
     assert len(_misure(importato)) == 1
 
 
-def test_tiene_conto_dei_volti_e_dell_archivio(importato, monkeypatch):
+def test_tiene_conto_dell_archivio(importato, monkeypatch):
     _metti_davvero(importato, "piccola.jpg")
     vero = lavoro.Miglioratore._il_lavoro
 
     def con_persone(miglioratore, *argomenti):
         fatto = vero(miglioratore, *argomenti)
-        return {**fatto, "persone": [{"id": 1}, {"id": 2}], "dall_archivio": {}}
+        return {**fatto, "dall_archivio": {}}
 
     monkeypatch.setattr(lavoro.Miglioratore, "_il_lavoro", con_persone)
     _gira(importato, _fatta())
     [riga] = _misure(importato)
     dati = json.loads(riga["fattori"])
-    assert dati["volti"] == 2 and dati["dall_archivio"] is True
+    assert dati["volti"] == 0 and dati["dall_archivio"] is True
 
 
 @pytest.mark.parametrize("lancia", [
@@ -796,26 +713,6 @@ def test_non_salva_i_secondi_se_non_e_seedvr2_nuovo_o_non_finisce(importato, lan
     _metti_davvero(importato, "piccola.jpg")
     _gira(importato, lancia)
     assert _misure(importato) == []
-
-
-def test_nella_sfida_salva_i_secondi_delle_due_versioni(importato):
-    _metti_davvero(importato, "piccola.jpg")
-    _gira(importato, _fatta(), sfida=True)
-    [riga] = _misure(importato)
-    assert json.loads(riga["fattori"])["sfida"] is True
-
-
-def test_nella_sfida_saltata_salva_lo_stesso(importato):
-    _metti_davvero(importato, "piccola.jpg")
-
-    def lancia(lavoro_da_fare, al_passo, ricorda):
-        if lavoro_da_fare["motori"]["foto"] == "lucidflux":
-            return {"guasto": "rotto"}
-        return _fatta()(lavoro_da_fare, al_passo, ricorda)
-
-    _gira(importato, lancia, sfida=True)
-    [riga] = _misure(importato)
-    assert json.loads(riga["fattori"])["sfida"] is True
 
 
 def test_se_la_previsione_si_rompe_il_lavoro_va_avanti(importato, monkeypatch):
@@ -895,7 +792,7 @@ def test_se_la_previsione_si_rompe_la_pagina_si_apre(cliente, importato, monkeyp
 
 
 def test_la_pagina_passa_quello_che_sa(importato, monkeypatch):
-    from officina.miglioria import motori, preparazione, sfida
+    from officina.miglioria import preparazione
     from officina.web import miglioramento as miglioramento_web
 
     visti = []
@@ -905,7 +802,6 @@ def test_la_pagina_passa_quello_che_sa(importato, monkeypatch):
     monkeypatch.setattr(preparazione, "e_pronto", lambda *argomenti: True)
     miglioratore = miglioramento_web.il_miglioratore(importato)
     monkeypatch.setattr(miglioramento_web, "il_miglioratore", lambda archivio: miglioratore)
-    monkeypatch.setattr(miglioratore, "_scelti", lambda: {"volti": motori.FACEME})
     miglioratore.adesso = {"id": 3, "disco": True}
     with importato.scrittura() as connessione:
         scrivi_impostazione(connessione, "intensita_scheda", 60)
@@ -915,21 +811,4 @@ def test_la_pagina_passa_quello_che_sa(importato, monkeypatch):
     assert abs(ora - datetime.now().timestamp()) < 60
     assert versione == NUOVA
     assert campi == {"sta_lavorando": False, "lavoro": {"id": 3, "disco": True},
-                     "faceme": True, "lucidflux": False, "posti_in_sfida": sfida.QUANTE,
                      "disco": True, "intensita": 60, "fluido": None}
-    for spento in ({"pausa": True}, {"pronti": False}, {"chiusa": True}):
-        visti.clear()
-        with monkeypatch.context() as cambi:
-            if "pausa" in spento:
-                cambi.setattr(sfida, "in_pausa", lambda connessione: True)
-            if "pronti" in spento:
-                cambi.setattr(preparazione, "e_pronto",
-                              lambda dove, quale=None: quale != motori.LUCIDFLUX)
-            if "chiusa" in spento:
-                cambi.setattr(sfida, "si_fa", lambda connessione, pronte: False)
-            miglioramento_web.la_coda(importato)
-        assert visti[0][1]["posti_in_sfida"] == 0, spento
-    monkeypatch.setattr(sfida, "quante_fatte", lambda connessione: 40)
-    visti.clear()
-    miglioramento_web.la_coda(importato)
-    assert visti[0][1]["posti_in_sfida"] == sfida.QUANTE - 40

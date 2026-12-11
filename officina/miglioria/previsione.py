@@ -246,17 +246,6 @@ def _in_coda(connessione: sqlite3.Connection) -> list:
                  coda.IN_LAVORO, coda.IN_CODA, coda.IN_LAVORO)
 
 
-def _volti(connessione: sqlite3.Connection) -> dict[int, int]:
-    return {riga["file_id"]: riga["quante"] for riga in tutti(
-        connessione,
-        "SELECT v.file_id, count(DISTINCT v.persona_id) AS quante FROM volti AS v "
-        "JOIN persone AS p ON p.id = v.persona_id "
-        "JOIN file_media AS f ON f.id = v.file_id AND f.scatto_id = v.scatto_id "
-        "JOIN migliorie AS m ON m.file_id = v.file_id AND m.stato IN (?, ?) "
-        "WHERE v.fotogramma = 0 AND p.nome IS NOT NULL AND p.stato = 'attiva' "
-        "GROUP BY v.file_id", coda.IN_LAVORO, coda.IN_CODA)}
-
-
 def _quanto_resta(prevista: float, lavoro: dict, ora: float) -> float:
     partito = lavoro.get("partito_il")
     passati = max(ora - partito, 0.0) if isinstance(partito, (int, float)) else 0.0
@@ -318,28 +307,22 @@ def fine_a_parole(quando: datetime, ora: datetime) -> str:
 
 def quanto_manca(connessione: sqlite3.Connection, versione: str, *, ora: float,
                  sta_lavorando: bool = False, lavoro: dict | None = None,
-                 faceme: bool = False, posti_in_sfida: int = 0, disco: bool = False,
-                 intensita: int = 100, lucidflux: bool = False,
+                 disco: bool = False, intensita: int = 100,
                  fluido: str | None = None) -> dict | None:
     righe = _in_coda(connessione)
     tetto = misura.letti(connessione)
     if not righe:
         return None
     lavoro = lavoro or {}
-    volti = _volti(connessione) if faceme else {}
     totale = 0.0
     previsti: set[str] = set()
     quanti = 0
     mancano: dict[str, int] = {}
     for posto, riga in enumerate(righe):
         in_lavoro = riga["stato"] == coda.IN_LAVORO
-        sfida = riga["genere"] == "immagine" and posti_in_sfida > 0
-        posti_in_sfida -= sfida
-        dati = fattori(riga, volti=volti.get(riga["file_id"], 0),
-                       dall_archivio=not riga["presente"], sfida=sfida, disco=disco,
+        dati = fattori(riga, dall_archivio=not riga["presente"], disco=disco,
                        a_freddo=posto == 0 and not sta_lavorando, intensita=intensita,
-                       tetto=tetto, lucidflux=lucidflux and riga["genere"] == "immagine",
-                       fluido=fluido)
+                       tetto=tetto, fluido=fluido)
         secondi = prevedi(connessione, versione, dati)
         if in_lavoro and lavoro.get("id") == riga["id"]:
             if isinstance(lavoro.get("prevista"), (int, float)):

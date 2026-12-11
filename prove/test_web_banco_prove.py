@@ -19,7 +19,7 @@ def test_il_banco_prove_raccoglie_gare_velocita_sfida_e_misura(cliente):
     testo = pagina.text
     for sezione in ('id="gare"', 'id="velocita"', 'id="sfida"', 'id="misura"'):
         assert sezione in testo, sezione
-    for traccia in ('href="/gara-120"', 'href="/gara-pelle"', 'href="/gara-motori"',
+    for traccia in ('href="/gara-120"', 'href="/gara-motori"',
                     "data-prova-veloce-avvia", "data-sfida-al-banco", 'id="lm-confronto"',
                     'type="module" src="/statici/js/gara_video.js',
                     'type="module" src="/statici/js/prova_veloce.js'):

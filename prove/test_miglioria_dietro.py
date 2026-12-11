@@ -66,8 +66,7 @@ def test_dietro_si_fa_uno_alla_volta_in_ordine():
 
 def _miglioratore(archivio, acceso=True, libero=900):
     archivio.imposta(veloce.CHIAVE, {veloce.LAVORI_DIETRO: acceso})
-    miglioratore = lavoro.Miglioratore(archivio, motori_scelti=SCELTI,
-                                       sfidanti_pronti=lambda: False)
+    miglioratore = lavoro.Miglioratore(archivio, motori_scelti=SCELTI)
     miglioratore._dietro = dietro.Dietro(disco=_disco(libero, 1000),
                                            libera=lambda: None)
     dove = []

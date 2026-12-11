@@ -172,6 +172,18 @@ def _tieni_in_ram(file_id: int) -> None:
     fotogrammi_in_ram.magazzino.riempi(percorso, impronta, misura)
 
 
+def _finito(file_id: int) -> dict:
+    from officina.ritocco import quadri_salvati
+
+    _, _, chiave = ritocco_video._il_video(file_id)
+    trovato = scatto._cosa_mostrare(file_id, True)
+    impronta = trovato[2] if trovato is not None else None
+    seguire.inseguitore.dimentica(file_id)
+    if impronta:
+        fotogrammi_in_ram.magazzino.dimentica(impronta)
+    return {"buttati": quadri_salvati.butta(accesso.aperto(), chiave, impronta)}
+
+
 def _da_mostrare(preparato: dict) -> dict:
     return {chiave: valore for chiave, valore in preparato.items() if chiave != "chiave"}
 
@@ -322,6 +334,11 @@ async def api_salva(richiesta: Request):
 @strada.post("/api/sagome/video/{file_id}/prepara")
 async def api_prepara(file_id: int):
     return await consegna.subito(_prepara, file_id)
+
+
+@strada.post("/api/sagome/video/{file_id}/finito")
+async def api_finito(file_id: int):
+    return await consegna.subito(_finito, file_id)
 
 
 @strada.get("/api/sagome/video/{file_id}/pronto")

@@ -21,14 +21,10 @@ def librerie_che_mancano() -> list[str]:
 def e_pronto(cartella_modelli: Path, nome: str = "seedvr2") -> bool:
     if librerie.manca_la_miglioria():
         return False
-    if nome == "faceme":
-        from officina.miglioria import faceme_pesi
+    if nome == "kandinsky":
+        from officina.miglioria import kandinsky_pesi
 
-        return faceme_pesi.e_in_casa(Path(cartella_modelli))
-    if nome == "lucidflux":
-        from officina.miglioria import lucidflux_pesi
-
-        return lucidflux_pesi.e_in_casa(Path(cartella_modelli))
+        return kandinsky_pesi.e_in_casa(Path(cartella_modelli))
     return scaricamento.e_in_casa(Path(cartella_modelli), nome)
 
 

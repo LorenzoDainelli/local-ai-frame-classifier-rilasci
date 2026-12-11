@@ -11,7 +11,7 @@ from officina import tempo_gara
 from officina.archivio.database import tutti, uno
 from officina.errori import ErroreOfficina
 from officina.miglioria import (attesa, centoventi, coda, da_guardare, fedelta, misura,
-                                motori, previsione, ricomincia, rifai, scambio, sfida)
+                                previsione, ricomincia, rifai, scambio, sfida)
 from officina.modello import file_media, scatti
 from officina.sicuro.dall_archivio import CHIUSO, SI_APRE, TROVATA, DallArchivio
 from officina.web.lavori import Lavoro
@@ -175,13 +175,6 @@ def righe(connessione: sqlite3.Connection, stato: str, quante: int) -> list[dict
         stato, quante)]
 
 
-def _sfidanti_pronti(archivio) -> bool:
-    from officina.miglioria import preparazione
-
-    return (preparazione.e_pronto(archivio.dove.modelli)
-            and preparazione.e_pronto(archivio.dove.modelli, motori.LUCIDFLUX))
-
-
 def quanto_manca(archivio, connessione: sqlite3.Connection) -> dict | None:
     from officina import registro
 
@@ -189,16 +182,10 @@ def quanto_manca(archivio, connessione: sqlite3.Connection) -> dict | None:
         miglioratore = il_miglioratore(archivio)
         stato = miglioratore.come_va()
         lavoro = stato.get("adesso") or {}
-        posti = 0
-        if sfida.si_fa(connessione, True) and not sfida.in_pausa(connessione):
-            if _sfidanti_pronti(archivio):
-                posti = sfida.QUANTE - sfida.quante_fatte(connessione)
         return previsione.quanto_manca(
             connessione, rifai.versione_di_adesso(), ora=time.time(),
             sta_lavorando=bool(stato.get("sta_lavorando")), lavoro=lavoro,
-            faceme=miglioratore._scelti().get("volti") == motori.FACEME,
-            lucidflux=miglioratore._scelti().get("foto") == motori.LUCIDFLUX,
-            posti_in_sfida=posti, disco=bool(lavoro.get("disco")),
+            disco=bool(lavoro.get("disco")),
             intensita=int(archivio.impostazione("intensita_scheda") or 100),
             fluido=centoventi.motore_da_usare(archivio))
     except Exception as guasto:

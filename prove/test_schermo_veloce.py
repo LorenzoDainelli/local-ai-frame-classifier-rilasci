@@ -321,5 +321,9 @@ def test_le_cadute_della_linea_si_contano(porta, archivio_pieno, monkeypatch):  
         assert vicino.getresponse().read()
         testo = ponte.tempi()
         assert "linee nuove aperte verso il fisso" in testo
+        riga = next(r for r in testo.splitlines()
+                    if r.startswith("aprire una linea nuova verso il fisso · "))
+        volte, media, lenta = (int(pezzo) for pezzo in riga.split(" · ")[1:])
+        assert volte >= 1 and 0 <= media <= lenta
     finally:
         ponte.ferma()

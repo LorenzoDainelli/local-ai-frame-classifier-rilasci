@@ -1,3 +1,5 @@
+import { quale } from "/statici/js/tasti.js";
+
 const $ = (id) => document.getElementById(id);
 
 const MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio",
@@ -686,24 +688,25 @@ tela.addEventListener("dblclick", (evento) => {
 });
 
 tela.addEventListener("keydown", (evento) => {
-    if (evento.target !== tela || evento.ctrlKey || evento.metaKey || evento.altKey) return;
+    if (evento.target !== tela) return;
     const passo = 80 / vista.z;
     const mosse = {
-        ArrowLeft: () => { vista.x -= passo; }, ArrowRight: () => { vista.x += passo; },
-        ArrowUp: () => { vista.y -= passo; }, ArrowDown: () => { vista.y += passo; },
+        "tempo.sinistra": () => { vista.x -= passo; }, "tempo.destra": () => { vista.x += passo; },
+        "tempo.su": () => { vista.y -= passo; }, "tempo.giu": () => { vista.y += passo; },
     };
-    if (mosse[evento.key]) {
+    const comando = quale(evento, [...Object.keys(mosse), "tempo.piu", "tempo.meno", "tempo.tutto"]);
+    if (mosse[comando]) {
         evento.preventDefault();
-        mosse[evento.key]();
+        mosse[comando]();
         sistemaLaVista();
         chiediDisegno();
-    } else if (evento.key === "+" || evento.key === "=") {
+    } else if (comando === "tempo.piu") {
         evento.preventDefault();
         volaVerso({ ...vista, z: vista.z * 2 }, 200);
-    } else if (evento.key === "-" || evento.key === "_") {
+    } else if (comando === "tempo.meno") {
         evento.preventDefault();
         volaVerso({ ...vista, z: vista.z / 2 }, 200);
-    } else if (evento.key === "0") {
+    } else if (comando === "tempo.tutto") {
         evento.preventDefault();
         centraSuIPunti();
     }

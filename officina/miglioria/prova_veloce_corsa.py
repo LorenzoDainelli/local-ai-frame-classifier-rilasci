@@ -11,7 +11,7 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Callable, Iterable, Iterator
 
-from officina.miglioria import attesa, catena, fluido, mezzi, motori, pezzi, veloce, video
+from officina.miglioria import attesa, catena, fluido, motori, pezzi, veloce, video
 
 PIANO = "piano.json"
 GIRI = "giri.jsonl"
@@ -28,15 +28,10 @@ SUONO = 48000
 CAMPIONI = 1024
 PER_PEZZO = 30
 MISURA = "fhd"
-FOTO = "foto"
-MEZZI = "mezzi"
 PRECARICO = "precarico"
-VOLTI = "volti"
 FILI = "fili"
 DIETRO = "dietro"
 QUANTE_PER_I_FILI = 60
-IDEA_DEI_VOLTI = {motori.CODEFORMER: veloce.VOLTI_ACCESI,
-                  motori.FACEME: veloce.FACEME_ACCESO}
 QUADRI_FLUIDO = 24
 VOLTE_FLUIDO = 4
 ORIGINALE_OPZIONI = {
@@ -343,88 +338,6 @@ def _segna(cartella: Path, giro: dict) -> None:
         os.fsync(fuori.fileno())
 
 
-def _uscita_foto(cartella_foto: Path, nome: str, originale: Path) -> Path:
-    return cartella_foto / attesa.NOME / nome / f"1-uscita{originale.suffix}.parziale"
-
-
-def _una_foto(cartella_foto: Path, lavoro: dict, nome: str, mezzo: dict | None,
-              idee: list[str] | None = None) -> tuple[str, float]:
-    uscita = _uscita_foto(cartella_foto, nome, Path(lavoro["originale"]))
-    _pulisci(uscita)
-    uscita.parent.mkdir(parents=True, exist_ok=True)
-    questo = {k: v for k, v in lavoro.items() if k not in ("veloce", "mezzo")}
-    questo["uscita"] = str(uscita)
-    if mezzo is not None:
-        questo["mezzo"] = mezzo
-    if idee:
-        questo["veloce"] = list(idee)
-    partito = time.perf_counter()
-    catena.foto(questo)
-    secondi = time.perf_counter() - partito
-    firma_del_file = impronta(uscita)
-    _pulisci(uscita)
-    return firma_del_file, secondi
-
-
-def foto_vecchia(cartella: Path, uno: dict, lavoro: dict, numero: int) -> dict:
-    motori.spegni_tutti()
-    try:
-        firma_del_file, secondi = _una_foto(cartella / FOTO / uno["nome"], lavoro,
-                                            f"giro-{numero}", None)
-    finally:
-        motori.spegni_tutti()
-    return {"clip": uno["nome"], "giro": numero, "modo": VECCHIO,
-            "impronta": firma_del_file, "secondi": round(secondi, 2)}
-
-
-def foto_nuove(cartella: Path, foto: list[dict], lavori: dict[str, dict], numero: int,
-               freno=None) -> list[dict]:
-    if not foto:
-        return []
-    motori.spegni_tutti()
-    base = cartella / FOTO / MEZZI
-    shutil.rmtree(base, ignore_errors=True)
-    opzioni = lavori[foto[0]["nome"]].get("opzioni", {})
-    partito = time.perf_counter()
-    acceso = motori.classe(motori.FOTO, motori.LUCIDFLUX)(**opzioni, tieni=True)
-    try:
-        for indice, uno in enumerate(foto, 1):
-            esito_del_mezzo = catena.solo_lucidflux(lavori[uno["nome"]], acceso, base,
-                                                    indice, freno)
-            if esito_del_mezzo not in ("fatto", "gia_fatto"):
-                raise mezzi.MezzoRotto(f"La prova non ha messo da parte LucidFlux "
-                                       f"({esito_del_mezzo}).")
-    finally:
-        acceso.spegni()
-    quota = (time.perf_counter() - partito) / len(foto)
-    fatti = []
-    try:
-        for indice, uno in enumerate(foto, 1):
-            firma_del_file, secondi = _una_foto(
-                cartella / FOTO / uno["nome"], lavori[uno["nome"]], f"giro-{numero}",
-                {"cartella": str(base), "id": indice})
-            fatti.append({"clip": uno["nome"], "giro": numero, "modo": NUOVO,
-                          "impronta": firma_del_file, "secondi": round(quota + secondi, 2)})
-    finally:
-        motori.spegni_tutti()
-        shutil.rmtree(base, ignore_errors=True)
-    return fatti
-
-
-def lavoro_della_foto(cartella: Path, uno: dict, lavoro: dict) -> dict:
-    sorgente = Path(uno["file"][0])
-    originale = cartella / FOTO / uno["nome"] / f"originale{sorgente.suffix.lower()}"
-    if not originale.is_file():
-        originale.parent.mkdir(parents=True, exist_ok=True)
-        provvisorio = originale.with_name(originale.name + ".in-corso")
-        shutil.copyfile(sorgente, provvisorio)
-        os.replace(provvisorio, originale)
-    suo = {k: v for k, v in lavoro.items() if k not in ("fps120", "veloce", "mezzo")}
-    suo.update(genere="immagine", originale=str(originale), persone=[],
-               motori={"foto": motori.LUCIDFLUX, "volti": None})
-    return suo
-
-
 def impronta_dei_quadri(quadri: Iterable) -> str:
     import numpy as np
 
@@ -492,17 +405,6 @@ def fluido_col_precarico(cartella_clip: Path, clip: dict, lavoro: dict, numero: 
     return _riga(f"fluido-{clip['nome']}", numero, modo, firma_del_file, secondi)
 
 
-def foto_col_precarico(cartella: Path, uno: dict, lavoro: dict, numero: int) -> dict:
-    motori.spegni_tutti()
-    try:
-        firma_del_file, secondi = _una_foto(cartella / FOTO / uno["nome"], lavoro,
-                                            f"precarico-{numero}", None,
-                                            [veloce.PRECARICO])
-    finally:
-        motori.spegni_tutti()
-    return _riga(f"foto-{uno['nome']}", numero, NUOVO, firma_del_file, secondi)
-
-
 def con_lo_scambio(clip: list[dict]) -> list[dict]:
     return [uno for uno in clip if not uno.get("fps120")]
 
@@ -511,80 +413,17 @@ def con_ldf(clip: list[dict]) -> list[dict]:
     return [uno for uno in clip if uno.get("fps120") in (fluido.LDF, fluido.FUSIONE)]
 
 
-def righe_del_precarico(clip: list[dict], foto: list[dict]) -> list[dict]:
+def righe_del_precarico(clip: list[dict]) -> list[dict]:
     return ([dict(uno, nome=f"scheda-{uno['nome']}") for uno in con_lo_scambio(clip)]
-            + [dict(uno, nome=f"fluido-{uno['nome']}") for uno in con_ldf(clip)]
-            + [dict(uno, nome=f"foto-{uno['nome']}") for uno in foto])
+            + [dict(uno, nome=f"fluido-{uno['nome']}") for uno in con_ldf(clip)])
 
 
-def passi_del_precarico(clip: list[dict], foto: list[dict], volte: int = VOLTE) -> int:
-    return (len(con_lo_scambio(clip)) + len(con_ldf(clip))) * 2 * volte + len(foto) * volte
+def passi_del_precarico(clip: list[dict], volte: int = VOLTE) -> int:
+    return (len(con_lo_scambio(clip)) + len(con_ldf(clip))) * 2 * volte
 
 
 def giri_del_precarico(cartella: Path) -> list[dict]:
-    vecchi = [dict(giro, clip=f"foto-{giro['clip']}") for giro in giri_fatti(cartella / FOTO)
-              if giro.get("modo") == VECCHIO]
-    return giri_fatti(cartella / PRECARICO) + vecchi
-
-
-def lavoro_dei_volti(cartella: Path, uno: dict, lavoro: dict, motore: str) -> dict:
-    suo = lavoro_della_foto(cartella / VOLTI, uno, lavoro)
-    suo.update(persone=list(uno.get("persone") or []) if motore == motori.FACEME else [],
-               motori={"foto": motori.SEEDVR2, "volti": motore})
-    return suo
-
-
-def volti_vecchi(cartella: Path, uno: dict, lavoro: dict, motore: str,
-                 numero: int) -> dict:
-    motori.spegni_tutti()
-    try:
-        firma_del_file, secondi = _una_foto(
-            cartella / VOLTI / FOTO / uno["nome"], lavoro, f"{motore}-{numero}", None)
-    finally:
-        motori.spegni_tutti()
-    return _riga(f"{motore}-{uno['nome']}", numero, VECCHIO, firma_del_file, secondi)
-
-
-def volti_nuovi(cartella: Path, volti: list[dict], lavori: dict[str, dict], motore: str,
-                numero: int) -> list[dict]:
-    motori.spegni_tutti()
-    fatti = []
-    try:
-        for uno in volti:
-            firma_del_file, secondi = _una_foto(
-                cartella / VOLTI / FOTO / uno["nome"], lavori[uno["nome"]],
-                f"{motore}-{numero}", None, [IDEA_DEI_VOLTI[motore]])
-            fatti.append(_riga(f"{motore}-{uno['nome']}", numero, NUOVO, firma_del_file,
-                               secondi))
-    finally:
-        motori.spegni_tutti()
-    return fatti
-
-
-def righe_dei_volti(volti: list[dict], motore: str) -> list[dict]:
-    return [dict(uno, nome=f"{motore}-{uno['nome']}") for uno in volti]
-
-
-def _i_volti(cartella: Path, volti: list[dict], lavoro: dict, quali: list[str],
-             volte: int, avanti) -> None:
-    dove = cartella / VOLTI
-    dove.mkdir(parents=True, exist_ok=True)
-    for motore in quali:
-        lavori = {uno["nome"]: lavoro_dei_volti(cartella, uno, lavoro, motore)
-                  for uno in volti}
-        for numero, modo in ordine(volte):
-            gia = {giro["clip"] for giro in giri_fatti(dove) if giro.get("giro") == numero}
-            mancano = [uno for uno in volti if f"{motore}-{uno['nome']}" not in gia]
-            if modo == VECCHIO:
-                for uno in mancano:
-                    _segna(dove, volti_vecchi(cartella, uno, lavori[uno["nome"]], motore,
-                                              numero))
-            elif mancano:
-                for fatto in volti_nuovi(cartella, volti, lavori, motore, numero):
-                    if fatto["clip"] not in gia:
-                        _segna(dove, fatto)
-            for _uno in volti:
-                avanti()
+    return giri_fatti(cartella / PRECARICO)
 
 
 def lati_delle_impronte() -> list[int]:
@@ -626,8 +465,8 @@ def un_giro_di_fili(file: list[str], numero: int, modo: str) -> dict:
     return _riga(FILI, numero, modo, calcolo.hexdigest(), secondi)
 
 
-def file_per_i_fili(clip: list[dict], foto: list[dict], volti: list[dict]) -> list[str]:
-    tutti = [nome for uno in list(volti) + list(foto) + list(clip) for nome in uno["file"]]
+def file_per_i_fili(clip: list[dict]) -> list[str]:
+    tutti = [nome for uno in clip for nome in uno["file"]]
     buoni = [nome for nome in dict.fromkeys(tutti)
              if nome.lower().rsplit(".", 1)[-1] in ("jpg", "jpeg", "png")]
     return buoni[:QUANTE_PER_I_FILI]
@@ -725,32 +564,18 @@ def riassunto(clip: dict, giri: list[dict], volte: int = VOLTE) -> dict:
 
 
 def esito(clip: list[dict], giri: list[dict], volte: int = VOLTE,
-          foto: list[dict] | None = None, giri_foto: list[dict] | None = None,
-          giri_scheda: list[dict] | None = None, volti: list[dict] | None = None,
-          giri_volti: list[dict] | None = None, quali_volti: list[str] | None = None,
-          giri_fili: list[dict] | None = None,
+          giri_scheda: list[dict] | None = None, giri_fili: list[dict] | None = None,
           giri_dietro: list[dict] | None = None) -> dict:
     righe = [riassunto(uno, giri, volte) for uno in clip]
-    righe_foto = [riassunto(uno, giri_foto or [], volte) for uno in foto or []]
     righe_scheda = ([riassunto(uno, giri_scheda, volte)
-                     for uno in righe_del_precarico(clip, foto or [])]
+                     for uno in righe_del_precarico(clip)]
                     if giri_scheda is not None else [])
     idee = []
     if righe and all(riga["uguale"] for riga in righe):
         idee.append(veloce.SCRITTURA)
-    if righe_foto and all(riga["uguale"] for riga in righe_foto):
-        idee.append(veloce.GIRO_LUCIDFLUX)
     if righe_scheda and all(riga["uguale"] for riga in righe_scheda):
         idee.append(veloce.PRECARICO)
-    provate = int(bool(righe)) + int(bool(righe_foto)) + int(bool(righe_scheda))
-    righe_volti = []
-    for motore in quali_volti or []:
-        sue = [riassunto(uno, giri_volti or [], volte)
-               for uno in righe_dei_volti(volti or [], motore)]
-        righe_volti.extend(sue)
-        provate += int(bool(sue))
-        if sue and all(riga["uguale"] for riga in sue):
-            idee.append(IDEA_DEI_VOLTI[motore])
+    provate = int(bool(righe)) + int(bool(righe_scheda))
     righe_fili = ([riassunto({"nome": FILI}, giri_fili, volte)]
                   if giri_fili is not None else [])
     provate += int(bool(righe_fili))
@@ -761,8 +586,7 @@ def esito(clip: list[dict], giri: list[dict], volte: int = VOLTE,
     provate += int(bool(righe_dietro))
     if righe_dietro and all(riga["uguale"] for riga in righe_dietro):
         idee.append(veloce.LAVORI_DIETRO)
-    return {"clip": righe, "foto": righe_foto, "scheda": righe_scheda,
-            "volti": righe_volti, "fili": righe_fili, "dietro": righe_dietro, "idee": idee,
+    return {"clip": righe, "scheda": righe_scheda, "fili": righe_fili, "dietro": righe_dietro, "idee": idee,
             "passata": provate > 0 and len(idee) == provate}
 
 
@@ -779,26 +603,8 @@ def scrivi_esito(cartella: Path, dati: dict) -> None:
     os.replace(provvisorio, Path(cartella) / ESITO)
 
 
-def _le_foto(cartella: Path, foto: list[dict], lavoro: dict, volte: int, avanti,
-             freno=None) -> None:
-    dove = cartella / FOTO
-    dove.mkdir(parents=True, exist_ok=True)
-    lavori = {uno["nome"]: lavoro_della_foto(cartella, uno, lavoro) for uno in foto}
-    for numero, modo in ordine(volte):
-        gia = {giro["clip"] for giro in giri_fatti(dove) if giro.get("giro") == numero}
-        mancano = [uno for uno in foto if uno["nome"] not in gia]
-        if modo == VECCHIO:
-            for uno in mancano:
-                _segna(dove, foto_vecchia(cartella, uno, lavori[uno["nome"]], numero))
-        else:
-            for fatto in foto_nuove(cartella, mancano, lavori, numero, freno):
-                _segna(dove, fatto)
-        for _uno in foto:
-            avanti()
-
-
-def _il_precarico(cartella: Path, clip: list[dict], lavoro: dict, foto: list[dict],
-                  lavoro_foto: dict, volte: int, avanti) -> None:
+def _il_precarico(cartella: Path, clip: list[dict], lavoro: dict, volte: int,
+                  avanti) -> None:
     dove = cartella / PRECARICO
     dove.mkdir(parents=True, exist_ok=True)
     gia = {(giro["clip"], giro["giro"]) for giro in giri_fatti(dove)}
@@ -815,13 +621,6 @@ def _il_precarico(cartella: Path, clip: list[dict], lavoro: dict, foto: list[dic
                 sei_a(f"precarico, {nome}, giro {numero + 1} ({modo})")
                 _segna(dove, fai(cartella_clip, uno, suo, numero, modo))
             avanti()
-    for uno in foto:
-        suo = lavoro_della_foto(cartella, uno, lavoro_foto)
-        for numero in range(1, 2 * volte, 2):
-            if (f"foto-{uno['nome']}", numero) not in gia:
-                sei_a(f"precarico, foto {uno['nome']}, giro {numero + 1}")
-                _segna(dove, foto_col_precarico(cartella, uno, suo, numero))
-            avanti()
 
 
 def _lavoro_del_video(lavoro: dict, originale: Path, uno: dict) -> dict:
@@ -834,19 +633,12 @@ def _lavoro_del_video(lavoro: dict, originale: Path, uno: dict) -> dict:
 
 def corri(cartella: Path, clip: list[dict], lavoro: dict,
           al_passo: Callable[[int, int], None] | None = None, freno=None,
-          racconta=None, volte: int = VOLTE, foto: list[dict] | None = None,
-          lavoro_foto: dict | None = None, volti: list[dict] | None = None,
-          quali_volti: list[str] | None = None) -> dict:
+          racconta=None, volte: int = VOLTE) -> dict:
     cartella = Path(cartella)
-    foto = list(foto or [])
-    volti = list(volti or [])
-    quali_volti = [motore for motore in quali_volti or [] if motore in IDEA_DEI_VOLTI]
-    per_i_fili = file_per_i_fili(clip, foto, volti)
+    per_i_fili = file_per_i_fili(clip)
     due = per_il_dietro(clip)
-    totale = (2 * volte * bool(due) + passi(clip, volte) + len(foto) * 2 * volte
-              + passi_del_precarico(clip, foto, volte)
-              + len(quali_volti) * len(volti) * 2 * volte
-              + (2 * volte if per_i_fili else 0))
+    totale = (2 * volte * bool(due) + passi(clip, volte)
+              + passi_del_precarico(clip, volte) + (2 * volte if per_i_fili else 0))
     fatti = [0]
 
     def avanti() -> None:
@@ -875,34 +667,27 @@ def corri(cartella: Path, clip: list[dict], lavoro: dict,
                 sei_a(f"video {uno['nome']}, giro {numero + 1} ({modo})")
                 _segna(cartella, un_giro(cartella_clip, uno, suo, numero, modo))
             avanti()
-    if foto:
-        sei_a("foto con LucidFlux")
-        _le_foto(cartella, foto, lavoro_foto or lavoro, volte, avanti, freno)
-    _il_precarico(cartella, clip, lavoro, foto, lavoro_foto or lavoro, volte, avanti)
-    if volti and quali_volti:
-        sei_a("volti con " + " e ".join(quali_volti))
-        _i_volti(cartella, volti, lavoro_foto or lavoro, quali_volti, volte, avanti)
+    _il_precarico(cartella, clip, lavoro, volte, avanti)
     if per_i_fili:
         sei_a("impronte con più fili")
         _i_fili(cartella, per_i_fili, volte, avanti)
     if due:
         sei_a("lavori dietro")
         _il_dietro(cartella, due, lavoro, volte, avanti)
-    dati = esito(clip, giri_fatti(cartella), volte, foto, giri_fatti(cartella / FOTO),
-                 giri_del_precarico(cartella), volti, giri_fatti(cartella / VOLTI),
-                 quali_volti, giri_fatti(cartella / FILI) if per_i_fili else None,
+    dati = esito(clip, giri_fatti(cartella), volte, giri_del_precarico(cartella),
+                 giri_fatti(cartella / FILI) if per_i_fili else None,
                  giri_fatti(cartella / DIETRO) if due else None)
     scrivi_esito(cartella, dati)
     return dati
 
 
 __all__ = ["DIETRO", "QUI", "dove_sei", "sei_a", "ESITO",
-           "FISSI", "FOTO", "GIRI", "MEZZI", "MISURA", "NUOVO", "ORIGINALE", "PIANO",
+           "FISSI", "GIRI", "MISURA", "NUOVO", "ORIGINALE", "PIANO",
            "PRECARICO", "con_ldf", "con_lo_scambio", "fluido_col_precarico",
-           "foto_col_precarico", "giri_del_precarico", "impronta_dei_quadri",
+           "giri_del_precarico", "impronta_dei_quadri",
            "passi_del_precarico", "righe_del_precarico", "scheda_col_precarico",
            "REGISTRATI", "Registratore", "Riproduttore", "VECCHIO", "VOLTE", "con_il_fluido",
-           "corri", "esito", "fai_l_originale", "foto_nuove", "foto_vecchia", "giri_fatti",
-           "impronta", "la_scheda", "lavoro_della_foto", "leggi_esito", "misura_piccola",
+           "corri", "esito", "fai_l_originale", "giri_fatti",
+           "impronta", "la_scheda", "leggi_esito", "misura_piccola",
            "ordine", "passi", "registra", "registrati_buoni", "riassunto", "scrivi_esito",
            "per_il_dietro", "un_giro", "un_giro_dietro"]

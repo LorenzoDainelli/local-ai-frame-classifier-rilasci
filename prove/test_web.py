@@ -288,7 +288,8 @@ def test_gli_scatti_senza_data_accendono_il_segno(cliente_senza_data):
 def test_i_tasti_stanno_nelle_impostazioni(cliente):
     pagina = cliente.get("/impostazioni").text
     assert 'id="tasti"' in pagina
-    assert "barra spaziatrice" in pagina
+    assert 'id="dati-tasti-pagina"' in pagina
+    assert "Fa partire o ferma il video" in pagina
 
 
 def test_nessuno_script_contiene_entita_html(cliente):
@@ -377,15 +378,15 @@ def test_un_nodo_si_puo_creare_anche_senza_il_mouse(cliente):
     dentro = cliente.get("/statici/js/albero.js").text
     assert "async function creaUnNodoDentro(id)" in dentro, \
         "creare un nodo non è più una cosa sola, chiamabile da due parti"
-    assert 'evento.key.toLowerCase() === "n"' in dentro, \
+    assert 'tastoDi(evento, "albero.nuovo")' in dentro, \
         "la mappa non ha più la lettera per fare un nodo"
     assert "creaUnNodoDentro(stato.scelto || 0)" in dentro, \
         "la N non fa più il nodo dentro quello scelto"
-    assert "<b>N</b> = nuovo nodo" in dentro, \
+    assert '["albero.nuovo", LUOGHI ? "nuovo luogo" : "nuovo nodo"]' in dentro, \
         "la N non è più scritta fra i suggerimenti, e un tasto che non si "\
         "sa che c'è non esiste (regola 23)"
 
-    dove_n = dentro.index('evento.key.toLowerCase() === "n"')
+    dove_n = dentro.index('tastoDi(evento, "albero.nuovo")')
     assert dentro.index("if (inUnCampo) return;") < dove_n, \
         "la N vale anche dentro un campo di testo"
 

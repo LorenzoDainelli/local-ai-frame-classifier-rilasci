@@ -10,7 +10,6 @@ from pathlib import Path
 import pytest
 
 from officina.errori import ErroreOfficina
-from officina.miglioria import faceme_pesi, lucidflux_pesi
 from officina.programma import librerie, scheda
 
 CASA = Path(__file__).resolve().parent.parent
@@ -167,31 +166,6 @@ def _torch_finto(monkeypatch, versione):
     return letti
 
 
-def test_lucidflux_non_apre_un_pth_con_una_torch_vecchia(tmp_path, monkeypatch):
-    letti = _torch_finto(monkeypatch, "2.5.1+cu121")
-    (tmp_path / "lucidflux.pth").write_bytes(b"finto")
-    with pytest.raises(scheda.TorchTroppoVecchio):
-        lucidflux_pesi.converti(tmp_path / "lucidflux.pth", tmp_path / "x.safetensors")
-    assert letti == []
-
-
-def test_lucidflux_con_una_torch_nuova_apre_solo_con_weights_only(tmp_path, monkeypatch):
-    letti = _torch_finto(monkeypatch, "2.7.1+cu118")
-    (tmp_path / "lucidflux.pth").write_bytes(b"finto")
-    with pytest.raises(lucidflux_pesi.ScaricamentoFallito):
-        lucidflux_pesi.converti(tmp_path / "lucidflux.pth", tmp_path / "x.safetensors")
-    assert len(letti) == 1 and letti[0][1]["weights_only"] is True
-
-
-def test_faceme_non_apre_il_pickle_con_una_torch_vecchia(tmp_path, monkeypatch):
-    letti = _torch_finto(monkeypatch, "2.4.1")
-    monkeypatch.setitem(sys.modules, "officina.miglioria.faceme_rete",
-                        types.ModuleType("officina.miglioria.faceme_rete"))
-    with pytest.raises(scheda.TorchTroppoVecchio):
-        faceme_pesi.converti_occhio(tmp_path / "photomaker.bin", tmp_path / "occhio.safetensors")
-    assert letti == []
-
-
 def _chiamate_di_torch_load(cartella: str = "officina"):
     trovate = []
     for file in sorted((CASA / cartella).rglob("*.py")):
@@ -230,11 +204,8 @@ def test_i_siti_che_leggono_un_pt_scaricato_sono_quelli_conosciuti():
     assert siti == {
         ("officina/corpi/kpr_pesi.py", "torch.load"),
         ("officina/descrittori/radio4.py", "torch.load"),
-        ("officina/miglioria/codeformer_pesi.py", "torch.load"),
-        ("officina/miglioria/faceme_pesi.py", "torch.load"),
         ("officina/miglioria/gimmvfi.py", "torch.load"),
         ("officina/miglioria/ldfvfi.py", "torch.load"),
-        ("officina/miglioria/lucidflux_pesi.py", "torch.load"),
         ("officina/ritocco/sam31.py", "torch.load"),
     }
 

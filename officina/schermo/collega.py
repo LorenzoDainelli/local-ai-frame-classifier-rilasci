@@ -32,6 +32,7 @@ ATTESA_TRA_I_TENTATIVI = 2.0
 OGNI_QUANTO_GUARDO = 1.0
 RIPOSO_MASSIMO = 90.0
 TENUTE_AL_MASSIMO = 8
+APRIRE_UNA_LINEA = "aprire una linea nuova verso il fisso"
 GUARDO_AL_MASSIMO = 3600.0
 MINIATURA = re.compile(r"/miniatura/\d+|/(?:volto|corpo)/\d+(?:\?lato=\d+)?"
                        r"|/immagine/\d+(?:\?lato=\d+(?:&luce=1)?)?", re.ASCII)
@@ -528,9 +529,11 @@ class Ponte:
         self._locale.riusata = connessione is not None
         if connessione is None:
             self._conta("linee nuove aperte verso il fisso")
+            aperta = time.monotonic()
             connessione = _connessione(self.fisso.indirizzo, self.fisso.porta,
                                        self.fisso.pem, self.fisso.impronta,
                                        attesa=ATTESA_RICHIESTE)
+            self._segna_l_attesa(APRIRE_UNA_LINEA, time.monotonic() - aperta)
         self._locale.connessione = connessione
         self._locale.usata = adesso
         return connessione

@@ -16,9 +16,6 @@ QUATTRO_K = "4k"
 TETTI = {FHD: (1920, 1080), DUE_K: (2560, 1440), QUATTRO_K: (3840, 2160)}
 NOMI = {FHD: "FHD", DUE_K: "2K", QUATTRO_K: "4K"}
 PREDEFINITO = QUATTRO_K
-LUCIDFLUX_FINO_A = DUE_K
-
-
 def tetto_vero(tetto: str | None) -> str:
     return tetto if tetto in TETTI else PREDEFINITO
 
@@ -96,14 +93,6 @@ def di_arrivo(larghezza: int, altezza: int, pari: bool = False,
         nuova_larghezza = max(2, nuova_larghezza - nuova_larghezza % 2)
         nuova_altezza = max(2, nuova_altezza - nuova_altezza % 2)
     return nuova_larghezza, nuova_altezza
-
-
-def di_lucidflux(larghezza: int, altezza: int, tetto: str | None = None) -> tuple[int, int]:
-    if pixel_del_tetto(tetto) <= pixel_del_tetto(LUCIDFLUX_FINO_A):
-        return di_arrivo(larghezza, altezza, tetto=tetto)
-    if e_gia_grande(larghezza, altezza, LUCIDFLUX_FINO_A):
-        return int(larghezza), int(altezza)
-    return di_arrivo(larghezza, altezza, tetto=LUCIDFLUX_FINO_A)
 
 
 def fatta_in_fhd(larghezza_dopo, altezza_dopo) -> bool:

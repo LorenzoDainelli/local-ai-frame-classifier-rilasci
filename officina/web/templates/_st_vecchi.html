@@ -1,0 +1,32 @@
+{% if vecchi.elenco or liberati %}
+    <div class="carta st-stanza mm-modelli" id="st-vecchi">
+        <div class="riga-fra">
+            <h3>Libera il disco</h3>
+            {% if vecchi.elenco %}<span class="minuscolo tenue numeri">{{ vecchi.in_tutto }}</span>{% endif %}
+        </div>
+        {% if liberati %}
+        <p class="piccolo">Fatto: liberati {{ liberati }}.{% if rimasti %} Non sono riuscito a togliere tutto di: {{ rimasti }}. Chiudi il programma e riprova.{% endif %}</p>
+        {% endif %}
+        {% if vecchi.elenco %}
+        <p class="piccolo attenuato">
+            File dei modelli e delle gare che il programma non usa più. Le tue foto, i tuoi
+            video e l'archivio non c'entrano. Anche la gara dei motori resta da riguardare.
+        </p>
+        <div class="mm-elenco">
+            {% for voce in vecchi.elenco %}
+            <div class="mm-riga">
+                <span class="mm-dice"><span>{{ voce.nome }}</span><span class="minuscolo tenue">{{ voce.perche }}</span></span>
+                <span class="minuscolo tenue numeri">{{ voce.peso }}</span>
+            </div>
+            {% endfor %}
+        </div>
+        <details class="st-rimetti">
+            <summary class="minuscolo">Libera il disco</summary>
+            <form method="post" action="/stato/libera-il-disco">
+                <p class="minuscolo tenue">Cancello per sempre i file elencati qui sopra ({{ vecchi.in_tutto }}).</p>
+                <button class="tasto-comando piccolo" type="submit">Conferma</button>
+            </form>
+        </details>
+        {% endif %}
+    </div>
+{% endif %}

@@ -1,6 +1,9 @@
 import { aspettaLArchivio, chiedi, leggiDatiIncorporati, manda, seLArchivioSiChiude,
     siStaScrivendo } from "./comune.js";
 import { confronta, suUnCursore } from "./confronto.js";
+import { quale, usaZona } from "./tasti.js";
+
+usaZona("rivedi");
 
 const CHIAVE_DETTO = "officina.rivedi.detto";
 const NELL_ARCHIVIO = "Metto la migliorata nell'Archivio sicuro e la rileggo: "
@@ -81,14 +84,13 @@ document.querySelectorAll("[data-decidi]").forEach((tasto) => {
 });
 
 document.addEventListener("keydown", (evento) => {
-    if (evento.ctrlKey || evento.metaKey || evento.altKey) return;
     if (siStaScrivendo(evento.target)) return;
-    const tasto = evento.key;
-    if (tasto === "a" || tasto === "A") {
+    const comando = quale(evento, ["rivedi.approva", "rivedi.rifiuta", "rivedi.dopo"]);
+    if (comando === "rivedi.approva") {
         if (scelta && scelta.ci_sono) { evento.preventDefault(); decidi("approva"); }
-    } else if (tasto === "r" || tasto === "R") {
+    } else if (comando === "rivedi.rifiuta") {
         evento.preventDefault(); decidi("rifiuta");
-    } else if (tasto === "ArrowRight") {
+    } else if (comando === "rivedi.dopo") {
         if (scelta && scelta.quante > 1 && !suUnCursore(evento.target)) { evento.preventDefault(); decidi("dopo"); }
     } else {
         confronto.tasto(evento);

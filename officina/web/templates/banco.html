@@ -32,7 +32,7 @@
                 foto.</p>
             {% endcall %}</h1>
             <p class="minuscolo attenuato">Premi il numero del mucchio. Se non c'entra con nessuno premi
-                <kbd>0</kbd>: è un «no» detto, e vale quanto un «sì». Se non sai, premi <kbd>S</kbd>
+                <kbd data-tasto-di="banco.nessuno">0</kbd>: è un «no» detto, e vale quanto un «sì». Se non sai, premi <kbd data-tasto-di="banco.salta">S</kbd>
                 e resta indeciso, che non è un «no».</p>
         </div>
 
@@ -62,7 +62,7 @@
 
         <div class="bn-passi">
             <button class="tasto-comando nudo piccolo" id="indietro">{{ icona('indietro', 14) }} Precedente</button>
-            <button class="tasto-comando piccolo" id="salta">Salta <kbd>S</kbd></button>
+            <button class="tasto-comando piccolo" id="salta">Salta <kbd data-tasto-di="banco.salta">S</kbd></button>
         </div>
 
         <nav class="bn-vie minuscolo" aria-label="Altre pagine">
@@ -75,7 +75,10 @@
 {% endblock %}
 
 {% block coda %}
-<script>
+<script type="module">
+import { quale, usaZona } from "/statici/js/tasti.js";
+
+usaZona("banco");
 (function () {
     const banco = document.querySelector(".banco");
     if (!banco) return;
@@ -117,17 +120,16 @@
     document.addEventListener("keydown", function (evento) {
         if (evento.target.tagName === "INPUT") return;
         const tasto = evento.key;
-        if (tasto >= "1" && tasto <= "9") {
+        const comando = quale(evento, ["banco.nessuno", "banco.salta", "banco.dopo", "banco.prima"]);
+        if (comando === "banco.nessuno" && scatto !== null) {
+            evento.preventDefault(); nessuno();
+        } else if (comando === "banco.salta" || comando === "banco.dopo") {
+            evento.preventDefault(); vai(posizione + 1);
+        } else if (comando === "banco.prima") {
+            evento.preventDefault(); vai(posizione - 1);
+        } else if (!comando && tasto >= "1" && tasto <= "9" && tasto.length === 1) {
             const scelto = document.querySelector('.tasto-mucchio[data-tasto="' + tasto + '"]');
             if (scelto && scatto !== null) { evento.preventDefault(); scelto.click(); }
-        } else if (tasto === "0" && scatto !== null) {
-            evento.preventDefault(); nessuno();
-        } else if (tasto === "s" || tasto === "S" || tasto === " ") {
-            evento.preventDefault(); vai(posizione + 1);
-        } else if (tasto === "ArrowRight") {
-            evento.preventDefault(); vai(posizione + 1);
-        } else if (tasto === "ArrowLeft") {
-            evento.preventDefault(); vai(posizione - 1);
         } else if (tasto === "Escape") {
             location.href = "/banco-prove#misura";
         }

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -591,3 +592,18 @@ def test_un_file_lassu_della_stessa_misura_ma_diverso_si_rimanda(pronto):
     posto = foto.relative_to(_lassu(radice)).as_posix()
     assert f"{cavo.PACCHETTO}/{posto}{cavo.PARZIALE}" in finto.caricati
     _uguali(dove, radice)
+
+
+def test_dopo_fermati_la_pagina_dice_che_si_sta_fermando():
+    in_corso = pagina.InCorso()
+    in_corso.fase = "copio"
+    fermati = threading.Event()
+    in_corso.travaso = SimpleNamespace(fermati=fermati, ferma=fermati.set)
+    in_corso.lavoro = SimpleNamespace(sta_lavorando=True, come_va=lambda: {"sta_lavorando": True})
+    detto = in_corso.come_va()
+    assert detto["fase"] == "copio" and not detto["fermando"]
+    in_corso.ferma()
+    detto = in_corso.come_va()
+    assert detto["fermando"] and detto["fase"] == pagina.FERMANDO and detto["mancano"] == ""
+    in_corso.lavoro = SimpleNamespace(sta_lavorando=False, come_va=lambda: {"sta_lavorando": False})
+    assert not in_corso.come_va()["fermando"]

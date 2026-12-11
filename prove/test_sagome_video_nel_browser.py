@@ -45,7 +45,7 @@ def test_nel_video_un_clic_poi_l_ia_la_segue_e_si_corregge(apri, pronto, larga, 
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente, larga, alta)
         pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
-        tasto = pagina.locator(f'[data-disegna="{pronto["nodo"]}"]')
+        tasto = pagina.locator('#pallino-sagome')
         tasto.click()
         pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
         pagina.wait_for_function(
@@ -82,7 +82,7 @@ def test_nel_video_un_clic_poi_l_ia_la_segue_e_si_corregge(apri, pronto, larga, 
             timeout=30000)
         pagina.keyboard.press("Escape")
         pagina.wait_for_selector(".sg-velo", state="detached")
-        pagina.wait_for_selector(f'[data-disegna="{pronto["nodo"]}"].con')
+        pagina.wait_for_selector('#pallino-sagome.con')
         assert not errori, errori
         browser.close()
     righe = _righe(pronto)
@@ -97,7 +97,7 @@ def test_se_il_seguito_si_rompe_la_pagina_fa_copiare_i_dettagli(apri, pronto):  
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente, larga, alta)
         pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
-        pagina.locator(f'[data-disegna="{pronto["nodo"]}"]').click()
+        pagina.locator('#pallino-sagome').click()
         pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
         pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
         pagina.keyboard.press("b")
@@ -115,4 +115,89 @@ def test_se_il_seguito_si_rompe_la_pagina_fa_copiare_i_dettagli(apri, pronto):  
         assert "Guasto: ValueError" in passi and "segreta" not in passi
         assert pagina.locator("#sg-copia").is_visible()
         assert errori == []
+        browser.close()
+
+
+def test_a_video_pronto_non_resta_scritto_che_lo_sto_preparando(apri, pronto):  # noqa: F811
+    cliente = apri()
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, *SCHERMI[0])
+        pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
+        for _volta in range(2):
+            pagina.locator('#pallino-sagome').click()
+            pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
+            pagina.wait_for_timeout(300)
+            assert "Preparo" not in pagina.locator("#sg-stato").text_content()
+            pagina.keyboard.press("Escape")
+            pagina.wait_for_selector("#sg-video", state="detached")
+        assert not errori
+        browser.close()
+
+
+def test_la_rotella_ingrandisce_e_l_ingrandimento_resta_al_fotogramma_dopo(apri, pronto):  # noqa: F811
+    cliente = apri()
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, *SCHERMI[0])
+        pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
+        pagina.locator('#pallino-sagome').click()
+        pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
+        prima = pagina.locator("#sg-foto").bounding_box()
+        palco = pagina.locator("#sg-palco").bounding_box()
+        pagina.mouse.move(prima["x"] + prima["width"] * 0.25, prima["y"] + prima["height"] * 0.5)
+        for _volta in range(6):
+            pagina.mouse.wheel(0, -120)
+            pagina.wait_for_timeout(50)
+        dopo = pagina.locator("#sg-foto").bounding_box()
+        assert dopo["width"] > prima["width"] * 2
+        sotto = pagina.evaluate("""([x, y]) => {
+            const q = document.getElementById('sg-quadro').getBoundingClientRect();
+            return [(x - q.left) / q.width, (y - q.top) / q.height];
+        }""", [prima["x"] + prima["width"] * 0.25, prima["y"] + prima["height"] * 0.5])
+        assert abs(sotto[0] - 0.25) < 0.02 and abs(sotto[1] - 0.5) < 0.02
+        scorri = pagina.evaluate("() => [document.getElementById('sg-palco').scrollLeft, document.getElementById('sg-palco').scrollTop]")
+        assert scorri[0] > 0
+        pagina.keyboard.press("ArrowRight")
+        pagina.wait_for_timeout(400)
+        assert abs(pagina.locator("#sg-foto").bounding_box()["width"] - dopo["width"]) < 2
+        ancora = pagina.evaluate("() => [document.getElementById('sg-palco').scrollLeft, document.getElementById('sg-palco').scrollTop]")
+        assert abs(ancora[0] - scorri[0]) < 2 and abs(ancora[1] - scorri[1]) < 2
+        pagina.keyboard.press("Escape")
+        pagina.wait_for_selector("#sg-video", state="detached")
+        pagina.locator('#pallino-sagome').click()
+        pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
+        pagina.wait_for_timeout(300)
+        assert abs(pagina.locator("#sg-foto").bounding_box()["width"] - dopo["width"]) < 2
+        pagina.mouse.move(prima["x"] + prima["width"] * 0.3, prima["y"] + prima["height"] * 0.5)
+        for _volta in range(30):
+            pagina.mouse.wheel(0, 240)
+            pagina.wait_for_timeout(20)
+        assert abs(pagina.locator("#sg-foto").bounding_box()["width"] - prima["width"]) < 2
+        assert palco["width"] > 0
+        assert not errori
+        browser.close()
+
+
+def test_i_tasti_laterali_del_mouse_scorrono_i_fotogrammi(apri, pronto):  # noqa: F811
+    cliente = apri()
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, *SCHERMI[0])
+        pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
+        pagina.locator('#pallino-sagome').click()
+        pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
+        pagina.wait_for_function("() => document.getElementById('sg-quadro').dataset.mostrato !== undefined")
+        partenza = int(pagina.locator("#sg-quadro").get_attribute("data-mostrato"))
+        laterale = """(quale) => {
+            for (const tipo of ["mousedown", "mouseup"]) {
+                const evento = new MouseEvent(tipo, { button: quale, bubbles: true, cancelable: true });
+                document.body.dispatchEvent(evento);
+                if (!evento.defaultPrevented) return false;
+            }
+            return true;
+        }"""
+        assert pagina.evaluate(laterale, 4)
+        pagina.wait_for_function(f"() => document.getElementById('sg-quadro').dataset.mostrato === '{partenza + 1}'")
+        assert pagina.evaluate(laterale, 3)
+        pagina.wait_for_function(f"() => document.getElementById('sg-quadro').dataset.mostrato === '{partenza}'")
+        assert pagina.url.startswith("http://prova/officina")
+        assert not errori
         browser.close()

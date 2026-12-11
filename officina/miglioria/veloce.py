@@ -8,14 +8,10 @@ from typing import Callable
 from officina.miglioria import ram
 
 SCRITTURA = "scrittura"
-GIRO_LUCIDFLUX = "giro_lucidflux"
 PRECARICO = "precarico"
-VOLTI_ACCESI = "volti_accesi"
-FACEME_ACCESO = "faceme_acceso"
 IMPRONTE_FILI = "impronte_fili"
 LAVORI_DIETRO = "lavori_dietro"
-IDEE = (SCRITTURA, GIRO_LUCIDFLUX, PRECARICO, VOLTI_ACCESI, FACEME_ACCESO, IMPRONTE_FILI,
-        LAVORI_DIETRO)
+IDEE = (SCRITTURA, PRECARICO, IMPRONTE_FILI, LAVORI_DIETRO)
 CHIAVE = "veloce_acceso"
 MARGINE = 3 * 2 ** 30
 MASSIMO_FILI = 3
@@ -121,5 +117,5 @@ class Segnale:
                 self._condizione.wait(ogni)
 
 
-__all__ = ["CHIAVE", "Fermo", "Fondo", "GIRO_LUCIDFLUX", "IDEE", "MARGINE", "SCRITTURA",
+__all__ = ["CHIAVE", "Fermo", "Fondo", "IDEE", "MARGINE", "SCRITTURA",
            "Segnale", "accese", "acceso", "fili_per_scrivere", "peso_di"]

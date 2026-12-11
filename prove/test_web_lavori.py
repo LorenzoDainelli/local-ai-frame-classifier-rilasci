@@ -201,7 +201,7 @@ def test_seedvr2_ha_la_sua_riga_e_si_scarica_con_un_clic(cliente, monkeypatch):
     from officina.web.strade import comune
 
     testo = cliente.get("/stato").text
-    assert "SeedVR2, che migliora foto e video" in testo
+    assert "SeedVR2, che migliora i video" in testo
     assert 'value="seedvr2"' in testo
 
     chiesti = []
@@ -218,69 +218,36 @@ def test_seedvr2_ha_la_sua_riga_e_si_scarica_con_un_clic(cliente, monkeypatch):
     assert "SeedVR2 è in casa, controllato file per file." in stato["righe"]
 
 
-def test_codeformer_prende_prima_i_modelli_che_trovano_i_volti(cliente, monkeypatch):
-    from officina.miglioria import codeformer_pesi
-    from officina.volti import scaricamento as scarica_volti
-    from officina.web.strade import comune
-
-    testo = cliente.get("/stato").text
-    assert "CodeFormer, che sistema i volti nelle foto" in testo
-    assert "uso NON commerciale" in testo
-
-    ordine = []
-    monkeypatch.setattr(scarica_volti, "gia_in_casa", lambda dove: False)
-    monkeypatch.setattr(scarica_volti, "scarica",
-                        lambda dove, **_o: ordine.append("volti"))
-    monkeypatch.setattr(codeformer_pesi, "scarica",
-                        lambda dove, **_o: ordine.append("codeformer"))
-    cliente.post("/modelli/scarica", data={"quale": "codeformer"})
-    aspetta(comune.lavoro_modelli)
-    assert ordine == ["volti", "codeformer"]
-    assert comune.lavoro_modelli.come_va()["guasto"] == ""
-
-
-def test_faceme_prende_prima_volti_e_codeformer_poi_se_stesso(cliente, monkeypatch):
-    from officina.miglioria import codeformer_pesi, preparazione
-    from officina.volti import scaricamento as scarica_volti
-    from officina.web.strade import comune
-
-    testo = cliente.get("/stato").text
-    assert "FaceMe, che sistema i volti con le foto di riferimento" in testo
-
-    ordine = []
-    monkeypatch.setattr(scarica_volti, "gia_in_casa", lambda dove: False)
-    monkeypatch.setattr(scarica_volti, "scarica", lambda dove, **_o: ordine.append("volti"))
-    monkeypatch.setattr(codeformer_pesi, "e_in_casa", lambda dove: False)
-    monkeypatch.setattr(codeformer_pesi, "scarica",
-                        lambda dove, **_o: ordine.append("codeformer"))
-    monkeypatch.setattr(preparazione, "prepara",
-                        lambda dove, **o: ordine.append(o["nome"]))
-    cliente.post("/modelli/scarica", data={"quale": "faceme"})
-    aspetta(comune.lavoro_modelli)
-    assert ordine == ["volti", "codeformer", "faceme"]
-    assert comune.lavoro_modelli.come_va()["guasto"] == ""
-
-
-def test_lucidflux_si_scarica_a_parte_e_non_con_quel_che_manca(cliente, monkeypatch):
-    from officina.miglioria import lucidflux_pesi, preparazione
+def test_kandinsky_si_scarica_dalla_sua_riga_e_con_quel_che_manca(cliente, monkeypatch):
+    from officina.miglioria import kandinsky_pesi, preparazione
     from officina.web.strade import comune, modelli
 
     testo = cliente.get("/stato").text
-    assert "LucidFlux, che sfida SeedVR2 sulle foto" in testo
-    assert "FLUX.1 [dev]" in testo
+    assert "Kandinsky, che migliora le foto" in testo
+    assert "LucidFlux" not in testo
 
     presi = []
-    monkeypatch.setattr(preparazione, "prepara",
-                        lambda dove, **o: presi.append((o["nome"], o["scarica"])))
-    cliente.post("/modelli/scarica", data={"quale": "lucidflux"})
+    scaricati = []
+    monkeypatch.setattr(kandinsky_pesi, "scarica",
+                        lambda cartella, **o: scaricati.append((cartella, sorted(o))))
+
+    def prepara(dove, **o):
+        presi.append((o["nome"], o["titolo"]))
+        o["scarica"](dove, nome=o["nome"], al_passo=o["di"], chiave=o["chiave"],
+                     a_che_punto=o["a_che_punto"])
+
+    monkeypatch.setattr(preparazione, "prepara", prepara)
+    cliente.post("/modelli/scarica", data={"quale": "kandinsky"})
     aspetta(comune.lavoro_modelli)
-    assert presi == [("lucidflux", lucidflux_pesi.scarica)]
+    assert presi == [("kandinsky", "Kandinsky")]
+    assert [nomi for _dove, nomi in scaricati] == [["a_che_punto", "al_passo", "chiave"]]
 
     fatti = []
     monkeypatch.setattr(modelli, "_porta_in_casa", lambda quale, dove: fatti.append(quale))
     cliente.post("/modelli/scarica-quel-che-manca")
     aspetta(comune.lavoro_modelli)
-    assert "lucidflux" not in fatti
+    assert "kandinsky" in fatti
+    assert not {"codeformer", "faceme", "lucidflux"} & set(fatti)
 
 
 def test_le_librerie_si_contano_a_pezzi_e_poi_la_barra_si_svuota():

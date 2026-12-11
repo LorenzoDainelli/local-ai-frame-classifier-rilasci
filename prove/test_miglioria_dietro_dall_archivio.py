@@ -26,8 +26,7 @@ solo_nell_archivio = coda_di_prova.solo_nell_archivio
 
 def _miglioratore(archivio, acceso=True):
     archivio.imposta(veloce.CHIAVE, {veloce.LAVORI_DIETRO: acceso})
-    miglioratore = lavoro.Miglioratore(archivio, lancia=_spia(), motori_scelti=SCELTI,
-                                       sfidanti_pronti=lambda: False)
+    miglioratore = lavoro.Miglioratore(archivio, lancia=_spia(), motori_scelti=SCELTI)
     miglioratore._dietro = dietro.Dietro(disco=_disco(900, 1000), libera=lambda: None)
     dove: list = []
     vero = miglioratore._finisci

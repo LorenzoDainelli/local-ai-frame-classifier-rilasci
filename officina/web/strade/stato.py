@@ -51,6 +51,8 @@ def stato(richiesta: Request):
         "stato_numeri": numeri,
         "scheda_video": scheda_video,
         "macchina_in_breve": _la_macchina_in_breve(scheda_video, salute["capacita"]),
+        "liberati": richiesta.query_params.get("liberati"),
+        "rimasti": richiesta.query_params.get("rimasti"),
     }
     return base.pagine.TemplateResponse(richiesta, "stato.html", dati)
 
@@ -202,7 +204,36 @@ def _dati_della_salute() -> dict:
         ],
         "copia_prenotata": copia_prenotata,
         "misura_vecchia": misura_vecchia,
+        "vecchi": _i_vecchi(archivio),
     }
+
+
+def _i_vecchi(archivio) -> dict:
+    from officina import modelli_vecchi
+
+    try:
+        trovati = modelli_vecchi.trovati(archivio.dove.modelli, archivio.dove.miniature)
+    except OSError:
+        trovati = []
+    return {
+        "elenco": [{"nome": t.nome, "perche": t.perche, "peso": vista.peso_a_parole(t.byte)}
+                   for t in trovati],
+        "in_tutto": vista.peso_a_parole(sum(t.byte for t in trovati)),
+    }
+
+
+@strada.post("/stato/libera-il-disco")
+def libera_il_disco():
+    from urllib.parse import urlencode
+
+    from officina import modelli_vecchi
+
+    archivio = accesso.aperto()
+    liberati, rimasti = modelli_vecchi.libera(archivio.dove.modelli, archivio.dove.miniature)
+    dati = {"liberati": vista.peso_a_parole(liberati)}
+    if rimasti:
+        dati["rimasti"] = ", ".join(rimasti)
+    return RedirectResponse(f"/stato?{urlencode(dati)}#salute", status_code=303)
 
 
 _PERCHE_LA_COPIA = {

@@ -5,6 +5,8 @@ import os
 import sys
 from pathlib import Path
 
+GRANA_QUANTA = 0.5
+
 
 def main() -> int:
     from officina.miglioria import stanza
@@ -38,11 +40,23 @@ def _scrivi_json(dati: dict, verso: Path) -> None:
     os.replace(provvisorio, verso)
 
 
+def rimetti_la_grana(entrata, fatta):
+    import cv2
+    import numpy as np
+
+    alta, larga = fatta.shape[:2]
+    su = cv2.resize(entrata, (larga, alta), interpolation=cv2.INTER_LANCZOS4)
+    su = su.astype(np.float32)
+    finta = fatta.astype(np.float32)
+    dettaglio_su = su - cv2.GaussianBlur(su, (0, 0), 1.0)
+    dettaglio_fatta = finta - cv2.GaussianBlur(finta, (0, 0), 1.0)
+    unita = finta + GRANA_QUANTA * (dettaglio_su - dettaglio_fatta)
+    return np.clip(np.rint(unita), 0, 255).astype(np.uint8)
+
+
 def fai_la_grana(uno: dict) -> None:
     import numpy as np
     from PIL import Image
-
-    from officina.miglioria.pelle_stanza import rimetti_la_grana
 
     entrata = np.asarray(_apri(Path(uno["originale"])))
     with Image.open(uno["seedvr2"]) as aperta:

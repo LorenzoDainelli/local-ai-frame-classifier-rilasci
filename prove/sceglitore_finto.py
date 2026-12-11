@@ -17,6 +17,7 @@ from officina.sicuro.dall_archivio import per_av
 LATO = 10
 VISTI = "visti.jsonl"
 SEGUITI = "seguiti.jsonl"
+PREPARATI = "preparati.jsonl"
 PASSO = 2
 
 
@@ -82,20 +83,35 @@ class Finto:
             self.letti[chiave] = impronta.hexdigest()
         return self.guardate[chiave]
 
-    def prepara(self, chiave: str, percorso: Path, al_passo=None, fermati=None):
+    def ha_il_filmato(self, chiave: str) -> bool:
+        return (getattr(self, "_filmato", None) is not None
+                and self._chiave_del_filmato == chiave)
+
+    def prepara(self, chiave: str, percorso: Path, al_passo=None, fermati=None,
+                salvati=None):
         from officina.ritocco import filmato
 
-        if getattr(self, "_filmato", None) is not None and self._chiave_del_filmato == chiave:
+        if self.ha_il_filmato(chiave):
             return self._filmato
-        self._filmato = filmato.Filmato(percorso, fermati=fermati or filmato._mai,
-                                        al_passo=al_passo)
+        if salvati is not None:
+            self._filmato = filmato.Filmato.da_salvati(percorso, *salvati)
+            with open(self.cartella / PREPARATI, "a", encoding="utf-8") as scritto:
+                scritto.write(json.dumps({"da": "salvati", "quanti": self._filmato.quanti})
+                              + "\n")
+        else:
+            self._filmato = filmato.Filmato(percorso, fermati=fermati or filmato._mai,
+                                            al_passo=al_passo)
+            with open(self.cartella / PREPARATI, "a", encoding="utf-8") as scritto:
+                scritto.write(json.dumps({"da": "video", "quanti": self._filmato.quanti})
+                              + "\n")
         self._chiave_del_filmato = chiave
         return self._filmato
 
     def segui(self, chiave: str, percorso: Path, scelte: dict, tratti: list,
-              sulla_scheda: bool, al_fotogramma, al_passo=None, fermati=None) -> dict:
+              sulla_scheda: bool, al_fotogramma, al_passo=None, fermati=None,
+              salvati=None) -> dict:
         self.accendi(sulla_scheda)
-        pronto = self.prepara(chiave, percorso, al_passo, fermati)
+        pronto = self.prepara(chiave, percorso, al_passo, fermati, salvati)
         with open(self.cartella / SEGUITI, "a", encoding="utf-8") as scritto:
             scritto.write(json.dumps({"tratti": [[t.da, t.inizio, t.fine] for t in tratti],
                                       "dove": self._dove(), "pid": os.getpid(),
@@ -124,11 +140,12 @@ class Finto:
                 "larghezza": pronto.larghezza, "altezza": pronto.altezza}
 
     def segui_insieme(self, chiave: str, percorso: Path, scelte_per: dict, sulla_scheda: bool,
-                      al_fotogramma, al_passo=None, fermati=None, al_conto=None) -> dict:
+                      al_fotogramma, al_passo=None, fermati=None, al_conto=None,
+                      salvati=None) -> dict:
         from officina.ritocco import segui
 
         self.accendi(sulla_scheda)
-        pronto = self.prepara(chiave, percorso, al_passo, fermati)
+        pronto = self.prepara(chiave, percorso, al_passo, fermati, salvati)
         piene = {chi: scelta.piene_per_misura(scelte, pronto.larghezza, pronto.altezza)
                  for chi, scelte in scelte_per.items()}
         piani = segui.passaggi(piene, pronto.quanti)
@@ -220,11 +237,11 @@ class Piena(Finto):
         return super().scegli(chiave, percorso, punti, riquadro, sulla_scheda, fotogramma)
 
     def segui(self, chiave, percorso, scelte, tratti, sulla_scheda, al_fotogramma,
-              al_passo=None, fermati=None):
+              al_passo=None, fermati=None, salvati=None):
         if sulla_scheda:
             raise RuntimeError("CUDA out of memory. Tried to allocate 2.00 GiB")
         return super().segui(chiave, percorso, scelte, tratti, sulla_scheda, al_fotogramma,
-                             al_passo, fermati)
+                             al_passo, fermati, salvati)
 
 
 class Rotta(Finto):
@@ -233,11 +250,11 @@ class Rotta(Finto):
         raise ValueError("dentro c'era /una/cartella/segreta.jpg")
 
     def segui(self, chiave, percorso, scelte, tratti, sulla_scheda, al_fotogramma,
-              al_passo=None, fermati=None):
+              al_passo=None, fermati=None, salvati=None):
         raise ValueError("dentro c'era /una/cartella/segreta.mp4")
 
     def segui_insieme(self, chiave, percorso, scelte_per, sulla_scheda, al_fotogramma,
-                      al_passo=None, fermati=None, al_conto=None):
+                      al_passo=None, fermati=None, al_conto=None, salvati=None):
         raise ValueError("dentro c'era /una/cartella/segreta.mp4")
 
 

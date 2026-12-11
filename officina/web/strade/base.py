@@ -67,6 +67,17 @@ pagine.env.globals["fogli_delle_schermate"] = FOGLI_DELLE_SCHERMATE
 pagine.env.globals["istruzioni_motori"] = istruzioni.motori_in_una_riga
 pagine.env.globals["statico"] = statici_timbrati.statico
 pagine.env.globals["mappa_dei_moduli"] = statici_timbrati.mappa_dei_moduli
+
+
+def tasti_di_qui() -> dict[str, list[str]]:
+    from officina import tasti
+
+    chiave = tasti.CHIAVI[tasti.quale_computer(dal_portatile())]
+    scritto = accesso.aperto().tutte_le_impostazioni().get(chiave, "")
+    return tasti.tutti(tasti.leggi_cambiati(scritto))
+
+
+pagine.env.globals["tasti_di_qui"] = tasti_di_qui
 _novita_aperte = threading.Event()
 
 
@@ -223,7 +234,7 @@ def barra_di_navigazione(qui: str, totale_scatti: int, conti: dict) -> list[dict
                chiama=True),
     ]
     archivio_stanze = [
-        stanza("/albero", "Albero dei nodi", "albero", tasto="A"),
+        stanza("/albero", "Albero dei nodi", "albero", tasto="ovunque.albero_cose"),
         stanza("/stato", "Stato", "stato"),
     ]
     if laboratorio_visibile():

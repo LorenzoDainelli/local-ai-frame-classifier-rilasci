@@ -1,14 +1,15 @@
 import { chiedi, tono } from "/statici/js/comune.js";
+import { e as tastoDi, nomeDi } from "/statici/js/tasti.js";
 
 const LATO_DI_LAVORO = 2048;
 const COLORE = (nome = "--sagoma") => tono(nome) + "6B";
 const BORDO = (nome = "--sagoma") => tono(nome) + "F2";
 const TINTE = ["--sagoma", "--sagoma-2", "--sagoma-3", "--sagoma-4", "--sagoma-5", "--sagoma-6"];
 const STRUMENTI = [
-    ["clic", "Clic", "C", "Clic sinistro sulla cosa: SAM fa la sagoma. Altri clic la allargano; clic destro (o Alt+clic) toglie un pezzo"],
-    ["pennello", "Pennello", "B", "Disegna a mano: aggiunge alla sagoma. Alt mentre disegni per togliere"],
-    ["gomma", "Gomma", "E", "Toglie dalla sagoma quello che ci passi sopra"],
-    ["contorno", "Contorno", "L", "Gira intorno alla cosa: si riempie quando lasci. Alt mentre giri per togliere"],
+    ["clic", "Clic", "sagome.clic", "Clic sinistro sulla cosa: SAM fa la sagoma. Altri clic la allargano; clic destro (o Alt+clic) toglie un pezzo"],
+    ["pennello", "Pennello", "sagome.pennello", "Disegna a mano: aggiunge alla sagoma. Alt mentre disegni per togliere"],
+    ["gomma", "Gomma", "sagome.gomma", "Toglie dalla sagoma quello che ci passi sopra"],
+    ["contorno", "Contorno", "sagome.contorno", "Gira intorno alla cosa: si riempie quando lasci. Alt mentre giri per togliere"],
 ];
 
 const STATI_IN_CORSO = ["in_coda", "in_lavoro"];
@@ -23,6 +24,21 @@ const json = (corpo) => ({
 
 function scampa(testo) {
     return String(testo ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+function tra(comando) {
+    const nome = nomeDi(comando);
+    return nome ? ` (${nome})` : "";
+}
+
+function aiutoVeloce() {
+    const voci = [
+        ["sagome.buona", "buona"], ["sagome.non_buona", "non buona"],
+        ["sagome.prossimo", "prossimo da controllare"], ["sagome.precedente", "quello prima"],
+    ].filter(([id]) => nomeDi(id)).map(([id, cosa]) => `${nomeDi(id)} = ${cosa}`);
+    const passo = [nomeDi("sagome.prima"), nomeDi("sagome.dopo")].filter(Boolean).join(" ");
+    if (passo) voci.push(`${passo} un fotogramma alla volta`);
+    return `Controllo veloce: ${voci.join(", ")}.`;
 }
 
 function carica(indirizzo) {
@@ -57,6 +73,9 @@ export function soloIlBianco(img) {
 }
 
 const MODI_RICORDATI = new Map();
+const VISTA = { zoom: 1, cx: 0.5, cy: 0.5 };
+const ZOOM_MASSIMO = 8;
+const PUNTI_MASSIMI = 40e6;
 
 export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, video = false, istante = 0, nodi = [],
     pannello = false, sagomaDi = null, quandoEtichetta = null, proposti = [] }) {
@@ -67,21 +86,21 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
                     <div class="sg-gruppo">
                         <div class="sg-etichetta">Strumento</div>
                         <div class="sg-strumenti">
-                            ${STRUMENTI.map(([chi, testo, tasto, aiuto]) => `<button type="button" data-strumento="${chi}" title="${scampa(aiuto)} (${tasto})">${testo}<kbd>${tasto}</kbd></button>`).join("")}
+                            ${STRUMENTI.map(([chi, testo, comando, aiuto]) => `<button type="button" data-strumento="${chi}" title="${scampa(aiuto)}${tra(comando)}">${testo}${nomeDi(comando) ? `<kbd>${scampa(nomeDi(comando))}</kbd>` : ""}</button>`).join("")}
                         </div>
                         <label class="sg-misura">Grandezza <input type="range" id="sg-raggio" min="2" max="120" value="18"> <span id="sg-raggio-n">18</span></label>
                         <p class="sg-aiuto tenue" id="sg-aiuto"></p>
                     </div>
                     <div class="sg-gruppo">
                         <div class="sg-fila">
-                            <button type="button" data-sg="annulla" title="Annulla l'ultimo gesto (Ctrl+Z)">Annulla</button>
+                            <button type="button" data-sg="annulla" title="Annulla l'ultimo gesto${tra("sagome.annulla")}">Annulla</button>
                             <button type="button" data-sg="pulisci" title="Ricomincia da zero">Pulisci</button>
                         </div>
                         <label class="sg-spunta"><input type="checkbox" id="sg-bordo" checked> mostra il bordo</label>
                     </div>`;
     const seguiEControllo = `
                             <button type="button" data-sg="segui" id="sg-segui" title="Fai seguire di nuovo la sagoma in tutto il video">Segui di nuovo</button>
-                            <button type="button" data-sg="veloce" id="sg-veloce" title="Controllo veloce: S o Invio = buona, N = non buona, ↓ prossimo da controllare, ↑ quello prima (V)" hidden>${pannello ? "Controllo" : "Controllo veloce"}<kbd>V</kbd></button>
+                            <button type="button" data-sg="veloce" id="sg-veloce" title="${scampa(aiutoVeloce())}${tra("sagome.controllo")}" hidden>${pannello ? "Controllo" : "Controllo veloce"}<kbd>V</kbd></button>
                             <span class="sg-conta" id="sg-conta" hidden></span>`;
     const lato = pannello ? `
                 <aside class="sg-lato">
@@ -94,7 +113,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
                     <p class="sg-stato" id="sg-stato" role="status" aria-live="polite"></p>
                     <div class="sg-piede">
                         <div class="sg-fila">
-                            <button type="button" class="primario" data-sg="salva" id="sg-salva" title="Salva la sagoma (Invio)">Salva sagoma</button>
+                            <button type="button" class="primario" data-sg="salva" id="sg-salva" title="Salva la sagoma${tra("sagome.salva")}">Salva sagoma</button>
                             <button type="button" class="sg-togli" data-sg="togli" id="sg-togli" title="Togli la sagoma salvata (l'etichetta resta)"${sagoma && !video ? "" : " hidden"}>Togli</button>
                         </div>
                         ${video ? `<div class="sg-fila sg-insieme">${seguiEControllo}</div>` : ""}
@@ -103,7 +122,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
                 <aside class="sg-lato">${disegno}
                     <p class="sg-stato" id="sg-stato" role="status" aria-live="polite"></p>
                     <div class="sg-piede">
-                        <button type="button" class="primario" data-sg="salva" id="sg-salva" title="Salva la sagoma (Invio)">Salva sagoma</button>
+                        <button type="button" class="primario" data-sg="salva" id="sg-salva" title="Salva la sagoma${tra("sagome.salva")}">Salva sagoma</button>
                         <button type="button" class="sg-togli" data-sg="togli" id="sg-togli" title="Togli la sagoma salvata (l'etichetta resta)"${sagoma && !video ? "" : " hidden"}>Togli sagoma</button>
                     </div>
                 </aside>`;
@@ -127,9 +146,9 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
                     </div>
                     ${video ? `<div class="sg-video" id="sg-video" hidden>
                         <div class="sg-video-riga">
-                            <button type="button" data-sg="prima" title="Fotogramma prima (←)">◀</button>
+                            <button type="button" data-sg="prima" title="Fotogramma prima${tra("sagome.prima")}">◀</button>
                             <span class="sg-qui" id="sg-qui"></span>
-                            <button type="button" data-sg="dopo" title="Fotogramma dopo (→)">▶</button>
+                            <button type="button" data-sg="dopo" title="Fotogramma dopo${tra("sagome.dopo")}">▶</button>
                             <span class="sg-seguita tenue" id="sg-seguita"></span>
                             <span class="sg-spazio"></span>
                             <button type="button" data-sg="buona" id="sg-buona" title="Qui l'IA l'ha seguita bene: vale come esempio">Buona</button>
@@ -137,6 +156,10 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
                             ${pannello ? "" : seguiEControllo}
                         </div>
                         <div class="sg-striscia" id="sg-striscia" role="listbox" aria-label="Fotogrammi del video"></div>
+                        <div class="sg-video-riga">
+                            <span class="sg-spazio"></span>
+                            <button type="button" class="tasto-comando piccolo" data-sg="finito" id="sg-finito" title="I fotogrammi preparati di questo video restano salvati finché non premi qui">Ho finito con questo video</button>
+                        </div>
                         ${pannello ? `<div class="sg-segni" id="sg-segni" hidden></div>` : ""}
                         <div class="sg-legenda tenue"><span class="utente"></span> tua <span class="sicura"></span> seguita <span class="dubbia"></span> da controllare <span class="nonbuona"></span> non buona <span class="persa"></span> persa <span class="controllata"></span> già controllata</div>
                         <details class="sg-dettaglio" id="sg-dettaglio" hidden>
@@ -246,7 +269,14 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         const palco = $("sg-palco");
         const spazio = [palco.clientWidth - 24, palco.clientHeight - 24];
         const naturale = [immagine.naturalWidth || 1, immagine.naturalHeight || 1];
-        const adatta = Math.max(0.01, Math.min(spazio[0] / naturale[0], spazio[1] / naturale[1]));
+        const intera = Math.max(0.01, Math.min(spazio[0] / naturale[0], spazio[1] / naturale[1]));
+        const dpr = window.devicePixelRatio || 1;
+        const tetto = Math.sqrt(PUNTI_MASSIMI / (naturale[0] * naturale[1] * intera * intera * dpr * dpr));
+        const zoom = Math.max(1, Math.min(VISTA.zoom, ZOOM_MASSIMO, tetto));
+        if (VISTA.zoom > zoom) VISTA.zoom = zoom;
+        if (zoom <= 1) { VISTA.cx = 0.5; VISTA.cy = 0.5; }
+        const adatta = intera * zoom;
+        palco.classList.toggle("ingrandito", zoom > 1);
         immagine.style.width = `${Math.floor(naturale[0] * adatta)}px`;
         immagine.style.height = `${Math.floor(naturale[1] * adatta)}px`;
         const larga = immagine.clientWidth;
@@ -258,6 +288,12 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         vista.style.width = `${larga}px`;
         vista.style.height = `${alta}px`;
         quadro.style.setProperty("--sg-larga", `${larga}px`);
+        if (zoom > 1) {
+            const q = quadro.getBoundingClientRect();
+            const p = palco.getBoundingClientRect();
+            palco.scrollLeft = q.left - p.left + palco.scrollLeft + VISTA.cx * larga - palco.clientWidth / 2;
+            palco.scrollTop = q.top - p.top + palco.scrollTop + VISTA.cy * alta - palco.clientHeight / 2;
+        }
         const g = vista.getContext("2d");
         g.clearRect(0, 0, vista.width, vista.height);
         if (s.multi) segnaLInsieme();
@@ -351,6 +387,47 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     }
 
     vista.addEventListener("contextmenu", (evento) => evento.preventDefault());
+    const palcoQui = $("sg-palco");
+    function centroDaQui() {
+        const q = $("sg-quadro").getBoundingClientRect();
+        const p = palcoQui.getBoundingClientRect();
+        if (!q.width || !q.height) return;
+        VISTA.cx = Math.min(1, Math.max(0, (p.left + palcoQui.clientWidth / 2 - q.left) / q.width));
+        VISTA.cy = Math.min(1, Math.max(0, (p.top + palcoQui.clientHeight / 2 - q.top) / q.height));
+    }
+    palcoQui.addEventListener("wheel", (evento) => {
+        if (!s.griglia) return;
+        evento.preventDefault();
+        const q = $("sg-quadro").getBoundingClientRect();
+        if (!q.width || !q.height) return;
+        const px = Math.min(1, Math.max(0, (evento.clientX - q.left) / q.width));
+        const py = Math.min(1, Math.max(0, (evento.clientY - q.top) / q.height));
+        const passo = evento.deltaMode === 1 ? evento.deltaY * 16 : evento.deltaY;
+        VISTA.zoom = Math.max(1, Math.min(ZOOM_MASSIMO, VISTA.zoom * Math.exp(-passo * 0.0015)));
+        VISTA.cx = px;
+        VISTA.cy = py;
+        ridisegna();
+        const q2 = $("sg-quadro").getBoundingClientRect();
+        palcoQui.scrollLeft += q2.left + px * q2.width - evento.clientX;
+        palcoQui.scrollTop += q2.top + py * q2.height - evento.clientY;
+        centroDaQui();
+    }, { passive: false });
+    let trascinaVista = null;
+    palcoQui.addEventListener("pointerdown", (evento) => {
+        if (evento.button !== 1 || VISTA.zoom <= 1) return;
+        evento.preventDefault();
+        trascinaVista = { x: evento.clientX, y: evento.clientY, l: palcoQui.scrollLeft, t: palcoQui.scrollTop };
+        palcoQui.setPointerCapture(evento.pointerId);
+    });
+    palcoQui.addEventListener("pointermove", (evento) => {
+        if (!trascinaVista) return;
+        palcoQui.scrollLeft = trascinaVista.l - (evento.clientX - trascinaVista.x);
+        palcoQui.scrollTop = trascinaVista.t - (evento.clientY - trascinaVista.y);
+        centroDaQui();
+    });
+    const lasciaVista = () => { trascinaVista = null; };
+    palcoQui.addEventListener("pointerup", lasciaVista);
+    palcoQui.addEventListener("pointercancel", lasciaVista);
     vista.addEventListener("pointerdown", (evento) => {
         if (!s.griglia || ![0, 2, 5].includes(evento.button) || !siDisegnaQui()) return;
         evento.preventDefault();
@@ -518,6 +595,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         else if (b.dataset.sg === "segui") seguiDiNuovo();
         else if (b.dataset.sg === "veloce") accendiIlControllo(!vc.acceso);
         else if (b.dataset.sg === "copia") copiaIDettagli();
+        else if (b.dataset.sg === "finito") hoFinito(b);
         else if (b.dataset.sg === "rispondi") rispondiAParole(b);
         else if (b.dataset.sg === "di-no") chiediIlPercheNo(b.dataset.sgNodo);
         else if (b.dataset.sg === "proposto") rispondiAlProposto(b);
@@ -527,26 +605,27 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     const tasti = (evento) => {
         if (!s.vivo) return;
         evento.stopPropagation();
-        const tasto = evento.key.toLowerCase();
         if (evento.key === "Escape") { evento.preventDefault(); chiudi(); return; }
-        if ((evento.ctrlKey || evento.metaKey) && tasto === "z") { evento.preventDefault(); annulla(); return; }
+        if (tastoDi(evento, "sagome.annulla")) { evento.preventDefault(); annulla(); return; }
         if (evento.target.tagName === "INPUT" && evento.target.type !== "range") return;
-        if (tastoVeloce(evento, tasto)) return;
-        if (evento.key === "Enter") { evento.preventDefault(); salva(); return; }
-        if (s.video && (evento.key === "ArrowLeft" || evento.key === "ArrowRight")) {
+        if (tastoVeloce(evento)) return;
+        if (tastoDi(evento, "sagome.salva")) { evento.preventDefault(); salva(); return; }
+        const verso = tastoDi(evento, "sagome.dopo") ? 1 : tastoDi(evento, "sagome.prima") ? -1 : 0;
+        if (s.video && verso) {
             evento.preventDefault();
-            vaiA(s.fotogramma + (evento.key === "ArrowRight" ? 1 : -1));
+            vaiA(s.fotogramma + verso);
             return;
         }
-        if (evento.key === "[" || evento.key === "]") {
+        const pennello = tastoDi(evento, "sagome.pennello_piu") ? 4 : tastoDi(evento, "sagome.pennello_meno") ? -4 : 0;
+        if (pennello) {
             evento.preventDefault();
-            s.raggio = Math.max(2, Math.min(120, s.raggio + (evento.key === "]" ? 4 : -4)));
+            s.raggio = Math.max(2, Math.min(120, s.raggio + pennello));
             $("sg-raggio").value = s.raggio;
             $("sg-raggio-n").textContent = s.raggio;
             return;
         }
-        const scelto = STRUMENTI.find((x) => x[2].toLowerCase() === tasto);
-        if (scelto && !evento.ctrlKey && !evento.metaKey && !evento.altKey) { evento.preventDefault(); scegliStrumento(scelto[0]); }
+        const scelto = STRUMENTI.find((x) => tastoDi(evento, x[2]));
+        if (scelto) { evento.preventDefault(); scegliStrumento(scelto[0]); }
     };
     document.addEventListener("keydown", tasti, true);
     $("sg-raggio").addEventListener("input", (evento) => {
@@ -651,16 +730,24 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         }
     }
 
-    async function segnaBuona(buona) {
+    function segnaBuona(buona) {
         if (vc.acceso) { votaVeloce(buona); return; }
         const riga = rigaQui();
-        if (!riga) return;
-        try {
-            await chiedi(`/api/sagome/${riga.id}/buona`, json({ buona, vista: vistaDi(riga) }));
-            await aggiorna();
-        } catch (errore) {
-            scrivi(errore.message, true);
-        }
+        if (!riga || riga.come !== "seguita") return;
+        const prima = { buona: riga.buona, controllata: riga.controllata, da_controllare: riga.da_controllare };
+        const voto = { buona, fotogramma: riga.fotogramma };
+        vc.votati.set(riga.id, voto);
+        rimettiIVoti();
+        disegnaStriscia();
+        const finito = () => { if (vc.votati.get(riga.id) === voto) vc.votati.delete(riga.id); };
+        chiedi(`/api/sagome/${riga.id}/buona`, json({ buona, vista: vistaDi(riga) })).then(finito, (errore) => {
+            if (!s.vivo || vc.votati.get(riga.id) !== voto) return;
+            finito();
+            const ancora = s.righe.find((x) => x.id === riga.id && x.fotogramma === riga.fotogramma);
+            if (ancora) Object.assign(ancora, prima);
+            scrivi(`${errore.message} (fotogramma ${riga.fotogramma + 1}: il voto non è stato salvato)`, true);
+            disegnaStriscia();
+        });
     }
 
     async function seguiDiNuovo() {
@@ -814,7 +901,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
             return;
         }
         if (s.gesti.length || s.punti.length || s.inCorso) {
-            scrivi("Hai già cominciato a correggere questo fotogramma: premi Invio per salvare la correzione, oppure Annulla.", true);
+            scrivi(`Hai già cominciato a correggere questo fotogramma: premi ${nomeDi("sagome.salva") || "Salva"} per salvare la correzione, oppure Annulla.`, true);
             return;
         }
         const prima = { buona: riga.buona, controllata: riga.controllata, da_controllare: riga.da_controllare };
@@ -835,7 +922,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
             return;
         }
         disegnaStriscia();
-        scrivi("Segnata non buona. Correggila qui (clic, pennello o contorno) e premi Invio: diventa una tua scelta e l'IA riparte da lì. Oppure premi ↓ per andare avanti.");
+        scrivi(`Segnata non buona. Correggila qui (clic, pennello o contorno) e premi ${nomeDi("sagome.salva") || "Salva"}: diventa una tua scelta e l'IA riparte da lì.${nomeDi("sagome.prossimo") ? ` Oppure premi ${nomeDi("sagome.prossimo")} per andare avanti.` : ""}`);
     }
 
     function accendiIlControllo(acceso) {
@@ -846,7 +933,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
             scrivi("");
             return;
         }
-        scrivi("Controllo veloce: S o Invio = buona, N = non buona, ↓ prossimo da controllare, ↑ quello prima, ← → un fotogramma alla volta.");
+        scrivi(aiutoVeloce());
         const qui = rigaQui();
         if (qui && qui.come === "seguita" && !qui.controllata) {
             mostraIlControllo();
@@ -868,9 +955,9 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         fatte.forEach((riga) => caselle[riga.fotogramma]?.classList.add("controllata"));
     }
 
-    function tastoVeloce(evento, tasto) {
-        if (!s.video || evento.ctrlKey || evento.metaKey || evento.altKey) return false;
-        if (tasto === "v") {
+    function tastoVeloce(evento) {
+        if (!s.video) return false;
+        if (tastoDi(evento, "sagome.controllo")) {
             evento.preventDefault();
             if (vc.acceso || s.righe.some((riga) => riga.come === "seguita")) accendiIlControllo(!vc.acceso);
             return true;
@@ -878,22 +965,46 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         if (!vc.acceso) return false;
         const riga = rigaQui();
         const libera = !s.gesti.length && !s.punti.length && !s.inCorso;
-        const si = tasto === "s" || (evento.key === "Enter" && libera && riga && riga.come === "seguita");
-        if (si || tasto === "n") {
+        const si = tastoDi(evento, "sagome.buona") || (tastoDi(evento, "sagome.salva") && libera && riga && riga.come === "seguita");
+        if (si || tastoDi(evento, "sagome.non_buona")) {
             evento.preventDefault();
             if (!evento.repeat) votaVeloce(si);
             return true;
         }
-        if (evento.key === "ArrowDown" || evento.key === "ArrowUp") {
+        const salto = tastoDi(evento, "sagome.prossimo") ? 1 : tastoDi(evento, "sagome.precedente") ? -1 : 0;
+        if (salto) {
             evento.preventDefault();
-            vaiAlProssimo(evento.key === "ArrowDown" ? 1 : -1);
+            vaiAlProssimo(salto);
             return true;
         }
         return false;
     }
 
+    async function hoFinito(tasto) {
+        if (tasto.dataset.sicuro !== "1") {
+            tasto.dataset.sicuro = "1";
+            tasto.textContent = "Cancello i fotogrammi preparati? Premi di nuovo";
+            setTimeout(() => {
+                if (!tasto.isConnected || tasto.dataset.sicuro !== "1") return;
+                tasto.dataset.sicuro = "";
+                tasto.textContent = "Ho finito con questo video";
+            }, 5000);
+            return;
+        }
+        tasto.dataset.sicuro = "";
+        tasto.disabled = true;
+        try {
+            await chiedi(`/api/sagome/video/${foto}/finito`, { method: "POST" });
+            tasto.textContent = "Fotogrammi preparati cancellati";
+            scrivi("Le sagome restano. Se riapri questo video, i fotogrammi si preparano di nuovo.");
+        } catch (errore) {
+            tasto.disabled = false;
+            tasto.textContent = "Ho finito con questo video";
+            scrivi(errore.message, true);
+        }
+    }
+
     async function preparaIlVideo() {
-        scrivi("Preparo il video per seguire la sagoma…");
         let dati;
         try {
             dati = await chiedi(`/api/sagome/video/${foto}/prepara`, { method: "POST" });
@@ -913,6 +1024,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         const distanza = (i) => Math.abs(s.video.inizio + s.video.istanti[i] - istante);
         const vicino = s.video.istanti.reduce((meglio, _, i) => (distanza(i) < distanza(meglio) ? i : meglio), 0);
         $("sg-video").hidden = false;
+        scrivi("");
         await aggiorna();
         if (pannello) mostraIlModo();
         else scrivi("Clicca sulla cosa in questo fotogramma: SAM la contorna e poi l'IA la segue nel video. Se sbaglia, correggi col pennello o col contorno.");

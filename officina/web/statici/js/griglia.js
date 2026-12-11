@@ -1,7 +1,10 @@
 import { chiedi, leggiDatiIncorporati, qualcosaSopraLaPagina, quandoSiFerma,
          siStaScrivendo,
          scattiAParole } from "./comune.js";
+import { e as tastoDi, usaZona } from "./tasti.js";
 import { postoDellaGriglia, rimettiLaGriglia } from "./torna.js";
+
+usaZona("galleria");
 
 const QUANTE_IN_ONDA = 24;
 
@@ -499,7 +502,7 @@ export class Griglia {
     _tasti(evento) {
         if (siStaScrivendo(document.activeElement)) return;
 
-        if (evento.code === "Space") {
+        if (tastoDi(evento, "galleria.anteprima")) {
             evento.preventDefault();
             this._anteprima();
             return;
@@ -509,7 +512,7 @@ export class Griglia {
             else this.deseleziona();
             return;
         }
-        if ((evento.ctrlKey || evento.metaKey) && evento.key.toLowerCase() === "a") {
+        if (tastoDi(evento, "galleria.tutti")) {
             evento.preventDefault();
             this.selezionaTutti();
             return;

@@ -171,6 +171,7 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         self._sta_chiudendo = False
         self._guarda_gia = False
         self._spento = False
+        self._fili_dell_avvio: list[threading.Thread] = []
         self.guasto_dei_tasti = ""
         self._richieste_libere = False
         self._guardia_accesa = False
@@ -640,8 +641,7 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         caricamento.start()
         archivio = accesso.apri(REALE, password=password)
         self._togli_pe_core(archivio)
-        threading.Thread(target=self._miglioria_in_grande, args=(archivio,),
-                         name="miglioria_in_grande", daemon=True).start()
+        self._parti_all_avvio(self._miglioria_in_grande, "miglioria_in_grande", archivio)
         self.segna_l_apertura(1)
         aperto_in = time.monotonic() - partenza
         caricamento.join()
@@ -662,8 +662,8 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         self._parti_il_rifacimento()
         self._parti_le_copie_in_sottofondo()
         self._parti_la_salute_in_sottofondo()
-        threading.Thread(target=self._prepara_i_conti, name="preparazione", daemon=True).start()
-        threading.Thread(target=self._ripara_i_ritocchi, name="ritocchi", daemon=True).start()
+        self._parti_all_avvio(self._prepara_i_conti, "preparazione")
+        self._parti_all_avvio(self._ripara_i_ritocchi, "ritocchi")
         registro.evento("programma.acceso",
                         archivio_ms=round(aperto_in * 1000),
                         tutto_ms=round((time.monotonic() - partenza) * 1000))
@@ -771,8 +771,24 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         if nome != REALE:
             raise ErroreOfficina(archivio_sicuro.SOLO_NEL_VERO, codice="non_nel_vero")
 
+    def _parti_all_avvio(self, lavoro, nome: str, *argomenti) -> None:
+        filo = threading.Thread(target=lavoro, args=argomenti, name=nome, daemon=True)
+        self._fili_dell_avvio = [f for f in self._fili_dell_avvio if f.is_alive()] + [filo]
+        filo.start()
+
+    def sistema_ancora_l_avvio(self) -> bool:
+        return any(filo.is_alive() for filo in self._fili_dell_avvio)
+
+    def aspetta_l_avvio(self, entro: float) -> bool:
+        fine = time.monotonic() + entro
+        for filo in list(self._fili_dell_avvio):
+            filo.join(max(0.0, fine - time.monotonic()))
+        return not self.sistema_ancora_l_avvio()
+
     def _niente_in_corso(self) -> None:
         in_corso = self.lavori_in_corso() + self._lavori_dell_archivio()
+        if self.sistema_ancora_l_avvio():
+            in_corso.append("le sistemazioni dell'archivio dopo l'avvio")
         if in_corso or self._disco_occupato():
             altro = f": {', '.join(in_corso)}" if in_corso else ""
             raise ErroreOfficina(
@@ -1389,6 +1405,7 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
                             dove_torno: str = "") -> dict:
         from officina.web.strade import impostazioni
 
+        self._niente_in_corso()
         risposta = impostazioni.accendi_il_forziere(
             password=password or "", ancora=ancora or "",
             su_carta="1" if su_carta else "", dove_torno=dove_torno or "")

@@ -35,9 +35,7 @@ def pagina_miglioramento(richiesta: Request):
         **base.ambito_della_pagina(archivio, "miglioramento"),
         "lavoro": stato,
         "pronto": preparazione.e_pronto(archivio.dove.modelli),
-        "sfida": miglioramento_web.la_sfida(
-            archivio, preparazione.e_pronto(archivio.dove.modelli)
-            and preparazione.e_pronto(archivio.dove.modelli, "lucidflux")),
+        "sfida": miglioramento_web.la_sfida(archivio, False),
         "dati": vista.json_per_la_pagina({
             "sta_lavorando": stato["sta_lavorando"],
             "conti": stato["conti"],
@@ -48,11 +46,9 @@ def pagina_miglioramento(richiesta: Request):
 
 
 _MG_DICE = {
-    "seedvr2": "Migliora foto e video: senza di lui il Miglioramento non parte.",
-    "codeformer": "Ripulisce i volti dopo SeedVR2, restando somigliante.",
-    "faceme": "Sistema i volti di chi ha un nome, guardando le sue foto.",
-    "lucidflux": "Sfida SeedVR2 sulle prime 100 foto, e scegli tu. Chiede di "
-                 "accettare la sua licenza su Hugging Face.",
+    "seedvr2": ("Migliora i video, e le foto quando Kandinsky non c'è o non entra nella "
+                "scheda: senza di lui il Miglioramento non parte."),
+    "kandinsky": "Migliora le foto: ha vinto la gara dei motori in 12 foto su 14.",
 }
 
 

@@ -9,27 +9,19 @@
 <div class="pagina gm-pagina">
     <header>
         <h1 class="titolo-pagina">Gara dei motori</h1>
-        <p class="sottotitolo">Scegli 10-15 foto dalla Galleria: ognuna viene migliorata in 15 modi.{% call spiega("Quali sono i 15 modi") %}
+        <p class="sottotitolo">La gara è finita e ha vinto Kandinsky, senza ritocco dei volti: ora è l'unico motore delle foto. Qui puoi riguardare le versioni e i voti; la gara non si rifà più.{% call spiega("Quali erano i 15 modi") %}
             <p>5 ingranditori (SeedVR2 7B, SeedVR2 3B, ibrido 7B+3B sui volti, LucidFlux, Kandinsky) per 3 modi di sistemare i volti (FaceMe, CodeFormer, niente).</p>
         {% endcall %}</p>
-        <p class="sottotitolo">Può durare una notte. Poi voti alla cieca.{% call spiega("Come funziona il voto") %}
+        <p class="sottotitolo">Il voto era alla cieca.{% call spiega("Come funziona il voto") %}
             <p>Per ogni foto ci sono due domande: quale foto intera è la migliore e quale volto è il migliore.</p>
-            <p>Le versioni hanno solo una lettera, A, B, C…: i nomi dei motori si vedono solo quando hai votato tutto.</p>
+            <p>Le versioni hanno solo una lettera, A, B, C…: quando hai votato tutto, al posto delle lettere compaiono i nomi dei motori, così puoi riguardarle.</p>
             <p>A ogni versione, e anche all'originale, puoi dare Migliore (3 punti), Buona (2) o Decente (1); quelle senza segno prendono 0. Se nessuna va bene non segni niente. Poi premi «Ho finito questa».</p>
             <p>Clicca una versione per vederla intera, adattata allo schermo. Un clic sulla foto la porta al 100% in quel punto, un altro clic la rimette intera. Con le frecce ← e → passi alle altre lettere restando nello stesso punto.</p>
         {% endcall %}</p>
         <p><a class="tasto-comando piccolo" href="/miglioramento">{{ icona('su', 14) }} Torna al miglioramento</a></p>
     </header>
 
-    <section class="gm-carica" id="gm-carica">
-        <p>Le foto si scelgono nella Galleria (al massimo {{ massimo }}): filtra come vuoi, selezionale e nella scheda <b>Lavoro</b> premi «Metti nella gara dei motori».</p>
-        <a class="tasto-comando" href="/">Apri la Galleria</a>
-    </section>
-
-    <p class="gm-manca" id="gm-manca" hidden></p>
     <section class="gm-comandi">
-        <button class="tasto-comando primario" id="gm-avvia" type="button">Parti</button>
-        <button class="tasto-comando" id="gm-ferma" type="button">Ferma</button>
         <button class="tasto-comando" id="gm-svuota" type="button">Svuota</button>
         <button class="tasto-comando" id="gm-copia" type="button">Copia i dettagli tecnici</button>
         <span class="gm-sicuro" id="gm-sicuro" hidden>
@@ -39,9 +31,6 @@
         </span>
     </section>
     <p class="gm-messaggio" id="gm-messaggio" role="alert" hidden></p>
-    <p class="gm-nota" id="gm-adesso"></p>
-    <p class="gm-nota" id="gm-dentro" hidden></p>
-    <div class="gm-barra"><div id="gm-barra-dentro"></div></div>
     <details class="gm-claude">
         <summary>Cosa copia «Copia i dettagli tecnici»</summary>
         <p class="gm-nota">Solo numeri, codici e pezzi del programma dove si è rotto: niente nomi di foto, di persone o di cartelle.</p>
@@ -52,7 +41,7 @@
 
     <section class="gm-voto" id="gm-voto">
         <h2>Voto alla cieca</h2>
-        <p class="gm-nota" id="gm-voto-vuoto">Le domande arrivano quando il lavoro ha finito.</p>
+        <p class="gm-nota" id="gm-voto-vuoto">Non ci sono versioni da guardare.</p>
         <div id="gm-voto-pieno" hidden>
             <div class="gm-voto-testa">
                 <button class="tasto-comando piccolo" id="gm-prima" type="button">‹ Prima</button>
@@ -103,20 +92,16 @@
 
 <style>
 .gm-pagina { display: flex; flex-direction: column; gap: 14px; }
-.gm-carica { border: 2px dashed var(--linea-forte); border-radius: 10px; padding: 18px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .gm-comandi { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .gm-sicuro { display: inline-flex; gap: 8px; align-items: center; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--attenzione) 22%, transparent); }
 .gm-nota { opacity: .75; font-size: .92em; }
 .gm-claude summary { cursor: pointer; opacity: .8; }
 .gm-resoconto { white-space: pre-wrap; font-size: .85em; max-height: 320px; overflow: auto; padding: 8px; border-radius: 6px; background: color-mix(in srgb, currentColor 6%, transparent); }
-.gm-messaggio, .gm-manca { padding: 10px 14px; border-radius: 8px; font-weight: 600; background: color-mix(in srgb, var(--attenzione) 22%, transparent); }
-.gm-barra { height: 6px; border-radius: 3px; background: color-mix(in srgb, currentColor 12%, transparent); overflow: hidden; }
-.gm-barra > div { height: 100%; width: 0; background: var(--accento); transition: width .4s; }
+.gm-messaggio { padding: 10px 14px; border-radius: 8px; font-weight: 600; background: color-mix(in srgb, var(--attenzione) 22%, transparent); }
 .gm-elenco { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
 .gm-tessera { border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
 .gm-tessera img { width: 100%; aspect-ratio: 3 / 2; object-fit: contain; background: var(--pozzo); border-radius: 4px; }
 .gm-tessera .gm-riga { display: flex; justify-content: space-between; gap: 6px; align-items: center; font-size: .88em; }
-.gm-tessera button { align-self: flex-start; }
 .gm-avviso { color: var(--attenzione); font-size: .88em; }
 .gm-ok { color: var(--bene); font-weight: 600; }
 .gm-voto, .gm-classifiche { border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); padding-top: 12px; display: flex; flex-direction: column; gap: 10px; }
@@ -144,7 +129,7 @@
 .gm-guarda { position: fixed; inset: 0; z-index: 50; background: var(--palco); color: var(--su-foto); display: flex; flex-direction: column; padding: 10px; gap: 8px; }
 .gm-guarda-testa { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .gm-guarda-lettera { font-size: 1.4em; min-width: 7em; text-align: center; }
-.gm-guarda[hidden], .gm-messaggio[hidden], .gm-manca[hidden], .gm-sicuro[hidden], .gm-classifiche[hidden] { display: none; }
+.gm-guarda[hidden], .gm-messaggio[hidden], .gm-sicuro[hidden], .gm-classifiche[hidden] { display: none; }
 .gm-vetro { flex: 1; overflow: auto; background: var(--palco); border-radius: 6px; cursor: grab; min-height: 0; }
 .gm-vetro.adatta { cursor: zoom-in; }
 .gm-vetro.trascino { cursor: grabbing; }
@@ -177,21 +162,10 @@ function nomeBello(nome, conVolti = true) {
     return `${primo} · ${VOLTI[volti] || volti}`;
 }
 
-function durata(secondi) {
-    const minuti = Math.max(1, Math.round(secondi / 60));
-    if (minuti < 60) return `${minuti} min`;
-    const ore = Math.floor(minuti / 60);
-    const resto = minuti % 60;
-    return resto ? `${ore} h ${resto} min` : `${ore} h`;
-}
-
-function testoDentro(dentro) {
-    if (!dentro || !dentro.chi) return "";
-    const pezzi = [`Ora: ${dentro.chi}`];
-    if (dentro.di) pezzi.push(`foto ${dentro.foto} di ${dentro.di}`);
-    if (dentro.quota > 0) pezzi.push(`${Math.round(dentro.quota * 100)}% di questa foto`);
-    if (dentro.da) pezzi.push(`da ${durata(Date.now() / 1000 - dentro.da)}`);
-    return pezzi.join(" · ");
+function chiamata(d, lettera) {
+    const motori = d && d.motori && d.motori[lettera];
+    if (!motori) return lettera;
+    return motori.map((m) => nomeBello(m, d.domanda === "volto")).join(" = ");
 }
 
 function dico(testo) {
@@ -234,21 +208,10 @@ function tessera(uno) {
         if (!uno.senza_volto) div.append(rigaDi(`volti: ${fatte.volto || 0} di ${da_fare.volto || 0}`));
     }
     const avvisi = [];
-    if (!uno.arrivo) avvisi.push("già abbastanza grande: non serve");
-    if (uno.arrivo && !uno.con_riferimenti) avvisi.push("FaceMe senza foto di riferimento: il volto qui non ha ancora un nome in Persone, quindi FaceMe farà come CodeFormer. Dagli il nome e premi di nuovo Parti");
+    if (!uno.arrivo) avvisi.push("già abbastanza grande: non serviva");
     if (uno.senza_volto) avvisi.push("nessun volto trovato: solo la domanda sulla foto intera");
     if ((uno.non_riusciti || []).length) avvisi.push(`non riusciti: ${uno.non_riusciti.map((n) => nomeBello(n)).join(", ")}`);
     for (const avviso of avvisi) div.append(rigaDi(avviso, "gm-avviso"));
-    const togli = document.createElement("button");
-    togli.className = "tasto-comando piccolo";
-    togli.type = "button";
-    togli.textContent = "Togli foto";
-    togli.disabled = !!stato.sta_lavorando;
-    togli.addEventListener("click", async () => {
-        try { await chiedi(`/api/gara-motori/${uno.id}/togli`, { method: "POST" }); dico(""); await aggiorna(); await prendiLeDomande(); }
-        catch (e) { dico(e.message); }
-    });
-    div.append(togli);
     return div;
 }
 
@@ -261,30 +224,7 @@ function disegna() {
     firmaDisegnata = JSON.stringify(stato);
     for (const id of [...anteprime.keys()]) if (!stato.foto.some((f) => f.id === id)) anteprime.delete(id);
     $("gm-elenco").replaceChildren(...stato.foto.map(tessera));
-    $("gm-manca").hidden = stato.pronta !== false;
-    $("gm-manca").textContent = "Mancano dei motori: per la gara servono SeedVR2 e LucidFlux pronti. Preparali nelle Impostazioni del miglioramento; il 3B e Kandinsky si scaricano da soli quando parte.";
-    const righe = stato.righe || [];
-    const ultima = righe.length ? righe[righe.length - 1] : "";
-    $("gm-adesso").textContent = (stato.sta_lavorando ? "Al lavoro. " : "") + (typeof ultima === "string" ? ultima : (ultima.testo || ""));
-    const scarico = !!stato.sta_lavorando && stato.unita === "byte" && stato.da_scaricare > 0;
-    const quanto = scarico ? (stato.percento || 0) : (stato.sta_lavorando ? (stato.tutto || 0) : 0);
-    $("gm-barra-dentro").style.width = `${quanto}%`;
-    if (scarico) {
-        const gb = (n) => (n / 2 ** 30).toFixed(1).replace(".", ",");
-        $("gm-adesso").textContent += ` (${stato.percento || 0}% · ${gb(stato.scaricati || 0)} di ${gb(stato.da_scaricare)} GB)`;
-    } else if (stato.sta_lavorando && stato.tutto) {
-        const almeno = (stato.manca_almeno || []).length;
-        const manca = stato.manca ? ` · manca ${almeno ? "almeno" : "circa"} ${durata(stato.manca)}` : "";
-        const senza = almeno ? `, senza ${stato.manca_almeno.join(", ")} che ${almeno > 1 ? "non hanno" : "non ha"} ancora tempi misurati` : "";
-        $("gm-adesso").textContent += ` (${stato.tutto}%${manca}${senza})`;
-    }
-    const dentro = stato.sta_lavorando && !stato.guasto ? testoDentro(stato.dentro) : "";
-    $("gm-dentro").hidden = !dentro;
-    $("gm-dentro").textContent = dentro;
-    if (stato.guasto) $("gm-adesso").textContent = `Fermato: ${stato.guasto} · Premi «Copia i dettagli tecnici» e mandameli.`;
-    $("gm-avvia").disabled = !!stato.sta_lavorando;
-    $("gm-ferma").disabled = !stato.sta_lavorando;
-    $("gm-svuota").disabled = !!stato.sta_lavorando;
+    $("gm-svuota").disabled = !stato.foto.length;
     controllaIlVoto();
 }
 
@@ -298,8 +238,8 @@ async function aggiorna() {
     if (document.hidden) return;
     try {
         stato = await chiedi("/api/gara-motori");
-        if (stato.sta_lavorando || JSON.stringify(stato) !== firmaDisegnata) disegna(); else controllaIlVoto();
-    } catch (e) { firmaDisegnata = null; $("gm-adesso").textContent = e.message; }
+        if (JSON.stringify(stato) !== firmaDisegnata) disegna(); else controllaIlVoto();
+    } catch (e) { firmaDisegnata = null; dico(e.message); }
     if (!$("gm-resoconto").closest("details").open || JSON.stringify(stato) === firmaDelResoconto) return;
     try { await prendiIlResoconto(); } catch (e) { return; }
 }
@@ -436,7 +376,7 @@ function disegnaIlVoto() {
     }
     const griglia = $("gm-lettere");
     griglia.classList.toggle("volti", d.domanda === "volto");
-    const segno = `${qui}|${d.lettere.join("")}`;
+    const segno = `${qui}|${d.lettere.join("")}|${d.motori ? 1 : 0}`;
     if (griglia.dataset.segno !== segno) {
         griglia.dataset.segno = segno;
         griglia.replaceChildren(...d.lettere.map(casella));
@@ -494,13 +434,13 @@ function casella(lettera) {
     div.addEventListener("mouseleave", () => { if (sopra === lettera) sopra = null; });
     const img = document.createElement("img");
     img.src = indirizzo(d, lettera);
-    img.alt = `Versione ${lettera}`;
+    img.alt = d.motori ? chiamata(d, lettera) : `Versione ${lettera}`;
     img.draggable = false;
     img.addEventListener("click", () => apri(lettera));
     const riga = document.createElement("div");
     riga.className = "gm-riga";
     const nome = document.createElement("strong");
-    nome.textContent = lettera;
+    nome.textContent = chiamata(d, lettera);
     riga.append(nome, tastiDeiLivelli(lettera));
     div.append(img, riga);
     return div;
@@ -585,7 +525,7 @@ function segnaNelGuarda() {
     if (!d || guarda === null) return;
     const originale = guarda.quale === "originale";
     const livello = livelloDi(d, guarda.quale);
-    $("gm-guarda-lettera").textContent = `${originale ? "Originale" : guarda.quale}${livello ? ` · ${LIVELLI[livello]}` : ""}`;
+    $("gm-guarda-lettera").textContent = `${originale ? "Originale" : chiamata(d, guarda.quale)}${livello ? ` · ${LIVELLI[livello]}` : ""}`;
     const scatola = $("gm-guarda-livelli");
     if (!scatola.firstChild) {
         const riga = tastiDeiLivelli(null);
@@ -644,7 +584,7 @@ async function mostra(quale) {
     const scorre = { x: $("gm-vetro").scrollLeft, y: $("gm-vetro").scrollTop };
     disponi();
     grande.src = url;
-    grande.alt = quale === "originale" ? "Originale" : `Versione ${quale}`;
+    grande.alt = quale === "originale" ? "Originale" : (d.motori ? chiamata(d, quale) : `Versione ${quale}`);
     $("gm-vetro").scrollLeft = scorre.x;
     $("gm-vetro").scrollTop = scorre.y;
 }
@@ -760,12 +700,6 @@ document.addEventListener("keydown", (e) => {
     if (e.key === "ArrowRight") vai(1);
 });
 
-$("gm-avvia").addEventListener("click", async () => {
-    try { stato = await chiedi("/api/gara-motori/avvia", { method: "POST" }); dico(""); disegna(); } catch (e) { dico(e.message); }
-});
-$("gm-ferma").addEventListener("click", async () => {
-    try { stato = await chiedi("/api/gara-motori/ferma", { method: "POST" }); disegna(); } catch (e) { dico(e.message); }
-});
 $("gm-svuota").addEventListener("click", () => { $("gm-sicuro").hidden = false; });
 $("gm-svuota-no").addEventListener("click", () => { $("gm-sicuro").hidden = true; });
 $("gm-copia").addEventListener("click", copia);
@@ -777,6 +711,6 @@ $("gm-resoconto").closest("details").addEventListener("toggle", aggiorna);
 document.addEventListener("visibilitychange", aggiorna);
 aggiorna();
 prendiLeDomande();
-setInterval(aggiorna, 4000);
+setInterval(aggiorna, 15000);
 </script>
 {% endblock %}

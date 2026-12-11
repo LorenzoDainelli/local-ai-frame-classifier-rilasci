@@ -79,10 +79,10 @@ def test_la_prova_passa_e_riprende_senza_rifare(tmp_path, piccolo, fluido_finto,
     dati = corsa.corri(tmp_path / "prova", clip, LAVORO,
                        al_passo=lambda f, t: passi.append((f, t)), volte=2)
     assert dati["passata"], dati
-    totale = corsa.passi(clip, 2) + corsa.passi_del_precarico(clip, [], 2) + 4
+    totale = corsa.passi(clip, 2) + corsa.passi_del_precarico(clip, 2) + 4
     assert passi[-1] == (totale, totale)
     assert dati["idee"] == ["scrittura", "precarico", "impronte_fili"]
-    assert dati["fili"][0]["uguale"] and dati["volti"] == []
+    assert dati["fili"][0]["uguale"] and "volti" not in dati
     assert [riga["nome"] for riga in dati["scheda"]] == ["scheda-a"]
     assert all(riga["uguale"] for riga in dati["scheda"])
     assert corsa.leggi_esito(tmp_path / "prova")["passata"]
@@ -272,7 +272,7 @@ def _accese(*idee: str) -> dict:
     return {idea: idea in idee for idea in veloce.IDEE}
 
 
-def _prova(tmp_path, monkeypatch, lancia=None, lucidflux=None, volti=None, wider=None):
+def _prova(tmp_path, monkeypatch, lancia=None):
     from officina.miglioria import gara120_scarica as sc
     from officina.miglioria import motori, prova_veloce, rete
     from officina.miglioria import prova_veloce_stanza as stanza
@@ -297,9 +297,7 @@ def _prova(tmp_path, monkeypatch, lancia=None, lucidflux=None, volti=None, wider
     archivio.valori["miglioria_video"] = "finto"
     prova = prova_veloce.ProvaVeloce(archivio, cartella=tmp_path / "prova",
                                      lancia=lancia or in_casa, turno=TurnoDellaScheda(),
-                                     prepara=lambda nome: None, pronta=lambda: True,
-                                     lucidflux=lucidflux or (lambda: False),
-                                     volti=volti or (lambda: []), wider=wider)
+                                     prepara=lambda nome: None, pronta=lambda: True)
     return prova, archivio
 
 
@@ -344,68 +342,6 @@ def test_un_guasto_nella_stanza_diventa_un_messaggio(tmp_path, monkeypatch):
     with pytest.raises(Exception):
         prova._corri()
     assert prova.turno.chi is None
-
-
-def test_le_foto_sono_difficili_di_scene_diverse_e_a_meta(tmp_path):
-    from officina.miglioria import prova_veloce
-
-    foto = prova_veloce.scegli_foto(_elenco(tmp_path))
-    assert [uno["scena"] for uno in foto] == ["d/due", "d/uno"]
-    assert [uno["nomi"] for uno in foto] == [["d/due/00021.png"], ["d/uno/00021.png"]]
-    assert all(uno["gruppo"] == "difficilissimo" for uno in foto)
-    assert len(prova_veloce.scegli_foto(_elenco(tmp_path), 1)) == 1
-
-
-def test_con_lucidflux_la_prova_fa_anche_le_foto_e_accende_le_due_idee(
-        tmp_path, piccolo, fluido_finto, monkeypatch):
-    from officina.miglioria import motori, veloce
-    from prove.test_miglioria_giro_lucidflux import QUI, FintoLucid
-
-    monkeypatch.setitem(motori.FOTO, motori.LUCIDFLUX, f"{QUI}:FintoLucid")
-    monkeypatch.setitem(motori.FOTO, motori.SEEDVR2, f"{QUI}:FintoSeed")
-    monkeypatch.setattr(FintoLucid, "creati", 0)
-    prova, archivio = _prova(tmp_path, monkeypatch, lucidflux=lambda: True)
-    prova._gira()
-    assert prova.lavoro.guasto == "", prova.lavoro.dettaglio
-    esito = prova.esito()
-    assert esito["passata"]
-    assert esito["idee"] == ["scrittura", "giro_lucidflux", "precarico", "impronte_fili",
-                             "lavori_dietro"]
-    assert len(esito["foto"]) == 2 and all(uno["uguale"] for uno in esito["foto"])
-    assert archivio.valori[veloce.CHIAVE] == _accese(
-        "scrittura", "giro_lucidflux", "precarico", "impronte_fili", "lavori_dietro")
-    assert FintoLucid.creati == 2 * 2 + 2 + 2 * 2
-    prova.accendi(False)
-    assert archivio.valori[veloce.CHIAVE] == _accese()
-
-
-def test_foto_diverse_accendono_solo_la_scrittura(tmp_path, piccolo, fluido_finto,
-                                                  monkeypatch):
-    from officina.miglioria import motori, veloce
-    from prove.test_miglioria_giro_lucidflux import QUI, FintoLucid
-
-    class Ballerino(FintoLucid):
-        def foto(self, immagine, larghezza, altezza):
-            grande = super().foto(immagine, larghezza, altezza)
-            if self.tieni:
-                grande.putpixel((0, 0), (1, 2, 3))
-            return grande
-
-    monkeypatch.setattr(FintoLucid, "creati", 0)
-    monkeypatch.setitem(motori.FOTO, motori.LUCIDFLUX, "x:y")
-    monkeypatch.setattr(motori, "_classe", lambda indirizzo: (
-        Ballerino if indirizzo == "x:y" else
-        __import__(QUI, fromlist=["FintoSeed"]).FintoSeed
-        if indirizzo == "officina.miglioria.seedvr2:SeedVR2"
-        else getattr(__import__(indirizzo.split(":")[0], fromlist=["_"]),
-                     indirizzo.split(":")[1])))
-    prova, archivio = _prova(tmp_path, monkeypatch, lucidflux=lambda: True)
-    prova._gira()
-    esito = prova.esito()
-    assert not esito["passata"]
-    assert esito["idee"] == ["scrittura", "precarico", "impronte_fili", "lavori_dietro"]
-    assert archivio.valori[veloce.CHIAVE] == _accese("scrittura", "precarico",
-                                                     "impronte_fili", "lavori_dietro")
 
 
 def test_i_lavori_dietro_si_provano_su_due_video_di_fila(tmp_path, piccolo, fluido_finto,
@@ -504,22 +440,6 @@ def test_se_non_basta_nemmeno_il_disco_la_prova_lo_dice(tmp_path, monkeypatch):
     assert len(giri) == 2
     assert "5 GB" in str(errore.value)
     assert prova.turno.chi is None
-
-
-def test_il_disco_arriva_anche_al_lavoro_delle_foto(tmp_path, monkeypatch):
-    visti = []
-
-    def lancia(lavoro, al_passo):
-        visti.append(lavoro)
-        if len(visti) == 1:
-            return {"guasto": "ram_poca"}
-        return {"fatto": {"passata": False, "clip": []}}
-
-    prova, _ = _prova(tmp_path, monkeypatch, lancia=lancia)
-    prova._gira()
-    foto = visti[-1].get("lavoro_foto")
-    if foto is not None:
-        assert foto["opzioni"]["disco"] is True
 
 
 def test_la_ram_poca_porta_le_misure_del_momento():

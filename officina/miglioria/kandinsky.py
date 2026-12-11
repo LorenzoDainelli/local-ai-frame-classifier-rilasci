@@ -30,6 +30,22 @@ def fattore(larghezza: int, altezza: int, verso_l: int, verso_a: int) -> int:
     return FATTORI[-1]
 
 
+def _codice_cuda(errore: BaseException) -> int | None:
+    codice = getattr(errore, "error_code", None)
+    return codice if type(codice) is int else None
+
+
+def finita_la_scheda(errore: BaseException) -> bool:
+    testo = str(errore).lower()
+    return (type(errore).__name__ == "OutOfMemoryError" or _codice_cuda(errore) == 2
+            or ("cuda" in testo and "out of memory" in testo)
+            or "cublas_status_alloc_failed" in testo)
+
+
+def da_ripiegare(errore: BaseException) -> bool:
+    return isinstance(errore, MancaKandinsky) or finita_la_scheda(errore)
+
+
 def _di_queste(nome: str) -> bool:
     return any(nome == libreria or nome.startswith(libreria + ".") for libreria in LIBRERIE)
 

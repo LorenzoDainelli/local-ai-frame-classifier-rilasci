@@ -1,5 +1,8 @@
 import { chiedi, leggiDatiIncorporati, manda, mandaModulo, numeroAParole, quandoSiFerma, scattiAParole, siStaScrivendo } from "/statici/js/comune.js";
 import { $, SEPARATORE, avvisa, comeTornato, crea, esitoArrivato, giornoAParole, indiceDeiLuoghi, nomeCompleto, periodoBreve, semplice } from "/statici/js/luoghi_comune.js";
+import { e as tastoDi, usaZona } from "/statici/js/tasti.js";
+
+usaZona("luoghi");
 
 const vecchio = /^#luogo-(\d+)$/.exec(window.location.hash || "");
 if (vecchio) window.location.replace(`/luoghi/${vecchio[1]}`);
@@ -189,8 +192,8 @@ nuovo.addEventListener("submit", async (evento) => {
 });
 
 document.addEventListener("keydown", (evento) => {
-    if (siStaScrivendo(evento.target) || evento.ctrlKey || evento.metaKey || evento.altKey) return;
-    if (evento.key === "/") { evento.preventDefault(); $("lu-cerca").focus(); }
+    if (siStaScrivendo(evento.target)) return;
+    if (tastoDi(evento, "luoghi.cerca")) { evento.preventDefault(); $("lu-cerca").focus(); }
 });
 
 const bottoni = [...document.querySelectorAll("[data-vista]")];

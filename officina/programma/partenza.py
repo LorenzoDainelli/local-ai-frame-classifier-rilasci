@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import threading
 import time
 from datetime import datetime, timezone
@@ -15,6 +16,8 @@ OGNI = 15.0
 PER_QUANTO = 600.0
 MEGA = 2 ** 20
 NOME_NOSTRO = re.compile(r"^[a-z][a-z_]*$")
+PAGINA_PESANTE = 0.5
+PAGINE_PER_RIGA = 5
 
 _avviata: list = [None]
 
@@ -61,6 +64,16 @@ def _fili() -> list[str]:
                    if NOME_NOSTRO.match(filo.name or "")})
 
 
+def _pagine() -> list[list]:
+    tempi = sys.modules.get("officina.web.tempi")
+    if tempi is None:
+        return []
+    presi = tempi.prendi_la_finestra()
+    pesanti = sorted(((secondi, strada) for strada, secondi in presi.items()
+                      if secondi >= PAGINA_PESANTE), reverse=True)[:PAGINE_PER_RIGA]
+    return [[strada, round(secondi, 1)] for secondi, strada in pesanti]
+
+
 def _mb(prima: tuple[int, int] | None, dopo: tuple[int, int] | None) -> list[int | None]:
     if prima is None or dopo is None:
         return [None, None]
@@ -70,10 +83,11 @@ def _mb(prima: tuple[int, int] | None, dopo: tuple[int, int] | None) -> list[int
 class Partenza:
 
     def __init__(self, versione: str, nostri=_byte_nostri, tutti=_byte_di_tutti,
-                 fili=_fili, orologio=time.monotonic) -> None:
+                 fili=_fili, orologio=time.monotonic, pagine=_pagine) -> None:
         self.versione = versione
         self.quando = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
         self._nostri, self._tutti, self._fili, self._orologio = nostri, tutti, fili, orologio
+        self._pagine = pagine
         self.partita = orologio()
         self._prima = (self.partita, nostri(), tutti())
         self.righe: list[list] = []
@@ -83,7 +97,7 @@ class Partenza:
         adesso, nostri, tutti = self._orologio(), self._nostri(), self._tutti()
         _quando, nostri_prima, tutti_prima = self._prima
         self.righe.append([round(adesso - self.partita), *_mb(nostri_prima, nostri),
-                           *_mb(tutti_prima, tutti), self._fili()])
+                           *_mb(tutti_prima, tutti), self._fili(), self._pagine()])
         self._prima = (adesso, nostri, tutti)
         self.scrivi()
 
@@ -127,14 +141,17 @@ def resoconto() -> str:
     try:
         dentro = json.loads(file_dell_avvio().read_text(encoding="utf-8"))
         testa = f"Ultimo avvio · {dentro['versione']} · {dentro['quando']}"
-        righe = [(int(r[0]), r[1], r[2], r[3], r[4], [str(f) for f in r[5]])
+        righe = [(int(r[0]), r[1], r[2], r[3], r[4], [str(f) for f in r[5]],
+                  [f"{p[0]} {float(p[1]):g} s" for p in (r[6] if len(r) > 6 else [])])
                  for r in dentro["righe"]]
     except (OSError, ValueError, KeyError, TypeError, IndexError):
         return "Ultimo avvio: non ancora misurato su questo computer."
     fuori = [testa, ("secondi · nostri letti MB · nostri scritti MB · "
-                     "disco intero letti MB · disco intero scritti MB · fili al lavoro")]
+                     "disco intero letti MB · disco intero scritti MB · fili al lavoro · "
+                     "pagine che hanno lavorato")]
     fuori += [f"{s} · {_numero(nl)} · {_numero(ns)} · {_numero(tl)} · {_numero(ts)} · "
-              f"{', '.join(fili) or '-'}" for s, nl, ns, tl, ts, fili in righe]
+              f"{', '.join(fili) or '-'} · {', '.join(pagine) or '-'}"
+              for s, nl, ns, tl, ts, fili, pagine in righe]
     return "\n".join(fuori)
 
 

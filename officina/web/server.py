@@ -25,7 +25,7 @@ from officina.web.strade import (albero, aspetto, banco_prove, base, benvenuto, 
                                  luoghi, miglioramento, misura, modelli, persone, ritocco,
                                  ritocco_pagina, ritocco_video, scatto, schermo,
                                  senza_data, sincronia, sistemare, stato, taglio, telefono,
-                                 tempo, gara120, gara_pelle, gara_motori, prova_veloce,
+                                 tempo, gara120, gara_motori, prova_veloce,
                                  stampa)
 from officina.web.strade import sagome as sagome_strade
 
@@ -271,7 +271,7 @@ ZONE = (importazione, galleria, scatto, etichetta, sistemare, doppioni, albero, 
         luoghi, stato, lavoro, aspetto, misura, schermo, impostazioni, modelli,
         intelligenza, generale, senza_data, telefono, miglioramento, sincronia, benvenuto, in3d,
         tempo, copia_esterna, ritocco, ritocco_video, ritocco_pagina, gara120,
-        gara_pelle, prova_veloce, stampa, gara_motori, chiavi, taglio,
+        prova_veloce, stampa, gara_motori, chiavi, taglio,
         sagome_strade, banco_prove)
 
 app.include_router(entrate)

@@ -2,7 +2,7 @@
 {% macro voce(s) -%}
 <a class="voce {{ 'qui' if s.qui }}" href="{{ s.dove }}" {% if s.dove == '/albero' %}data-apri-albero{% endif %}{% if s.qui %} aria-current="page"{% endif %}>
     {{ icona(s.icona) }}<span class="voce-nome">{{ s.nome }}</span>
-    {% if s.tasto %}<kbd>{{ s.tasto }}</kbd>
+    {% if s.tasto %}<kbd data-tasto-di="{{ s.tasto }}"></kbd>
     {% elif s.conto %}<span class="conto numeri {{ 'chiama' if s.chiama }}">{{ s.conto|numero }}</span>{% endif %}
 </a>
 {%- endmacro %}
@@ -10,7 +10,7 @@
 <form class="campo cerca-a-parole {{ classe }}" id="apri-lente" action="/" method="get" role="search" data-cerca>
     <span class="cerca-segno" aria-hidden="true">{{ icona("cerca", 16) }}</span>
     <input class="cerca-frase" name="parole" type="search" autocomplete="off" spellcheck="false"
-           placeholder="Cerca a parole" aria-label="Cerca a parole"><kbd>/</kbd>
+           placeholder="Cerca a parole" aria-label="Cerca a parole"><kbd data-tasto-di="ovunque.cerca">/</kbd>
 </form>
 {%- endmacro %}
 {% macro in_corso() -%}

@@ -21,7 +21,7 @@
                     <p class="rt-stato" role="status" data-rv-stato>Preparo il video…</p>
                 </div>
                 <div class="rtv-comandi">
-                    <button class="rt-tondo" type="button" data-rv-gira aria-label="Guarda il video" title="Guarda il video (K)" disabled>{{ icona('gioca', 18) }}</button>
+                    <button class="rt-tondo" type="button" data-rv-gira aria-label="Guarda il video" title="Guarda il video (K)" data-tasto-titolo="ritocco_video.gira" disabled>{{ icona('gioca', 18) }}</button>
                     <button class="rt-tondo" type="button" data-rv-passo="-1" aria-label="Un fotogramma indietro" title="Un fotogramma indietro (←, con Maiusc 10)" disabled>{{ icona('indietro', 18) }}</button>
                     <button class="rt-tondo" type="button" data-rv-passo="1" aria-label="Un fotogramma avanti" title="Un fotogramma avanti (→, con Maiusc 10)" disabled>{{ icona('avanti', 18) }}</button>
                     <span class="rtv-tempo" data-rv-tempo>0:00 / 0:00</span>
@@ -43,7 +43,7 @@
                 </section>
                 <section class="rtv-blocco rtv-scelto">
                     <div class="rtv-testa"><h3>Scelto</h3>
-                        <button class="rt-tasto rtv-piccolo" type="button" data-rv-nuova title="Comincia una parte nuova (Invio)" disabled>{{ icona('piu', 13) }} Nuova</button></div>
+                        <button class="rt-tasto rtv-piccolo" type="button" data-rv-nuova title="Comincia una parte nuova (Invio)" data-tasto-titolo="ritocco_video.finisci" disabled>{{ icona('piu', 13) }} Nuova</button></div>
                     <ul class="rtv-parti" data-rv-parti></ul>
                     <p class="rtv-nota" data-rv-vuoto>Clicca su quello che vuoi pixelare: l'IA lo segue in tutto il video.</p>
                     <div class="rtv-genere" role="group" aria-label="Cosa fare della parte scelta">

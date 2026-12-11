@@ -10,7 +10,7 @@ import zipfile
 
 import pytest
 
-from officina.miglioria import codeformer_pesi, kandinsky, kandinsky_pesi, scaricamento
+from officina.miglioria import kandinsky, kandinsky_pesi, scaricamento
 
 
 def _sha(dati: bytes) -> str:
@@ -48,7 +48,7 @@ def finto(tmp_path, monkeypatch):
     monkeypatch.setattr(kandinsky_pesi, "PESI_HF",
                         {n: (_sha(d), len(d)) for n, d in pesi.items()})
     monkeypatch.setattr(kandinsky_pesi, "IMPRONTA_RUOTA", _sha(ruota))
-    monkeypatch.setattr(codeformer_pesi.shutil, "disk_usage",
+    monkeypatch.setattr(kandinsky_pesi.shutil, "disk_usage",
                         lambda _p: shutil._ntuple_diskusage(1, 1, 2 ** 50))
     rete = {"accesa": False}
 

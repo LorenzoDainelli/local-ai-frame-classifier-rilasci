@@ -44,11 +44,7 @@ def un_lavoro(lavoro: dict, manda) -> int:
         freno = torcia.Freno(int(lavoro["lavoro"].get("intensita", 100)))
         esito = corsa.corri(Path(lavoro["cartella"]), lavoro["clip"], lavoro["lavoro"],
                             al_passo=al_passo, freno=freno,
-                            volte=int(lavoro.get("volte") or corsa.VOLTE),
-                            foto=lavoro.get("foto") or [],
-                            lavoro_foto=lavoro.get("lavoro_foto"),
-                            volti=lavoro.get("volti") or [],
-                            quali_volti=lavoro.get("quali_volti") or [])
+                            volte=int(lavoro.get("volte") or corsa.VOLTE))
     except ErroreOfficina as errore:
         messaggio = {"guasto": errore.codice, "parte": corsa.dove_sei()}
         from officina.miglioria.seedvr2_blocchi import RamPoca

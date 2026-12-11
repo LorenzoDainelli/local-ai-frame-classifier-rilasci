@@ -178,10 +178,10 @@
 
     <div class="rivedi-decidi">
         <button class="tasto-comando principale" type="button" data-decidi="approva" data-tasto-a
-                {% if not scelta.ci_sono %}disabled{% endif %}>{{ icona('spunta', 15) }} Approva <kbd>A</kbd></button>
-        <button class="tasto-comando" type="button" data-decidi="rifiuta">{{ icona('x', 15) }} Rifiuta <kbd>R</kbd></button>
+                {% if not scelta.ci_sono %}disabled{% endif %}>{{ icona('spunta', 15) }} Approva <kbd data-tasto-di="rivedi.approva">A</kbd></button>
+        <button class="tasto-comando" type="button" data-decidi="rifiuta">{{ icona('x', 15) }} Rifiuta <kbd data-tasto-di="rivedi.rifiuta">R</kbd></button>
         {% if scelta.quante > 1 %}
-        <button class="tasto-comando nudo" type="button" data-decidi="dopo">Dopo <kbd>&rarr;</kbd></button>
+        <button class="tasto-comando nudo" type="button" data-decidi="dopo">Dopo <kbd data-tasto-di="rivedi.dopo">&rarr;</kbd></button>
         {% endif %}
         {% if scelta.ritoccato %}
         <span class="minuscolo tenue spinge" data-ritoccato>è ritoccato: se approvi, il pixelato si rifà subito sopra la versione migliorata</span>

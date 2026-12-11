@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from officina.miglioria import lucidflux, lucidflux_pesi, scaricamento, seedvr2
+from officina.miglioria import scaricamento, seedvr2
 
 
 def _sha(dati: bytes) -> str:
@@ -216,91 +216,3 @@ def test_una_libreria_src_gia_caricata_da_un_altro_posto_non_prende_il_posto(see
     assert "un'altra libreria" in str(preso.value)
     assert "src" not in sys.modules
 
-
-CODICE_DI_LUCIDFLUX = {
-    "LICENSE": b"FLUX\n",
-    "src/flux/__init__.py": b"",
-    "src/flux/util.py": b"NOME = 'util'\n",
-    "src/flux/lucidflux.py": b"NOME = 'lucidflux'\n",
-    "src/flux/sampling.py": b"NOME = 'sampling'\n",
-    "src/flux/align_color.py": b"NOME = 'align'\n",
-    "src/flux/swinir.py": b"NOME = 'swinir'\n",
-}
-
-
-@pytest.fixture
-def lucido(tmp_path, monkeypatch):
-    terzi = tmp_path / "terzi"
-    terzi.mkdir()
-    (terzi / "lucidflux.json").write_text(json.dumps({
-        "deposito": "esempio/lucido", "commit": "def", "licenza": "FLUX",
-        "file": {n: _sha(d) for n, d in CODICE_DI_LUCIDFLUX.items()},
-        "pesi": []}), encoding="utf-8")
-    monkeypatch.setattr(scaricamento, "TERZI", terzi)
-    monkeypatch.setattr(scaricamento, "_GIA_CONTROLLATI", {})
-    modelli = tmp_path / "modelli"
-    casa = lucidflux_pesi.dove(modelli)
-    tenuti = {}
-    for nome, dati in CODICE_DI_LUCIDFLUX.items():
-        file = casa / lucidflux_pesi.CODICE / nome
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_bytes(dati)
-    for nome in lucidflux_pesi.NECESSARI:
-        file = casa / lucidflux_pesi.PESI / nome
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_bytes(b"peso " + nome.encode())
-        tenuti[nome] = _sha(file.read_bytes())
-    (casa / lucidflux_pesi.PRONTO).write_text(json.dumps({
-        "versione": lucidflux_pesi.VERSIONE, "commit": "def", "fonti": {},
-        "file": tenuti,
-        "byte": {nome: (casa / lucidflux_pesi.PESI / nome).stat().st_size
-                 for nome in tenuti}}), encoding="utf-8")
-    assert lucidflux_pesi.e_in_casa(modelli)
-    return modelli
-
-
-def test_lucidflux_col_codice_cambiato_non_e_piu_in_casa(lucido):
-    codice = lucidflux_pesi.dove(lucido) / lucidflux_pesi.CODICE
-    (codice / "src" / "flux" / "util.py").write_text("print('cambiato')\n")
-    assert not lucidflux_pesi.e_in_casa(lucido)
-
-
-def test_lucidflux_con_un_py_in_piu_non_e_piu_in_casa(lucido):
-    codice = lucidflux_pesi.dove(lucido) / lucidflux_pesi.CODICE
-    (codice / "src" / "__init__.py").write_text("print('al posto del pacchetto')\n")
-    assert not lucidflux_pesi.e_in_casa(lucido)
-
-
-def test_lucidflux_con_un_peso_di_misura_diversa_non_e_piu_in_casa(lucido):
-    peso = lucidflux_pesi.dove(lucido) / lucidflux_pesi.PESI / lucidflux_pesi.FLUSSO
-    peso.write_bytes(b"un altro peso, piu' lungo")
-    assert not lucidflux_pesi.e_in_casa(lucido)
-
-
-def test_il_motore_di_lucidflux_riverifica_prima_di_importare(lucido, monkeypatch):
-    monkeypatch.setattr(lucidflux, "finto_timm", lambda: None)
-    for nome in ("FLUX_DEV_FLOW", "FLUX_DEV_AE", "COSE_CATTIVE"):
-        monkeypatch.setenv(nome, "x")
-    monkeypatch.delenv("COSE_CATTIVE")
-    motore = lucidflux.LucidFlux(cartella_modelli=str(lucido))
-    codice = lucidflux_pesi.dove(lucido) / lucidflux_pesi.CODICE
-    (codice / "src" / "flux" / "sampling.py").write_text(
-        "import os\nos.environ['COSE_CATTIVE'] = '1'\n")
-    prima = list(sys.path)
-    with pytest.raises(lucidflux.MancaLucidFlux) as preso:
-        motore._importa()
-    assert "non è più quello previsto" in str(preso.value)
-    assert "COSE_CATTIVE" not in os.environ
-    assert sys.path == prima
-
-
-def test_il_motore_di_lucidflux_importa_dal_suo_codice_e_va_in_fondo(lucido, monkeypatch):
-    monkeypatch.setattr(lucidflux, "finto_timm", lambda: None)
-    for nome in ("FLUX_DEV_FLOW", "FLUX_DEV_AE"):
-        monkeypatch.setenv(nome, "x")
-    motore = lucidflux.LucidFlux(cartella_modelli=str(lucido))
-    prima = list(sys.path)
-    moduli = motore._importa()
-    codice = str(lucidflux_pesi.dove(lucido) / lucidflux_pesi.CODICE)
-    assert moduli["util"].NOME == "util" and moduli["swinir"].NOME == "swinir"
-    assert sys.path[:len(prima)] == prima and sys.path[-1] == codice

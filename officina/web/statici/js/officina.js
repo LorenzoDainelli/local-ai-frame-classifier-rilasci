@@ -3,6 +3,15 @@ import { chiedi, mandaModulo, leggiDatiIncorporati, qualcosaSopraLaPagina,
     from "/statici/js/comune.js";
 import { disegnaRitocchi, leggiRitocchi, vediSotto } from "/statici/js/ritocchi.js";
 import { apriSagoma } from "/statici/js/sagoma.js";
+import { videoCheSiVede } from "/statici/js/video_che_si_vede.js";
+import { combinazione, e as tastoDi, nomeDi, quale, usaZona } from "/statici/js/tasti.js";
+
+usaZona("etichetta");
+
+function tra(comando) {
+    const nome = nomeDi(comando);
+    return nome ? ` (${nome})` : "";
+}
 
 const dati = leggiDatiIncorporati("dati-officina") || {};
 const $ = (nome) => document.getElementById(nome);
@@ -541,17 +550,6 @@ function sagomaDi(id) {
     return ((st.pezzo && st.pezzo.sagome) || []).find((voce) => voce.nodo_id === id && voce.file_id === principale && (video ? voce.fotogramma >= 0 : voce.fotogramma === -1)) || null;
 }
 
-function tastoSagoma(id) {
-    if (!siDisegna()) return "";
-    const fatta = sagomaDi(id);
-    const titolo = fatta
-        ? (nelVideo() ? "Sagoma nel video: clic per vedere dove l'IA la segue e correggerla"
-            : "Sagoma disegnata: passa sopra per vederla, clic per correggerla o toglierla")
-        : (nelVideo() ? "Disegna la sagoma su un fotogramma (facoltativa): l'IA la segue nel video"
-            : "Disegna la sagoma di questa etichetta (facoltativa): un clic e SAM la contorna, oppure a mano");
-    return `<button type="button" class="et-pillola et-sg-tasto${fatta ? " con" : ""}" data-disegna="${id}" aria-label="${fatta ? "Correggi la sagoma" : "Disegna la sagoma"}" title="${titolo}">${fatta ? "◉" : "◌"}</button>`;
-}
-
 function nodiPerLaSagoma() {
     const confermate = (st.pezzo && st.pezzo.confermate) || [];
     return mie(0).map((chi) => {
@@ -633,7 +631,7 @@ function mostraSagoma(id) {
 function elencoPillole(tutte = false) {
     const confermate = st.pezzo ? st.pezzo.confermate || [] : [];
     const voceDi = (id) => confermate.find((voce) => voce.nodo_id === id);
-    return mie(0).map((id) => `<button type="button" class="et-pillola et-mio" data-pmio="${id}" data-di="0" title="Clic per togliere">${testoTipo(id, voceDi(id))}</button>` + tastoSagoma(id)).join("") +
+    return mie(0).map((id) => `<button type="button" class="et-pillola et-mio" data-pmio="${id}" data-di="0" title="Clic per togliere">${testoTipo(id, voceDi(id))}</button>`).join("") +
         proposte(0).map((voce) => `<button type="button" class="et-pillola et-ia" data-pia="${voce.nodo_id}" data-di="0" title="Proposta dell'IA: clic per confermare">${testoTipo(voce.nodo_id, voce)}</button>`).join("") +
         partiTrovate(tutte);
 }
@@ -647,11 +645,7 @@ function disegnaPillole() {
     } else {
         dove.innerHTML = elencoPillole();
         const tutte = [...dove.children];
-        const gruppi = [];
-        tutte.forEach((el) => {
-            if (el.classList.contains("et-sg-tasto") && gruppi.length) gruppi[gruppi.length - 1].push(el);
-            else gruppi.push([el]);
-        });
+        const gruppi = tutte.map((el) => [el]);
         const quanteIn = (gruppo) => gruppo[0].dataset.altre ? Number(gruppo[0].dataset.quante || 0) : 1;
         const fuori = () => tutte.some((el) => el.style.display !== "none" && el.offsetTop + el.offsetHeight > dove.clientHeight + 1);
         if (fuori()) {
@@ -732,7 +726,7 @@ function disegnaLeTre() {
     $("pillole-persone").innerHTML =
         conferm.map((chi) => `<button type="button" class="et-pillola et-mio" data-gente="${chi.persona_id}" data-come="togli" title="Clic per togliere">${scampa(chi.nome)}${chi.volto ? "" : ' <span class="via">· senza volto</span>'}</button>${chi.volto ? "" : sceltaDelVolto(chi)}`).join("") +
         dalVolto.map((chi) => (chi.corpo ? pillolaDalCorpo(chi) : `<button type="button" class="et-pillola et-ia" data-gente="${chi.persona_id}" data-come="metti" title="${chi.perche ? `${scampa(chi.perche)}: clic per confermare` : "Il volto somiglia: clic per confermare"}">${chi.volto ? `<img class="faccina" src="/volto/${chi.volto}?lato=44" alt="">` : ""}${scampa(chi.nome)}?${chi.perche ? ` <span class="via">· ${scampa(chi.perche)}</span>` : ""}</button>`)).join("") +
-        `<button type="button" class="et-pillola et-scappa${tre.nessuna_persona ? " et-mio" : ""}" data-nessuna="1" title="Nessuna persona (N)">Nessuna persona</button>` +
+        `<button type="button" class="et-pillola et-scappa${tre.nessuna_persona ? " et-mio" : ""}" data-nessuna="1" title="Nessuna persona${tra("etichetta.nessuna_persona")}">Nessuna persona</button>` +
         (primaDalCorpo() ? '<span class="et-tasti-corpo"><span><kbd>Invio</kbd> conferma</span><span><kbd>Canc</kbd> scarta</span></span>' : "");
     disegnaSagome();
     const luoghiQui = st.pezzo.luoghi || [];
@@ -741,7 +735,7 @@ function disegnaLeTre() {
     $("pillole-luogo").innerHTML =
         luoghiQui.map((voce) => `<button type="button" class="et-pillola et-mio" data-pmio="${voce.posto_id}" data-di="2" title="${scampa(voce.percorso)}: clic per togliere">${via(voce)}${scampa(voce.nome)}</button>`).join("") +
         (altro ? `<button type="button" class="et-pillola et-ia" data-pia="${altro.posto_id}" data-di="2" title="Proposta: ${scampa(altro.perche || "")}">${via(altro)}${scampa(altro.nome)}? <span class="via">· ${scampa(altro.perche || "")}</span></button>` : "") +
-        `<button type="button" class="et-pillola et-scappa${tre.non_so ? " et-mio" : ""}" data-nonso="1" title="Non so dove (?)">Non so dove</button>`;
+        `<button type="button" class="et-pillola et-scappa${tre.non_so ? " et-mio" : ""}" data-nonso="1" title="Non so dove${tra("etichetta.non_so_dove")}">Non so dove</button>`;
     const manca = PARTI.filter((_, j) => !f[j]);
     $("manca").textContent = manca.length ? `Manca: ${manca.join(", ")}` : "Scatto finito";
     $("manca").classList.toggle("finito", !manca.length);
@@ -770,7 +764,7 @@ function disegnaGente() {
             (chi.volto ? `<img class="faccina" src="/volto/${chi.volto}?lato=44" alt="">` : '<span class="faccina vuota"></span>') +
             `<span>${scampa(chi.nome)}</span><small>${scampa(nota)}</small></button>`;
     }).join("") +
-        `<button type="button" class="et-chi et-scappa${tre.nessuna_persona ? " et-mio" : ""}" data-nessuna="1"><span class="faccina vuota"></span><span>Nessuna persona</span><small>N</small></button>` +
+        `<button type="button" class="et-chi et-scappa${tre.nessuna_persona ? " et-mio" : ""}" data-nessuna="1"><span class="faccina vuota"></span><span>Nessuna persona</span>${nomeDi("etichetta.nessuna_persona") ? `<small>${scampa(nomeDi("etichetta.nessuna_persona"))}</small>` : ""}</button>` +
         (elenco.length ? "" : `<p class="minuscolo tenue">${scritto ? "Nessuna persona con questo nome." : "Non hai ancora persone con un nome."} Le persone nascono in Persone, dando un nome ai volti.</p>`);
 }
 
@@ -965,14 +959,17 @@ function disegnaFoto(verso = 0) {
         media.muted = media.autoplay = media.loop = media.playsInline = media.controls = true;
         media.preload = pronto ? "auto" : "metadata";
         media.poster = copertina;
-        media.addEventListener("error", () => {
+        const video = media;
+        const soloLaCopertina = () => {
+            if (!video.isConnected) return;
             const immagine = document.createElement("img");
             immagine.src = copertina;
             immagine.alt = "";
             immagine.id = "media";
-            media.replaceWith(immagine);
-        }, { once: true });
+            video.replaceWith(immagine);
+        };
         if (!pronto) media.src = filmato;
+        videoCheSiVede(media, scatto.principale, { alGuasto: soloLaCopertina });
         if (fermo && fermo.istante) media.currentTime = fermo.istante / 1000;
         else if (pronto && media.currentTime) media.currentTime = 0;
         if (pronto) media.play().catch(() => {});
@@ -1002,6 +999,7 @@ function accendiLive(soloPassaggio = false) {
     if (!scatto || scatto.movimento === null || !media || liveInCorso) return;
     const filmato = document.createElement("video");
     filmato.src = `/originale/${scatto.movimento}`;
+    videoCheSiVede(filmato, scatto.movimento);
     filmato.muted = filmato.autoplay = filmato.loop = filmato.playsInline = true;
     filmato.className = "et-live";
     const quadro = $("quadro");
@@ -1549,7 +1547,7 @@ function scampa(testo) {
 let trascinato = false;
 
 document.addEventListener("click", (evento) => {
-    const t = evento.target.closest("[data-nodo],[data-piu],[data-pmio],[data-pia],[data-altre],[data-ris],[data-quadro],[data-persona],[data-togli-persona],[data-parte],[data-gente],[data-nessuna],[data-nonso],[data-corpo],[data-disegna],[data-suo-volto]");
+    const t = evento.target.closest("[data-nodo],[data-piu],[data-pmio],[data-pia],[data-altre],[data-ris],[data-quadro],[data-persona],[data-togli-persona],[data-parte],[data-gente],[data-nessuna],[data-nonso],[data-corpo],[data-suo-volto]");
     if (!t) return;
     if (trascinato && t.closest("#tela")) return;
     const d = t.dataset;
@@ -1561,7 +1559,6 @@ document.addEventListener("click", (evento) => {
         else if (sceglibile(n) && !sulRamo) giraEtichetta(n.id);
         else aCursore(n.id);
     } else if (d.piu) nuovoNodo(Number(d.piu));
-    else if (d.disegna) disegnaSagoma(Number(d.disegna));
     else if (d.pmio) togli(Number(d.pmio), d.di !== undefined ? Number(d.di) : st.parte);
     else if (d.pia) metti(Number(d.pia), d.di !== undefined ? Number(d.di) : st.parte);
     else if (d.parte !== undefined) cambiaParte(Number(d.parte));
@@ -1588,8 +1585,8 @@ document.addEventListener("mouseover", (evento) => {
     const zona = evento.target.closest("[data-zone]");
     if (zona) mostraZone(Number(zona.dataset.zone));
     else if (document.querySelector(".et-zone")) mostraZone(null);
-    const disegnata = evento.target.closest("[data-disegna]");
-    if (disegnata) mostraSagoma(Number(disegnata.dataset.disegna));
+    const scelto = evento.target.closest("[data-pmio]");
+    if (scelto && sagomaDi(Number(scelto.dataset.pmio))) mostraSagoma(Number(scelto.dataset.pmio));
     else if (document.querySelector(".et-sg-strato")) mostraSagoma(null);
     const voce = evento.target.closest("[data-pia]");
     const sulNodo = evento.target.closest(".et-nodo[data-nodo]");
@@ -1677,10 +1674,9 @@ function aCursore(id) {
 
 document.addEventListener("keydown", (evento) => {
     if (qualcosaSopraLaPagina() || document.querySelector(".et-finestrina, dialog[open]")) return;
-    const ctrl = evento.ctrlKey || evento.metaKey;
-    const tasto = evento.key.toLowerCase();
     const scrive = siStaScrivendo(evento.target);
-    if ((ctrl && tasto === "f") || (!scrive && evento.key === "/")) {
+    const qui = combinazione(evento);
+    if (tastoDi(evento, "etichetta.cerca") && (!scrive || qui.startsWith("Ctrl+"))) {
         evento.preventDefault();
         $("cerca").focus();
         $("cerca").select();
@@ -1694,62 +1690,67 @@ document.addEventListener("keydown", (evento) => {
         else $("et-indietro").click();
         return;
     }
-    if (ctrl && tasto === "z") { evento.preventDefault(); annulla(); return; }
-    if (ctrl && tasto === "c") {
+    if (tastoDi(evento, "etichetta.annulla")) { evento.preventDefault(); annulla(); return; }
+    if (tastoDi(evento, "etichetta.copia")) {
         if (String(window.getSelection() || "")) return;
         evento.preventDefault();
         copia();
         return;
     }
-    if (ctrl && tasto === "v") { evento.preventDefault(); incolla(); return; }
-    if (ctrl || evento.altKey) return;
+    if (tastoDi(evento, "etichetta.incolla")) { evento.preventDefault(); incolla(); return; }
+    const giraIlVideo = () => {
+        const media = $("media");
+        if (media && media.tagName === "VIDEO") { if (media.paused) media.play(); else media.pause(); }
+    };
 
     if (st.intero) {
-        if (evento.key === "ArrowRight") { evento.preventDefault(); avanti(); }
-        else if (evento.key === "ArrowLeft") { evento.preventDefault(); indietro(); }
-        else if (evento.key === " ") {
-            evento.preventDefault();
-            const media = $("media");
-            if (media && media.tagName === "VIDEO") { if (media.paused) media.play(); else media.pause(); }
-        }
+        if (tastoDi(evento, "etichetta.dopo")) { evento.preventDefault(); avanti(); }
+        else if (tastoDi(evento, "etichetta.prima")) { evento.preventDefault(); indietro(); }
+        else if (tastoDi(evento, "etichetta.video")) { evento.preventDefault(); giraIlVideo(); }
         return;
     }
-    if (st.parte === 1 && (evento.key === "Enter" || evento.key === "Delete") && primaDalCorpo()) {
+    const senzaAltri = !(evento.ctrlKey || evento.metaKey || evento.altKey);
+    if (senzaAltri && st.parte === 1 && (evento.key === "Enter" || evento.key === "Delete") && primaDalCorpo()) {
         evento.preventDefault();
         const primo = primaDalCorpo();
         rispondiCorpo(primo.corpo.id, primo.persona_id, evento.key === "Enter" ? "si" : "no");
         return;
     }
-    if (evento.key === "ArrowRight") { evento.preventDefault(); avanti(); }
-    else if (evento.key === "ArrowLeft") { evento.preventDefault(); indietro(); }
-    else if (evento.key === "ArrowDown" || evento.key === "ArrowUp") {
+    const comando = quale(evento, [
+        "etichetta.dopo", "etichetta.prima", "etichetta.giu", "etichetta.su", "etichetta.apri_ramo",
+        "etichetta.scegli", "etichetta.video", "etichetta.parte_cose", "etichetta.parte_persone",
+        "etichetta.parte_luoghi", "etichetta.nessuna_persona", "etichetta.non_so_dove", "etichetta.cuore",
+        "etichetta.stella", "etichetta.live", "etichetta.sagome",
+    ]);
+    if (comando === "etichetta.dopo") { evento.preventDefault(); avanti(); }
+    else if (comando === "etichetta.prima") { evento.preventDefault(); indietro(); }
+    else if (comando === "etichetta.giu" || comando === "etichetta.su") {
         evento.preventDefault();
-        st.cursore = Math.max(0, Math.min(ordine.length - 1, st.cursore + (evento.key === "ArrowDown" ? 1 : -1)));
+        st.cursore = Math.max(0, Math.min(ordine.length - 1, st.cursore + (comando === "etichetta.giu" ? 1 : -1)));
         aCursore(ordine[st.cursore]);
-    } else if (evento.key === "Tab") {
+    } else if (comando === "etichetta.apri_ramo") {
         evento.preventDefault();
         const n = nodo(ordine[st.cursore]);
         if (n && !foglia(n)) aCursore(n.id);
-    } else if (evento.key === "Enter") {
+    } else if (comando === "etichetta.scegli") {
         const n = nodo(ordine[st.cursore]);
         if (!n) return;
         evento.preventDefault();
         if (sceglibile(n)) giraEtichetta(n.id);
         else aCursore(n.id);
-    } else if (evento.key === " ") {
+    } else if (comando === "etichetta.video") {
         evento.preventDefault();
-        const media = $("media");
-        if (media && media.tagName === "VIDEO") { if (media.paused) media.play(); else media.pause(); }
-    } else if (tasto === "q") cambiaParte(0);
-    else if (tasto === "w") cambiaParte(1);
-    else if (tasto === "e") cambiaParte(2);
-    else if (tasto === "n") scappatoia("persone");
-    else if (evento.key === "?") scappatoia("luogo");
-    else if (tasto === "c") giraCuore();
-    else if (tasto === "m") giraStella();
-    else if (tasto === "f") { if (liveInCorso) spegniLive(); else accendiLive(); }
-    else if (tasto === "i") apriSagomeEParole();
-    else if (/^[1-9]$/.test(evento.key)) {
+        giraIlVideo();
+    } else if (comando === "etichetta.parte_cose") cambiaParte(0);
+    else if (comando === "etichetta.parte_persone") cambiaParte(1);
+    else if (comando === "etichetta.parte_luoghi") cambiaParte(2);
+    else if (comando === "etichetta.nessuna_persona") scappatoia("persone");
+    else if (comando === "etichetta.non_so_dove") scappatoia("luogo");
+    else if (comando === "etichetta.cuore") giraCuore();
+    else if (comando === "etichetta.stella") giraStella();
+    else if (comando === "etichetta.live") { if (liveInCorso) spegniLive(); else accendiLive(); }
+    else if (comando === "etichetta.sagome") apriSagomeEParole();
+    else if (senzaAltri && /^[1-9]$/.test(evento.key)) {
         if (st.parte === 1) {
             const { conferm, dalVolto } = personeDelloScatto();
             const chi = [...conferm, ...dalVolto][Number(evento.key) - 1];

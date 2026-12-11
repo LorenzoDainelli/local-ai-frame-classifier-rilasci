@@ -48,26 +48,13 @@
                 </div>
             </div>
 
-            <div class="riga" data-gara-pelle>
-                <div class="lato">
-                    <div class="nome">La gara della pelle</div>
-                    <p class="ds">Ritratti pubblici, mai le tue foto.{% call spiega("Come funziona") %}
-                        <p>Cinque modi di ingrandire i volti, con quattro finiture, su 61 ritratti pubblici di Wikimedia Commons, poi il tuo voto alla cieca: <b>le tue foto non entrano mai</b>.</p>
-                        <p>Occupa circa 17 GB (i pesi di SeedVR2 sharp e i ritratti).</p>
-                    {% endcall %}</p>
-                </div>
-                <div class="in-fila">
-                    <a class="tasto-comando" href="/gara-pelle">Apri la gara</a>
-                </div>
-            </div>
-
             <div class="riga" data-gara-motori>
                 <div class="lato">
                     <div class="nome">La gara dei motori</div>
-                    <p class="ds">Quale ingranditore è il migliore, alla cieca, sulle 10-15 foto che scegli tu: restano su questo computer.</p>
+                    <p class="ds">Finita: ha vinto Kandinsky, senza ritocco dei volti. Puoi riguardare le versioni e i voti.</p>
                 </div>
                 <div class="in-fila">
-                    <a class="tasto-comando" href="/gara-motori">Apri la gara</a>
+                    <a class="tasto-comando" href="/gara-motori">Riguarda la gara</a>
                 </div>
             </div>
         </div>
@@ -80,29 +67,19 @@
                 <div class="lato">
                     <div class="nome">Miglioramento più veloce</div>
                     <p class="ds">Si accende solo quello che nella prova di velocità esce identico bit per bit: <b>le tue foto e i tuoi video non entrano mai</b>.{% call spiega("Come funziona") %}
-                        <p>La prova fa gli stessi video e le stesse foto pubbliche (casi
+                        <p>La prova fa gli stessi video pubblici (casi
                         difficili di SNU-FILM) col modo vecchio e col modo nuovo, tre volte
                         ciascuno, e li confronta byte per byte. Ogni idea si accende solo
                         se la sua parte esce identica.</p>
                         <p>Mentre la scheda ingrandisce, il processore comprime il video
                         finito invece di aspettare la fine. Il risultato è lo stesso, bit per
                         bit: cambia solo quando lo fa. Se la RAM libera è poca, aspetta.</p>
-                        <p>Foto con LucidFlux: invece di ricaricarlo per ogni foto, lo
-                        carica una volta e fa il suo passaggio su fino a 25 foto di fila;
-                        poi SeedVR2 le finisce tutte. Il passaggio di mezzo si mette da
-                        parte in PNG, che non perde nulla, e si ricontrolla pixel per pixel
-                        prima di usarlo: se non torna, quella foto si rifà come prima.</p>
                         <p>Precarico: mentre la scheda calcola un pezzo del modello, il pezzo
                         dopo viaggia già dalla RAM (o dal disco) alla scheda. I calcoli sono
                         gli stessi, cambia solo quando arrivano i pesi. Per fargli posto si
                         tiene un pezzo in meno nella scheda, e uno in meno nella RAM se i
                         pesi stanno anche sul disco. Se manca memoria, il precarico si toglie
                         da solo prima di ogni altra cosa.</p>
-                        <p>Volti: CodeFormer e FaceMe, finita una foto, restano in RAM
-                        invece di spegnersi, e alla foto dopo tornano sulla scheda senza
-                        ricaricarli dal disco. Se la RAM serve ad altro si spengono davvero.
-                        La prova li guarda su 6 foto pubbliche difficili di WIDER FACE
-                        (sfocate, coperte, di lato, al buio, piccole).</p>
                         <p>Impronte: le foto si aprono e si ritagliano 4 alla volta invece
                         di una; i calcoli sulla scheda restano in fila come prima. Video e
                         file dall'Archivio sicuro restano uno alla volta.</p>

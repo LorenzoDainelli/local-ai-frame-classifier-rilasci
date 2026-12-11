@@ -53,7 +53,7 @@
             <footer>
                 <a class="verso-la-stanza" {% if gruppo.chiave == 'nodi' %}data-apri-albero{% endif %}
                    href="{{ '/albero?da=foto' if gruppo.chiave == 'nodi' else '/persone' if gruppo.chiave == 'persone' else '/luoghi' }}">
-                    {% if gruppo.chiave == 'nodi' %}Apri l'albero <kbd>A</kbd>{% elif gruppo.chiave == 'persone' %}Gestisci le persone{% else %}Gestisci i luoghi{% endif %}
+                    {% if gruppo.chiave == 'nodi' %}Apri l'albero <kbd data-tasto-di="ovunque.albero_cose">A</kbd>{% elif gruppo.chiave == 'persone' %}Gestisci le persone{% else %}Gestisci i luoghi{% endif %}
                     {{ icona('avanti', 12) }}</a>
             </footer>
             {% endif %}

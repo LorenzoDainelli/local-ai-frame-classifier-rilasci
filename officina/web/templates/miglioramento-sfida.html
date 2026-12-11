@@ -85,19 +85,19 @@
                     aria-label="Ingrandisci">+</button>
             <button class="tasto-comando nudo piccolo" type="button" data-zoom="intera">Intera</button>
             <button class="tasto-comando nudo piccolo" type="button" id="tasto-lente"
-                    aria-pressed="false" data-tasto-l>{{ icona('cerca', 14) }} Lente <kbd>L</kbd></button>
+                    aria-pressed="false" data-tasto-l>{{ icona('cerca', 14) }} Lente <kbd data-tasto-di="sfida.lente">L</kbd></button>
         </span>
         <span class="minuscolo tenue spinge numeri">{{ scelta.dopo }} &middot; rotella per ingrandire, trascina per spostarti</span>
     </div>
 
     <div class="rivedi-decidi">
         <button class="tasto-comando" type="button" data-voto="A"
-                {% if not scelta.ci_sono %}disabled{% endif %}>A <kbd>1</kbd></button>
+                {% if not scelta.ci_sono %}disabled{% endif %}>A <kbd data-tasto-di="sfida.vince_a">1</kbd></button>
         <button class="tasto-comando" type="button" data-voto="B"
-                {% if not scelta.ci_sono %}disabled{% endif %}>B <kbd>2</kbd></button>
+                {% if not scelta.ci_sono %}disabled{% endif %}>B <kbd data-tasto-di="sfida.vince_b">2</kbd></button>
         <button class="tasto-comando nudo" type="button" data-voto="pari"
-                {% if not scelta.ci_sono %}disabled{% endif %}>Pari <kbd>3</kbd></button>
-        <button class="tasto-comando nudo" type="button" data-voto="nessuna">Nessuna delle due <kbd>4</kbd></button>
+                {% if not scelta.ci_sono %}disabled{% endif %}>Pari <kbd data-tasto-di="sfida.pari">3</kbd></button>
+        <button class="tasto-comando nudo" type="button" data-voto="nessuna">Nessuna delle due <kbd data-tasto-di="sfida.nessuna">4</kbd></button>
         <span class="minuscolo tenue spinge">votare non cambia niente sul disco: si approva dopo</span>
     </div>
     <p class="esito-rivedi" id="esito-rivedi" aria-live="polite"></p>

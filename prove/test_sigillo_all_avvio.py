@@ -153,6 +153,7 @@ def test_accendendo_la_cassaforte_windows_e_obbligatorio(porte):
     carta.comincia_da_zero()
     programma, _ = _programma()
     programma.accendi()
+    assert programma.aspetta_l_avvio(60)
     ponte = ponti.PontePrincipale(programma)
     try:
         hello.annulla = True
@@ -198,6 +199,7 @@ def test_senza_password_la_cassaforte_ne_crea_una_e_la_mostra_una_volta(porte):
     carta.comincia_da_zero()
     programma, _ = _programma()
     programma.accendi()
+    assert programma.aspetta_l_avvio(60)
     ponte = ponti.PontePrincipale(programma)
     try:
         esito = ponte.accendi_il_forziere("", "", True)
@@ -224,6 +226,7 @@ def test_senza_password_e_senza_windows_bisogna_scriverla(casa, monkeypatch):  #
     carta.comincia_da_zero()
     programma, _ = _programma()
     programma.accendi()
+    assert programma.aspetta_l_avvio(60)
     ponte = ponti.PontePrincipale(programma)
     try:
         esito = ponte.accendi_il_forziere("", "", True)

@@ -321,37 +321,6 @@ export function avviaGalleria(totaleRisultati) {
                 }
             }
         });
-        zona.querySelector("[data-gara]")?.addEventListener("click", async (evento) => {
-            const avviso = document.getElementById("avviso-blocco");
-            const tasto = evento.currentTarget;
-            tasto.disabled = true;
-            tasto.classList.add("sta-partendo");
-            try {
-                const risposta = await fetch("/api/gara-motori/scatti", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ scatti: [...griglia.selezione].map(Number) }),
-                });
-                const esito = await risposta.json().catch(() => ({}));
-                if (!risposta.ok) throw new Error(esito.messaggio || "Non sono riuscito a metterle nella gara.");
-                avviso.textContent = "";
-                const frase = esito.aggiunte === 1 ? "1 foto messa nella gara." : `${esito.aggiunte} foto messe nella gara.`;
-                avviso.append(frase + (esito.sbagliate.length ? " Non entrate: " + esito.sbagliate.join(" · ") : ""));
-                if (esito.aggiunte) {
-                    const vai = document.createElement("a");
-                    vai.href = "/gara-motori";
-                    vai.textContent = "Vai alla gara";
-                    avviso.append(" ", vai);
-                }
-                avviso.hidden = false;
-            } catch (errore) {
-                avviso.textContent = errore.message;
-                avviso.hidden = false;
-            } finally {
-                tasto.disabled = false;
-                tasto.classList.remove("sta-partendo");
-            }
-        });
         zona.querySelector("[data-data]").addEventListener("click", () => {
             const giorno = zona.querySelector("[data-giorno]").value;
             if (!giorno) return;

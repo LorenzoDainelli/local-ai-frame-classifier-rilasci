@@ -1,3 +1,5 @@
+import { quale } from "./tasti.js";
+
 const ZOOM_MASSIMO = 8;
 const SCARTO_AMMESSO = 0.12;
 const CHIAVE_MODO = "officina.rivedi.modo";
@@ -258,17 +260,17 @@ export function confronta({ di = () => {} } = {}) {
     }
 
     function tasto(evento) {
-        const chiave = evento.key;
-        if (chiave === " " && video) {
+        const comando = quale(evento, ["rivedi.video", "rivedi.piu", "rivedi.meno", "rivedi.intera", "rivedi.modo"]);
+        if (comando === "rivedi.video" && video) {
             evento.preventDefault();
             suona(prima.paused);
-        } else if (chiave === "+" || chiave === "=") {
+        } else if (comando === "rivedi.piu") {
             zoomVerso(vista.z * 1.5, 0.5, 0.5);
-        } else if (chiave === "-") {
+        } else if (comando === "rivedi.meno") {
             zoomVerso(vista.z / 1.5, 0.5, 0.5);
-        } else if (chiave === "0") {
+        } else if (comando === "rivedi.intera") {
             zoomVerso(1, 0.5, 0.5);
-        } else if ((chiave === "t" || chiave === "T") && riga) {
+        } else if (comando === "rivedi.modo" && riga) {
             evento.preventDefault();
             scegliModo(modo === "tendina" ? "affiancate" : "tendina", true);
         } else {

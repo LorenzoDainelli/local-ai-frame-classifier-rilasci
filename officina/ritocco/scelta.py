@@ -169,23 +169,31 @@ class Sceglitore:
         self._guardate.clear()
         torcia.libera()
 
-    def prepara(self, chiave: str, percorso: Path, al_passo=None, fermati=None):
+    def ha_il_filmato(self, chiave: str) -> bool:
+        return self._filmato is not None and self._chiave_del_filmato == chiave
+
+    def prepara(self, chiave: str, percorso: Path, al_passo=None, fermati=None,
+                salvati=None):
         from officina.ritocco import filmato
 
-        if self._filmato is not None and self._chiave_del_filmato == chiave:
+        if self.ha_il_filmato(chiave):
             return self._filmato
         self._filmato, self._chiave_del_filmato = None, None
         self._guardate.clear()
-        pronto = filmato.Filmato(percorso, fermati=fermati or filmato._mai,
-                                 al_passo=al_passo)
+        if salvati is not None:
+            pronto = filmato.Filmato.da_salvati(percorso, *salvati)
+        else:
+            pronto = filmato.Filmato(percorso, fermati=fermati or filmato._mai,
+                                     al_passo=al_passo)
         self._filmato, self._chiave_del_filmato = pronto, chiave
         return pronto
 
     def segui(self, chiave: str, percorso: Path, scelte: dict, tratti: list,
-              sulla_scheda: bool, al_fotogramma, al_passo=None, fermati=None) -> dict:
+              sulla_scheda: bool, al_fotogramma, al_passo=None, fermati=None,
+              salvati=None) -> dict:
         from officina.ritocco import segui
 
-        pronto = self.prepara(chiave, percorso, al_passo, fermati)
+        pronto = self.prepara(chiave, percorso, al_passo, fermati, salvati)
         piene = {}
         for indice, dati in scelte.items():
             pezzo = maschere.apri(dati)
@@ -204,10 +212,11 @@ class Sceglitore:
                 "larghezza": pronto.larghezza, "altezza": pronto.altezza}
 
     def segui_insieme(self, chiave: str, percorso: Path, scelte_per: dict, sulla_scheda: bool,
-                      al_fotogramma, al_passo=None, fermati=None, al_conto=None) -> dict:
+                      al_fotogramma, al_passo=None, fermati=None, al_conto=None,
+                      salvati=None) -> dict:
         from officina.ritocco import segui
 
-        pronto = self.prepara(chiave, percorso, al_passo, fermati)
+        pronto = self.prepara(chiave, percorso, al_passo, fermati, salvati)
         piene = {chi: piene_per_misura(scelte, pronto.larghezza, pronto.altezza)
                  for chi, scelte in scelte_per.items()}
         piani = segui.passaggi(piene, pronto.quanti)

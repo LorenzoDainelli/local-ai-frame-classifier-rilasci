@@ -46,6 +46,9 @@ FERMATI = ("fermati", "ferma", "basta")
 DI_MANO = ("guarda", "scegli", "prepara")
 SEGUONO = ("segui", "segui_insieme")
 PRIMA_DI_RIPRENDERE = 3.0
+SE_C_E = "se_c_e"
+DA_SALVATI = "da_salvati"
+DA_LEGGERE = "da_leggere"
 
 
 class SchedaOccupata(ErroreOfficina):
@@ -92,6 +95,29 @@ def _da_mandare(percorso):
     return str(percorso)
 
 
+def _i_salvati(chiave: str):
+    from officina.archivio import accesso
+    from officina.ritocco import quadri_salvati
+
+    try:
+        archivio = accesso.aperto()
+    except ErroreOfficina:
+        return None
+    return quadri_salvati.carica(archivio, quadri_salvati.SAM, chiave)
+
+
+def _salva(chiave: str, da_salvare) -> None:
+    from officina.archivio import accesso
+    from officina.ritocco import quadri_salvati
+
+    try:
+        archivio = accesso.aperto()
+    except ErroreOfficina:
+        return
+    dati, quadri = da_salvare
+    quadri_salvati.salva(archivio, quadri_salvati.SAM, chiave, dati, quadri)
+
+
 def _servizio_delle_foto():
     lontano = sportello.qui()
     if lontano is not None:
@@ -129,20 +155,26 @@ def _nome_dell_archivio() -> str | None:
         return None
 
 
-def _prepara(sceglitore, numero, chiave, percorso, notizia, fermati) -> tuple:
+def _prepara(sceglitore, numero, chiave, percorso, salvati, come, notizia, fermati) -> tuple:
     def al_passo(fatti: int, attesi: int) -> None:
         if fatti % OGNI_QUANTI == 0:
             notizia(("passo", numero, {"preparati": fatti, "attesi": attesi}))
 
+    if come == SE_C_E and not sceglitore.ha_il_filmato(chiave):
+        return ("fatto", numero, {"manca": True})
+    gia = sceglitore.ha_il_filmato(chiave)
     with _la_foto(percorso) as video:
-        pronto = sceglitore.prepara(chiave, video, al_passo, fermati)
-    return ("fatto", numero, {"quanti": pronto.quanti, "larghezza": pronto.larghezza,
-                              "altezza": pronto.altezza, "istanti": list(pronto.istanti),
-                              "inizio": int(getattr(pronto, "inizio", 0))})
+        pronto = sceglitore.prepara(chiave, video, al_passo, fermati, salvati)
+    dati = {"quanti": pronto.quanti, "larghezza": pronto.larghezza,
+            "altezza": pronto.altezza, "istanti": list(pronto.istanti),
+            "inizio": int(getattr(pronto, "inizio", 0))}
+    if come == DA_LEGGERE and not gia and salvati is None and hasattr(pronto, "da_salvare"):
+        dati["salvare"] = pronto.da_salvare()
+    return ("fatto", numero, dati)
 
 
-def _segui(sceglitore, numero, chiave, percorso, scelte, tratti, sulla_scheda, notizia,
-           fermati) -> tuple:
+def _segui(sceglitore, numero, chiave, percorso, scelte, tratti, salvati, sulla_scheda,
+           notizia, fermati) -> tuple:
     from officina.ritocco import segui
 
     pila: list = []
@@ -161,15 +193,16 @@ def _segui(sceglitore, numero, chiave, percorso, scelte, tratti, sulla_scheda, n
     with _la_foto(percorso) as video:
         dati = _solo_sulla_scheda(
             sceglitore, lambda scheda: sceglitore.segui(chiave, video, scelte, pezzi, scheda,
-                                                        al_fotogramma, al_passo, fermati),
+                                                        al_fotogramma, al_passo, fermati,
+                                                        salvati),
             sulla_scheda)
     if pila:
         notizia(("passo", numero, {"fotogrammi": list(pila)}))
     return ("fatto", numero, {**dati, "fermato": bool(fermati())})
 
 
-def _segui_insieme(sceglitore, numero, chiave, percorso, scelte_per, sulla_scheda, notizia,
-                   fermati) -> tuple:
+def _segui_insieme(sceglitore, numero, chiave, percorso, scelte_per, salvati, sulla_scheda,
+                   notizia, fermati) -> tuple:
     pila: list = []
     conto = {"seguiti": 0, "da_seguire": 0}
 
@@ -193,7 +226,7 @@ def _segui_insieme(sceglitore, numero, chiave, percorso, scelte_per, sulla_sched
         dati = _solo_sulla_scheda(
             sceglitore, lambda scheda: sceglitore.segui_insieme(
                 chiave, video, scelte_per, scheda, al_fotogramma, al_passo, fermati,
-                al_conto),
+                al_conto, salvati),
             sulla_scheda)
     if pila or conto["seguiti"]:
         manda()
@@ -226,15 +259,16 @@ def esegui(sceglitore, comando: tuple, notizia=None, fermati=None) -> tuple:
                                       "larghezza": fatta.larghezza, "altezza": fatta.altezza,
                                       "dove": fatta.dove})
         if tipo == "prepara":
-            chiave, percorso, _ = resto
-            return _prepara(sceglitore, numero, chiave, percorso, notizia, fermati)
+            chiave, percorso, salvati, come, _ = resto
+            return _prepara(sceglitore, numero, chiave, percorso, salvati, come, notizia,
+                            fermati)
         if tipo == "segui":
-            chiave, percorso, scelte, tratti, sulla_scheda = resto
-            return _segui(sceglitore, numero, chiave, percorso, scelte, tratti, sulla_scheda,
-                          notizia, fermati)
+            chiave, percorso, scelte, tratti, salvati, sulla_scheda = resto
+            return _segui(sceglitore, numero, chiave, percorso, scelte, tratti, salvati,
+                          sulla_scheda, notizia, fermati)
         if tipo == "segui_insieme":
-            chiave, percorso, scelte_per, sulla_scheda = resto
-            return _segui_insieme(sceglitore, numero, chiave, percorso, scelte_per,
+            chiave, percorso, scelte_per, salvati, sulla_scheda = resto
+            return _segui_insieme(sceglitore, numero, chiave, percorso, scelte_per, salvati,
                                   sulla_scheda, notizia, fermati)
     except filmato.Fermato:
         return ("fatto", numero, {"fermato": True})
@@ -348,20 +382,34 @@ class AlClic:
                             riquadro, fotogramma)
 
     def prepara(self, cartella: Path, chiave: str, percorso: Path, al_passo=None) -> dict:
-        return self._chiedi(cartella, "prepara", chiave, _da_mandare(percorso),
+        mandato = _da_mandare(percorso)
+        dati = self._chiedi(cartella, "prepara", chiave, mandato, None, SE_C_E, scheda=False)
+        if not dati.get("manca"):
+            return dati
+        salvati = _i_salvati(chiave)
+        if salvati is not None:
+            return self._chiedi(cartella, "prepara", chiave, mandato, salvati, DA_SALVATI,
+                                scheda=False)
+        dati = self._chiedi(cartella, "prepara", chiave, mandato, None, DA_LEGGERE,
                             al_passo=al_passo, scheda=False)
+        da_salvare = dati.pop("salvare", None)
+        if da_salvare is not None and not dati.get("fermato"):
+            _salva(chiave, da_salvare)
+        return dati
 
     def segui(self, cartella: Path, chiave: str, percorso: Path, scelte: dict, tratti: list,
               al_passo=None, scheda: bool | None = None, sfondo=None) -> dict:
         pezzi = [(tratto.da, tratto.inizio, tratto.fine) for tratto in tratti]
         return self._chiedi(cartella, "segui", chiave, _da_mandare(percorso), dict(scelte),
-                            pezzi, al_passo=al_passo, scheda=scheda, sfondo=sfondo)
+                            pezzi, _i_salvati(chiave), al_passo=al_passo, scheda=scheda,
+                            sfondo=sfondo)
 
     def segui_insieme(self, cartella: Path, chiave: str, percorso: Path, scelte_per: dict,
                       al_passo=None, scheda: bool | None = None, sfondo=None) -> dict:
         mandate = {chi: dict(scelte) for chi, scelte in scelte_per.items()}
         return self._chiedi(cartella, "segui_insieme", chiave, _da_mandare(percorso), mandate,
-                            al_passo=al_passo, scheda=scheda, sfondo=sfondo)
+                            _i_salvati(chiave), al_passo=al_passo, scheda=scheda,
+                            sfondo=sfondo)
 
     def ferma(self) -> None:
         self._fermo.set()

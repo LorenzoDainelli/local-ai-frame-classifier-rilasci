@@ -9,7 +9,7 @@ from officina.archivio import migrazioni
 from officina.archivio.database import tutti, uno
 from officina.modello import parti, sagome
 from officina.ritocco import segui
-from officina.web import seguire_sagome
+from officina.web import lavori, seguire_sagome
 from officina.web.strade import sagome as sagome_strade
 from prove import test_ritocco_video as video_di_prova
 from prove import test_sagome_video as sagome_di_prova
@@ -76,8 +76,10 @@ def test_dopo_una_correzione_i_voti_restano_dove_la_sagoma_e_la_stessa(apri, pro
     assert dopo[ultimo]["come"] == sagome.MANO
     assert dopo[restano[0]]["controllata"] and dopo[restano[0]]["buona"]
     assert dopo[restano[1]]["controllata"] and not dopo[restano[1]]["buona"]
-    assert not dopo[cambiano[0]]["controllata"] and dopo[cambiano[0]]["buona"]
-    assert all(dopo[f]["id"] != righe[f]["id"] for f in restano)
+    assert dopo[cambiano[0]]["controllata"] and dopo[cambiano[0]]["buona"]
+    assert dopo[restano[0]]["id"] == righe[restano[0]]["id"]
+    assert dopo[cambiano[0]]["id"] == righe[cambiano[0]]["id"]
+    assert dopo[restano[1]]["id"] != righe[restano[1]]["id"]
 
 
 def test_il_voto_torna_solo_sulla_stessa_identica_sagoma(pronto):
@@ -120,10 +122,22 @@ def _maschera(spostata: int = 0) -> bytes:
 
 class SeguitoFinto:
 
-    def __init__(self, giri):
+    def __init__(self, giri, cede=0):
         self.giri = list(giri)
+        self.cede = cede
+        self.passaggi = 0
+
+    def ha_ceduto(self):
+        if self.cede:
+            self.cede -= 1
+            return True
+        return False
+
+    def lascia_passare(self, quanto=None, fermati=None):
+        self.passaggi += 1
 
     def segui(self, cartella, chiave, percorso, maschere, tratti, al_passo, *altro):
+        self.maschere = dict(maschere)
         arrivati, fermato = self.giri.pop(0)
         al_passo({"fotogrammi": arrivati})
         return {"fermato": fermato, "fatti": len(arrivati), "dove": "scheda"}
@@ -165,6 +179,75 @@ def test_un_seguito_fermato_non_perde_i_voti_non_ancora_riscritti(pronto, tmp_pa
                             "WHERE come = 'seguita'")
     seguitore._un_giro(chi, tmp_path, tmp_path / "finto.mp4", "chiave", preparato)
     assert voti() == {1: (1, 0), 2: (1, 0)}
+
+
+def test_seguire_di_nuovo_tiene_le_buone_e_parte_anche_da_loro(pronto, tmp_path):
+    archivio = pronto["archivio"]
+    with archivio.scrittura() as connessione:
+        scelta = sagome.salva(connessione, scatto_id=pronto["scatto_id"],
+                              file_id=pronto["file_id"], nodo_id=pronto["nodo"],
+                              maschera=_maschera(), come=sagome.MANO, fotogramma=0)
+        scelte = seguire_sagome.scelte_dell_utente(connessione, pronto["file_id"],
+                                                   pronto["nodo"])
+        seguire_sagome.scrivi(connessione, pronto["file_id"], pronto["nodo"], scelte, [], 0,
+                              [(f, 0, _maschera(spostata=f), 0.9) for f in (1, 2, 3)])
+        righe = {r["fotogramma"]: r["id"] for r in tutti(
+            connessione, "SELECT id, fotogramma FROM sagome WHERE origine_id = ?", scelta)}
+        sagome.segna_buona(connessione, righe[2], True)
+        sagome.segna_buona(connessione, righe[3], False)
+    finto = SeguitoFinto([([(f, 0 if f == 1 else 2, _maschera(spostata=9), 0.9)
+                            for f in (1, 2, 3)], False)])
+    seguitore = seguire_sagome.SeguitoreDelleSagome(al_clic=finto)
+    seguitore._un_giro((pronto["file_id"], pronto["nodo"]), tmp_path, tmp_path / "finto.mp4",
+                       "chiave", {"quanti": 4, "istanti": [0, 40, 80, 120], "inizio": 0})
+    assert set(finto.maschere) == {0, 2}
+    assert finto.maschere[2] == _maschera(spostata=2)
+    with archivio.lettura() as connessione:
+        dopo = {r["fotogramma"]: dict(r) for r in tutti(
+            connessione, "SELECT id, fotogramma, buona, controllata, maschera, origine_id "
+            "FROM sagome WHERE come = 'seguita'")}
+    assert dopo[2]["id"] == righe[2] and dopo[2]["maschera"] == _maschera(spostata=2)
+    assert dopo[2]["buona"] and dopo[2]["controllata"]
+    assert dopo[3]["id"] != righe[3] and not dopo[3]["controllata"]
+    assert dopo[3]["maschera"] == _maschera(spostata=9)
+    assert {r["origine_id"] for r in dopo.values()} == {scelta}
+
+
+def test_dopo_aver_lasciato_passare_un_clic_il_seguito_riparte_da_solo(pronto, tmp_path):
+    archivio = pronto["archivio"]
+    with archivio.scrittura() as connessione:
+        sagome.salva(connessione, scatto_id=pronto["scatto_id"], file_id=pronto["file_id"],
+                     nodo_id=pronto["nodo"], maschera=_maschera(), come=sagome.MANO,
+                     fotogramma=0)
+    tutti_e_due = [(1, 0, _maschera(), 0.9), (2, 0, _maschera(), 0.9)]
+    finto = SeguitoFinto([([(1, 0, _maschera(), 0.9)], True), (tutti_e_due, False)], cede=1)
+    seguitore = seguire_sagome.SeguitoreDelleSagome(al_clic=finto)
+    seguitore.lavoro = lavori.Lavoro("segui la sagoma di prova")
+    preparato = {"quanti": 3, "istanti": [0, 40, 80], "inizio": 0}
+    seguitore.parti(pronto["file_id"], pronto["nodo"], tmp_path, tmp_path / "finto.mp4",
+                    "chiave", preparato)
+    assert seguitore.aspetta(10)
+    assert finto.giri == [] and finto.passaggi == 1
+    assert seguitore.stato(pronto["file_id"], pronto["nodo"])["stato"] == seguire_sagome.SEGUITA
+    with archivio.lettura() as connessione:
+        assert {r["fotogramma"] for r in tutti(
+            connessione, "SELECT fotogramma FROM sagome WHERE come = 'seguita'")} == {1, 2}
+
+
+def test_un_seguito_fermato_da_te_non_riparte(pronto, tmp_path):
+    archivio = pronto["archivio"]
+    with archivio.scrittura() as connessione:
+        sagome.salva(connessione, scatto_id=pronto["scatto_id"], file_id=pronto["file_id"],
+                     nodo_id=pronto["nodo"], maschera=_maschera(), come=sagome.MANO,
+                     fotogramma=0)
+    finto = SeguitoFinto([([(1, 0, _maschera(), 0.9)], True)])
+    seguitore = seguire_sagome.SeguitoreDelleSagome(al_clic=finto)
+    seguitore.lavoro = lavori.Lavoro("segui la sagoma di prova")
+    seguitore.parti(pronto["file_id"], pronto["nodo"], tmp_path, tmp_path / "finto.mp4",
+                    "chiave", {"quanti": 3, "istanti": [0, 40, 80], "inizio": 0})
+    assert seguitore.aspetta(10)
+    assert finto.passaggi == 0
+    assert seguitore.stato(pronto["file_id"], pronto["nodo"])["stato"] == seguire_sagome.FERMATA
 
 
 def test_una_correzione_toglie_il_voto_e_diventa_una_scelta(apri, pronto):

@@ -4,7 +4,9 @@ import errno
 import io
 import json
 import os
+import sys
 import threading
+import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -71,6 +73,12 @@ DIVERSA = ("nell'Archivio sicuro c'è solo una versione cambiata dopo l'importaz
 ROVINATA = "nell'Archivio sicuro il file è rovinato: lo riprovo al prossimo travaso"
 SI_E_CHIUSO = ("L'Archivio sicuro si è chiuso: aprilo e rifai il pacchetto, riparte da "
                "dove si era fermato.")
+
+
+def _segna_il_pezzo(nome: str, secondi: float) -> None:
+    tempi = sys.modules.get("officina.web.tempi")
+    if tempi is not None:
+        tempi.segna("dentro", nome, secondi, 200)
 
 
 @dataclass
@@ -205,6 +213,7 @@ class Travaso:
 
     def prepara(self) -> Piano:
         self._ia = selezione.ia_in_casa(self.archivio.dove.modelli)
+        partita = time.perf_counter()
         with self.archivio.lettura() as connessione:
             riga = telefoni.per_id(connessione, self.telefono_id)
             if riga is None:
@@ -218,6 +227,7 @@ class Travaso:
 
             gia = telefoni.dentro_il_pacchetto(connessione, self.telefono_id)
             voluti = self._cosa_ci_va(connessione, scelta, piano, _riusabili(gia))
+        _segna_il_pezzo("preparazione: cosa ci va", time.perf_counter() - partita)
         piano.voluti = voluti
         file_degli: dict[int, list[str]] = {}
         for compito in voluti:
@@ -225,6 +235,7 @@ class Travaso:
                 file_degli.setdefault(compito.scatto_id, []).append(compito.impronta)
         piano.file_degli_scatti = {s: "|".join(sorted(v)) for s, v in file_degli.items()}
 
+        partita = time.perf_counter()
         guardabile = self.cartella.is_dir()
         for compito in voluti:
             vecchio = gia.get(compito.posto)
@@ -240,6 +251,7 @@ class Travaso:
                 piano.peso_da_scrivere += cifratura.peso_cifrato(
                     compito.dimensione)
 
+        _segna_il_pezzo("preparazione: file già sul fisso", time.perf_counter() - partita)
         voluti_posti = {c.posto for c in voluti} | {formato.DATI}
         piano.da_togliere = sorted(set(gia) - voluti_posti)
         return piano

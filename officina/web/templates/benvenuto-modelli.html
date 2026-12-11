@@ -14,7 +14,7 @@
     {% call guida_pezzi.dice("I modelli") %}
         Sono l'unica cosa che arriva da internet, e l'unica che non è un dato tuo: pesi addestrati da altri su immagini di altri. Arrivano in fila, con una barra sola.
     {% endcall %}
-    {% set mancanti = modelli | rejectattr("in_casa") | rejectattr("quale", "equalto", "lucidflux") | list %}
+    {% set mancanti = modelli | rejectattr("in_casa") | list %}
 
     <section class="carta guida-carta">
         <div class="guida-carta-t">{{ icona('cubo', 18) }}<h1>I modelli, se li vuoi</h1>
@@ -55,13 +55,6 @@
                     licenza {{ modello.licenza }}{% if modello.precisione != "nessuna" %} ·
                     {{ "trentadue bit" if modello.precisione == "piena" else "sedici bit" }}{% endif %}
                 </div>
-                {% if modello.quale == "lucidflux" %}
-                <div class="minuscolo tenue">
-                    Si scarica solo da questo tasto: sono circa 30 GB. Prima
-                    serve un passo su Hugging Face, spiegato nel
-                    <a href="/benvenuto/chiave">passo della chiave</a>.
-                </div>
-                {% endif %}
                 {% if modello.codice_di_terzi %}
                 <div class="minuscolo tenue">
                     Attenzione: questo modello, per funzionare, scarica ed

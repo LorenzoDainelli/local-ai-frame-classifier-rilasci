@@ -115,9 +115,9 @@ def test_quelli_gia_in_casa_non_si_riscaricano(tmp_path, monkeypatch):
 
 
 def test_i_conti_dei_byte_tornano():
-    fila = modelli_in_casa.Fila(quali=["seedvr2", "codeformer"], fatti=["seedvr2"],
-                                adesso="codeformer")
-    assert fila.byte_totali() == modelli_in_casa.peso("seedvr2") + modelli_in_casa.peso("codeformer")
+    fila = modelli_in_casa.Fila(quali=["seedvr2", "kandinsky"], fatti=["seedvr2"],
+                                adesso="kandinsky")
+    assert fila.byte_totali() == modelli_in_casa.peso("seedvr2") + modelli_in_casa.peso("kandinsky")
     fatti = fila.byte_fatti({"unita": "byte", "scaricati": 1000})
     assert fatti == modelli_in_casa.peso("seedvr2") + 1000
 
@@ -139,7 +139,7 @@ def test_senza_i_modelli_obbligatori_il_programma_non_si_apre(tmp_path, monkeypa
     stato = programma.stato_per_la_finestrina()
     modelli = stato["modelli"]
     assert [v["quale"] for v in modelli["obbligatori"]] == list(modelli_in_casa.OBBLIGATORI)
-    assert [v["quale"] for v in modelli["facoltativi"] if v["consigliato"]] == ["seedvr2", "codeformer"]
+    assert [v["quale"] for v in modelli["facoltativi"] if v["consigliato"]] == ["seedvr2", "kandinsky"]
 
     monkeypatch.setattr(modelli_in_casa, "mancano_gli_obbligatori", lambda dove=None: [])
     assert programma.passo() != "modelli"
@@ -147,13 +147,10 @@ def test_senza_i_modelli_obbligatori_il_programma_non_si_apre(tmp_path, monkeypa
 
 def test_il_peso_dei_modelli_viene_dai_file_che_si_scaricano_davvero():
     from officina.corpi import scaricamento as scarica_corpi
-    from officina.miglioria import codeformer_pesi, lucidflux_pesi
     from officina.miglioria import scaricamento as scarica_miglioria
 
     assert modelli_in_casa.peso("corpi") == scarica_corpi.BYTE_IN_TUTTO
     assert modelli_in_casa.peso("corpi") > sum(f.byte for f in scarica_corpi.FIGURE)
     assert modelli_in_casa.peso("seedvr2") == scarica_miglioria.byte_circa("seedvr2")
-    assert modelli_in_casa.peso("codeformer") == codeformer_pesi.byte_da_scaricare()
-    assert modelli_in_casa.peso("lucidflux") == lucidflux_pesi.byte_circa()
     assert all(modelli_in_casa.peso(q) > 0
                for q in (*modelli_in_casa.OBBLIGATORI, *modelli_in_casa.FACOLTATIVI))

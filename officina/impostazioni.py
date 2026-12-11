@@ -132,11 +132,13 @@ PREDEFINITE: dict[str, object] = {
     "volti_prudenza": "equilibrato",
     "volti_piccoli": False,
 
-    "miglioria_volti": "da_soli",
     "miglioria_misura": "4k",
     "miglioria_misura_video": "4k",
     "miglioria_120": True,
     "miglioria_120_motore": "",
+
+    "tasti_fisso": "",
+    "tasti_portatile": "",
 }
 
 
@@ -152,6 +154,8 @@ SOLO_QUESTA_MACCHINA = {
     "blocco_dopo_minuti",
     "cartella_raccolta",
     "veloce_acceso",
+    "tasti_fisso",
+    "tasti_portatile",
 }
 
 
@@ -173,13 +177,13 @@ PAROLE_AMMESSE: dict[str, frozenset[str]] = {
     "filtri_forma": frozenset({"pillole", "frase"}),
     "griglia_come_si_somma": frozenset({"massimo", "media"}),
     "volti_prudenza": frozenset({"prudente", "equilibrato", "generoso"}),
-    "miglioria_volti": frozenset({"da_soli", "codeformer", "nessuno"}),
     "miglioria_misura": frozenset({"fhd", "2k", "4k"}),
     "miglioria_misura_video": frozenset({"fhd", "2k", "4k"}),
     "miglioria_120_motore": frozenset({"", "gimm", "ldf", "fusione"}),
 }
 
 TESTO_PIU_LUNGO = 1024
+TESTI_LUNGHI: dict[str, int] = {"tasti_fisso": 32768, "tasti_portatile": 32768}
 
 
 def valore_ammesso(chiave: str, valore):
@@ -195,7 +199,7 @@ def valore_ammesso(chiave: str, valore):
             raise ValueError(chiave)
         minimo, massimo = NUMERI_AMMESSI[chiave]
         return min(max(valore, minimo), massimo)
-    if not isinstance(valore, str) or len(valore) > TESTO_PIU_LUNGO:
+    if not isinstance(valore, str) or len(valore) > TESTI_LUNGHI.get(chiave, TESTO_PIU_LUNGO):
         raise ValueError(chiave)
     if chiave in PAROLE_AMMESSE and valore not in PAROLE_AMMESSE[chiave]:
         raise ValueError(chiave)

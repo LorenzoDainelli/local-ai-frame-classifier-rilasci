@@ -37,15 +37,6 @@ def test_i_pesi_di_kpr_non_si_aprono_con_un_torch_vecchio(monkeypatch, tmp_path,
     assert caricati == []
 
 
-def test_i_pesi_di_codeformer_non_si_aprono_con_un_torch_vecchio(monkeypatch, tmp_path):
-    from officina.miglioria import codeformer_pesi
-
-    caricati = _torch_finto(monkeypatch, "2.5.1")
-    with pytest.raises(scheda.TorchTroppoVecchio):
-        codeformer_pesi.converti(tmp_path / "pesi.pth", None, tmp_path / "fuori.safetensors")
-    assert caricati == []
-
-
 def test_il_torch_troppo_vecchio_ha_la_sua_frase_nel_miglioramento():
     frase = lavoro.a_parole("torch_troppo_vecchio")
     assert frase != "torch_troppo_vecchio"

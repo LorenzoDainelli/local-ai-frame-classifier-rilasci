@@ -25,7 +25,7 @@ from prove import test_miglioria as miglioria_di_prova
 from prove import test_sicuro_servizio as servizio_di_prova
 from prove.test_miglioria import SCELTI, _riga, _scatto_di
 from prove.test_miglioria_dall_archivio import _mai_in_chiaro
-from prove.test_miglioria_sfida import _contato, _il_salto, _versione_finta
+from prove.test_miglioria_sfida import _versione_finta
 from prove.test_sicuro_dall_archivio import _Situazione, _impronta, _jpeg, _video
 from prove.test_sicuro_servizio import ATTESA, LEGGERO, PAROLA, _finche
 
@@ -334,20 +334,6 @@ def test_lo_spazio_si_conta_sulla_foto_letta_dall_archivio(solo_nell_archivio, m
     assert _stati(pronta.archivio) == {"mare.jpg": (stato, guasto)}
 
 
-@pytest.mark.parametrize("di_piu, riprese", [(-1, 0), (0, 1)])
-def test_lucidflux_conta_lo_spazio_sulla_foto_letta_dall_archivio(solo_nell_archivio,
-                                                                  monkeypatch, di_piu,
-                                                                  riprese):
-    pronta = solo_nell_archivio
-    _fatta_da_seedvr2(pronta)
-    chiesti = _poco_spazio(pronta, monkeypatch, FOTO, di_piu)
-    spia = _spia(_versione_finta)
-    miglioratore = _gira(pronta.archivio, spia, sfidanti_pronti=lambda: True)
-    assert chiesti and len(spia.visti) == riprese
-    poco = "«mare.jpg» resta solo di SeedVR2: manca spazio sul disco"
-    assert (poco in miglioratore.lavoro.righe) == (not riprese)
-
-
 def test_un_originale_cambiato_sul_disco_non_parte(solo_nell_archivio, monkeypatch):
     pronta = solo_nell_archivio
     _metti(pronta, SOLE)
@@ -561,30 +547,6 @@ def test_senza_il_file_nel_database_l_originale_manca(importato, tmp_path):
         None, None, "originale_assente")
 
 
-@pytest.mark.parametrize("quale", [motori_mg.SEEDVR2, motori_mg.LUCIDFLUX])
-@pytest.mark.parametrize("guasto", [CHIUSO_ADESSO, PERSA])
-def test_in_sfida_se_l_archivio_si_chiude_la_foto_resta_in_coda_senza_versioni(
-        importato, cartella, quale, guasto):
-    miglioria_di_prova._metti(importato, "piccola.jpg")
-
-    def lancia(da_fare, al_passo, ricorda):
-        if da_fare["motori"]["foto"] == quale:
-            return {"guasto": guasto}
-        return _versione_finta(da_fare, al_passo, ricorda)
-
-    conta = _contato(lancia)
-    miglioratore = _gira(importato, conta, sfidanti_pronti=lambda: True)
-    fino = sfida.SFIDANTI.index(quale) + 1
-    assert conta.chiamati == list(sfida.SFIDANTI[:fino])
-    [riga] = _riga(importato)
-    assert (riga["stato"], riga["guasto"]) == (coda.IN_CODA, guasto)
-    assert not list((cartella / attesa.NOME).glob("*"))
-    assert _il_salto(importato) is None
-    with importato.lettura() as connessione:
-        assert sfida.quante_fatte(connessione) == 0
-    assert f"«piccola.jpg»: {lavoro.a_parole(guasto)}" in miglioratore.lavoro.righe
-
-
 def _fatta_da_seedvr2(pronta):
     _metti(pronta, FOTO)
     _gira(pronta.archivio, _versione_finta)
@@ -592,113 +554,6 @@ def _fatta_da_seedvr2(pronta):
     with pronta.archivio.lettura() as connessione:
         assert [r["id"] for r in sfida.da_riprendere(connessione)] == [riga["id"]]
     return riga
-
-
-def test_lucidflux_riprende_anche_la_foto_che_sta_solo_nell_archivio(solo_nell_archivio):
-    pronta = solo_nell_archivio
-    prima = _fatta_da_seedvr2(pronta)
-    spia = _spia(_versione_finta)
-    _gira(pronta.archivio, spia, sfidanti_pronti=lambda: True)
-    [da_fare] = spia.visti
-    assert da_fare["motori"]["foto"] == motori_mg.LUCIDFLUX
-    assert da_fare["dall_archivio"]["nome"] == "mare.jpg"
-    assert da_fare["date"]["modifica"] == pronta.misure[FOTO].st_mtime_ns
-    with pronta.archivio.lettura() as connessione:
-        assert sfida.per_miglioria(connessione, prima["id"]) is not None
-
-
-def test_con_l_archivio_chiuso_lucidflux_non_riprende_e_non_conta_il_salto(
-        solo_nell_archivio):
-    pronta = solo_nell_archivio
-    prima = _fatta_da_seedvr2(pronta)
-    assert pronta.casa.archivio.chiudi(ATTESA)
-    spia = _spia(_versione_finta)
-    miglioratore = _gira(pronta.archivio, spia, sfidanti_pronti=lambda: True)
-    assert spia.visti == []
-    assert (f"«mare.jpg» resta solo di SeedVR2: {lavoro.a_parole(CHIUSO_ADESSO)}"
-            in miglioratore.lavoro.righe)
-    assert _il_salto(pronta.archivio) is None
-    with pronta.archivio.lettura() as connessione:
-        assert [r["id"] for r in sfida.da_riprendere(connessione)] == [prima["id"]]
-
-    pronta.casa.archivio.apri(PAROLA)
-    di_nuovo = _spia(_versione_finta)
-    _gira(pronta.archivio, di_nuovo, sfidanti_pronti=lambda: True)
-    assert [da_fare["motori"]["foto"] for da_fare in di_nuovo.visti] == [motori_mg.LUCIDFLUX]
-
-
-@pytest.mark.parametrize("guasto", [CHIUSO_ADESSO, PERSA])
-def test_se_l_archivio_si_chiude_mentre_lucidflux_riprende_non_conta_il_salto(
-        solo_nell_archivio, guasto):
-    pronta = solo_nell_archivio
-    prima = _fatta_da_seedvr2(pronta)
-    spia = _spia(lambda da_fare, al_passo, ricorda: {"guasto": guasto})
-    miglioratore = _gira(pronta.archivio, spia, sfidanti_pronti=lambda: True)
-    assert len(spia.visti) == 1
-    assert (f"«mare.jpg» resta solo di SeedVR2: {lavoro.a_parole(guasto)}"
-            in miglioratore.lavoro.righe)
-    assert _il_salto(pronta.archivio) is None
-    with pronta.archivio.lettura() as connessione:
-        assert [r["id"] for r in sfida.da_riprendere(connessione)] == [prima["id"]]
-
-
-@pytest.mark.parametrize("come", ["sparita", "fuori"])
-def test_lucidflux_non_riprende_senza_la_versione_di_seedvr2_in_attesa(solo_nell_archivio,
-                                                                       tmp_path, come):
-    pronta = solo_nell_archivio
-    prima = _fatta_da_seedvr2(pronta)
-    tenuta = Path(prima["in_revisione"])
-    if come == "sparita":
-        tenuta.unlink()
-    else:
-        fuori = tmp_path / tenuta.name
-        shutil.copy2(tenuta, fuori)
-        with pronta.archivio.scrittura() as connessione:
-            connessione.execute("UPDATE migliorie SET in_revisione = ? WHERE id = ?",
-                                (str(fuori), prima["id"]))
-    spia = _spia(_versione_finta)
-    miglioratore = _gira(pronta.archivio, spia, sfidanti_pronti=lambda: True)
-    assert spia.visti == []
-    assert ("«mare.jpg» resta solo di SeedVR2: non trovo la foto o la versione di SeedVR2"
-            in miglioratore.lavoro.righe)
-
-
-def test_lucidflux_non_riprende_una_versione_cambiata_anche_con_l_archivio_chiuso(
-        solo_nell_archivio):
-    pronta = solo_nell_archivio
-    prima = _fatta_da_seedvr2(pronta)
-    Path(prima["in_revisione"]).write_bytes(b"cambiata")
-    assert pronta.casa.archivio.chiudi(ATTESA)
-    spia = _spia(_versione_finta)
-    miglioratore = _gira(pronta.archivio, spia, sfidanti_pronti=lambda: True)
-    assert spia.visti == []
-    assert ("«mare.jpg» resta solo di SeedVR2: la foto è cambiata da quando SeedVR2 "
-            "l'ha fatta" in miglioratore.lavoro.righe)
-
-
-@pytest.mark.parametrize("come, perche", [
-    ("diversa", lavoro.a_parole(DIVERSA)),
-    ("cambiata", "la foto è cambiata da quando SeedVR2 l'ha fatta"),
-    ("assente", "non trovo la foto o la versione di SeedVR2"),
-])
-def test_lucidflux_non_riprende_un_originale_che_non_torna(solo_nell_archivio,
-                                                           monkeypatch, come, perche):
-    pronta = solo_nell_archivio
-    _fatta_da_seedvr2(pronta)
-    if come == "diversa":
-        monkeypatch.setattr(file_media, "cerca_nell_archivio", lambda *argomenti: Ricerca(
-            TROVATA, _dall_archivio(pronta, diversa=True)))
-    elif come == "cambiata":
-        with pronta.archivio.scrittura() as connessione:
-            connessione.execute("UPDATE file_media SET impronta = ? WHERE id = ?",
-                                (ALTRA, _file_id(pronta.archivio, "mare.jpg")))
-    else:
-        monkeypatch.setattr(file_media, "cerca_nell_archivio",
-                            lambda *argomenti: Ricerca(NON_C_E))
-    spia = _spia(_versione_finta)
-    miglioratore = _gira(pronta.archivio, spia, sfidanti_pronti=lambda: True)
-    assert spia.visti == []
-    assert f"«mare.jpg» resta solo di SeedVR2: {perche}" in miglioratore.lavoro.righe
 
 
 def test_senza_la_cartella_importata_la_copia_aspetta_in_quella_del_programma(

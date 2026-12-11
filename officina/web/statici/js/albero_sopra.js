@@ -1,4 +1,5 @@
 import { siStaScrivendo } from "/statici/js/comune.js";
+import { quale, usatoQui } from "/statici/js/tasti.js";
 
 const $ = (nome) => document.getElementById(nome);
 
@@ -49,7 +50,7 @@ async function riempi(dove) {
     }
 }
 
-const TASTI = { a: "cose", p: "persone", l: "luoghi" };
+const SCHEDE = { "ovunque.albero_cose": "cose", "ovunque.albero_persone": "persone", "ovunque.albero_luoghi": "luoghi" };
 
 export async function apri_albero(scheda = "cose") {
     const dove = velo();
@@ -90,12 +91,11 @@ export function chiudi_albero() {
 }
 
 document.addEventListener("keydown", (evento) => {
-    if (evento.ctrlKey || evento.metaKey || evento.altKey) return;
     if (siStaScrivendo(evento.target)) return;
     if (albero_e_aperto()) return;
-    const scheda = TASTI[evento.key.toLowerCase()];
+    const scheda = SCHEDE[quale(evento, Object.keys(SCHEDE))];
     if (!scheda) return;
-    if (document.querySelector(`[data-tasto-${evento.key.toLowerCase()}]`)) return;
+    if (usatoQui(evento)) return;
     evento.preventDefault();
 
     evento.stopImmediatePropagation();

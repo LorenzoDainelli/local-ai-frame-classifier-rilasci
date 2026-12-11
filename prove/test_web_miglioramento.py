@@ -61,11 +61,12 @@ def test_i_modelli_del_miglioramento_si_scaricano_dalla_pagina(cliente, monkeypa
     partiti = []
     monkeypatch.setattr(miglioramento._scaricatore_web(), "parti",
                         lambda quali, dove=None: partiti.append(list(quali)) or True)
-    risposta = cliente.post("/miglioramento/modelli", data={"scelti": ["codeformer"]},
+    risposta = cliente.post("/miglioramento/modelli",
+                            data={"scelti": ["kandinsky", "codeformer", "lucidflux"]},
                             follow_redirects=False)
     assert risposta.status_code == 303
-    assert partiti and partiti[0][0] == "seedvr2" and "codeformer" in partiti[0]
-    assert "faceme" not in partiti[0]
+    assert partiti and partiti[0][0] == "seedvr2" and "kandinsky" in partiti[0]
+    assert not {"codeformer", "faceme", "lucidflux"} & set(partiti[0])
     dati = cliente.get("/api/miglioramento/modelli").json()
     assert "percento_tutto" in dati
 
@@ -133,7 +134,8 @@ def test_con_la_versione_vecchia_avvia_aspetta_la_nuova(cliente, importato):
     testo = _pagina(cliente, "/miglioramento")
     assert testo.count(miglioramento.VERSIONE_NUOVA) == 1
     assert miglioramento._MG_DICE["seedvr2"] not in testo
-    assert miglioramento._MG_DICE["codeformer"] in testo
+    assert miglioramento._MG_DICE["kandinsky"] in testo
+    assert "LucidFlux" not in testo and "CodeFormer" not in testo
 
 
 def test_senza_versione_vecchia_la_pagina_dice_il_solito(cliente):
@@ -153,7 +155,7 @@ def test_con_seedvr2_in_casa_non_chiede_la_versione_nuova(monkeypatch, tmp_path)
     assert miglioramento._dice("seedvr2", tmp_path) == miglioramento._MG_DICE["seedvr2"]
     monkeypatch.setattr(scaricamento, "e_in_casa", lambda *argomenti: False)
     assert miglioramento._dice("seedvr2", tmp_path) == miglioramento.VERSIONE_NUOVA
-    assert miglioramento._dice("faceme", tmp_path) == miglioramento._MG_DICE["faceme"]
+    assert miglioramento._dice("kandinsky", tmp_path) == miglioramento._MG_DICE["kandinsky"]
 
 
 def test_togli_leva_dalla_coda(cliente, importato):
@@ -340,11 +342,10 @@ def test_la_pagina_della_foto_offre_migliora_solo_se_serve(cliente, importato):
     assert "in coda per il miglioramento" in testo
 
 
-def test_le_impostazioni_hanno_i_volti_del_miglioramento(cliente):
+def test_le_impostazioni_non_chiedono_piu_i_volti_del_miglioramento(cliente):
     testo = _pagina(cliente, "/impostazioni")
-    assert "I volti nel miglioramento" in testo
-    assert 'data-chiave="miglioria_volti" data-valore="nessuno"' in testo
-    assert 'data-chiave="miglioria_volti" data-valore="codeformer"' in testo
+    assert "I volti nel miglioramento" not in testo
+    assert 'data-chiave="miglioria_volti"' not in testo
 
 
 def test_avvia_parte_e_ferma_si_ferma(cliente, importato, pronto, monkeypatch):

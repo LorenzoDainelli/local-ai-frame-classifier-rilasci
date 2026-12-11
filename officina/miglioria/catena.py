@@ -9,7 +9,7 @@ from typing import Callable, Iterable, Iterator
 from officina import registro
 from officina.errori import ErroreOfficina
 from officina.miglioria import (centoventi, date, finitura, fluido, heif_scatole, metadati,
-                                mezzi, misura, motori, pezzi, profonda, veloce, video)
+                                misura, motori, pezzi, profonda, veloce, video)
 from officina.sicuro.dall_archivio import DallArchivio
 
 GIA_GRANDE = "gia_grande"
@@ -63,10 +63,6 @@ def esegui(lavoro: dict, al_passo: Callable[[int, int], None] | None = None,
     return filmato(lavoro, al_passo, freno, racconta)
 
 
-def _idea_dei_volti(nome: str) -> str:
-    return veloce.FACEME_ACCESO if nome == motori.FACEME else veloce.VOLTI_ACCESI
-
-
 def precarica(motore, lavoro: dict) -> None:
     try:
         motori.vero(motore).precarico = veloce.acceso(lavoro, veloce.PRECARICO)
@@ -79,15 +75,7 @@ def tetto(lavoro: dict) -> str:
 
 
 def _passaggi(nome: str, larghezza: int, altezza: int, quale: str) -> list:
-    arrivo = misura.di_arrivo(larghezza, altezza, tetto=quale)
-    if nome != motori.LUCIDFLUX:
-        return [(nome, arrivo)]
-    prima = misura.di_lucidflux(larghezza, altezza, quale)
-    if prima == arrivo:
-        return [(nome, arrivo)]
-    if prima == (int(larghezza), int(altezza)):
-        return [(motori.SEEDVR2, arrivo)]
-    return [(nome, prima), (motori.SEEDVR2, arrivo)]
+    return [(nome, misura.di_arrivo(larghezza, altezza, tetto=quale))]
 
 
 def _un_passaggio(lavoro: dict, nome: str, immagine, larghezza: int, altezza: int,
@@ -127,64 +115,35 @@ def _un_passaggio(lavoro: dict, nome: str, immagine, larghezza: int, altezza: in
     return grande, usato, sedici
 
 
-def _timbro_del_mezzo(originale, prima: tuple[int, int], passaggio) -> dict:
-    from officina.importazione import impronta
+def _con_ripiego(lavoro: dict, nome: str, immagine, larghezza: int, altezza: int,
+                 freno, misura_del_motore: dict, alta=None):
+    try:
+        return _un_passaggio(lavoro, nome, immagine, larghezza, altezza, freno,
+                             misura_del_motore, alta=alta)
+    except Exception as errore:
+        if nome != motori.KANDINSKY:
+            raise
+        from officina.miglioria import kandinsky
 
-    classe = motori.classe(motori.FOTO, passaggio[0])
-    sua = (originale.blake2b if isinstance(originale, DallArchivio)
-           else impronta.del_file(originale))
-    return mezzi.timbro(sua, classe.nome, classe.versione, prima, passaggio[1])
-
-
-def _chiave_del_mezzo(lavoro: dict, originale) -> tuple[bool, bytes | None]:
-    chiave = (lavoro.get("mezzo") or {}).get("chiave") or lavoro.get("chiave_dei_mezzi")
-    if isinstance(originale, DallArchivio):
-        return bool(chiave), bytes.fromhex(chiave) if chiave else None
-    return True, None
-
-
-def _dal_mezzo(lavoro: dict, originale, prima: tuple[int, int], passaggi: list):
-    mezzo = lavoro.get("mezzo")
-    va, chiave = _chiave_del_mezzo(lavoro, originale)
-    if not mezzo or not va:
-        return None
-    if passaggi[0][0] != motori.LUCIDFLUX:
-        return None
-    suo = _timbro_del_mezzo(originale, prima, passaggi[0])
-    letto = mezzi.leggi(Path(mezzo["cartella"]), int(mezzo["id"]), suo, chiave)
-    if letto is None:
-        raise mezzi.MezzoRotto("Il passaggio di LucidFlux messo da parte non torna.")
-    immagine, usato, misura_del_motore = letto
-    return immagine, dict(usato), dict(misura_del_motore)
+        if not kandinsky.da_ripiegare(errore):
+            raise
+        registro.avviso("miglioria.kandinsky_ripiega", **registro.dove_si_e_rotto(errore))
+    _libera_la_scheda()
+    misura_del_motore.clear()
+    return _un_passaggio(lavoro, motori.SEEDVR2, immagine, larghezza, altezza, freno,
+                         misura_del_motore, alta=alta)
 
 
-def solo_lucidflux(lavoro: dict, acceso, cartella: Path, miglioria_id: int,
-                   freno=None) -> str:
-    originale = _originale(lavoro)
-    va, chiave = _chiave_del_mezzo(lavoro, originale)
-    if not va:
-        return "non_serve"
-    aperta = metadati.apri(originale)
-    larghezza, altezza = aperta.immagine.size
-    quale = tetto(lavoro)
-    if misura.e_gia_grande(larghezza, altezza, quale):
-        return "non_serve"
-    passaggi = _passaggi(motori.LUCIDFLUX, larghezza, altezza, quale)
-    nome, (fino_larghezza, fino_altezza) = passaggi[0]
-    if nome != motori.LUCIDFLUX:
-        return "non_serve"
-    suo = _timbro_del_mezzo(originale, (larghezza, altezza), passaggi[0])
-    if mezzi.leggi(cartella, miglioria_id, suo, chiave) is not None:
-        return "gia_fatto"
-    if not mezzi.ci_sta(cartella, fino_larghezza, fino_altezza):
-        return "spazio"
-    misura_del_motore: dict = {}
-    grande, usato = _un_passaggio(lavoro, nome, aperta.immagine, fino_larghezza,
-                                  fino_altezza, freno, misura_del_motore, acceso=acceso)
-    if not mezzi.scrivi(cartella, miglioria_id, grande, suo, usato, misura_del_motore,
-                        chiave):
-        return "non_scritto"
-    return "fatto"
+def _libera_la_scheda() -> None:
+    import gc
+
+    gc.collect()
+    try:
+        import torch
+    except ImportError:
+        return
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
 
 
 def foto(lavoro: dict, al_passo=None, freno=None) -> dict:
@@ -204,39 +163,19 @@ def foto(lavoro: dict, al_passo=None, freno=None) -> dict:
     misura_del_motore = {}
     grande = aperta.immagine
     alta = aperta.profonda.pixel if aperta.profonda is not None else None
-    dal_mezzo = _dal_mezzo(lavoro, originale, (larghezza, altezza), passaggi)
     for numero, (nome, (fino_larghezza, fino_altezza)) in enumerate(passaggi, 1):
-        if numero == 1 and dal_mezzo is not None:
-            grande, usato, misura_del_motore = dal_mezzo
-            if alta is not None:
-                alta = profonda.unisci(alta, grande)
-        elif alta is not None:
-            grande, usato, alta = _un_passaggio(lavoro, nome, grande, fino_larghezza,
-                                                fino_altezza, freno, misura_del_motore,
-                                                alta=alta)
+        if alta is not None:
+            grande, usato, alta = _con_ripiego(lavoro, nome, grande, fino_larghezza,
+                                               fino_altezza, freno, misura_del_motore,
+                                               alta=alta)
         else:
-            grande, usato = _un_passaggio(lavoro, nome, grande, fino_larghezza,
-                                          fino_altezza, freno, misura_del_motore)
+            grande, usato = _con_ripiego(lavoro, nome, grande, fino_larghezza,
+                                         fino_altezza, freno, misura_del_motore)
         usati.append(usato)
         _passo(al_passo, numero, passi)
     if len(usati) == 1:
         usati[0] = {"nome": usati[0]["nome"], "versione": usati[0]["versione"]}
 
-    volti = lavoro["motori"].get("volti")
-    if volti:
-        motore_volti = motori.apri(motori.VOLTI, volti,
-                                   tieni=veloce.acceso(lavoro, _idea_dei_volti(volti)),
-                                   **lavoro.get("opzioni", {}))
-        try:
-            partito = time.monotonic()
-            grande = motore_volti.sistema(grande, lavoro.get("persone", []))
-            if alta is not None:
-                alta = profonda.unisci(alta, grande)
-            usati.append({"nome": motore_volti.nome,
-                          "versione": motore_volti.versione})
-            _riposa(freno, time.monotonic() - partito)
-        finally:
-            motore_volti.spegni()
     grande, alta, rifinita = _rifinisci(lavoro, aperta, grande, alta)
     if rifinita:
         usati.append({"nome": finitura.NOME, "versione": finitura.VERSIONE})

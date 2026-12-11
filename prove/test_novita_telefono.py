@@ -51,7 +51,36 @@ def test_dopo_la_copia_e_gia_aggiornato(archivio_pieno, telefono, tmp_path):
     assert (detto["nuove"], detto["migliorate"], detto["cambiate"], detto["tolte"]) == (
         0, 0, 0, 0)
     assert detto["a_parole"] == ("L'iPhone è già aggiornato: dall'ultima copia non è "
-                                 "cambiato niente.")
+                                 "cambiato niente. Se hai cancellato o reinstallato il "
+                                 "Visore, quando attacchi l'iPhone me ne accorgo e porto "
+                                 "tutto da capo.")
+    assert detto["tempo_da_capo"]
+
+
+def test_prima_della_prima_copia_non_c_e_un_secondo_tempo(archivio_pieno, telefono):
+    detto = pagina.novita(archivio_pieno, telefono)
+
+    assert detto["tempo_da_capo"] == ""
+    assert "reinstallato" not in detto["a_parole"]
+
+
+def test_con_qualcosa_di_cambiato_si_dice_anche_il_caso_del_visore_nuovo(
+        archivio_pieno, telefono, tmp_path):
+    _copia(archivio_pieno, telefono, tmp_path)
+    scatto = _uno_scatto(archivio_pieno, telefono)
+    with archivio_pieno.scrittura() as connessione:
+        connessione.execute("UPDATE scatti SET nota = 'cambiata' WHERE id = ?", (scatto,))
+
+    detto = pagina.novita(archivio_pieno, telefono)
+
+    assert detto["a_parole"].endswith("porto tutto da capo.")
+    assert detto["tempo_da_capo"]
+
+
+def test_un_telefono_android_non_parla_del_visore(archivio_pieno, tmp_path):
+    tutto_pronto_per_il_telefono(archivio_pieno)
+    assert "Visore" not in pagina.novita_a_parole(True, True, 0, 0, 0, 0, False, "android")
+    assert "Visore" not in pagina.novita_a_parole(True, False, 1, 0, 0, 0, False, "android")
 
 
 def test_una_etichetta_cambiata_si_conta(archivio_pieno, telefono, tmp_path):
@@ -311,3 +340,14 @@ def test_la_copia_col_cavo_che_non_finisce_non_si_ricorda(archivio_pieno, telefo
     assert not in_corso.come_va()["cavo_completo"]
 
     assert not pagina.novita(archivio_pieno, telefono)["conosciuto"]
+
+
+def test_le_novita_si_misurano_a_pezzi(archivio_pieno, telefono):
+    from officina.web import tempi
+
+    tempi.azzera()
+    pagina.novita(archivio_pieno, telefono)
+    testo = tempi.resoconto("prova")
+    for pezzo in ("preparazione: cosa ci va", "preparazione: file già sul fisso",
+                  "novità: impronte degli scatti"):
+        assert f"dentro {pezzo} · 1 · " in testo

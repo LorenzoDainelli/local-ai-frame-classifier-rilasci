@@ -1,4 +1,8 @@
 import { chiedi, manda } from "/statici/js/comune.js";
+import { quale, usaZona } from "/statici/js/tasti.js";
+import { videoCheSiVede } from "/statici/js/video_che_si_vede.js";
+
+usaZona("taglia");
 
 const pagina = document.getElementById("tg-pagina");
 const scattoId = Number(pagina.dataset.scatto);
@@ -866,6 +870,7 @@ async function prepara() {
     $("tg-legenda").hidden = !(mappa.persone || []).length;
     video.src = unione ? `/anteprima-tagli/${mappa.chiave}` : `/originale/${mappa.file}`;
     ombra.src = video.src;
+    videoCheSiVede(video, () => (mappa && !unione ? mappa.file : null), { poi: () => { ombra.src = video.src; } });
     disegnaUltimo();
     tutto();
     caricaLOnda();
@@ -912,27 +917,37 @@ document.addEventListener("keydown", (evento) => {
     }
     if (evento.target.closest?.("input:not([type=range]):not([type=radio]), textarea, select, [contenteditable]")) return;
     if (evento.target.closest?.("input[type=range], input[type=radio]") && evento.key !== " ") return;
-    const tasto = evento.key.toLowerCase();
-    if ((evento.ctrlKey || evento.metaKey) && tasto === "z") { evento.preventDefault(); if (evento.shiftKey) rifaiMossa(); else annullaMossa(); return; }
-    if ((evento.ctrlKey || evento.metaKey) && tasto === "y") { evento.preventDefault(); rifaiMossa(); return; }
-    if (evento.ctrlKey || evento.metaKey || evento.altKey) return;
-    if (tasto === " ") gira(vel ? 0 : 1);
-    else if (tasto === "i") mettiInizio();
-    else if (tasto === "o") mettiFine();
-    else if (tasto === "k") ferma();
-    else if (tasto === "l") gira(vel > 0 ? Math.min(8, vel * 2) : 1);
-    else if (tasto === "j") gira(vel < 0 ? Math.max(-8, vel * 2) : -1);
-    else if (tasto === "arrowright") { if (evento.shiftKey) fotogramma(1); else salta(1); }
-    else if (tasto === "arrowleft") { if (evento.shiftKey) fotogramma(-1); else salta(-1); }
-    else if ((tasto === "delete" || tasto === "backspace") && pezzi[scelto]) {
+    if (evento.key === "Escape") {
+        evento.preventDefault();
+        if (aperto !== null) { aperto = null; disegnaSopra(); }
+        else window.location.href = $("tg-indietro").href;
+        return;
+    }
+    const comando = quale(evento, [
+        "taglia.annulla", "taglia.rifai", "taglia.gira", "taglia.inizio", "taglia.fine", "taglia.ferma",
+        "taglia.avanti", "taglia.indietro", "taglia.salta_dopo", "taglia.salta_prima", "taglia.fotogramma_dopo",
+        "taglia.fotogramma_prima", "taglia.togli_pezzo",
+    ]);
+    if (!comando) return;
+    if (comando === "taglia.annulla") annullaMossa();
+    else if (comando === "taglia.rifai") rifaiMossa();
+    else if (comando === "taglia.gira") gira(vel ? 0 : 1);
+    else if (comando === "taglia.inizio") mettiInizio();
+    else if (comando === "taglia.fine") mettiFine();
+    else if (comando === "taglia.ferma") ferma();
+    else if (comando === "taglia.avanti") gira(vel > 0 ? Math.min(8, vel * 2) : 1);
+    else if (comando === "taglia.indietro") gira(vel < 0 ? Math.max(-8, vel * 2) : -1);
+    else if (comando === "taglia.salta_dopo") salta(1);
+    else if (comando === "taglia.salta_prima") salta(-1);
+    else if (comando === "taglia.fotogramma_dopo") fotogramma(1);
+    else if (comando === "taglia.fotogramma_prima") fotogramma(-1);
+    else if (comando === "taglia.togli_pezzo") {
+        if (!pezzi[scelto]) return;
         ricorda();
         pezzi.splice(scelto, 1);
         scelto = Math.min(scelto, pezzi.length - 1);
         tutto();
-    } else if (tasto === "escape") {
-        if (aperto !== null) { aperto = null; disegnaSopra(); }
-        else window.location.href = $("tg-indietro").href;
-    } else return;
+    }
     evento.preventDefault();
 });
 

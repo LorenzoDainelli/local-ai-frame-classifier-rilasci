@@ -52,8 +52,8 @@ def test_passata_in_parte_accende_solo_le_idee_passate(cliente, archivio):
     cartella = strade._prova.corse
     cartella.mkdir(parents=True)
     corsa.scrivi_esito(cartella, {"passata": False, "clip": [{"uguale": False}],
-                                  "foto": [{"uguale": True}], "idee": [veloce.GIRO_LUCIDFLUX]})
+                                  "foto": [{"uguale": True}], "idee": [veloce.PRECARICO]})
     stato = cliente.get("/api/prova-veloce").json()
-    assert stato["passate"] == [veloce.GIRO_LUCIDFLUX]
+    assert stato["passate"] == [veloce.PRECARICO]
     assert cliente.post("/api/prova-veloce/idea", json={"accesa": True}).json()["accesa"]
-    assert veloce.accese(archivio.impostazione(veloce.CHIAVE)) == [veloce.GIRO_LUCIDFLUX]
+    assert veloce.accese(archivio.impostazione(veloce.CHIAVE)) == [veloce.PRECARICO]

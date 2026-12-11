@@ -156,3 +156,90 @@ def test_il_tasto_e_il_riquadro_si_escludono(archivio):
     prima = sorgente.split("{% if filmato and not si_vede", 1)[0]
     assert "/scatto/copia-video/" not in prima
     Environment(loader=FileSystemLoader(str(dove))).get_template("scatto.html")
+
+
+def _video_a_velocita_variabile(dove: Path) -> tuple[Path, list[float]]:
+    from fractions import Fraction
+
+    import numpy
+
+    tempi, adesso = [], 0.5
+    for quale in range(40):
+        tempi.append(adesso)
+        adesso += (1 / 30 if quale % 3 else 1 / 60) if quale < 20 else 1 / 24
+    base = Fraction(1, 90000)
+    with av.open(str(dove), "w") as fuori:
+        flusso = fuori.add_stream("libx265", rate=30)
+        flusso.width, flusso.height, flusso.pix_fmt = 320, 240, "yuv420p"
+        flusso.time_base = base
+        flusso.codec_context.time_base = base
+        flusso.options = {"x265-params": "lossless=1:log-level=error"}
+        for quale, quando in enumerate(tempi):
+            tela = numpy.zeros((240, 320, 3), numpy.uint8)
+            tela[:, :] = (quale * 6, 255 - quale * 6, (quale * 37) % 256)
+            fotogramma = av.VideoFrame.from_ndarray(tela, format="rgb24")
+            fotogramma.pts = round(quando * 90000)
+            fotogramma.time_base = base
+            for fatto in flusso.encode(fotogramma):
+                fuori.mux(fatto)
+        for fatto in flusso.encode():
+            fuori.mux(fatto)
+    return dove, tempi
+
+
+def _quali_e_quando(percorso: Path) -> list[tuple[float, int]]:
+    visti = []
+    with av.open(str(percorso)) as dentro:
+        traccia = dentro.streams.video[0]
+        for quadro in dentro.decode(traccia):
+            rosso = int(quadro.to_ndarray(format="rgb24")[120, 160][0])
+            visti.append((round(float(quadro.pts * traccia.time_base), 4), round(rosso / 6)))
+    return visti
+
+
+def test_un_video_a_velocita_variabile_si_copia_con_gli_stessi_istanti(archivio, tmp_path):
+    originale, tempi = _video_a_velocita_variabile(tmp_path / "rallentatore.mp4")
+
+    copia = compatibile.fai(archivio, "impronta-variabile", originale)
+
+    assert copia is not None, "la copia di un video a velocità variabile non si è fatta"
+    attesi = [(round(quando, 4), quale) for quale, quando in enumerate(tempi)]
+    assert _quali_e_quando(originale) == attesi
+    assert _quali_e_quando(copia) == attesi, (
+        "ogni fotogramma della copia deve stare allo stesso istante dell'originale")
+
+
+def test_ogni_istante_della_copia_porta_allo_stesso_fotogramma_dell_originale(
+        archivio, tmp_path):
+    from officina.immagini import fotogrammi
+
+    originale, tempi = _video_a_velocita_variabile(tmp_path / "rallentatore.mp4")
+    copia = compatibile.fai(archivio, "impronta-variabile-2", originale)
+
+    for quale, quando in enumerate(tempi):
+        ms = round(quando * 1000)
+        dall_originale = fotogrammi.uno(originale, 0, ms)
+        dalla_copia = fotogrammi.uno(copia, 0, ms)
+        assert round(dall_originale.getpixel((160, 120))[0] / 6) == quale
+        assert round(dalla_copia.getpixel((160, 120))[0] / 6) == quale
+
+
+def test_un_file_che_il_browser_non_apre_si_rende_guardabile_al_suo_posto(tmp_path):
+    percorso, tempi = _video_a_velocita_variabile(tmp_path / "unione.mp4")
+
+    assert compatibile.rendi_guardabile(percorso) is True
+
+    with av.open(str(percorso)) as dentro:
+        assert dentro.streams.video[0].codec_context.name == "h264"
+    assert _quali_e_quando(percorso) == [(round(quando, 4), quale)
+                                         for quale, quando in enumerate(tempi)]
+    assert not list(tmp_path.glob("*.parziale.mp4"))
+
+
+def test_un_file_che_il_browser_apre_resta_com_e(tmp_path):
+    percorso = _video(tmp_path / "gia_buono.mp4", "libx264")
+    prima = percorso.read_bytes()
+
+    assert compatibile.rendi_guardabile(percorso) is True
+
+    assert percorso.read_bytes() == prima

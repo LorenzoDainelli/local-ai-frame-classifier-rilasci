@@ -5,7 +5,7 @@ import secrets
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from officina import forziere, registro
+from officina import forziere, registro, tasti
 from officina.archivio import accesso
 from officina.archivio.database import tutti, uno
 from officina.errori import ErroreOfficina
@@ -81,7 +81,11 @@ def impostazioni(richiesta: Request):
                          "ORDER BY percorso")
     return base.pagine.TemplateResponse(richiesta, "impostazioni.html", {
         **base.comune(richiesta, "impostazioni"),
-        "scorciatoie": SCORCIATOIE,
+        "tasti_pagina": {"zone": tasti.per_la_pagina(),
+                         "computer": tasti.quale_computer(base.dal_portatile()),
+                         "cambiati": sorted(tasti.leggi_cambiati(
+                             accesso.aperto().tutte_le_impostazioni().get(
+                                 tasti.CHIAVI[tasti.quale_computer(base.dal_portatile())], "")))},
         "quante_miniature": spazio_usato.get("quante", 0),
         "peso_miniature": spazio_usato.get("miniature", "le sto contando"),
         "porta_aperta": base.la_porta().aperta,
@@ -193,7 +197,7 @@ async def salva_impostazioni(richiesta: Request):
 @strada.post("/api/impostazione")
 def api_una_impostazione(richiesta: Request, chiave: str = Form(...),
                          valore: str = Form("")):
-    if chiave not in PREDEFINITE:
+    if chiave not in PREDEFINITE or chiave in tasti.CHIAVI.values():
         raise ErroreOfficina(f"«{chiave}» non è un'impostazione di questo programma.")
     if chiave in IMPOSTAZIONI_DEL_COMPUTER:
         base.solo_da_questo_computer(richiesta)
@@ -411,56 +415,28 @@ def mostra_la_password_creata(richiesta: Request, g: str = ""):
     return risposta
 
 
-SCORCIATOIE = [
-    {"nome": "Nella galleria", "voci": [
-        ("clic", "apre lo scatto"),
-        ("Maiusc + clic", "seleziona un intervallo (regola 121)"),
-        ("Ctrl + clic", "aggiunge o toglie uno scatto dalla selezione"),
-        ("Ctrl + A", "seleziona tutti quelli caricati"),
-        ("Esc", "lascia la selezione"),
-        ("barra spaziatrice", "ingrandisce senza perdere il posto (regola 161)"),
-        ("frecce", "si sposta fra gli scatti"),
-        ("/", "apre la ricerca a parole (regola 350)"),
-        ("A", "apre l'albero, e Esc riporta qui"),
-    ]},
-    {"nome": "Mentre etichetti", "voci": [
-        ("da 0 a 9", "applica il nodo con quel numero"),
-        ("frecce", "scatto precedente e successivo"),
-        ("barra spaziatrice", "fa partire o ferma il video"),
-        ("barra spaziatrice tenuta", "su uno scatto ritoccato mostra lo scatto vero, finché la tieni "
-                                     "(regola 562)"),
-        ("L", "accende la live photo accanto allo scatto (regola 192)"),
-        ("C", "cuore: lo mette fra i preferiti (regola 424)"),
-        ("M", "lo mette da parte: esce da Galleria, coda e iPhone"),
-        ("/", "va al campo dove si cerca o si crea un nodo"),
-        ("A", "apre l'albero, e Esc riporta all'etichettatura"),
-        ("Ctrl+Z", "annulla l'ultima etichetta"),
-        ("Esc", "chiude quello che è aperto"),
-    ]},
-    {"nome": "Nel banco della misura", "voci": [
-        ("da 1 a 9", "mette lo scatto nel mucchio con quel numero"),
-        ("0", "«nessuno di questi»: un «no» detto, che vale quanto un "
-              "«si» (regola 56)"),
-        ("S", "salta: resta indeciso, che non è un «no» (regole 55, 75)"),
-        ("frecce", "avanti e indietro fra gli scatti"),
-        ("Esc", "torna alla misura"),
-    ]},
-    {"nome": "Nella revisione del miglioramento", "voci": [
-        ("A", "approva: la migliorata prende il posto dell'originale"),
-        ("R", "rifiuta: la copia si cancella"),
-        ("freccia a destra", "decidi dopo, e passa alla prossima"),
-        ("barra spaziatrice", "fa partire e ferma i due video insieme"),
-        ("+ − 0", "ingrandisce, rimpicciolisce, torna intera"),
-    ]},
-    {"nome": "Nella sfida alla cieca", "voci": [
-        ("1 o A", "vince la versione A"),
-        ("2 o B", "vince la versione B"),
-        ("3", "pari"),
-        ("4", "nessuna delle due: si cancellano tutte e due"),
-        ("L", "mostra e nasconde la lente sotto i tre riquadri"),
-        ("+ − 0", "ingrandisce, rimpicciolisce, torna intera"),
-    ]},
-    {"nome": "Dappertutto", "voci": [
-        ("Esc", "chiude quello che è aperto"),
-    ]},
-]
+@strada.post("/api/tasti", dependencies=qui_o_portatile)
+async def cambia_i_tasti(richiesta: Request):
+    try:
+        dati = await richiesta.json()
+    except ValueError as errore:
+        raise ErroreOfficina("La richiesta non si legge.") from errore
+    if not isinstance(dati, dict):
+        raise ErroreOfficina("La richiesta non si legge.")
+    chiave = tasti.CHIAVI[tasti.quale_computer(base.dal_portatile())]
+    archivio = accesso.aperto()
+    cambiati = tasti.leggi_cambiati(archivio.tutte_le_impostazioni().get(chiave, ""))
+    if dati.get("tutti_da_capo") is True:
+        cambiati = {}
+    else:
+        scelti = dati.get("tasti")
+        if scelti is not None and (not isinstance(scelti, list)
+                                   or not all(isinstance(t, str) for t in scelti)):
+            raise ErroreOfficina("La richiesta non si legge.")
+        try:
+            cambiati = tasti.cambia(cambiati, str(dati.get("id", "")), scelti,
+                                    dati.get("togli_dagli_altri") is True)
+        except tasti.TastoNonValido as errore:
+            raise ErroreOfficina(str(errore)) from errore
+    archivio.imposta(chiave, tasti.scrivi_cambiati(cambiati))
+    return {"tasti": tasti.tutti(cambiati), "cambiati": sorted(cambiati)}

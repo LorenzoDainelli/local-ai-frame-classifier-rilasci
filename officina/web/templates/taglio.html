@@ -15,8 +15,8 @@
         {% endif %}
         <span class="tenue piccolo tg-chi numeri" id="tg-chi"></span>
         <span class="tg-spinta"></span>
-        <button class="tg-b" type="button" id="tg-annulla-mossa" title="Annulla (Ctrl+Z)" disabled>{{ icona('annulla', 15) }} Annulla</button>
-        <button class="tg-b" type="button" id="tg-rifai-mossa" title="Rifai (Ctrl+Y)" disabled>{{ icona('rifai', 15) }} Rifai</button>
+        <button class="tg-b" type="button" id="tg-annulla-mossa" title="Annulla (Ctrl+Z)" data-tasto-titolo="taglia.annulla" disabled>{{ icona('annulla', 15) }} Annulla</button>
+        <button class="tg-b" type="button" id="tg-rifai-mossa" title="Rifai (Ctrl+Y)" data-tasto-titolo="taglia.rifai" disabled>{{ icona('rifai', 15) }} Rifai</button>
         <span class="tg-div"></span>
         <button class="tg-b" type="button" id="tg-guarda" aria-pressed="false" title="Fa andare i pezzi in fila, senza creare file" disabled>{{ icona('gioca', 15) }} Guarda il risultato</button>
     </div>
@@ -28,14 +28,14 @@
             <div class="tg-tempo numeri" id="tg-tempo">00:00:00.00</div>
             <p class="tg-stato piccolo" id="tg-stato" role="status">Preparo il video…</p>
             <div class="tg-trasporto">
-                <button type="button" data-salta="-1" title="Punto di taglio prima (←)" aria-label="Punto di taglio prima">⏮</button>
-                <button type="button" id="tg-gira" title="Play / pausa (Spazio)" aria-label="Play o pausa">▶</button>
-                <button type="button" data-salta="1" title="Punto di taglio dopo (→)" aria-label="Punto di taglio dopo">⏭</button>
+                <button type="button" data-salta="-1" title="Punto di taglio prima (←)" data-tasto-titolo="taglia.salta_prima" aria-label="Punto di taglio prima">⏮</button>
+                <button type="button" id="tg-gira" title="Play / pausa (Spazio)" data-tasto-titolo="taglia.gira" aria-label="Play o pausa">▶</button>
+                <button type="button" data-salta="1" title="Punto di taglio dopo (→)" data-tasto-titolo="taglia.salta_dopo" aria-label="Punto di taglio dopo">⏭</button>
                 <span class="tg-sep"></span>
                 <span class="tg-vel numeri" id="tg-vel" title="J indietro · K ferma · L avanti (premi di più per andare più veloce)">1×</span>
                 <span class="tg-sep"></span>
-                <button type="button" id="tg-inizio" title="Inizio del pezzo (I)">[ Inizio <kbd>I</kbd></button>
-                <button type="button" id="tg-fine" title="Fine del pezzo (O)">Fine ] <kbd>O</kbd></button>
+                <button type="button" id="tg-inizio" title="Inizio del pezzo">[ Inizio <kbd data-tasto-di="taglia.inizio">I</kbd></button>
+                <button type="button" id="tg-fine" title="Fine del pezzo">Fine ] <kbd data-tasto-di="taglia.fine">O</kbd></button>
             </div>
         </div>
 

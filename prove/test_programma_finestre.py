@@ -515,6 +515,7 @@ def test_accendere_il_forziere_e_rientrare_passano_dal_ponte(casa):
     carta.comincia_da_zero()
     programma, _ = _programma()
     programma.accendi()
+    assert programma.aspetta_l_avvio(60)
     ponte = ponti.PontePrincipale(programma)
     try:
         assert "spunta" in ponte.accendi_il_forziere("lunga abbastanza", "lunga abbastanza",
@@ -553,7 +554,9 @@ def test_spegnere_il_forziere_dal_ponte(casa):
     ponte = ponti.PontePrincipale(programma)
     try:
         assert "non c'è" in ponte.spegni_il_forziere("qualcosa")["errore"]
-        ponte.accendi_il_forziere("lunga abbastanza", "lunga abbastanza", True)
+        assert programma.aspetta_l_avvio(60)
+        acceso = ponte.accendi_il_forziere("lunga abbastanza", "lunga abbastanza", True)
+        assert acceso == {"vai": "/impostazioni#c6"}, acceso
         assert ponte.spegni_il_forziere("sbagliata")["errore"] == "La password non è giusta."
         assert ponte.spegni_il_forziere("lunga abbastanza") == {"vai": "/impostazioni#c6"}
         assert not forziere.per(accesso.aperto().dove).acceso
@@ -562,6 +565,35 @@ def test_spegnere_il_forziere_dal_ponte(casa):
     from officina.impostazioni import REALE, posizione
 
     assert not forziere.per(posizione(REALE)).acceso
+
+
+def test_il_forziere_aspetta_le_sistemazioni_dell_avvio(casa):
+    import threading
+
+    from officina import forziere
+    from officina.archivio import accesso
+
+    carta.comincia_da_zero()
+    programma, _ = _programma()
+    programma.accendi()
+    ponte = ponti.PontePrincipale(programma)
+    lascia = threading.Event()
+    try:
+        assert programma.aspetta_l_avvio(60)
+        programma._parti_all_avvio(lascia.wait, "prova")
+        esito = ponte.accendi_il_forziere("lunga abbastanza", "lunga abbastanza", True)
+        assert "sistemazioni dell'archivio dopo l'avvio" in esito["errore"]
+        assert "non ho toccato niente" in esito["errore"]
+        assert not forziere.per(accesso.aperto().dove).acceso
+        lascia.set()
+        assert programma.aspetta_l_avvio(10)
+        acceso = ponte.accendi_il_forziere("lunga abbastanza", "lunga abbastanza", True)
+        assert acceso == {"vai": "/impostazioni#c6"}, acceso
+        assert forziere.per(accesso.aperto().dove).acceso
+        assert ponte.spegni_il_forziere("lunga abbastanza") == {"vai": "/impostazioni#c6"}
+    finally:
+        lascia.set()
+        _chiudi_davvero(programma)
 
 
 def test_un_archivio_sparito_non_diventa_un_archivio_vuoto(casa):

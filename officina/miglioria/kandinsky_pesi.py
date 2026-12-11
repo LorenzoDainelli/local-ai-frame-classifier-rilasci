@@ -15,7 +15,7 @@ from officina.descrittori.scaricamento import (
     Sorvegliante,
     _dettaglio_tecnico,
 )
-from officina.miglioria import codeformer_pesi, scaricamento
+from officina.miglioria import scaricamento
 
 NOME = "kandinsky"
 VERSIONE = 1
@@ -166,9 +166,23 @@ def _il_codice(nuova: Path, di, prendi_testo, chiave) -> None:
 
 def _prendi_hf(repo: str, nome: str, revisione: str, cartella: Path,
                chiave: str | None) -> Path:
-    from officina.miglioria import faceme_pesi
+    from officina.miglioria import da_hf
 
-    return faceme_pesi._prendi_hf(repo, nome, revisione, cartella, chiave)
+    return da_hf.prendi(repo, nome, revisione, cartella, chiave)
+
+
+def _controlla_lo_spazio(cartella_modelli: Path, serve: int) -> None:
+    posto = Path(cartella_modelli)
+    while not posto.exists() and posto.parent != posto:
+        posto = posto.parent
+    try:
+        libero = shutil.disk_usage(posto).free
+    except OSError:
+        return
+    if libero < serve:
+        raise ScaricamentoFallito(
+            f"Sul disco dei modelli servono circa {serve / 2 ** 30:.1f} GB liberi e "
+            f"ce ne sono {libero / 2 ** 30:.1f}. Libera spazio e riprova.")
 
 
 def _i_pesi(arrivo: Path, nuova: Path, di, chiave, prendi_hf, tenuti: dict,
@@ -230,7 +244,7 @@ def scarica(cartella_modelli: Path, al_passo: Callable[[str], None] | None = Non
         _il_codice(nuova, di, prendi_testo, chiave)
         manca = sum(byte for nome, (_i, byte) in PESI_HF.items()
                     if not (nuova / PESI / nome).is_file())
-        codeformer_pesi._controlla_lo_spazio(cartella_modelli, int(manca * 1.15) + MARGINE)
+        _controlla_lo_spazio(cartella_modelli, int(manca * 1.15) + MARGINE)
         if a_che_punto is None:
             _i_pesi(arrivo, nuova, di, chiave, prendi_hf, tenuti, spostati)
         else:

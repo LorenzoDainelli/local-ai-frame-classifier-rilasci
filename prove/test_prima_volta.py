@@ -210,17 +210,17 @@ def test_la_chiave_si_spiega_senza_mostrarla_mai(cliente):
     testo = cliente.get("/benvenuto/chiave").text
     assert "huggingface.co/settings/tokens" in testo
     assert "Read access to contents of all public gated repos" in testo
-    assert "black-forest-labs/FLUX.1-dev" in testo
-    assert "Agree and access repository" in testo
+    assert "FLUX.1-dev" not in testo and "LucidFlux" not in testo
     assert "huggingface.co/facebook/sam3" in testo
     assert "huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m" in testo
     assert 'type="password"' in testo
     assert 'href="https' not in testo
 
 
-def test_lucidflux_si_scarica_solo_dal_suo_tasto_anche_nella_guida(cliente):
+def test_la_guida_dei_modelli_non_parla_piu_di_lucidflux(cliente):
     testo = cliente.get("/benvenuto/modelli").text
-    assert "passo della chiave" in testo or "LucidFlux" not in testo
+    assert "LucidFlux" not in testo
+    assert "Kandinsky" in testo
 
 
 def test_la_guida_si_riapre_dal_menu(cliente):

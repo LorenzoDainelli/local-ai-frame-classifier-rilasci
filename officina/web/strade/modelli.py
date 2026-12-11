@@ -97,70 +97,37 @@ def come_stanno_i_modelli(dove: Path) -> list[dict]:
 
     righe.append({
         "quale": "seedvr2",
-        "titolo": "SeedVR2, che migliora foto e video",
+        "titolo": "SeedVR2, che migliora i video",
         "in_casa": preparazione.e_pronto(dove),
         "peso": vista.peso_a_parole(scarica_miglioria.byte_circa()),
         "pesa_davvero": False,
         "licenza": "Apache-2.0",
         "si_chiama": "SeedVR2 7B FP16 · numz/ComfyUI-SeedVR2_VideoUpscaler",
-        "a_cosa_serve": ("porta foto e video piccoli a 4K, 2K o FHD; nei video "
-                         "guarda più fotogrammi insieme, così non tremolano "
+        "a_cosa_serve": ("porta i video piccoli a 4K, 2K o FHD guardando più "
+                         "fotogrammi insieme, così non tremolano; fa anche le foto "
+                         "quando Kandinsky manca o non entra nella scheda "
                          "(regole 472 e 476)"),
         "precisione": "nessuna",
         "codice_di_terzi": True,
     })
 
-    from officina.miglioria import lucidflux_pesi
+    from officina.miglioria import kandinsky_pesi
 
     righe.append({
-        "quale": "lucidflux",
-        "titolo": "LucidFlux, che sfida SeedVR2 sulle foto",
-        "in_casa": preparazione.e_pronto(dove, "lucidflux"),
-        "peso": vista.peso_a_parole(lucidflux_pesi.byte_circa()),
+        "quale": "kandinsky",
+        "titolo": "Kandinsky, che migliora le foto",
+        "in_casa": preparazione.e_pronto(dove, "kandinsky"),
+        "peso": vista.peso_a_parole(kandinsky_pesi.byte_circa()),
         "pesa_davvero": False,
-        "licenza": "FLUX.1 [dev] — uso NON commerciale",
-        "si_chiama": "W2GenAI-Lab/LucidFlux · FLUX.1-dev intero · SigLIP 2 · SwinIR",
-        "a_cosa_serve": ("migliora le foto inventando più dettaglio di SeedVR2; "
-                         "sulle prime 100 si sfidano alla cieca e scegli tu "
-                         "(regole 481, 482 e 487). Per scaricarlo serve aver "
-                         "accettato la licenza di FLUX.1-dev su Hugging Face"),
+        "licenza": kandinsky_pesi.LICENZA,
+        "si_chiama": f"{kandinsky_pesi.REPO} · {kandinsky_pesi.TRASFORMATORE}",
+        "a_cosa_serve": ("porta le foto piccole a 4K, 2K o FHD; ha vinto la gara dei "
+                         "motori in 12 foto su 14. Se manca o non entra nella scheda, "
+                         "le foto le fa SeedVR2"),
         "precisione": "nessuna",
         "codice_di_terzi": True,
     })
 
-    from officina.miglioria import codeformer_pesi
-
-    righe.append({
-        "quale": "codeformer",
-        "titolo": "CodeFormer, che sistema i volti nelle foto",
-        "in_casa": codeformer_pesi.e_in_casa(dove) and scarica_volti.gia_in_casa(dove),
-        "peso": vista.peso_a_parole(codeformer_pesi.byte_da_scaricare()),
-        "pesa_davvero": False,
-        "licenza": "S-Lab 1.0 — uso NON commerciale",
-        "si_chiama": "sczhou/CodeFormer v0.1.0 · ParseNet",
-        "a_cosa_serve": ("dopo SeedVR2 ripulisce i volti delle foto restando "
-                         "somigliante, e li rimette al loro posto seguendo il "
-                         "contorno del viso (regola 476)"),
-        "precisione": "nessuna",
-        "codice_di_terzi": False,
-    })
-
-    from officina.miglioria import faceme_pesi
-
-    righe.append({
-        "quale": "faceme",
-        "titolo": "FaceMe, che sistema i volti con le foto di riferimento",
-        "in_casa": preparazione.e_pronto(dove, "faceme") and codeformer_pesi.e_in_casa(dove),
-        "peso": vista.peso_a_parole(faceme_pesi.byte_circa()),
-        "pesa_davvero": False,
-        "licenza": "Pi-Lab 1.0 e InsightFace — uso NON commerciale",
-        "si_chiama": "modyu-liu/FaceMe · RealVisXL 3.0 · PhotoMaker · antelopev2",
-        "a_cosa_serve": ("i volti che nell'archivio hanno un nome li sistema guardando "
-                         "4 delle sue foto di riferimento, scelte per posa; gli altri "
-                         "restano a CodeFormer (regole 476 e 478)"),
-        "precisione": "nessuna",
-        "codice_di_terzi": False,
-    })
     for riga in righe:
         riga["solo_librerie"] = (not riga["in_casa"]
                                  and riga["quale"] in modelli_in_casa.FACOLTATIVI
@@ -179,9 +146,6 @@ def scarica_un_modello(quale: str = Form(...), dove_torno: str = Form("")):
     return RedirectResponse(base.torna_a(dove_torno, "/stato#salute"), status_code=303)
 
 
-_SOLO_A_PARTE = ("lucidflux",)
-
-
 @strada.post("/modelli/scarica-quel-che-manca")
 def scarica_quel_che_manca(dove_torno: str = Form("")):
     archivio = accesso.aperto()
@@ -189,7 +153,7 @@ def scarica_quel_che_manca(dove_torno: str = Form("")):
     dove.mkdir(parents=True, exist_ok=True)
 
     mancanti = [riga["quale"] for riga in come_stanno_i_modelli(dove)
-                if not riga["in_casa"] and riga["quale"] not in _SOLO_A_PARTE]
+                if not riga["in_casa"]]
     if not mancanti:
         raise ErroreOfficina("Non manca niente: sono già tutti in casa.")
 

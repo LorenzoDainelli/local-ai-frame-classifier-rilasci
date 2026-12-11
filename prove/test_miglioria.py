@@ -113,14 +113,6 @@ def test_la_misura_arriva_ai_pixel_di_2k_e_di_4k():
     assert misura.nome("fhd") == "FHD"
 
 
-def test_lucidflux_lavora_fino_a_2k_poi_tocca_a_seedvr2():
-    assert misura.di_lucidflux(640, 480) == (2217, 1663)
-    assert misura.di_lucidflux(640, 480, "2k") == (2217, 1663)
-    assert misura.di_lucidflux(640, 480, "fhd") == (1663, 1247)
-    assert misura.di_lucidflux(2600, 1500) == (2600, 1500)
-    assert misura.di_lucidflux(2560, 1440) == (2560, 1440)
-
-
 def test_quello_che_e_gia_fhd_non_si_migliora():
     assert misura.e_gia_grande(1920, 1080, "fhd")
     assert misura.e_gia_grande(1080, 1920, "fhd")
@@ -545,46 +537,19 @@ def test_dopo_l_approvazione_si_vede_la_migliorata(importato, cartella):
                                             nome.rsplit(".", 1)[1])
 
 
-def test_con_faceme_il_lavoro_porta_le_persone_della_foto(importato, monkeypatch):
-    from officina.miglioria import persone
-
-    _metti(importato, "piccola.jpg")
-    visti = []
-    monkeypatch.setattr(persone, "nella_foto",
-                        lambda connessione, file_id: [{"persona_id": 1, "file": file_id}])
-
-    def lancia(lavoro_da_fare, al_passo, ricorda):
-        visti.append(lavoro_da_fare)
-        return {"guasto": "stanza_caduta"}
-
-    for volti in ("faceme", "codeformer"):
-        miglioratore = lavoro.Miglioratore(importato, lancia=lancia,
-                                           motori_scelti={**SCELTI, "volti": volti})
-        miglioratore.parti()
-        assert miglioratore.lavoro.aspetta_che_finisca(30)
-        with importato.scrittura() as connessione:
-            connessione.execute("UPDATE migliorie SET stato = ?", (coda.IN_CODA,))
-    assert visti[0]["persone"] and visti[0]["persone"][0]["persona_id"] == 1
-    assert visti[1]["persone"] == []
-
-
-def test_spenti_nelle_impostazioni_i_volti_restano_spenti(importato, monkeypatch):
-    monkeypatch.setattr(lavoro, "volti_da_soli",
-                        lambda dove, senza_faceme=False:
-                        "codeformer" if senza_faceme else "faceme")
-    miglioratore = lavoro.Miglioratore(importato)
-    assert importato.impostazione("miglioria_volti") == "da_soli"
-    assert miglioratore._scelti()["volti"] == "faceme"
-    importato.imposta("miglioria_volti", "codeformer")
-    assert miglioratore._scelti()["volti"] == "codeformer"
-    importato.imposta("miglioria_volti", "nessuno")
-    assert miglioratore._scelti()["volti"] is None
-
-
-def test_senza_scelte_foto_e_video_li_fa_seedvr2(importato):
+def test_senza_kandinsky_foto_e_video_li_fa_seedvr2(importato):
     scelti = lavoro.Miglioratore(importato)._scelti()
     assert scelti["foto"] == "seedvr2"
     assert scelti["video"] == "seedvr2"
+
+
+def test_con_kandinsky_in_casa_le_foto_le_fa_lui_e_i_video_seedvr2(importato, monkeypatch):
+    from officina.miglioria import kandinsky_pesi
+
+    monkeypatch.setattr(kandinsky_pesi, "e_in_casa", lambda dove: True)
+    importato.imposta("miglioria_foto", "lucidflux")
+    scelti = lavoro.Miglioratore(importato)._scelti()
+    assert scelti == {"foto": "kandinsky", "video": "seedvr2", "volti": None}
 
 
 @pytest.fixture
@@ -679,14 +644,6 @@ def _stanza_che_scoppia(monkeypatch, errore):
     monkeypatch.setattr(stanza, "_canale", Canale)
     assert stanza.main() == 1
     return json.loads(mandati[-1])
-
-
-def test_la_stanza_dice_perche_lucidflux_non_parte(monkeypatch):
-    from officina.miglioria import lucidflux
-
-    detto = "Per LucidFlux servono circa 21 GB di RAM libera e ce ne sono 12."
-    esito = _stanza_che_scoppia(monkeypatch, lucidflux.RamPoca(detto))
-    assert esito == {"guasto": "memoria_finita", "spiegazione": detto}
 
 
 def test_la_stanza_non_ripete_i_messaggi_che_possono_avere_nomi(monkeypatch):

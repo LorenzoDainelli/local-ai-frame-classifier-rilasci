@@ -35,6 +35,20 @@ def _passo(nome: str) -> None:
         cronometro.passo(nome)
 
 
+def _chi_e(filo: threading.Thread | None) -> str:
+    if filo is None:
+        return "lavoro sconosciuto"
+    cornice = sys._current_frames().get(filo.ident)
+    funzioni = []
+    while cornice is not None and len(funzioni) < 6:
+        modulo = cornice.f_globals.get("__name__", "")
+        if modulo.startswith("officina."):
+            funzioni.append(f"{modulo.removeprefix('officina.')}.{cornice.f_code.co_name}")
+        cornice = cornice.f_back
+    nome = filo.name.split(" ")[0] if filo.name.startswith("Thread-") else filo.name
+    return " · ".join([nome, *reversed(funzioni)])
+
+
 def _metti_se_si_legge(valori: dict, chiave: str, scritto: str) -> None:
     try:
         letto = json.loads(scritto)
@@ -71,6 +85,7 @@ class Archivio:
         self._ultimo_ripasso = time.monotonic()
         self._lettori = threading.local()
         self._tutti_i_lettori: list[sqlite3.Connection] = []
+        self._chi_legge: dict[int, threading.Thread] = {}
 
     def apri(self, password: str | None = None) -> "Archivio":
         with self._lucchetto_delle_copie, self._lucchetto:
@@ -334,7 +349,14 @@ class Archivio:
             connessione, suo_lucchetto = lettore
             with suo_lucchetto:
                 if lettore in self._tutti_i_lettori:
-                    yield connessione
+                    mio = id(suo_lucchetto) not in self._chi_legge
+                    if mio:
+                        self._chi_legge[id(suo_lucchetto)] = threading.current_thread()
+                    try:
+                        yield connessione
+                    finally:
+                        if mio:
+                            self._chi_legge.pop(id(suo_lucchetto), None)
                     return
         with self._lucchetto:
             yield self.connessione
@@ -363,12 +385,22 @@ class Archivio:
         from officina.archivio import memoria
 
         memoria.chiudi_le_sentinelle(str(self.dove.database))
+        _passo("sentinelle chiuse")
         with self._lucchetto_dei_lettori:
             lettori, self._tutti_i_lettori = self._tutti_i_lettori, []
             self._lettori = threading.local()
         for connessione, suo_lucchetto in lettori:
-            with suo_lucchetto, contextlib.suppress(sqlite3.Error):
-                connessione.close()
+            libero = suo_lucchetto.acquire(blocking=False)
+            if not libero:
+                chi = _chi_e(self._chi_legge.get(id(suo_lucchetto)))
+                _passo("lettori liberi")
+                suo_lucchetto.acquire()
+                _passo(f"lettore aspettato: {chi}")
+            try:
+                with contextlib.suppress(sqlite3.Error):
+                    connessione.close()
+            finally:
+                suo_lucchetto.release()
 
 
     def _scrivi_valori_di_partenza(self) -> None:

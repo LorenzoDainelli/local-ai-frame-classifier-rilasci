@@ -1,4 +1,5 @@
 import { qualcosaSopraLaPagina, siStaScrivendo } from "/statici/js/comune.js";
+import { e as tastoDi, usatoQui } from "/statici/js/tasti.js";
 
 const caselle = [...document.querySelectorAll("form[data-cerca] .cerca-frase")];
 const visibili = () => caselle.filter((c) => c.closest("form").offsetParent !== null);
@@ -36,8 +37,8 @@ if (new URLSearchParams(location.search).get("cerca") === "1") vaiAllaCasella();
 
 document.addEventListener("keydown", (evento) => {
     if (qualcosaSopraLaPagina()) return;
-    if (evento.key !== "/" || siStaScrivendo(evento.target)) return;
-    if (evento.ctrlKey || evento.metaKey || evento.altKey) return;
+    if (!tastoDi(evento, "ovunque.cerca") || siStaScrivendo(evento.target)) return;
+    if (usatoQui(evento)) return;
     evento.preventDefault();
     vaiAllaCasella();
 });

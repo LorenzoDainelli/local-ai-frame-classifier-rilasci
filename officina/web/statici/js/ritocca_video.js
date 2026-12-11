@@ -1,4 +1,6 @@
 import { chiedi, manda, tono } from "/statici/js/comune.js";
+import { quale } from "/statici/js/tasti.js";
+import { videoCheSiVede } from "/statici/js/video_che_si_vede.js";
 
 const NOMI = { volto: "Volto", persona: "Persona", oggetto: "Parte" };
 const QUADRATI_SUL_VOLTO = 6;
@@ -919,20 +921,25 @@ function tasti(evento) {
     const bersaglio = evento.target;
     if (bersaglio instanceof HTMLSelectElement) return;
     if (bersaglio instanceof HTMLInputElement && bersaglio.type === "range" && evento.key.startsWith("Arrow")) return;
-    if (evento.ctrlKey || evento.metaKey || evento.altKey) return;
-    if (evento.key === " ") {
+    const comando = quale(evento, [
+        "ritocco_video.vedi_sotto", "ritocco_video.prima", "ritocco_video.dopo", "ritocco_video.prima_10",
+        "ritocco_video.dopo_10", "ritocco_video.inizio", "ritocco_video.fine", "ritocco_video.gira",
+        "ritocco_video.finisci",
+    ]);
+    const passi = { "ritocco_video.prima": -1, "ritocco_video.dopo": 1, "ritocco_video.prima_10": -10, "ritocco_video.dopo_10": 10 };
+    if (comando === "ritocco_video.vedi_sotto") {
         evento.preventDefault();
-        if (!evento.repeat) vediSotto(true);
-    } else if (evento.key === "ArrowLeft" || evento.key === "ArrowRight") {
+        if (!evento.repeat) { st.tenuto = evento.key; vediSotto(true); }
+    } else if (comando in passi) {
         evento.preventDefault();
-        vaiA(st.n + (evento.key === "ArrowLeft" ? -1 : 1) * (evento.shiftKey ? 10 : 1));
-    } else if (evento.key === "Home" || evento.key === "End") {
+        vaiA(st.n + passi[comando]);
+    } else if (comando === "ritocco_video.inizio" || comando === "ritocco_video.fine") {
         evento.preventDefault();
-        vaiA(evento.key === "Home" ? 0 : st.quanti - 1);
-    } else if (evento.key.toLowerCase() === "k") {
+        vaiA(comando === "ritocco_video.inizio" ? 0 : st.quanti - 1);
+    } else if (comando === "ritocco_video.gira") {
         evento.preventDefault();
         giraIlVideo();
-    } else if (evento.key === "Enter" && !(bersaglio instanceof HTMLButtonElement)) {
+    } else if (comando === "ritocco_video.finisci" && !(bersaglio instanceof HTMLButtonElement)) {
         evento.preventDefault();
         if (st.corrente >= 0 && !st.messo) finisciLaParte();
     }
@@ -941,8 +948,9 @@ function tasti(evento) {
 function tastiSu(evento) {
     if (!st) return;
     evento.stopPropagation();
-    if (evento.key === " ") {
+    if (st.tenuto && evento.key === st.tenuto) {
         evento.preventDefault();
+        st.tenuto = null;
         vediSotto(false);
     }
 }
@@ -1056,6 +1064,7 @@ async function prepara(mio) {
     elemento.onerror = () => { if (st === mio) { mio.siGuarda = false; aggiornaTasti(); } };
     elemento.onended = () => { if (st === mio && mio.gira) { fermaIlVideo(); caricaQuadro(mio.n); } };
     elemento.src = `/originale/${mio.fileId}?sotto=1`;
+    videoCheSiVede(elemento, () => (st ? st.fileId : null), { sotto: true });
     const mezzo = Math.floor((mio.quanti - 1) / 2);
     mio.n = mio.foto ? mezzo : 0;
     aggiornaLinea();

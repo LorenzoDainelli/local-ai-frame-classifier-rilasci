@@ -33,6 +33,27 @@ def scelte_dell_utente(connessione, file_id: int, nodo_id: int) -> dict[int, dic
         file_id, nodo_id, *sagome.FATTE_DALL_UTENTE)}
 
 
+def buone_seguite(connessione, file_id: int, nodo_id: int) -> dict[int, dict]:
+    return {riga["fotogramma"]: {"id": riga["origine_id"], "scatto_id": riga["scatto_id"],
+                                 "fotogramma": riga["fotogramma"], "maschera": riga["maschera"]}
+            for riga in tutti(
+                connessione,
+                "SELECT scatto_id, fotogramma, maschera, origine_id FROM sagome "
+                "WHERE file_id = ? AND nodo_id = ? AND come = ? AND fotogramma >= 0 "
+                "AND controllata = 1 AND buona = 1 AND origine_id IS NOT NULL "
+                "ORDER BY fotogramma", file_id, nodo_id, sagome.SEGUITA)}
+
+
+def con_le_buone(connessione, file_id: int, nodo_id: int, scelte: dict[int, dict]) -> dict:
+    if not scelte:
+        return scelte
+    return {**buone_seguite(connessione, file_id, nodo_id), **scelte}
+
+
+TOGLI_LE_SEGUITE = ("DELETE FROM sagome WHERE file_id = ? AND nodo_id = ? AND come = ? "
+                    "AND NOT (controllata = 1 AND buona = 1)")
+
+
 def rimetti_il_voto(connessione, sagoma_id: int, maschera: bytes, voto: dict | None) -> None:
     if voto is not None and voto["maschera"] == maschera:
         sagome.segna_buona(connessione, sagoma_id, voto["buona"])
@@ -181,8 +202,9 @@ class SeguitoreDelleSagome:
                     cartella, percorso, chiave, preparato = self._richieste.pop(chi)
                     self._chi = chi
                 fai = self._un_giro_insieme if _di_un_gruppo(chi) else self._un_giro
+                ceduto = False
                 try:
-                    fai(chi, cartella, percorso, chiave, preparato)
+                    ceduto = bool(fai(chi, cartella, percorso, chiave, preparato))
                 except ErroreOfficina as errore:
                     self._segna_tutti(chi, stato=GUASTA, guasto=errore.messaggio,
                                       dettaglio=getattr(errore, "dettaglio", "") or "")
@@ -197,22 +219,37 @@ class SeguitoreDelleSagome:
                 finally:
                     with self._lucchetto:
                         self._chi = None
+                if ceduto:
+                    self._riprendi(chi, cartella, percorso, chiave, preparato)
         except BaseException:
             with self._lucchetto:
                 self._gira = False
             raise
+
+    def _riprendi(self, chi, cartella: Path, percorso, chiave: str, preparato: dict) -> None:
+        lasciato = (lambda: chi in self._lasciati
+                    or any(quale in self._lasciati for quale in self._del_gruppo(chi)))
+        self.al_clic.lascia_passare(fermati=lasciato)
+        with self._lucchetto:
+            if lasciato():
+                return
+            self._richieste.setdefault(chi, (cartella, percorso, chiave, preparato))
+
+    def _ha_ceduto(self, esito: dict, lasciato: bool) -> bool:
+        return bool(esito.get("fermato")) and not lasciato and self.al_clic.ha_ceduto()
 
     def _segna_tutti(self, chi, **cosa) -> None:
         for quale in (chi, *self._del_gruppo(chi)):
             self._segna(quale, **cosa)
 
     def _un_giro_insieme(self, chi, cartella: Path, percorso, chiave: str,
-                         preparato: dict) -> None:
+                         preparato: dict) -> bool:
         file_id, gruppo = chi
         archivio = accesso.aperto()
         quanti = int(preparato["quanti"])
         with archivio.lettura() as connessione:
-            scelte_per = {nodo: scelte_dell_utente(connessione, file_id, nodo)
+            scelte_per = {nodo: con_le_buone(connessione, file_id, nodo,
+                                             scelte_dell_utente(connessione, file_id, nodo))
                           for nodo in gruppo}
         scelte_per = {nodo: {f: v for f, v in scelte.items() if 0 <= f < quanti}
                       for nodo, scelte in scelte_per.items()}
@@ -230,9 +267,7 @@ class SeguitoreDelleSagome:
                 with self._lucchetto:
                     voti_per[nodo] = self._voti[(file_id, nodo)] = {
                         **self._voti.get((file_id, nodo), {}), **nel_video}
-                connessione.execute(
-                    "DELETE FROM sagome WHERE file_id = ? AND nodo_id = ? AND come = ?",
-                    (file_id, nodo, sagome.SEGUITA))
+                connessione.execute(TOGLI_LE_SEGUITE, (file_id, nodo, sagome.SEGUITA))
         for nodo in scelte_per:
             self._segna((file_id, nodo), stato=IN_LAVORO, fatti=0, quanti=quanti,
                         guasto=None, dettaglio="")
@@ -275,19 +310,22 @@ class SeguitoreDelleSagome:
             if not (esito.get("fermato") or lasciato):
                 for nodo in scelte_per:
                     self._voti.pop((file_id, nodo), None)
-        finale = FERMATA if esito.get("fermato") or lasciato else SEGUITA
+        ceduto = self._ha_ceduto(esito, lasciato)
+        finale = IN_CODA if ceduto else FERMATA if esito.get("fermato") or lasciato else SEGUITA
         for nodo in scelte_per:
             self._segna((file_id, nodo), stato=finale, dove=esito.get("dove"))
         self._segna(chi, stato=finale, dove=esito.get("dove"),
                     passaggi=int(esito.get("passaggi") or 0))
         registro.evento("sagome.seguite_insieme", file=file_id, nodi=len(scelte_per),
                         passaggi=int(esito.get("passaggi") or 0), fatti=esito.get("fatti", 0))
+        return ceduto
 
-    def _un_giro(self, chi, cartella: Path, percorso, chiave: str, preparato: dict) -> None:
+    def _un_giro(self, chi, cartella: Path, percorso, chiave: str, preparato: dict) -> bool:
         file_id, nodo_id = chi
         archivio = accesso.aperto()
         with archivio.lettura() as connessione:
-            scelte = scelte_dell_utente(connessione, file_id, nodo_id)
+            scelte = con_le_buone(connessione, file_id, nodo_id,
+                                  scelte_dell_utente(connessione, file_id, nodo_id))
         quanti = int(preparato["quanti"])
         scelte = {f: v for f, v in scelte.items() if 0 <= f < quanti}
         if not scelte:
@@ -298,9 +336,7 @@ class SeguitoreDelleSagome:
             nel_video = sagome.voti_seguiti(connessione, file_id, nodo_id)
             with self._lucchetto:
                 voti = self._voti[chi] = {**self._voti.get(chi, {}), **nel_video}
-            connessione.execute(
-                "DELETE FROM sagome WHERE file_id = ? AND nodo_id = ? AND come = ?",
-                (file_id, nodo_id, sagome.SEGUITA))
+            connessione.execute(TOGLI_LE_SEGUITE, (file_id, nodo_id, sagome.SEGUITA))
         self._segna(chi, stato=IN_LAVORO, fatti=0, quanti=quanti, guasto=None, dettaglio="")
         istanti = list(preparato.get("istanti") or [])
         inizio = int(preparato.get("inizio") or 0)
@@ -331,9 +367,11 @@ class SeguitoreDelleSagome:
             lasciato = chi in self._lasciati
             if not (esito.get("fermato") or lasciato):
                 self._voti.pop(chi, None)
-        self._segna(chi, stato=FERMATA if esito.get("fermato") or lasciato else SEGUITA,
-                    dove=esito.get("dove"))
+        ceduto = self._ha_ceduto(esito, lasciato)
+        self._segna(chi, stato=IN_CODA if ceduto else FERMATA if esito.get("fermato") or lasciato
+                    else SEGUITA, dove=esito.get("dove"))
         registro.evento("sagome.seguita", file=file_id, fatti=esito.get("fatti", 0))
+        return ceduto
 
 
 seguitore = SeguitoreDelleSagome()

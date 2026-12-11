@@ -2,16 +2,12 @@ from __future__ import annotations
 
 import pytest
 
-import time
-from pathlib import Path
-
 from officina import tempo_gara
 from officina.archivio import migrazioni
 from officina.miglioria import motori as motori_mg
 from officina.miglioria import sfida
 from prove.test_miglioria import _metti, cartella, importato
-from prove.test_miglioria_sfida import (_fatta_solo_da_seedvr2, _gira, _gira_in_sfida,
-                                        _la_sfida, _versione_finta)
+from prove.test_miglioria_sfida import SECONDI, _gira_in_sfida, _la_sfida
 
 __all__ = ["cartella", "importato"]
 
@@ -43,24 +39,14 @@ def test_i_secondi_a_parole():
     assert tempo_gara.media_a_parole(None, 0) == "tempo medio non misurato"
 
 
-def _lento(lavoro_da_fare, al_passo, ricorda):
-    if lavoro_da_fare["motori"]["foto"] == motori_mg.LUCIDFLUX:
-        time.sleep(0.3)
-    Path(lavoro_da_fare["uscita"]).write_bytes(
-        f"versione di {lavoro_da_fare['motori']['foto']}".encode())
-    return {"fatto": {"larghezza": 1663, "altezza": 1247,
-                      "motori": [{"nome": lavoro_da_fare["motori"]["foto"],
-                                  "versione": "x"}]}}
-
-
 def test_nella_sfida_del_miglioramento_ogni_modello_ha_i_suoi_secondi(importato):
     from officina.web import miglioramento
 
     _metti(importato, "piccola.jpg")
-    _gira_in_sfida(importato, lancia=_lento)
+    _gira_in_sfida(importato)
     riga = _la_sfida(importato)
-    assert riga["secondi_lucidflux"] >= 0.3
-    assert 0 <= riga["secondi_seedvr2"] < riga["secondi_lucidflux"]
+    assert riga["secondi_seedvr2"] == SECONDI[motori_mg.SEEDVR2]
+    assert riga["secondi_lucidflux"] == SECONDI[motori_mg.LUCIDFLUX]
 
     scelta = miglioramento.da_votare(importato)
     for lato in ("sinistra", "destra"):
@@ -91,31 +77,6 @@ def test_una_gara_di_prima_dice_tempo_non_misurato(importato):
                                "destra": tempo_gara.NON_MISURATO}
     andata = miglioramento.com_e_andata(importato)
     assert set(andata["medie"].values()) == {"tempo medio non misurato"}
-
-
-def test_nella_ripresa_seedvr2_prende_i_secondi_veri_di_quando_l_ha_fatta(importato):
-    prima = _fatta_solo_da_seedvr2(importato)
-    with importato.scrittura() as connessione:
-        connessione.execute(
-            "INSERT INTO tempi_miglioria (miglioria_id, genere, versione, secondi, "
-            "fattori, finita_il) VALUES (?, 'immagine', 'v', 252.0, '{}', 'ieri')",
-            (prima["id"],))
-    _gira(importato, _versione_finta, pronti=True)
-    riga = _la_sfida(importato)
-    assert riga["secondi_seedvr2"] == 252.0
-    assert riga["secondi_lucidflux"] is not None and riga["secondi_lucidflux"] >= 0
-
-
-def test_nella_ripresa_senza_secondi_veri_seedvr2_non_e_misurato(importato):
-    _fatta_solo_da_seedvr2(importato)
-    with importato.scrittura() as connessione:
-        connessione.execute("DELETE FROM tempi_miglioria")
-    _gira(importato, _versione_finta, pronti=True)
-    riga = _la_sfida(importato)
-    assert riga["secondi_seedvr2"] is None
-    lettera = "A" if riga["a_e"] == motori_mg.SEEDVR2 else "B"
-    assert sfida.secondi_della_lettera(riga, lettera) is None
-    assert sfida.secondi_della_lettera(riga, "B" if lettera == "A" else "A") is not None
 
 
 @pytest.mark.parametrize("resta, secondi, atteso", [

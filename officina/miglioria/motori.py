@@ -10,23 +10,16 @@ FINTO = "finto"
 
 SEEDVR2 = "seedvr2"
 LUCIDFLUX = "lucidflux"
-CODEFORMER = "codeformer"
-FACEME = "faceme"
-NESSUNO = "nessuno"
-DA_SOLI = "da_soli"
+KANDINSKY = "kandinsky"
 
 FOTO = {
     FINTO: "officina.miglioria.motori:Finto",
     SEEDVR2: "officina.miglioria.seedvr2:SeedVR2",
-    LUCIDFLUX: "officina.miglioria.lucidflux:LucidFlux",
+    KANDINSKY: "officina.miglioria.kandinsky:Kandinsky",
 }
 VIDEO = {
     FINTO: "officina.miglioria.motori:Finto",
     SEEDVR2: "officina.miglioria.seedvr2:SeedVR2",
-}
-VOLTI = {
-    CODEFORMER: "officina.miglioria.codeformer:CodeFormer",
-    FACEME: "officina.miglioria.faceme:FaceMe",
 }
 
 

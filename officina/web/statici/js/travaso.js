@@ -21,6 +21,11 @@ async function guardaIlTravaso() {
             scrivi("conto-travaso", dati.quanti ? `${dati.fatti} di ${dati.quanti}` : "sto contando cosa manca");
             scrivi("tempo-travaso", dati.mancano ? ` · ${dati.mancano}` : "");
             scrivi("fase-travaso", dati.fase);
+            const ferma = document.getElementById("ferma-travaso");
+            if (ferma) {
+                ferma.disabled = Boolean(dati.fermando);
+                ferma.textContent = dati.fermando ? "Mi sto fermando…" : "Fermati";
+            }
             const dettagli = document.getElementById("dettagli-travaso");
             if (dettagli) {
                 dettagli.hidden = !dati.dettagli_per_claude;
@@ -47,10 +52,15 @@ async function guardaLeNovita() {
         dove.textContent = testo;
         dove.classList.toggle("aggiornato", Boolean(dati.aggiornato));
         const tempo = document.getElementById("fu-tempo");
+        const daCapo = dati.tempo_da_capo && dati.tempo_da_capo !== dati.tempo
+            ? ` Se il Visore è stato reinstallato e porto tutto, ci vorranno ${dati.tempo_da_capo}.` : "";
         if (tempo && dati.tempo && !dati.aggiornato) {
-            tempo.textContent = dati.tempo_a_occhio
+            tempo.textContent = (dati.tempo_a_occhio
                 ? `Ci vorranno ${dati.tempo}: è una stima a occhio, dalla prossima copia la misuro sul tuo computer.`
-                : `Ci vorranno ${dati.tempo}, secondo le copie di prima.`;
+                : `Ci vorranno ${dati.tempo}, secondo le copie di prima.`) + daCapo;
+            tempo.hidden = false;
+        } else if (tempo && dati.aggiornato && dati.tempo_da_capo) {
+            tempo.textContent = `Se il Visore è stato reinstallato e porto tutto, ci vorranno ${dati.tempo_da_capo}.`;
             tempo.hidden = false;
         }
     } catch (errore) {
@@ -75,6 +85,17 @@ if (copiaDettagli) {
             sel.addRange(scelta);
             copiaDettagli.textContent = "Selezionato: premi Ctrl+C";
         }
+    });
+}
+
+const fermaForm = document.getElementById("ferma-travaso")?.form;
+if (fermaForm) {
+    fermaForm.addEventListener("submit", () => {
+        const ferma = document.getElementById("ferma-travaso");
+        ferma.disabled = true;
+        ferma.textContent = "Mi sto fermando…";
+        scrivi("fase-travaso", "mi sto fermando…");
+        scrivi("tempo-travaso", "");
     });
 }
 

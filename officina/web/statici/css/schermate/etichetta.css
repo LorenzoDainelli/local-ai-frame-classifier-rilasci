@@ -311,8 +311,9 @@ body.et-intero .et-scena:hover .et-bottoni { opacity: 1; }
 .sg-chiudi { font: inherit; font-size: 20px; line-height: 1; width: 32px; height: 32px; border-radius: var(--raggio-controllo); border: 1px solid transparent; background: transparent; color: var(--ink); cursor: pointer; }
 .sg-chiudi:hover { border-color: var(--linea-forte); }
 .sg-corpo { flex: 1; min-height: 0; display: flex; }
-.sg-palco { flex: 1; min-width: 0; min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--pozzo); padding: 12px; }
-.sg-quadro { position: relative; display: inline-block; line-height: 0; }
+.sg-palco { flex: 1; min-width: 0; min-height: 0; overflow: hidden; display: flex; background: var(--pozzo); padding: 12px; }
+.sg-palco.ingrandito { cursor: grab; }
+.sg-quadro { position: relative; display: inline-block; line-height: 0; margin: auto; flex: none; }
 .sg-quadro img { display: block; user-select: none; }
 .sg-quadro canvas { position: absolute; left: 0; top: 0; touch-action: none; cursor: crosshair; }
 .sg-quadro canvas[data-strumento="pennello"], .sg-quadro canvas[data-strumento="gomma"] { cursor: cell; }

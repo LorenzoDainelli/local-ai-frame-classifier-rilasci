@@ -16,6 +16,8 @@
     <link rel="stylesheet" href="{{ statico('/statici/css/movimenti.css') }}">
     <link rel="stylesheet" href="{{ statico('/statici/css/gesti.css') }}">
     <script src="{{ statico('/statici/js/da_programma.js') }}"></script>
+    <script type="application/json" id="dati-tasti">{{ tasti_di_qui()|tojson }}</script>
+    <script type="module" src="{{ statico('/statici/js/tasti.js') }}"></script>
     <script src="{{ statico('/statici/js/sul_posto.js') }}"></script>
     <script src="{{ statico('/statici/js/avvisi_windows.js') }}" defer></script>
     <script src="{{ statico('/statici/js/foto_aperta.js') }}"></script>

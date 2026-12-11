@@ -383,3 +383,25 @@ def test_una_miniatura_decifrata_si_rilegge_dalla_ram_finche_il_file_non_cambia(
     assert cache_cifrata.leggi(percorso, "ab/miniatura.jpg", chiave) == b"dopo"
     assert len(letture) == 1
     cache_cifrata.dimentica()
+
+
+def test_i_fotogrammi_delle_sagome_si_salvano_solo_cifrati(cifrate):
+    from officina.ritocco import quadri_salvati
+
+    pronta = cifrate
+    quadro = b"\xff\xd8 fotogramma delle sagome \xff\xd9" * 40
+    dati = {"istanti": [0.0, 0.04], "lato": 1008}
+    assert quadri_salvati.salva(pronta.archivio, quadri_salvati.SAM, "video-1", dati,
+                                [quadro, quadro])
+    salvati = list((pronta.archivio.dove.miniature / quadri_salvati.CARTELLA).iterdir())
+    assert salvati and all(p.name.endswith(".sicuro") for p in salvati)
+    _nessuna_in_chiaro(pronta.archivio, quadro)
+    assert quadri_salvati.carica(pronta.archivio, quadri_salvati.SAM, "video-1") == (
+        dati, [quadro, quadro])
+    assert quadri_salvati.c_e(pronta.archivio, "video-1")
+    assert quadri_salvati.butta(pronta.archivio, "video-1") == 1
+    assert not quadri_salvati.c_e(pronta.archivio, "video-1")
+    assert pronta.casa.archivio.chiudi(ATTESA)
+    assert not quadri_salvati.salva(pronta.archivio, quadri_salvati.SAM, "video-2", dati,
+                                    [quadro])
+    assert not list((pronta.archivio.dove.miniature / quadri_salvati.CARTELLA).glob("*video*"))

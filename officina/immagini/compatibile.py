@@ -97,6 +97,24 @@ def si_puo_fare() -> bool:
     return VIDEO in av.codecs_available
 
 
+def rendi_guardabile(percorso: Path) -> bool:
+    if not serve(quicktime.codec_video(percorso)):
+        return True
+    if not si_puo_fare():
+        return False
+    av = fotogrammi.decodificatore()
+    temporaneo = percorso.with_name(f"{percorso.stem}.parziale.mp4")
+    try:
+        _ricodifica(percorso, temporaneo)
+        temporaneo.replace(percorso)
+    except (OSError, ValueError, av.FFmpegError) as errore:
+        temporaneo.unlink(missing_ok=True)
+        registro.avviso("copia_video_non_riuscita",
+                        **registro.dove_si_e_rotto(errore))
+        return False
+    return True
+
+
 def fai(archivio: Archivio, impronta: str, originale: Path,
         al_passo=None, passaggio: bool = False) -> Path | None:
     if _cifrata(archivio):
@@ -158,6 +176,9 @@ def _ricodifica(originale: Path, verso: Path, al_passo=None) -> None:
         uscita = fuori.add_stream(VIDEO_HDR if luce else VIDEO, rate=entrata.average_rate)
         uscita.width = larghezza
         uscita.height = altezza
+        if entrata.time_base is not None:
+            uscita.time_base = entrata.time_base
+            uscita.codec_context.time_base = entrata.time_base
         if luce:
             uscita.pix_fmt = "yuv420p10le"
             uscita.options = {"crf": QUANTO_STRINGERE_HDR, "preset": VELOCITA_HDR}
@@ -169,6 +190,7 @@ def _ricodifica(originale: Path, verso: Path, al_passo=None) -> None:
         uscita_suono = fuori.add_stream(SUONO) if entrata_suono else None
 
         gradi = None
+        ultimo_tempo = None
         quali = [entrata] + ([entrata_suono] if entrata_suono else [])
         for pacchetto in dentro.demux(quali):
             if pacchetto.stream is entrata:
@@ -189,6 +211,10 @@ def _ricodifica(originale: Path, verso: Path, al_passo=None) -> None:
                         fotogramma = _con_la_luce(fotogramma, gradi, larghezza, altezza)
                     elif gradi or colori.hdr:
                         fotogramma = _girato(fotogramma, gradi, larghezza, altezza, colori)
+                    if fotogramma.pts is not None:
+                        if ultimo_tempo is not None and fotogramma.pts <= ultimo_tempo:
+                            fotogramma.pts = ultimo_tempo + 1
+                        ultimo_tempo = fotogramma.pts
                     for fatto in uscita.encode(fotogramma):
                         fuori.mux(fatto)
             elif uscita_suono is not None:

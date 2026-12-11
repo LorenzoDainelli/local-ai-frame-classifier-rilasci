@@ -15,6 +15,7 @@ from officina.telefono import cavo as cavo_iphone
 from officina.telefono import cavo_lontano
 from officina.telefono import costruzione, dati, formato, orologio, selezione
 from officina.web import lavori
+from officina.web import tempi as tempi_web
 
 QUANTE_RIGHE_DI_DIARIO = 12
 
@@ -393,6 +394,10 @@ def conto(archivio, telefono_id: int) -> dict:
     }
 
 
+FERMANDO = ("mi sto fermando: finisco il file che sto scrivendo e chiudo bene, "
+            "così alla prossima copia riparto da qui")
+
+
 class InCorso:
 
     def __init__(self) -> None:
@@ -623,6 +628,15 @@ class InCorso:
             return ""
         return "\n".join(self.dettagli)
 
+    @property
+    def fermando(self) -> bool:
+        return bool(self.travaso is not None and self.travaso.fermati.is_set()
+                    and self.lavoro.sta_lavorando)
+
+    @property
+    def fase_a_parole(self) -> str:
+        return FERMANDO if self.fermando else self.fase
+
     def _a_che_punto(self, fase: str, fatti: int, quanti: int) -> None:
         self.fase = fase
         self.fatti = fatti
@@ -642,7 +656,8 @@ class InCorso:
             "telefono_id": self.telefono_id,
             "nome": self.nome,
             "cartella": self.cartella,
-            "fase": self.fase,
+            "fase": self.fase_a_parole,
+            "fermando": self.fermando,
             "fatti": self.fatti,
             "quanti": self.quanti,
             "percentuale": self.percentuale,
@@ -662,7 +677,8 @@ class InCorso:
             "cavo_lontano": self.lontano,
             "cavo": self.cavo.a_parole() if self.cavo else "",
             "cavo_completo": bool(self.cavo and self.cavo.completo),
-            "mancano": self.mancano() if detto.get("sta_lavorando") else "",
+            "mancano": (self.mancano() if detto.get("sta_lavorando") and not self.fermando
+                        else ""),
             "dettagli_per_claude": self.dettagli_per_claude(),
         }
 
@@ -708,8 +724,10 @@ def novita(archivio, telefono_id: int, lontano: bool = False) -> dict:
     cartella = (Path(riga["cartella"]) if (riga["cartella"] or "").strip()
                 else cartella_predefinita(archivio, riga["nome"]))
     piano = costruzione.Travaso(archivio, telefono_id, cartella, "").prepara()
+    partita = time.perf_counter()
     with archivio.lettura() as connessione:
         adesso = dati.impronte_degli_scatti(connessione, piano.posti)
+    tempi_web.segna("dentro", "novità: impronte degli scatti", time.perf_counter() - partita, 200)
 
     conosciuto = bool(riga["arrivato_il"])
     nomi_prima = prima.pop(dati.NOMI, None)
@@ -730,6 +748,8 @@ def novita(archivio, telefono_id: int, lontano: bool = False) -> dict:
     fasi = fasi_previste(piano, col_cavo,
                          cambiati=(nuove | migliorate) if conosciuto else None)
     stima = tempi.stima(fasi)
+    da_capo = (orologio.durata_a_parole(tempi.stima(fasi_previste(piano, col_cavo)))
+               if conosciuto and col_cavo else "")
     gia_preparato = not piano.da_scrivere and not piano.da_togliere
     aggiornato = conosciuto and not (nuove or migliorate or cambiate or tolte or nomi)
     return {
@@ -744,6 +764,7 @@ def novita(archivio, telefono_id: int, lontano: bool = False) -> dict:
                                     len(cambiate), len(tolte), bool(nomi),
                                     riga["sistema"]),
         "tempo": orologio.durata_a_parole(stima),
+        "tempo_da_capo": da_capo,
         "tempo_a_occhio": not tempi.conosce(fasi),
         "pronto_sul_fisso": gia_preparato,
     }
@@ -755,8 +776,10 @@ def novita_a_parole(conosciuto: bool, aggiornato: bool, nuove: int, migliorate: 
     if not conosciuto:
         return (f"{dove} non l'ho ancora visto finire una copia: questa volta porto "
                 "tutto quello che serve, poi ti dirò ogni volta cosa è cambiato.")
+    da_capo = (" Se hai cancellato o reinstallato il Visore, quando attacchi l'iPhone me ne "
+               "accorgo e porto tutto da capo." if sistema == "ios" else "")
     if aggiornato:
-        return f"{dove} è già aggiornato: dall'ultima copia non è cambiato niente."
+        return f"{dove} è già aggiornato: dall'ultima copia non è cambiato niente.{da_capo}"
     pezzi = []
     if nuove:
         pezzi.append(selezione.conta(nuove, "foto nuova", "foto nuove"))
@@ -770,7 +793,7 @@ def novita_a_parole(conosciuto: bool, aggiornato: bool, nuove: int, migliorate: 
         pezzi.append(selezione.conta(tolte, "da togliere", "da togliere"))
     if nomi:
         pezzi.append("nomi di rami, persone o luoghi cambiati")
-    return "Dall'ultima copia: " + ", ".join(pezzi) + "."
+    return "Dall'ultima copia: " + ", ".join(pezzi) + "." + da_capo
 
 
 in_corso = InCorso()

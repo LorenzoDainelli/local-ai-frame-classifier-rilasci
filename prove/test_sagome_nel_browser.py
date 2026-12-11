@@ -114,7 +114,7 @@ def _e_chiudi(pagina, inizio: str):
 
 def _apri_l_editor(pagina, pronto):
     pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
-    tasto = pagina.locator(f'[data-disegna="{pronto["nodo"]}"]')
+    tasto = pagina.locator('#pallino-sagome')
     tasto.wait_for()
     tasto.click()
     pagina.wait_for_selector(".sg-velo .sg-scheda")
@@ -139,8 +139,8 @@ def test_un_clic_e_una_pennellata_fanno_la_sagoma(cliente, pronto, con_sam, larg
         _pennellata(pagina, (0.1, 0.1), (0.2, 0.2))
         pagina.locator('[data-sg="salva"]').click()
         _e_chiudi(pagina, "Salvata")
-        pagina.wait_for_selector(f'[data-disegna="{pronto["nodo"]}"].con')
-        pagina.hover(f'[data-disegna="{pronto["nodo"]}"]')
+        pagina.wait_for_selector('#pallino-sagome.con')
+        pagina.hover(f'[data-pmio="{pronto["nodo"]}"]')
         pagina.wait_for_selector(".et-sg-strato .et-sg-pezzo")
         assert not errori, errori
         browser.close()
@@ -174,7 +174,7 @@ def test_senza_sam_si_disegna_a_mano_e_si_toglie(cliente, pronto, larga, alta):
         assert sagoma["come"] == "mano"
         assert sagoma["w"] == pytest.approx(0.4, abs=0.03)
         assert sagoma["area"] < 0.16
-        pagina.locator(f'[data-disegna="{pronto["nodo"]}"].con').click()
+        pagina.locator('#pallino-sagome.con').click()
         pagina.wait_for_selector('[data-sg="togli"]')
         pagina.wait_for_function(
             "() => document.querySelector('#sg-stato').textContent.includes('salvata')"
@@ -182,10 +182,10 @@ def test_senza_sam_si_disegna_a_mano_e_si_toglie(cliente, pronto, larga, alta):
         pagina.keyboard.press("Escape")
         pagina.wait_for_selector(".sg-velo", state="detached")
         assert len(_sagome(pronto)) == 1
-        pagina.locator(f'[data-disegna="{pronto["nodo"]}"].con').click()
+        pagina.locator('#pallino-sagome.con').click()
         pagina.locator('[data-sg="togli"]').click()
         _e_chiudi(pagina, "Tolta")
-        pagina.wait_for_selector(f'[data-disegna="{pronto["nodo"]}"]:not(.con)')
+        pagina.wait_for_selector('#pallino-sagome:not(.con)')
         assert _sagome(pronto) == []
         attesi = [e for e in errori if "status of 400" not in e]
         assert not attesi, attesi

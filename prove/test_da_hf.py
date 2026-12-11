@@ -3,7 +3,7 @@ import urllib.error
 
 import pytest
 
-from officina.miglioria import da_hf, lucidflux_pesi
+from officina.miglioria import da_hf
 
 
 class Risposta:
@@ -101,7 +101,7 @@ def test_la_chiave_non_segue_il_rimando_e_il_rifiuto_si_riconosce(tmp_path):
     apri, chieste = _server(b"", [rifiuto])
     with pytest.raises(da_hf.RispostaRifiutata) as preso:
         da_hf.prendi("ente/chiuso", "pesi.bin", None, tmp_path, "segreta", apri=apri)
-    assert lucidflux_pesi.e_il_cancello(preso.value)
+    assert preso.value.response.status_code == 403
     assert chieste[0].unredirected_hdrs["Authorization"] == "Bearer segreta"
     assert "Authorization" not in chieste[0].headers
 

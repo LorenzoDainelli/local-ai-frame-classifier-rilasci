@@ -763,13 +763,27 @@ def la_live(richiesta: Request, scatto_id: int, sotto: int = 0):
 
 @strada.post("/scatto/copia-video/{file_id}")
 def prepara_la_copia_del_video(file_id: int):
+    scatto_id, _ = _parti_la_copia(file_id, False)
+    return RedirectResponse(f"/scatto/{scatto_id}", status_code=303)
+
+
+@strada.post("/api/copia-video/{file_id}")
+def parti_la_copia_del_video(file_id: int, sotto: int = 0):
+    try:
+        _, partita = _parti_la_copia(file_id, bool(sotto))
+    except ErroreOfficina as errore:
+        return {"partita": False, "occupato": False, "guasto": str(errore)}
+    return {"partita": partita, "occupato": not partita, "guasto": ""}
+
+
+def _parti_la_copia(file_id: int, sotto: bool) -> tuple[int, bool]:
     archivio = accesso.aperto()
     with archivio.lettura() as connessione:
         riga = file_media.per_id(connessione, file_id)
         if riga is None:
             raise ErroreOfficina("Questo file non c'è.")
-        percorso, migliorata = file_media.da_mostrare(connessione, riga["id"],
-                                                      anche_dall_archivio=True)
+        quale = file_media.da_mostrare_sotto if sotto else file_media.da_mostrare
+        percorso, migliorata = quale(connessione, riga["id"], anche_dall_archivio=True)
         scatto_id = riga["scatto_id"]
     if percorso is None:
         raise ErroreOfficina(
@@ -779,7 +793,7 @@ def prepara_la_copia_del_video(file_id: int):
             "Manca il decodificatore che sa scrivere questo formato. Si "
             f"installa {istruzioni.motori_in_una_riga()}.")
     if comune.lavoro_copia_video.sta_lavorando:
-        return RedirectResponse(f"/scatto/{scatto_id}", status_code=303)
+        return scatto_id, False
 
     durata = riga["durata_ms"] or 0
     comune.lavoro_copia_video.numeri = {"fatti": 0, "totale": durata}
@@ -787,7 +801,7 @@ def prepara_la_copia_del_video(file_id: int):
         lambda: _fai_la_copia(archivio, migliorata or _impronta_di(riga, percorso), percorso,
                               durata, isinstance(percorso, DallArchivio)),
         "copia-video")
-    return RedirectResponse(f"/scatto/{scatto_id}", status_code=303)
+    return scatto_id, True
 
 
 def _fai_la_copia(archivio, impronta: str, percorso, durata: int,

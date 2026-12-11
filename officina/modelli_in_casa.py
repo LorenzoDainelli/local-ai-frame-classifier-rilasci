@@ -11,8 +11,8 @@ from officina import registro
 from officina.errori import ErroreOfficina
 
 OBBLIGATORI = ("dinov3", "radio4", "siglip2", "volti", "corpi", "parole")
-FACOLTATIVI = ("seedvr2", "codeformer", "faceme", "lucidflux")
-CONSIGLIATI = ("seedvr2", "codeformer")
+FACOLTATIVI = ("seedvr2", "kandinsky")
+CONSIGLIATI = ("seedvr2", "kandinsky")
 
 PESI = {
     "volti": 266_000_000,
@@ -22,9 +22,7 @@ NOMI = {
     "volti": "SCRFD e AdaFace",
     "corpi": "SAM 3, SAM 3.1, RTMW, KPR, SAM 3D Body, Puffin, VGGT-Omega e Depth Anything 3",
     "seedvr2": "SeedVR2",
-    "codeformer": "CodeFormer",
-    "faceme": "FaceMe",
-    "lucidflux": "LucidFlux",
+    "kandinsky": "Kandinsky",
 }
 
 ATTESA_RETE = 10
@@ -67,18 +65,10 @@ def _peso_dai_pezzi(quale: str) -> int:
         from officina.miglioria import scaricamento as scarica_miglioria
 
         return scarica_miglioria.byte_circa("seedvr2")
-    if quale == "codeformer":
-        from officina.miglioria import codeformer_pesi
+    if quale == "kandinsky":
+        from officina.miglioria import kandinsky_pesi
 
-        return codeformer_pesi.byte_da_scaricare()
-    if quale == "faceme":
-        from officina.miglioria import faceme_pesi
-
-        return faceme_pesi.byte_circa()
-    if quale == "lucidflux":
-        from officina.miglioria import lucidflux_pesi
-
-        return lucidflux_pesi.byte_circa()
+        return kandinsky_pesi.byte_circa()
     return 0
 
 
@@ -97,18 +87,10 @@ def in_casa(quale: str, dove: Path | None = None) -> bool:
             from officina.miglioria import scaricamento
 
             return scaricamento.e_in_casa(dove)
-        if quale == "codeformer":
-            from officina.miglioria import codeformer_pesi
+        if quale == "kandinsky":
+            from officina.miglioria import kandinsky_pesi
 
-            return codeformer_pesi.e_in_casa(dove)
-        if quale == "faceme":
-            from officina.miglioria import faceme_pesi
-
-            return faceme_pesi.e_in_casa(dove)
-        if quale == "lucidflux":
-            from officina.miglioria import lucidflux_pesi
-
-            return lucidflux_pesi.e_in_casa(dove)
+            return kandinsky_pesi.e_in_casa(dove)
         from officina.descrittori import scaricamento as scarica_descrittore
 
         carta = tutte_le_carte().get(quale)
@@ -295,44 +277,17 @@ def porta_in_casa(quale: str, dove: Path, lavoro) -> None:
                   "VGGT-Omega e Depth Anything 3.")
         return
 
-    if quale == "faceme":
-        from officina.miglioria import codeformer_pesi, faceme_pesi, preparazione
+    if quale == "kandinsky":
+        from officina.miglioria import kandinsky_pesi, preparazione
 
-        if not scarica_volti.gia_in_casa(dove):
-            lavoro.di("Prima i due modelli che trovano i volti.")
-            scarica_volti.scarica(dove, al_passo=lavoro.di, chiave=chiave)
-        if not codeformer_pesi.e_in_casa(dove):
-            lavoro.di("Poi CodeFormer, che FaceMe usa per ritagliare i volti.")
-            codeformer_pesi.scarica(dove, al_passo=lavoro.di, chiave=chiave)
-        lavoro.numeri = {}
-        preparazione.prepara(dove, di=lavoro.di, chiave=chiave,
-                             a_che_punto=lavoro.a_che_punto,
-                             scarica=faceme_pesi.scarica, nome="faceme", titolo="FaceMe")
-        finito()
-        return
-
-    if quale == "codeformer":
-        from officina.miglioria import codeformer_pesi
-
-        if not scarica_volti.gia_in_casa(dove):
-            lavoro.di("Prima i due modelli che trovano i volti.")
-            scarica_volti.scarica(dove, al_passo=lavoro.di, chiave=chiave)
-        lavoro.numeri = {}
-        codeformer_pesi.scarica(dove, al_passo=lavoro.di, chiave=chiave,
-                                a_che_punto=lavoro.a_che_punto)
-        finito()
-        lavoro.di("CodeFormer è in casa, controllato e riscritto in un "
-                  "formato che contiene solo numeri.")
-        return
-
-    if quale == "lucidflux":
-        from officina.miglioria import lucidflux_pesi, preparazione
+        def scarica_kandinsky(cartella: Path, nome: str, **resto) -> Path:
+            return kandinsky_pesi.scarica(cartella, **resto)
 
         lavoro.numeri = {}
         preparazione.prepara(dove, di=lavoro.di, chiave=chiave,
                              a_che_punto=lavoro.a_che_punto,
-                             scarica=lucidflux_pesi.scarica, nome="lucidflux",
-                             titolo="LucidFlux")
+                             scarica=scarica_kandinsky, nome="kandinsky",
+                             titolo="Kandinsky")
         finito()
         return
 

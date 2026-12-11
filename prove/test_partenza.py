@@ -11,16 +11,40 @@ def test_ogni_misura_dice_quanto_abbiamo_letto_noi_e_quanto_il_disco_intero(tmp_
     tutti = iter([(0, 0), (2000 * partenza.MEGA, 50 * partenza.MEGA), None])
     misura = partenza.Partenza("0.5.290", nostri=lambda: next(nostri), tutti=lambda: next(tutti),
                                fili=lambda: ["preparazione", "ritocchi"],
-                               orologio=lambda: next(ore))
+                               orologio=lambda: next(ore), pagine=lambda: next(pagine))
+    pagine = iter([[["GET /fuori", 13.7]], []])
     misura.misura()
     misura.misura()
     scritto = json.loads(partenza.file_dell_avvio().read_text(encoding="utf-8"))
-    assert scritto["righe"] == [[15, 300, 20, 2000, 50, ["preparazione", "ritocchi"]],
-                                [30, 10, 0, None, None, ["preparazione", "ritocchi"]]]
+    assert scritto["righe"] == [
+        [15, 300, 20, 2000, 50, ["preparazione", "ritocchi"], [["GET /fuori", 13.7]]],
+        [30, 10, 0, None, None, ["preparazione", "ritocchi"], []]]
     testo = partenza.resoconto()
     assert testo.startswith("Ultimo avvio · 0.5.290 · ")
-    assert "15 · 300 · 20 · 2000 · 50 · preparazione, ritocchi" in testo
-    assert "30 · 10 · 0 · ? · ? · preparazione, ritocchi" in testo
+    assert "15 · 300 · 20 · 2000 · 50 · preparazione, ritocchi · GET /fuori 13.7 s" in testo
+    assert "30 · 10 · 0 · ? · ? · preparazione, ritocchi · -" in testo
+
+
+def test_le_misure_scritte_dalla_versione_di_prima_si_leggono_ancora(tmp_path, monkeypatch):
+    monkeypatch.setattr(partenza.carta, "casa", lambda: tmp_path)
+    partenza.file_dell_avvio().write_text(json.dumps(
+        {"versione": "2.0.0-beta.300", "quando": "x",
+         "righe": [[15, 250, 26, 466, 19, ["salute"]]]}), encoding="utf-8")
+    assert "15 · 250 · 26 · 466 · 19 · salute · -" in partenza.resoconto()
+
+
+def test_le_pagine_contano_solo_quelle_pesanti_e_si_azzerano(monkeypatch):
+    from officina.web import tempi
+
+    tempi.azzera()
+    tempi.segna("GET", "/fuori", 13.7, 200)
+    for _ in range(8):
+        tempi.segna("GET", "/api/in-corso", 0.002, 200)
+    tempi.segna("GET", "/api/telefono/{telefono_id}/novita", 0.3, 200)
+    tempi.segna("GET", "/api/telefono/{telefono_id}/novita", 0.3, 200)
+    assert partenza._pagine() == [["GET /fuori", 13.7],
+                                  ["GET /api/telefono/{telefono_id}/novita", 0.6]]
+    assert partenza._pagine() == []
 
 
 def test_senza_misure_lo_dice(tmp_path, monkeypatch):

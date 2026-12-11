@@ -304,7 +304,7 @@
         {% if movimento %}<button class="ft-b ft-live" type="button" id="accendi-la-live" aria-pressed="false" title="Guarda il movimento (Spazio). Basta anche passarci sopra col mouse.">◎ LIVE</button>{% endif %}
         <button class="ft-b ft-cuore" type="button" data-cuore data-scatto="{{ scatto.id }}" aria-pressed="{{ 'true' if cuore else 'false' }}" aria-label="Preferita" title="Preferita">{{ icona('cuore', 16) }}</button>
         <button class="ft-b" type="button" data-apri-info aria-expanded="false" aria-controls="ft-info" title="Informazioni">{{ icona('info', 15) }} Info</button>
-        <button class="ft-b" type="button" data-apri-nodi aria-expanded="false" aria-controls="ft-nodi" title="I nodi di questo scatto (N)">{{ icona('albero', 15) }} Nodi<span data-quanti-nodi></span></button>
+        <button class="ft-b" type="button" data-apri-nodi aria-expanded="false" aria-controls="ft-nodi" title="I nodi di questo scatto (N)" data-tasto-titolo="scatto.nodi">{{ icona('albero', 15) }} Nodi<span data-quanti-nodi></span></button>
         <button class="ft-b" type="button" data-apri-nota aria-controls="ft-info" title="La tua nota">{{ icona('nota', 15) }} Nota{% if scatto.nota %} ·{% endif %}</button>
         <span class="ft-altro">
             <button class="ft-b" type="button" data-apri-altro aria-expanded="false" aria-haspopup="true" aria-controls="ft-menu-altro" title="Altro">{{ icona('puntini', 15) }} Altro</button>

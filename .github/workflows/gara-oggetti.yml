@@ -1,0 +1,102 @@
+name: Gara degli oggetti
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gara-oggetti-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONPATH: ${{ github.workspace }}
+  PYTHONUTF8: "1"
+
+jobs:
+  risposte:
+    name: Le risposte giuste e quanti pezzi
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      quanti: ${{ steps.conta.outputs.quanti }}
+      pezzi: ${{ steps.conta.outputs.pezzi }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+      - run: python strumenti/gara_oggetti.py --fai risposte --cartella "$RUNNER_TEMP/oggetti" --uscita piano.json
+      - id: conta
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python strumenti/quanti_pezzi.py
+
+  gara:
+    name: Oggetti, pezzo ${{ matrix.pezzo }} di ${{ needs.risposte.outputs.quanti }}
+    needs: risposte
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        pezzo: ${{ fromJSON(needs.risposte.outputs.pezzi) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+      - name: Le librerie
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision
+          python -m pip install -r requirements.txt transformers==5.18.0 safetensors==0.8.0 \
+            huggingface-hub==1.33.0
+      - name: La gara
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: >-
+          python strumenti/gara_oggetti.py --fai corri --pezzo ${{ matrix.pezzo }}
+          --pezzi ${{ needs.risposte.outputs.quanti }} --cartella "$RUNNER_TEMP/oggetti"
+          --uscita oggetti-${{ matrix.pezzo }}.json
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: oggetti-${{ matrix.pezzo }}
+          path: oggetti-${{ matrix.pezzo }}.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  resoconto:
+    name: Il resoconto
+    needs: gara
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: oggetti-*
+          path: pezzi
+      - run: |
+          python strumenti/gara_oggetti.py --fai unisci --uscita oggetti.json pezzi
+          cat oggetti.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: oggetti-resoconto
+          path: |
+            oggetti.md
+            oggetti.json

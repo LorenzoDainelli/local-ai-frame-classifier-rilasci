@@ -1,7 +1,17 @@
 import { chiedi, mandaModulo, leggiDatiIncorporati, siStaScrivendo }
     from "/statici/js/comune.js";
 import { albero_e_aperto, chiudi_albero } from "/statici/js/albero_sopra.js";
+import { e as tastoDi, nomeDi } from "/statici/js/tasti.js";
 import { chiediUnNome, chiediSeSi, chiediAlcuni, htmlFidato } from "/statici/js/finestrina.js";
+
+function scampaTasto(nome) {
+    return nome.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+function tastoScritto(id) {
+    const nome = nomeDi(id);
+    return nome ? ` <kbd>${scampaTasto(nome)}</kbd>` : "";
+}
 
 async function scrivi(indirizzo, dati) {
     const fatto = await mandaModulo(indirizzo, dati);
@@ -818,7 +828,7 @@ async function apriPannello(id, dalNodo = false) {
         (dati.stanza ? riquadroDellaStanza(dati.stanza) : "") +
         `<div class="azioni-nodo">` +
         `<button class="tasto-comando piccolo" data-fa="rinomina">Rinomina</button>` +
-        `<button class="tasto-comando piccolo" data-fa="sposta">Sposta <kbd>S</kbd></button>` +
+        `<button class="tasto-comando piccolo" data-fa="sposta">Sposta${tastoScritto("albero.sposta")}</button>` +
         `<button class="tasto-comando piccolo" data-fa="unisci">Unisci a…</button>` +
         `<button class="tasto-comando piccolo" data-fa="copia">Copia in…</button>` +
         `<button class="tasto-comando piccolo" data-fa="scegline-uno">${
@@ -1084,7 +1094,7 @@ async function apriPannelloDelLuogo(id, dalNodo = false) {
             : "") +
         `<div class="azioni-nodo">` +
         `<button class="tasto-comando piccolo" data-fa="rinomina">Rinomina</button>` +
-        `<button class="tasto-comando piccolo" data-fa="sposta">Sposta <kbd>S</kbd></button>` +
+        `<button class="tasto-comando piccolo" data-fa="sposta">Sposta${tastoScritto("albero.sposta")}</button>` +
         `<button class="tasto-comando piccolo" data-fa="coordinate">${dove && dove.da !== "padre" ? "Cambia le coordinate" : "Scrivi le coordinate"}</button>` +
         `<button class="tasto-comando piccolo nudo pericolo" data-fa="cestina">Metti nel cestino</button>` +
         `</div>` +
@@ -1457,14 +1467,8 @@ document.addEventListener("keydown", (evento) => {
         avvisa("Trascinamento annullato");
         return;
     }
-    if ((evento.ctrlKey || evento.metaKey) && evento.key.toLowerCase() === "z") {
-        evento.preventDefault();
-        if (evento.shiftKey) rifaiUno(); else annullaUno();
-        return;
-    }
-    if ((evento.ctrlKey || evento.metaKey) && evento.key.toLowerCase() === "y") {
-        evento.preventDefault(); rifaiUno(); return;
-    }
+    if (tastoDi(evento, "albero.rifai")) { evento.preventDefault(); rifaiUno(); return; }
+    if (tastoDi(evento, "albero.annulla")) { evento.preventDefault(); annullaUno(); return; }
     if (inUnCampo) return;
 
     if (evento.key === "Escape" && SOPRA) {
@@ -1472,12 +1476,12 @@ document.addEventListener("keydown", (evento) => {
         chiudi_albero();
         return;
     }
-    if (evento.key === "/") { evento.preventDefault(); $("cerca-mappa").focus(); return; }
-    if (evento.key.toLowerCase() === "s" && stato.scelto) {
+    if (tastoDi(evento, "albero.cerca")) { evento.preventDefault(); $("cerca-mappa").focus(); return; }
+    if (tastoDi(evento, "albero.sposta") && stato.scelto) {
         evento.preventDefault(); cominciaSpostamentoAParole(stato.scelto);
         return;
     }
-    if (evento.key.toLowerCase() === "n") {
+    if (tastoDi(evento, "albero.nuovo")) {
         evento.preventDefault();
         creaUnNodoDentro(stato.scelto || 0);
     }
@@ -1517,10 +1521,12 @@ function scriviSuggerimenti() {
     $("suggerimenti").innerHTML = stato.trascino
         ? "sul <b>quadratino</b> = figlio &nbsp;·&nbsp; sul <b>filo</b> = si incastra in mezzo " +
           "&nbsp;·&nbsp; nel vuoto = annulla"
-        : "clic = scegli &nbsp;·&nbsp; ✥ = prendi &nbsp;·&nbsp; " +
-          (LUOGHI ? "<b>N</b> = nuovo luogo " : "<b>N</b> = nuovo nodo ") +
-          "&nbsp;·&nbsp; <b>S</b> = sposta a parole " +
-          "&nbsp;·&nbsp; <b>Ctrl+Z</b> = annulla &nbsp;·&nbsp; rotella = zoom";
+        : ["clic = scegli", "✥ = prendi",
+            ...[["albero.nuovo", LUOGHI ? "nuovo luogo" : "nuovo nodo"], ["albero.sposta", "sposta a parole"],
+                ["albero.annulla", "annulla"]]
+                .filter(([id]) => nomeDi(id))
+                .map(([id, cosa]) => `<b>${scampaTasto(nomeDi(id))}</b> = ${cosa}`),
+            "rotella = zoom"].join(" &nbsp;·&nbsp; ");
 }
 
 let attesaAvviso = null;

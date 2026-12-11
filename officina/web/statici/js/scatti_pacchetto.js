@@ -1,4 +1,7 @@
 import { chiedi, comeSiScorre, manda, movimentoAcceso, siStaScrivendo } from "./comune.js";
+import { e as tastoDi, usaZona } from "./tasti.js";
+
+usaZona("pacchetto");
 
 const tasto = document.getElementById("mostra-scatti");
 
@@ -723,10 +726,10 @@ document.addEventListener("keydown", (e) => {
         return;
     }
     if (!S.scatti.length) return;
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !scrive) { e.preventDefault(); indietro(); return; }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); salva($('[data-fa="salva"]', scatola)); return; }
-    if (e.key === "/" && !scrive) { e.preventDefault(); inp.focus(); inp.select(); return; }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && !scrive) {
+    if (tastoDi(e, "pacchetto.annulla") && !scrive) { e.preventDefault(); indietro(); return; }
+    if (tastoDi(e, "pacchetto.salva")) { e.preventDefault(); salva($('[data-fa="salva"]', scatola)); return; }
+    if (tastoDi(e, "pacchetto.cerca") && !scrive) { e.preventDefault(); inp.focus(); inp.select(); return; }
+    if (tastoDi(e, "pacchetto.tutti") && !scrive) {
         e.preventDefault();
         const prima = new Set(S.scelti), ids = S.lista.map((s) => s.id), tutti = ids.every((id) => S.scelti.has(id));
         ids.forEach((id) => tutti ? S.scelti.delete(id) : S.scelti.add(id));

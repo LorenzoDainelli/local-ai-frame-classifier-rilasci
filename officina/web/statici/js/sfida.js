@@ -1,11 +1,14 @@
 import { aspettaLArchivio, leggiDatiIncorporati, manda, seLArchivioSiChiude, siStaScrivendo }
     from "./comune.js";
+import { quale, usaZona } from "./tasti.js";
+
+usaZona("sfida");
 
 const CHIAVE_DETTO = "officina.sfida.detto";
 const CHIAVE_LENTE = "officina.sfida.lente";
 const ZOOM_MASSIMO = 8;
 const ZOOM_LENTE = 4;
-const VOTI = { "1": "A", "2": "B", "3": "pari", "4": "nessuna", a: "A", b: "B" };
+const VOTI = { "sfida.vince_a": "A", "sfida.vince_b": "B", "sfida.pari": "pari", "sfida.nessuna": "nessuna" };
 
 const dati = leggiDatiIncorporati("dati-sfida") || { scelta: null };
 const scelta = dati.scelta;
@@ -185,19 +188,18 @@ document.querySelectorAll("[data-voto]").forEach((tasto) => {
 });
 
 document.addEventListener("keydown", (evento) => {
-    if (evento.ctrlKey || evento.metaKey || evento.altKey) return;
     if (siStaScrivendo(evento.target)) return;
-    const tasto = evento.key.length === 1 ? evento.key.toLowerCase() : evento.key;
-    if (VOTI[tasto]) {
+    const comando = quale(evento, [...Object.keys(VOTI), "sfida.lente", "sfida.piu", "sfida.meno", "sfida.intera"]);
+    if (VOTI[comando]) {
         evento.preventDefault();
-        vota(VOTI[tasto]);
-    } else if (tasto === "l") {
+        vota(VOTI[comando]);
+    } else if (comando === "sfida.lente") {
         mostraLaLente(lente.hidden);
-    } else if (tasto === "+" || tasto === "=") {
+    } else if (comando === "sfida.piu") {
         zoomVerso(vista.z * 1.5, 0.5, 0.5);
-    } else if (tasto === "-") {
+    } else if (comando === "sfida.meno") {
         zoomVerso(vista.z / 1.5, 0.5, 0.5);
-    } else if (tasto === "0") {
+    } else if (comando === "sfida.intera") {
         zoomVerso(1, 0.5, 0.5);
     }
 });

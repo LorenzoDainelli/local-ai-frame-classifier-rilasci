@@ -53,6 +53,25 @@ class Filmato:
         self.lato = lato
         self._leggi(fermati, al_passo)
 
+    @classmethod
+    def da_salvati(cls, percorso, dati: dict, quadri: list[bytes]) -> Filmato:
+        pronto = cls.__new__(cls)
+        pronto.percorso = percorso if isinstance(percorso, DallArchivio) else Path(percorso)
+        pronto._quadri = list(quadri)
+        pronto.istanti = [int(x) for x in dati["istanti"]]
+        pronto.inizio = int(dati.get("inizio", 0))
+        pronto.larghezza = int(dati["larghezza"])
+        pronto.altezza = int(dati["altezza"])
+        pronto.lato = int(dati["lato"])
+        if not pronto._quadri or len(pronto._quadri) != len(pronto.istanti):
+            raise ErroreOfficina(SENZA_FOTOGRAMMI, codice="ritocco_video_vuoto")
+        return pronto
+
+    def da_salvare(self) -> tuple[dict, list[bytes]]:
+        return ({"istanti": list(self.istanti), "inizio": self.inizio,
+                 "larghezza": self.larghezza, "altezza": self.altezza, "lato": self.lato},
+                list(self._quadri))
+
     @property
     def quanti(self) -> int:
         return len(self._quadri)

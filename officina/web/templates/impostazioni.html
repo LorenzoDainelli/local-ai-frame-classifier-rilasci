@@ -280,21 +280,6 @@
                 {{ interruttore("volti_piccoli", impostazioni.volti_piccoli) }}
                 {% endcall %}
 
-                {% call riga("I volti nel miglioramento", "miglioria_volti", False,
-                    "Quando migliora una foto, il programma sistema anche i
-                     volti, a parte. <b>Da soli</b>: chi ha un nome si rifà
-                     guardando le sue altre foto, gli altri con un ritocco
-                     comune; se i modelli dei volti non sono scaricati, i volti
-                     restano come li ha fatti il miglioramento. <b>Solo il ritocco
-                     comune</b>: tutti allo stesso modo, anche chi ha un nome.
-                     <b>Nessuno</b>: i volti non si toccano. Vale per le foto: nei
-                     video i volti restano quelli del miglioramento.") %}
-                {{ scelte("miglioria_volti", impostazioni.miglioria_volti,
-                          [("da_soli", "da soli"),
-                           ("codeformer", "solo il ritocco comune"),
-                           ("nessuno", "nessuno")]) }}
-                {% endcall %}
-
                 {% call riga("Foto fino a", "miglioria_misura", False,
                     "Quanto diventano grandi le foto migliorate, anche la foto
                      delle Live Photo. <b>4K</b> (3840 × 2160 pixel) dà il
@@ -659,32 +644,20 @@
         <section id="tasti">
             <h2>Tasti</h2>
             <p class="sd">
-                Tutti i comandi si raggiungono con la sola mano destra.
-                Il fisso ha il tastierino numerico, lo ZenBook no:
-                sulla fila di numeri in alto i tasti logici sono gli stessi.
+                Scegli il comando, premi «Aggiungi tasto» e poi il tasto.{% call spiega("Come si sceglie un tasto") %}
+                Va bene anche una combinazione o un tasto laterale del mouse. Questi tasti valgono
+                solo per
+                <b>{{ "il portatile" if tasti_pagina.computer == "portatile" else "il fisso" }}</b>:
+                l'altro computer ha i suoi.{% endcall %}
             </p>
-
-            {% for gruppo in scorciatoie %}
-            <div class="riquadro" style="margin-bottom:var(--s4)">
-                <h3>{{ gruppo.nome }}</h3>
-                <table class="tabella" style="margin-top:var(--s3)">
-                    {% for tasto, cosa in gruppo.voci %}
-                    <tr>
-                        <td style="width:170px"><span class="pillola">{{ tasto }}</span></td>
-                        <td class="attenuato">{{ cosa }}</td>
-                    </tr>
-                    {% endfor %}
-                </table>
+            <p class="nota-a-margine">Nella stessa pagina un tasto può fare una cosa sola.
+                Un tasto «da ogni pagina» cede il posto a quello della pagina in cui sei.</p>
+            <div class="tk-sopra">
+                <button class="tasto-comando piccolo" type="button" data-tasti-tutti-da-capo>Rimetti tutti i tasti di partenza</button>
+                <span class="minuscolo" data-tasti-detto role="status"></span>
             </div>
-            {% endfor %}
-
-            <p class="nota-a-margine">
-                <b>Non si cambiano ancora.</b>{% call spiega("Quando si potranno cambiare") %}
-                    <p>Quando ce ne saranno abbastanza da doverle cambiare.</p>
-                    <p>Finché sono queste, un campo per riscriverle sarebbe
-                    più roba da leggere che tempo risparmiato.</p>
-                {% endcall %}
-            </p>
+            <div data-tasti-elenco></div>
+            <script type="application/json" id="dati-tasti-pagina">{{ tasti_pagina|tojson }}</script>
         </section>
 
         <section id="novita">
@@ -828,6 +801,7 @@
 
 {% block coda %}
 <script type="module" src="{{ statico('/statici/js/impostazioni.js') }}"></script>
+<script type="module" src="{{ statico('/statici/js/impostazioni_tasti.js') }}"></script>
 <script type="module" src="{{ statico('/statici/js/copia_esterna.js') }}"></script>
 <script type="module" src="{{ statico('/statici/js/impostazioni_versioni.js') }}"></script>
 <script type="module" src="{{ statico('/statici/js/schermo_hdr.js') }}"></script>

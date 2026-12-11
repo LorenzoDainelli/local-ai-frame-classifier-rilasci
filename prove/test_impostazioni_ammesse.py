@@ -42,7 +42,6 @@ def test_un_numero_negativo_si_ferma_al_minimo(cliente, archivio_pieno):
 
 @pytest.mark.parametrize("chiave, valore", [
     ("volti_prudenza", "a caso"),
-    ("miglioria_volti", "tutti"),
     ("griglia_come_si_somma", "somma"),
     ("filtri_forma", "<b>"),
     pytest.param("schermo_del_colore", "x" * 5000, id="testo-lunghissimo"),
@@ -56,7 +55,7 @@ def test_una_parola_che_il_programma_non_conosce_viene_rifiutata(
 
 
 def test_le_parole_conosciute_passano(cliente, archivio_pieno):
-    for chiave, valore in (("volti_prudenza", "generoso"), ("miglioria_volti", "nessuno"),
+    for chiave, valore in (("volti_prudenza", "generoso"),
                            ("schermo_del_colore", "il monitor grande")):
         risposta = cliente.post("/api/impostazione", data={"chiave": chiave, "valore": valore})
         assert risposta.status_code == 200

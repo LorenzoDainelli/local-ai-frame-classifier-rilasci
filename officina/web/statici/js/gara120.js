@@ -1,5 +1,8 @@
 import { scriviAvanzamento } from "/statici/js/avanzamento.js";
 import { chiedi, leggiDatiIncorporati, manda } from "/statici/js/comune.js";
+import { quale, usaZona } from "/statici/js/tasti.js";
+
+usaZona("gare");
 
 const pagina = document.getElementById("gara120");
 const OGNI = 5000;
@@ -265,7 +268,7 @@ if (pagina) {
     }
     document.addEventListener("keydown", (evento) => {
         if (evento.target.closest("input, textarea")) return;
-        const lettera = { 1: "A", 2: "B", 3: "C" }[evento.key];
+        const lettera = { "gare.vota_a": "A", "gare.vota_b": "B", "gare.vota_c": "C" }[quale(evento, ["gare.vota_a", "gare.vota_b", "gare.vota_c"])];
         if (lettera && !qui("g1-voto").hidden) vota(lettera);
     });
     scriviStato();

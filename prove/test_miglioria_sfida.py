@@ -15,9 +15,11 @@ pytest.importorskip("av")
 __all__ = ["cartella", "importato"]
 
 
+SECONDI = {motori_mg.SEEDVR2: 41.5, motori_mg.LUCIDFLUX: 96.0}
+
+
 def _gira_in_sfida(archivio, lancia=None) -> lavoro.Miglioratore:
-    miglioratore = lavoro.Miglioratore(archivio, lancia=lancia, motori_scelti=SCELTI,
-                                       sfidanti_pronti=lambda: True)
+    miglioratore = lavoro.Miglioratore(archivio, lancia=lancia, motori_scelti=SCELTI)
     if lancia is None:
         fatti = []
 
@@ -34,31 +36,33 @@ def _gira_in_sfida(archivio, lancia=None) -> lavoro.Miglioratore:
     assert miglioratore.parti()
     assert miglioratore.lavoro.aspetta_che_finisca(60)
     assert not miglioratore.lavoro.guasto, miglioratore.lavoro.guasto
+    _metti_in_sfida(archivio)
     return miglioratore
+
+
+def _metti_in_sfida(archivio) -> None:
+    righe = [riga for riga in _riga(archivio, coda.DA_RIVEDERE)
+             if riga["in_revisione"] is not None
+             and riga["percorso_originale"].lower().endswith((".jpg", ".jpeg", ".png"))]
+    with archivio.scrittura() as connessione:
+        for riga in righe:
+            fatta = Path(riga["in_revisione"])
+            versioni = {}
+            for motore in sfida.SFIDANTI:
+                file = fatta.with_name(f"{fatta.stem}.{motore}{fatta.suffix}")
+                file.write_bytes(f"versione di {motore}".encode())
+                versioni[motore] = (file, impronta.del_file(file),
+                                    [{"nome": motore, "versione": "x"}], SECONDI[motore])
+            fatta.unlink()
+            coda.segna(connessione, riga["id"], coda.DA_RIVEDERE, in_revisione=None,
+                       impronta_migliorata=None, motori=None, fedelta=None)
+            sfida.registra(connessione, riga["id"], versioni)
 
 
 def _la_sfida(archivio):
     with archivio.lettura() as connessione:
         [riga] = sfida.da_votare(connessione)
     return riga
-
-
-def test_in_sfida_la_foto_si_fa_con_tutti_e_due_e_aspetta_il_voto(importato, cartella):
-    _metti(importato, "piccola.jpg", "breve.MOV")
-    miglioratore = _gira_in_sfida(importato)
-    assert sorted(miglioratore.fatti) == ["finto", "lucidflux", "seedvr2"]
-
-    riga = _la_sfida(importato)
-    for motore in sfida.SFIDANTI:
-        file = Path(riga[f"percorso_{motore}"])
-        assert attesa.e_dentro(file) and file.read_bytes() == f"versione di {motore}".encode()
-        assert impronta.del_file(file) == riga[f"impronta_{motore}"]
-    assert riga["a_e"] in sfida.SFIDANTI and riga["a_sinistra"] in (0, 1)
-    [migliorata] = [r for r in _riga(importato, coda.DA_RIVEDERE)
-                    if r["id"] == riga["miglioria_id"]]
-    assert migliorata["in_revisione"] is None
-    with importato.lettura() as connessione:
-        assert sfida.aspettano(connessione) == {riga["miglioria_id"]}
 
 
 def test_i_due_sorteggi_sono_separati_e_non_dicono_chi_e_chi():
@@ -143,94 +147,12 @@ def test_un_voto_strano_o_ripetuto_si_rifiuta(importato):
             sfida.vota(connessione, riga["miglioria_id"], "A")
 
 
-def test_dopo_cento_la_sfida_non_si_fa_piu(importato, monkeypatch):
-    monkeypatch.setattr(sfida, "QUANTE", 0)
-    _metti(importato, "piccola.jpg")
-    miglioratore = _gira_in_sfida(importato)
-    assert miglioratore.fatti == ["finto"]
-    with importato.lettura() as connessione:
-        assert sfida.conti(connessione)["fatte"] == 0
-
-
-def test_se_lucidflux_non_riesce_la_foto_va_in_revisione_con_seedvr2(importato, cartella):
-    _metti(importato, "piccola.jpg")
-
-    def lancia(lavoro_da_fare, al_passo, ricorda):
-        if lavoro_da_fare["motori"]["foto"] == "lucidflux":
-            return {"guasto": "memoria_finita"}
-        Path(lavoro_da_fare["uscita"]).write_bytes(b"seed")
-        return {"fatto": {"larghezza": 1663, "altezza": 1247,
-                          "motori": [{"nome": "seedvr2", "versione": "x"}]}}
-
-    _gira_in_sfida(importato, lancia=lancia)
-    [migliorata] = _riga(importato, coda.DA_RIVEDERE)
-    assert Path(migliorata["in_revisione"]).read_bytes() == b"seed"
-    with importato.lettura() as connessione:
-        assert sfida.conti(connessione)["fatte"] == 0
-    assert not list((cartella / attesa.NOME).glob("*" + attesa.PARZIALE))
-
-
-def test_fermare_a_meta_sfida_non_lascia_versioni(importato, cartella):
-    _metti(importato, "piccola.jpg")
-    miglioratore = None
-
-    def lancia(lavoro_da_fare, al_passo, ricorda):
-        Path(lavoro_da_fare["uscita"]).write_bytes(b"pezzo")
-        if lavoro_da_fare["motori"]["foto"] == "lucidflux":
-            miglioratore.ferma()
-            return {"guasto": "stanza_caduta"}
-        return {"fatto": {"larghezza": 1663, "altezza": 1247, "motori": []}}
-
-    miglioratore = lavoro.Miglioratore(importato, lancia=lancia, motori_scelti=SCELTI,
-                                       sfidanti_pronti=lambda: True)
-    miglioratore.parti()
-    assert miglioratore.lavoro.aspetta_che_finisca(30)
-    assert [r["stato"] for r in _riga(importato)] == [coda.IN_CODA]
-    assert not list((cartella / attesa.NOME).glob("*"))
-
-
 SPIEGATO = "Per LucidFlux servono circa 21 GB di RAM libera e ce ne sono 12."
-
-
-def _lucidflux_che_non_riesce(lavoro_da_fare, al_passo, ricorda):
-    if lavoro_da_fare["motori"]["foto"] == "lucidflux":
-        return {"guasto": "memoria_finita", "spiegazione": SPIEGATO,
-                "tipo": "RamPoca", "dove": "lucidflux", "riga": "212"}
-    Path(lavoro_da_fare["uscita"]).write_bytes(b"seed")
-    return {"fatto": {"larghezza": 1663, "altezza": 1247,
-                      "motori": [{"nome": "seedvr2", "versione": "x"}]}}
 
 
 def _il_salto(archivio):
     with archivio.lettura() as connessione:
         return sfida.ultimo_salto(connessione)
-
-
-def test_se_lucidflux_non_riesce_si_ricorda_perche_e_quante_volte(importato):
-    _metti(importato, "piccola.jpg")
-    miglioratore = _gira_in_sfida(importato, lancia=_lucidflux_che_non_riesce)
-    salto = _il_salto(importato)
-    assert salto["codice"] == "memoria_finita" and salto["spiegazione"] == SPIEGATO
-    assert salto["di_fila"] == 1
-    assert (salto["tipo"], salto["dove"], salto["riga"]) == ("RamPoca", "lucidflux", "212")
-    assert "LucidFlux non è riuscito (Per LucidFlux servono circa 21 GB" in " ".join(
-        miglioratore.lavoro.righe)
-
-    with importato.scrittura() as connessione:
-        sfida.segna_il_salto(connessione, {"guasto": "memoria_scheda_finita"})
-    salto = _il_salto(importato)
-    assert salto["di_fila"] == 2 and salto["codice"] == "memoria_scheda_finita"
-    assert salto["spiegazione"] == "" and salto["dove"] == ""
-
-
-def test_una_sfida_riuscita_cancella_il_ricordo_del_salto(importato):
-    with importato.scrittura() as connessione:
-        sfida.segna_il_salto(connessione, {"guasto": "memoria_scheda_finita"})
-    _metti(importato, "piccola.jpg")
-    _gira_in_sfida(importato)
-    assert _il_salto(importato) is None
-    with importato.lettura() as connessione:
-        assert sfida.conti(connessione)["fatte"] == 1
 
 
 def test_senza_spiegazione_il_perche_viene_dal_codice():
@@ -250,8 +172,7 @@ def _versione_finta(lavoro_da_fare, al_passo, ricorda):
 
 
 def _gira(archivio, lancia, pronti: bool) -> lavoro.Miglioratore:
-    miglioratore = lavoro.Miglioratore(archivio, lancia=lancia, motori_scelti=SCELTI,
-                                       sfidanti_pronti=lambda: pronti)
+    miglioratore = lavoro.Miglioratore(archivio, lancia=lancia, motori_scelti=SCELTI)
     assert miglioratore.parti()
     assert miglioratore.lavoro.aspetta_che_finisca(60)
     assert not miglioratore.lavoro.guasto, miglioratore.lavoro.guasto
@@ -275,146 +196,6 @@ def _contato(lancia):
 
     conta.chiamati = chiamati
     return conta
-
-
-def test_lucidflux_riprende_le_foto_gia_fatte_e_le_manda_al_voto(importato):
-    prima = _fatta_solo_da_seedvr2(importato)
-    with importato.lettura() as connessione:
-        assert [r["id"] for r in sfida.da_riprendere(connessione)] == [prima["id"]]
-
-    lancia = _contato(_versione_finta)
-    miglioratore = _gira(importato, lancia, pronti=True)
-    assert lancia.chiamati == [motori_mg.LUCIDFLUX]
-    assert any("LucidFlux riprende 1 foto" in riga for riga in miglioratore.lavoro.righe)
-
-    riga = _la_sfida(importato)
-    assert riga["miglioria_id"] == prima["id"]
-    assert riga["percorso_seedvr2"] == prima["in_revisione"]
-    assert riga["impronta_seedvr2"] == prima["impronta_migliorata"]
-    lucid = Path(riga["percorso_lucidflux"])
-    assert attesa.e_dentro(lucid) and lucid.read_bytes() == b"versione di lucidflux"
-    assert impronta.del_file(lucid) == riga["impronta_lucidflux"]
-    assert lucid.parent == Path(prima["in_revisione"]).parent
-    [dopo] = _riga(importato, coda.DA_RIVEDERE)
-    assert dopo["in_revisione"] is None and dopo["impronta_migliorata"] is None
-    assert dopo["fedelta"] is None
-    with importato.lettura() as connessione:
-        assert sfida.da_riprendere(connessione) == []
-        assert sfida.aspettano(connessione) == {prima["id"]}
-
-    di_nuovo = _contato(_versione_finta)
-    _gira(importato, di_nuovo, pronti=True)
-    assert di_nuovo.chiamati == []
-
-
-def test_in_sfida_si_vede_quale_dei_due_sta_lavorando(importato):
-    _metti(importato, "piccola.jpg")
-    visti = []
-    miglioratore = lavoro.Miglioratore(importato, motori_scelti=SCELTI,
-                                       sfidanti_pronti=lambda: True)
-
-    def lancia(lavoro_da_fare, al_passo, ricorda):
-        al_passo(1, 4)
-        adesso = miglioratore.come_va()["adesso"]
-        visti.append((adesso["sfidante"], adesso["versione"], adesso["versioni"],
-                      adesso["fatti"], adesso["totale"]))
-        return _versione_finta(lavoro_da_fare, al_passo, ricorda)
-
-    miglioratore._lancia = lancia
-    assert miglioratore.parti()
-    assert miglioratore.lavoro.aspetta_che_finisca(60)
-    assert visti == [("SeedVR2", 1, 2, 1, 4), ("LucidFlux", 2, 2, 1, 4)]
-    assert any("LucidFlux, versione 2 di 2" in riga for riga in miglioratore.lavoro.righe)
-    assert miglioratore.come_va()["adesso"] == {}
-
-
-def test_votare_la_ripresa_tiene_la_versione_scelta(importato):
-    prima = _fatta_solo_da_seedvr2(importato)
-    _gira(importato, _versione_finta, pronti=True)
-    riga = _la_sfida(importato)
-    lettera = "A" if riga["a_e"] == motori_mg.SEEDVR2 else "B"
-    with importato.scrittura() as connessione:
-        via = sfida.vota(connessione, prima["id"], lettera)
-    [dopo] = _riga(importato, coda.DA_RIVEDERE)
-    assert dopo["in_revisione"] == prima["in_revisione"]
-    assert dopo["impronta_migliorata"] == prima["impronta_migliorata"]
-    assert via == [Path(riga["percorso_lucidflux"])]
-
-
-def test_se_nel_frattempo_la_foto_e_decisa_lucidflux_non_tocca_niente(importato):
-    prima = _fatta_solo_da_seedvr2(importato)
-
-    def lancia(lavoro_da_fare, al_passo, ricorda):
-        with importato.scrittura() as connessione:
-            coda.segna(connessione, prima["id"], coda.RIFIUTATA, decisa_il="adesso")
-        return _versione_finta(lavoro_da_fare, al_passo, ricorda)
-
-    _gira(importato, lancia, pronti=True)
-    with importato.lettura() as connessione:
-        assert sfida.per_miglioria(connessione, prima["id"]) is None
-    [dopo] = _riga(importato, coda.RIFIUTATA)
-    assert dopo["in_revisione"] == prima["in_revisione"]
-    cartella_attesa = Path(prima["in_revisione"]).parent
-    assert not list(cartella_attesa.glob("*.lucidflux*"))
-    assert Path(prima["in_revisione"]).read_bytes() == b"versione di seedvr2"
-
-
-def test_una_versione_tenuta_che_e_cambiata_non_si_riprende(importato):
-    prima = _fatta_solo_da_seedvr2(importato)
-    Path(prima["in_revisione"]).write_bytes(b"toccata da qualcuno")
-    lancia = _contato(_versione_finta)
-    miglioratore = _gira(importato, lancia, pronti=True)
-    assert lancia.chiamati == []
-    assert any("resta solo di SeedVR2: la foto è cambiata" in riga
-               for riga in miglioratore.lavoro.righe)
-    with importato.lettura() as connessione:
-        assert sfida.quante_fatte(connessione) == 0
-
-
-def test_una_ripresa_che_non_riesce_conta_e_non_si_ripete_subito(importato):
-    _fatta_solo_da_seedvr2(importato)
-    lancia = _contato(_lucidflux_che_non_riesce)
-    miglioratore = _gira(importato, lancia, pronti=True)
-    assert lancia.chiamati == [motori_mg.LUCIDFLUX]
-    assert _il_salto(importato)["di_fila"] == 1
-    assert any("resta solo di SeedVR2" in riga for riga in miglioratore.lavoro.righe)
-    [dopo] = _riga(importato, coda.DA_RIVEDERE)
-    assert dopo["in_revisione"]
-    assert not list(Path(dopo["in_revisione"]).parent.glob("*.lucidflux*"))
-
-
-def test_una_foto_della_coda_che_salta_non_si_riprende_nello_stesso_giro(importato):
-    _metti(importato, "piccola.jpg")
-    lancia = _contato(_lucidflux_che_non_riesce)
-    _gira(importato, lancia, pronti=True)
-    assert lancia.chiamati == [motori_mg.SEEDVR2, motori_mg.LUCIDFLUX]
-    assert _il_salto(importato)["di_fila"] == 1
-
-
-def test_dopo_tre_salti_di_fila_la_sfida_va_in_pausa(importato):
-    with importato.scrittura() as connessione:
-        for _ in range(sfida.PAUSA_DOPO - 1):
-            sfida.segna_il_salto(connessione, {"guasto": "memoria_scheda_finita"})
-        assert not sfida.in_pausa(connessione)
-    _metti(importato, "piccola.jpg")
-    lancia = _contato(_lucidflux_che_non_riesce)
-    miglioratore = _gira(importato, lancia, pronti=True)
-    assert lancia.chiamati == [motori_mg.SEEDVR2, motori_mg.LUCIDFLUX]
-    with importato.lettura() as connessione:
-        assert sfida.in_pausa(connessione)
-        assert len(sfida.da_riprendere(connessione)) == 1
-    assert any("sfida in pausa" in riga for riga in miglioratore.lavoro.righe)
-
-    in_pausa = _contato(_versione_finta)
-    _gira(importato, in_pausa, pronti=True)
-    assert in_pausa.chiamati == []
-
-    with importato.scrittura() as connessione:
-        sfida.segna_il_salto(connessione, None)
-    ripresa = _contato(_versione_finta)
-    _gira(importato, ripresa, pronti=True)
-    assert ripresa.chiamati == [motori_mg.LUCIDFLUX]
-    assert _il_salto(importato) is None
 
 
 def test_in_pausa_le_foto_nuove_le_fa_solo_seedvr2(importato):

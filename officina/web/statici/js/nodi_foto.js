@@ -1,5 +1,8 @@
 import { copiaDa, incolla, quandoCambiano, quantiCopiati } from "./appunti_nodi.js";
+import { e as tastoDi, usaZona } from "./tasti.js";
 import { chiedi, qualcosaSopraLaPagina, siStaScrivendo } from "./comune.js";
+
+usaZona("scatto");
 
 function fatto(tag, classe, testo) {
     const pezzo = document.createElement(tag);
@@ -118,7 +121,7 @@ export function preparaNodi() {
     apri.addEventListener("click", () => segna(pannello.hidden));
     pannello.querySelector("[data-chiudi-nodi]").addEventListener("click", () => { segna(false); apri.focus(); });
     document.addEventListener("keydown", (evento) => {
-        if (evento.key.toLowerCase() !== "n" || evento.ctrlKey || evento.metaKey || evento.altKey) return;
+        if (!tastoDi(evento, "scatto.nodi")) return;
         if (siStaScrivendo(evento.target) || qualcosaSopraLaPagina() || document.querySelector("dialog[open]")) return;
         evento.preventDefault();
         segna(pannello.hidden);

@@ -1,10 +1,11 @@
 import { siStaScrivendo } from "/statici/js/comune.js";
+import { quale as qualeComando } from "/statici/js/tasti.js";
 import { albero_e_aperto, chiudi_albero } from "/statici/js/albero_sopra.js";
 
 const $ = (nome) => document.getElementById(nome);
 
 const SCHEDE = ["cose", "persone", "luoghi"];
-const TASTI = { a: "cose", p: "persone", l: "luoghi" };
+const PER_TASTO = { "ovunque.albero_cose": "cose", "ovunque.albero_persone": "persone", "ovunque.albero_luoghi": "luoghi" };
 
 let accesa = "cose";
 
@@ -60,15 +61,14 @@ document.addEventListener("albero-chiuso", () => mostra("cose"));
 document.addEventListener("albero-scheda", (evento) => mostra(evento.detail));
 
 document.addEventListener("keydown", (evento) => {
-    if (evento.ctrlKey || evento.metaKey || evento.altKey) return;
     if (!albero_e_aperto()) return;
     if (siStaScrivendo(evento.target)) return;
     if (document.querySelector("dialog.finestrina[open]")) return;
-    const quale = TASTI[evento.key.toLowerCase()];
-    if (!quale) return;
+    const scheda = PER_TASTO[qualeComando(evento, Object.keys(PER_TASTO))];
+    if (!scheda) return;
     evento.preventDefault();
-    if (accesa === quale) chiudi_albero();
-    else mostra(quale);
+    if (accesa === scheda) chiudi_albero();
+    else mostra(scheda);
 });
 
 mostra("cose");

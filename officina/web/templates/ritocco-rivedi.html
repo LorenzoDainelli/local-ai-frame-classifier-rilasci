@@ -233,9 +233,9 @@
         {% if scelta.rifatto %}
         <span class="minuscolo tenue numeri">Rifatto {{ "1 volta" if scelta.rifatto == 1 else scelta.rifatto|numero ~ " volte" }}</span>
         {% endif %}
-        <button class="tasto-comando spinge" type="button" data-decidi="rifiuta">{{ icona('x', 15) }} No, scarta{{ 'l' ~ fine }} <kbd>R</kbd></button>
+        <button class="tasto-comando spinge" type="button" data-decidi="rifiuta">{{ icona('x', 15) }} No, scarta{{ 'l' ~ fine }} <kbd data-tasto-di="rivedi.rifiuta">R</kbd></button>
         <button class="tasto-comando principale" type="button" data-decidi="approva" data-tasto-a
-                {% if not scelta.ci_sono %}disabled{% endif %}>{{ icona('spunta', 15) }} Sì, tieni{{ 'l' ~ fine }} <kbd>A</kbd></button>
+                {% if not scelta.ci_sono %}disabled{% endif %}>{{ icona('spunta', 15) }} Sì, tieni{{ 'l' ~ fine }} <kbd data-tasto-di="rivedi.approva">A</kbd></button>
     </div>
     {% endif %}
     <p class="minuscolo tenue rr-dopo">Se lo tieni, lo scatto vero va in &laquo;Originali&raquo; e il ritocco si toglie quando vuoi dal pannello &laquo;i&raquo;.</p>

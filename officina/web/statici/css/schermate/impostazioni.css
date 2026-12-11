@@ -114,3 +114,18 @@ a.imp-una:hover { text-decoration: none; border-color: var(--linea-forte); }
 .banco-prove > section { display: grid; gap: var(--s3); }
 .banco-prove > section > h2, .banco-prove > section > .sd { margin: 0; }
 .banco-prove .lm-parte { margin-bottom: 0; }
+
+.tk-sopra { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-block: var(--s3); }
+.tk-zona { margin-bottom: var(--s4); }
+.tk-riga { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.6fr) auto; gap: var(--s3); align-items: center; padding-block: 6px; border-top: 1px solid var(--linea); }
+.tk-riga:first-of-type { border-top: 0; }
+.tk-nome { min-width: 0; }
+.tk-tasti { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.tk-tasto { display: inline-flex; align-items: center; gap: 4px; }
+.tk-tasto button { font: inherit; border: 0; background: transparent; color: var(--attenuato); cursor: pointer; padding: 0 2px; }
+.tk-tasto button:hover { color: var(--ink); }
+.tk-azioni { display: flex; gap: 6px; }
+.tk-ascolta { color: var(--accento); font-weight: 600; }
+.tk-domanda { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
+.tk-male { color: var(--male); }
+.tk-fisso { color: var(--attenuato); }

@@ -15,7 +15,7 @@ from officina.errori import ErroreOfficina
 from officina.miglioria import gara120_casi as casi_mod
 from officina.miglioria import gara120_scarica as sc
 from officina.miglioria import prova_veloce_corsa as corsa
-from officina.miglioria import motori, prova_volti, veloce, video
+from officina.miglioria import veloce, video
 
 COSA = "prova_veloce"
 CARTELLA = "prova-veloce"
@@ -25,19 +25,12 @@ ASPETTA_LA_SCHEDA = 30.0
 MODULO = "officina.miglioria.prova_veloce_stanza"
 PASSI = (4, 2, 1)
 MINIMO = 30
-QUANTE_FOTO = 6
-GRUPPI_FOTO = (casi_mod.DIFFICILISSIMO, casi_mod.DIFFICILE)
-PIANO_FOTO = "piano-foto.json"
-SENZA_LUCIDFLUX = ("LucidFlux non è pronto: la parte delle foto si salta e l'idea "
-                   "delle foto resta spenta.")
 SCHEMA = ((casi_mod.FACILE, video.H264, 60, False),
           (casi_mod.DIFFICILISSIMO, video.H264, 180, True),
           (casi_mod.DIFFICILISSIMO, video.HEVC, 60, False),
           (casi_mod.FACILE, video.HEVC, 180, True))
 PREPARA = {"gimm": (("gimmvfi", "GIMM-VFI"),), "ldf": (("ldfvfi", "LDF-VFI"),),
            "fusione": (("gimmvfi", "GIMM-VFI"), ("ldfvfi", "LDF-VFI"))}
-SENZA_VOLTI = ("CodeFormer non è pronto: la parte dei volti si salta e la sua idea "
-               "resta spenta.")
 SENZA_RETE = ("Non riesco a scaricare i fotogrammi pubblici della prova: controlla che "
               "internet funzioni e premi di nuovo «Avvia la prova». Riprende da dove era.")
 SENZA_SEEDVR2 = ("Per la prova serve SeedVR2 pronto: prima prepara il miglioramento "
@@ -108,28 +101,11 @@ def nomi_di(clip: list[dict]) -> list[str]:
     return sorted({nome for uno in clip for nome in uno["nomi"]})
 
 
-def scegli_foto(elenco, quante: int = QUANTE_FOTO) -> list[dict]:
-    scelte, usate = [], set()
-    for gruppo in GRUPPI_FOTO:
-        for scena in sorted({caso.scena for caso in elenco.casi if caso.gruppo == gruppo}):
-            if len(scelte) >= quante:
-                return scelte
-            numeri = sorted(elenco.presenti.get(scena, ()))
-            if scena in usate or not numeri:
-                continue
-            usate.add(scena)
-            numero = numeri[len(numeri) // 2]
-            scelte.append({"nome": f"foto-{len(scelte) + 1}-{gruppo}", "gruppo": gruppo,
-                           "scena": scena, "nomi": [elenco.veri_nomi[(scena, numero)]]})
-    return scelte
-
-
 class ProvaVeloce:
 
     def __init__(self, archivio, cartella: Path | None = None,
                  lancia: Callable[[dict, Callable], dict] | None = None, turno=None,
-                 scarica_da_hf=None, api=None, prepara=None, pronta=None, lucidflux=None,
-                 volti=None, wider=None):
+                 scarica_da_hf=None, api=None, prepara=None, pronta=None):
         from officina.web.lavori import Lavoro
 
         modelli = Path(archivio.dove.modelli)
@@ -143,9 +119,6 @@ class ProvaVeloce:
         self._api = api
         self._prepara = prepara or self._prepara_il_120
         self._pronta = pronta or self._seedvr2_pronto
-        self._lucidflux = lucidflux or self._lucidflux_pronto
-        self._volti = volti
-        self._wider = wider
         self.lavoro = Lavoro(COSA, avvisa=True)
         self._fermati = threading.Event()
         self._processo: subprocess.Popen | None = None
@@ -231,29 +204,6 @@ class ProvaVeloce:
 
         return preparazione.e_pronto(Path(self.archivio.dove.modelli))
 
-    def _lucidflux_pronto(self) -> bool:
-        from officina.miglioria import motori, preparazione
-
-        return preparazione.e_pronto(Path(self.archivio.dove.modelli), motori.LUCIDFLUX)
-
-    def _tetto(self) -> str:
-        from officina.miglioria import misura
-
-        return misura.dall_archivio(self.archivio)
-
-    def _piano_foto(self, foto: list[dict], misura: str) -> None:
-        piano = {"foto": [dict(uno) for uno in foto],
-                 "misura": misura, "volte": corsa.VOLTE}
-        posto = self.cartella / PIANO_FOTO
-        try:
-            vecchio = json.loads(posto.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            vecchio = None
-        if vecchio != piano:
-            shutil.rmtree(self.corse / corsa.FOTO, ignore_errors=True)
-            self.cartella.mkdir(parents=True, exist_ok=True)
-            posto.write_text(json.dumps(piano), encoding="utf-8")
-
     def _prepara_il_120(self, nome: str) -> None:
         from officina.miglioria import preparazione
 
@@ -285,47 +235,29 @@ class ProvaVeloce:
         if not self._pronta():
             raise ErroreOfficina(SENZA_SEEDVR2, codice="prova_veloce_senza_seedvr2")
         scelti = self._motori()
-        con_le_foto = bool(self._lucidflux())
-        if not con_le_foto:
-            self.lavoro.di(SENZA_LUCIDFLUX)
-        self.lavoro.fasi(scarico=3, motori=1, volti=1, prova=95)
+        self.lavoro.fasi(scarico=3, motori=1, prova=96)
         with self._in_rete():
             self.lavoro.di("controllo l'elenco di SNU-FILM")
             elenco = sc.elenco_snu(self.dati, api=self._api, scarica_da_hf=self._hf)
             self._controlla()
             clip = scegli_clip(elenco)
-            foto = scegli_foto(elenco) if con_le_foto else []
             self.lavoro.fase("scarico")
             self.lavoro.di("scarico e controllo i fotogrammi della prova")
-            sc.scarica_snu(self.dati, elenco, nomi_di(clip + foto), self._al_pezzo,
+            sc.scarica_snu(self.dati, elenco, nomi_di(clip), self._al_pezzo,
                            self._hf)
             self.lavoro.senza_numeri()
             self.lavoro.fase("motori")
             self._prepara(scelti["fps120"])
-            quali_volti = self._volti_pronti()
-            volti = []
-            if quali_volti:
-                self.lavoro.fase("volti")
-                self.lavoro.di("scarico e controllo le foto con i volti (WIDER FACE)")
-                volti = prova_volti.scarica(self.dati, self._al_pezzo, self._wider)
-                self.lavoro.senza_numeri()
-            else:
-                self.lavoro.di(SENZA_VOLTI)
         self._controlla()
         self._piano(clip, scelti)
-        tetto = self._tetto()
-        self._piano_foto(foto, tetto)
         casa = self.dati / sc.SNU
         da_fare = [{"nome": uno["nome"], "codec": uno["codec"], "gruppo": uno["gruppo"],
                     "fps120": scelti["fps120"] if uno["a_120"] else None,
                     "file": [str(casa / nome) for nome in uno["nomi"]]} for uno in clip]
-        foto_da_fare = [{"nome": uno["nome"], "gruppo": uno["gruppo"],
-                         "file": [str(casa / nome) for nome in uno["nomi"]]} for uno in foto]
-        self.lavoro.di(f"la prova: {len(clip)} video e {len(foto)} foto, {corsa.VOLTE} "
+        self.lavoro.di(f"la prova: {len(clip)} video, {corsa.VOLTE} "
                        f"volte vecchio e {corsa.VOLTE} volte nuovo")
         self.lavoro.fase("prova")
-        esito = self._nella_stanza(da_fare, scelti, foto_da_fare, tetto, volti,
-                                   quali_volti)
+        esito = self._nella_stanza(da_fare, scelti)
         idee = [idea for idea in esito.get("idee") or [] if idea in veloce.IDEE]
         if idee:
             self.accendi(True)
@@ -357,21 +289,7 @@ class ProvaVeloce:
             if self._fermati.wait(ASPETTA_LA_SCHEDA):
                 raise Fermata()
 
-    def _volti_pronti(self) -> list[str]:
-        if self._volti is not None:
-            return list(self._volti())
-        from officina.miglioria.lavoro import volti_da_soli
-
-        modelli = Path(self.archivio.dove.modelli)
-        if volti_da_soli(modelli, senza_faceme=True) is None:
-            return []
-        if volti_da_soli(modelli) == motori.FACEME:
-            return [motori.CODEFORMER, motori.FACEME]
-        return [motori.CODEFORMER]
-
-    def _nella_stanza(self, clip: list[dict], scelti: dict, foto: list[dict] | None = None,
-                      tetto: str | None = None, volti: list[dict] | None = None,
-                      quali_volti: list[str] | None = None) -> dict:
+    def _nella_stanza(self, clip: list[dict], scelti: dict) -> dict:
         from officina.miglioria.lavoro import (RAM_POCA, SCHEDA_FINITA, _byte, a_parole,
                                                in_giga, percorsi_della_stanza,
                                                ram_a_parole)
@@ -385,12 +303,6 @@ class ProvaVeloce:
                                  "opzioni": {"cartella_modelli":
                                              str(self.archivio.dove.modelli)}},
                       "percorsi": percorsi_della_stanza()}
-            if foto or volti:
-                lavoro["foto"] = foto or []
-                lavoro["lavoro_foto"] = dict(lavoro["lavoro"], misura=tetto)
-            if volti and quali_volti:
-                lavoro["volti"] = volti
-                lavoro["quali_volti"] = quali_volti
             esito = self._lancia(lavoro, self.lavoro.a_che_punto_a_pezzi)
             if esito.get("guasto") == RAM_POCA and not self._fermati.is_set():
                 registro.avviso("prova_veloce.ram_col_disco",
@@ -431,7 +343,7 @@ class ProvaVeloce:
 
     def passate(self) -> list[str]:
         esito = self.esito() or {}
-        if "foto" not in esito:
+        if "idee" not in esito:
             return [veloce.SCRITTURA] if esito.get("passata") else []
         idee = esito.get("idee")
         if not isinstance(idee, list):
@@ -454,4 +366,4 @@ class ProvaVeloce:
 
 
 __all__ = ["CARTELLA", "COSA", "Fermata", "ProvaVeloce", "di_fila", "nomi_di",
-           "piu_lunga", "scegli_clip", "scegli_foto"]
+           "piu_lunga", "scegli_clip"]
