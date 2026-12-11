@@ -180,7 +180,7 @@ def _chi_legge_tutto(passo: str, parziali: frozenset[str],
     return None
 
 
-COMINCIA_UNA_DOMANDA = re.compile(r"\s*(SELECT|UPDATE|DELETE)\b", re.I)
+COMINCIA_UNA_DOMANDA = re.compile(r"\s*(SELECT|UPDATE|DELETE)\s", re.I)
 
 
 def _ogni_domanda_scritta(radice: Path) -> dict[str, list[str]]:

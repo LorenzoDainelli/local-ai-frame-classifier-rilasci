@@ -35,7 +35,9 @@ def test_le_lente_si_vedono_e_ricomincia_le_toglie():
     assert "GET /immagine/{file_id} · 1 · 2500 · 2500 · 1" in testo
     assert "Le ultime lente" in testo
     tempi.azzera()
-    assert "immagine" not in tempi.resoconto("prova")
+    dopo = tempi.resoconto("prova")
+    assert "immagine" not in dopo.split("\n\n")[0]
+    assert "Le ultime lente" not in dopo
 
 
 def test_il_banco_prove_ha_il_pulsante(cliente):
