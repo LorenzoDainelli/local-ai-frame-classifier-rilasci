@@ -145,3 +145,20 @@ def test_la_corsa_e_il_resoconto(cartella, tmp_path):
     assert presenza["facili"]["falsi_pct"] == 50.0
     testo = gara.resoconto(tutto)
     assert "Gara degli oggetti" in testo and "una parola sola" in testo
+
+
+def test_un_oggetto_si_trova_anche_per_sinonimo(cartella, tmp_path, monkeypatch):
+    import hashlib
+
+    dati = _risposte()
+    orologio = next(c for c in dati["categories"] if c["name"] == "wristwatch")
+    orologio["name"], orologio["synonyms"] = "watch", ["watch", "wristwatch"]
+    flusso = io.BytesIO()
+    with zipfile.ZipFile(flusso, "w") as dentro:
+        dentro.writestr("lvis_v1_val.json", json.dumps(dati))
+    (cartella / "lvis_v1_val.json.zip").write_bytes(flusso.getvalue())
+    monkeypatch.setattr(gara, "RISPOSTE", ("non-si-scarica",
+                                           hashlib.sha256(flusso.getvalue()).hexdigest(),
+                                           len(flusso.getvalue())))
+    disegno = gara.piano(gara.leggi_le_risposte(cartella))
+    assert any(v["nome"] == "watch" for v in disegno["oggetti"].values())

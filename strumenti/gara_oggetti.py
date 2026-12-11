@@ -118,12 +118,17 @@ def _ordine(testo: str) -> str:
 
 def piano(dati: dict) -> dict:
     per_nome = {c["name"]: c for c in dati["categories"]}
+    for categoria in dati["categories"]:
+        for sinonimo in categoria.get("synonyms") or ():
+            per_nome.setdefault(sinonimo, categoria)
     mancano = [nome for nome in OGGETTI if nome not in per_nome]
     if mancano:
         simili = {nome: sorted(n for n in per_nome if pulita(nome).split()[0] in n)[:6]
                   for nome in mancano}
         raise SystemExit(f"oggetti che LVIS non ha con questo nome: {simili}")
     scelte = {per_nome[nome]["id"]: per_nome[nome] for nome in OGGETTI}
+    if len(scelte) != len(OGGETTI):
+        raise SystemExit("due oggetti dell'elenco sono la stessa categoria LVIS")
     foto = {f["id"]: f for f in dati["images"] if "/val2017/" in f.get("coco_url", "")}
     con: dict[int, set[int]] = {c: set() for c in scelte}
     for nota in dati["annotations"]:
