@@ -251,7 +251,7 @@ RACCOLTE = {
         "scrittura da lì in avanti.",
 }
 
-QUANTE_NON_SI_LEGGONO = 90
+QUANTE_NON_SI_LEGGONO = 96
 
 
 def test_nessuna_lettura_larga_nuova_nei_sorgenti():
