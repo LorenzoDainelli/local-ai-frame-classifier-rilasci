@@ -26,9 +26,9 @@ def _seguita(numero: int, origine: int, **altro) -> dict:
 
 def test_la_prima_volta_segue_solo_cento_fotogrammi_dopo_la_sagoma():
     fatto = segui.piano({1: _manuale(1)}, {}, 300, dove=1)
-    assert fatto.tratti == (segui.Tratto(1, 2, 101),)
-    assert fatto.da_scrivere == frozenset(range(2, 102))
-    assert fatto.mancano == 299 - 100 and fatto.prossimo == 102
+    assert fatto.tratti == (segui.Tratto(1, 2, 100), segui.Tratto(1, 0, 0))
+    assert fatto.da_scrivere == frozenset({0, *range(2, 101)})
+    assert fatto.mancano == 299 - 100 and fatto.prossimo == 101
     assert fatto.da_togliere == ()
 
 
@@ -92,9 +92,18 @@ def test_fino_in_fondo_prende_tutto():
 
 def test_piu_avanti_nel_video_scrive_anche_quelli_che_deve_attraversare():
     fatto = segui.piano({1: _manuale(1)}, {}, 300, dove=250)
-    assert fatto.tratti[0] == segui.Tratto(1, 2, 299)
-    assert segui.Tratto(1, 0, 0) in fatto.tratti
-    assert fatto.mancano == 0
+    assert fatto.tratti == (segui.Tratto(1, 2, 299),)
+    assert fatto.mancano == 1 and fatto.prossimo == 0
+
+
+def test_dalla_tua_sagoma_si_rifanno_prima_le_vicine_da_tutte_e_due_le_parti():
+    ancore = {1: _manuale(1), **{f: _buona(f) for f in range(2, 21)}, 30: _manuale(30, NUOVA)}
+    fatte = {f: _seguita(f, 100) for f in range(21, 30)}
+    fatte.update({f: _seguita(f, 1) for f in range(31, 600)})
+    ancore[100] = _manuale(100)
+    fatto = segui.piano(ancore, fatte, 600, dove=30)
+    assert set(range(21, 30)) <= fatto.da_scrivere
+    assert set(range(31, 60)) <= fatto.da_scrivere
 
 
 def test_i_passaggi_insieme_tengono_separati_avanti_e_indietro():

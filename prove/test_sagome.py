@@ -12,7 +12,7 @@ from PIL import Image
 
 from officina.archivio.database import uno
 from officina.importazione.motore import Motore
-from officina.modello import nodi, parti
+from officina.modello import nodi, oggetti, parti
 from officina.modello import sagome
 from officina.ritocco import maschere, scelta
 from officina.web import lavori
@@ -262,3 +262,48 @@ def test_la_sagoma_si_segna_non_buona(cliente, pronto):
     assert segnata["sagome"][0]["buona"] is False
     assert cliente.post(f"/api/sagome/{dati['id']}/buona", json={"buona": 1},
                         headers=JSON).status_code == 400
+
+
+def test_una_sagoma_si_disegna_anche_su_un_oggetto(pronto):
+    with pronto["archivio"].scrittura() as connessione:
+        telefono = oggetti.aggiungi(connessione, "Telefono", "phone")
+        prima = sagome.salva(connessione, scatto_id=pronto["scatto_id"],
+                             file_id=pronto["file_id"], nodo_id=-telefono,
+                             maschera=_maschera(10, 10, 30, 30), come=sagome.MANO)
+        del_nodo = sagome.salva(connessione, scatto_id=pronto["scatto_id"],
+                                file_id=pronto["file_id"], nodo_id=pronto["cosa"],
+                                maschera=_maschera(10, 10, 30, 30), come=sagome.MANO)
+        assert prima != del_nodo
+        di_nuovo = sagome.salva(connessione, scatto_id=pronto["scatto_id"],
+                                file_id=pronto["file_id"], nodo_id=-telefono,
+                                maschera=_maschera(20, 20, 40, 40), come=sagome.MANO)
+        assert di_nuovo == prima
+        voci = {v["id"]: v for v in sagome.di_scatto(connessione, pronto["scatto_id"])}
+        assert voci[prima]["nodo_id"] == -telefono
+        assert voci[prima]["nodo_nome"] == "Telefono" and voci[prima]["oggetto"]
+        assert voci[del_nodo]["nodo_id"] == pronto["cosa"] and not voci[del_nodo]["oggetto"]
+        assert sagome.quante_per_nodo(connessione) == {pronto["cosa"]: 1}
+        riga = uno(connessione, "SELECT nodo_id, oggetto_id FROM sagome WHERE id = ?", prima)
+        assert (riga["nodo_id"], riga["oggetto_id"]) == (None, telefono)
+        oggetti.togli(connessione, telefono)
+        assert [v["id"] for v in sagome.di_scatto(connessione, pronto["scatto_id"])] == [
+            del_nodo]
+
+
+@pytest.mark.parametrize("chiave", [0, 999999, -999999])
+def test_una_sagoma_senza_nodo_o_oggetto_vero_non_si_salva(pronto, chiave):
+    with pronto["archivio"].scrittura() as connessione, \
+            pytest.raises(sagome.SagomaSbagliata):
+        sagome.salva(connessione, scatto_id=pronto["scatto_id"],
+                     file_id=pronto["file_id"], nodo_id=chiave,
+                     maschera=_maschera(10, 10, 30, 30), come=sagome.MANO)
+
+
+@pytest.mark.parametrize("valore,giusto", [(-3, -3), (7, 7), (0, None), ("3", None),
+                                           (None, None), (True, None)])
+def test_la_chiave_della_sagoma_accetta_nodi_e_oggetti(valore, giusto):
+    if giusto is None:
+        with pytest.raises(ValueError):
+            sagome_strade._chiave(valore)
+    else:
+        assert sagome_strade._chiave(valore) == giusto

@@ -193,7 +193,7 @@ def contrari(connessione, lontani: set[int], scatti_no: set[int], descrittore: s
         connessione,
         "SELECT s.id, s.scatto_id, s.nodo_id, i.valori FROM sagome s JOIN impronte_sagome i "
         "ON i.sagoma_id = s.id AND i.descrittore = ? AND i.versione = ? "
-        "WHERE s.buona = 1 ORDER BY s.id",
+        "WHERE s.buona = 1 AND s.nodo_id IS NOT NULL ORDER BY s.id",
         descrittore, versione)
     return [(riga["id"], riga["valori"]) for riga in righe
             if riga["nodo_id"] not in lontani and riga["scatto_id"] not in scatti_no]
@@ -207,6 +207,7 @@ def firma(connessione, descrittore: str | None, versione: str | None) -> tuple:
                "WHERE descrittore = ? AND versione = ?", descrittore, versione)
     buone = uno(connessione,
                 "SELECT count(*) AS q, max(cambiata_il) AS c, total(buona) AS b, "
-                "total(id * buona) AS i, total(id * nodo_id) AS n FROM sagome")
+                "total(id * buona) AS i, total(id * nodo_id) AS n FROM sagome "
+                "WHERE nodo_id IS NOT NULL")
     return ((riga["quante"], riga["quando"], buone["q"], buone["c"], buone["b"],
              buone["i"], buone["n"]) if riga else (0, None, 0))

@@ -115,7 +115,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     const lato = pannello ? `
                 <aside class="sg-lato">
                     <div class="sg-gruppo">
-                        <div class="sg-etichetta">Nodi scelti in Tipologia</div>
+                        <div class="sg-etichetta">${nodi.some((x) => x.nodo < 0) ? "Nodi e oggetti scelti" : "Nodi scelti in Tipologia"}</div>
                         <div class="sg-elenco" id="sg-elenco" role="list"></div>
                     </div>
                     <div class="sg-disegno" id="sg-disegno">${disegno}</div>
@@ -1412,6 +1412,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     }
 
     function modoDi(id) {
+        if (id < 0) return "sagoma";
         return pannello ? MODI_RICORDATI.get(id) || "sagoma" : "sagoma";
     }
 
@@ -1463,16 +1464,23 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     function disegnaLElenco() {
         const elenco = $("sg-elenco");
         if (!elenco || !s.multi) return;
-        elenco.innerHTML = nodi.map(({ nodo: id, nome: chi }) => {
+        const riga = ({ nodo: id, nome: chi }) => {
             const attivo = id === nodo;
             const modo = modoDi(id);
+            const oggetto = id < 0;
             return `<div class="sg-riga-nodo${attivo ? " attivo" : ""}" role="listitem" style="--sg-tinta: var(${tintaDi(id)})">`
-                + `<button type="button" class="sg-riga-nome" data-sg="attiva-nodo" data-sg-nodo="${id}" aria-current="${attivo}" title="Lavora su questo nodo"><i class="sg-tinta" aria-hidden="true"></i><span>${scampa(chi)}</span><small data-sg-stato="${id}">${scampa(testoDelNodo(id))}</small></button>`
-                + `<span class="sg-modo" role="group" aria-label="Come lo spieghi all'IA">`
+                + `<button type="button" class="sg-riga-nome" data-sg="attiva-nodo" data-sg-nodo="${id}" aria-current="${attivo}" title="${oggetto ? "Lavora su questo oggetto" : "Lavora su questo nodo"}"><i class="sg-tinta" aria-hidden="true"></i><span>${scampa(chi)}</span><small data-sg-stato="${id}">${scampa(testoDelNodo(id))}</small></button>`
+                + (oggetto ? "" : `<span class="sg-modo" role="group" aria-label="Come lo spieghi all'IA">`
                 + `<button type="button" data-sg="modo" data-sg-nodo="${id}" data-modo="sagoma" aria-pressed="${modo === "sagoma"}" title="Disegna dov'è">Sagoma</button>`
                 + `<button type="button" data-sg="modo" data-sg-nodo="${id}" data-modo="parole" aria-pressed="${modo === "parole"}" title="Le frasi dell'Albero spiegano all'IA cos'è">A parole</button>`
-                + `</span></div>`;
-        }).join("") + disegnaIProposti();
+                + `</span>`)
+                + `</div>`;
+        };
+        const deiNodi = nodi.filter((x) => x.nodo > 0);
+        const degliOggetti = nodi.filter((x) => x.nodo < 0);
+        elenco.innerHTML = deiNodi.map(riga).join("")
+            + (degliOggetti.length ? `<div class="sg-etichetta sg-oggetti-titolo">Oggetti</div>` + degliOggetti.map(riga).join("") : "")
+            + disegnaIProposti();
         segnaLInsieme();
     }
 

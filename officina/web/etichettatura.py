@@ -57,7 +57,7 @@ def stato_dello_scatto(connessione: sqlite3.Connection, bottega, scatto_id: int,
     elenco_proposte = []
     for proposta in bottega.per_scatto(connessione, scatto_id,
                                        quante=quante_proposte, escludi=gia, letto=letto):
-        if not proposta.ci_crede:
+        if not proposta.ci_crede and not proposta.per_l_oggetto:
             continue
         elenco_proposte.append({
             "nodo_id": proposta.nodo_id,
@@ -68,6 +68,8 @@ def stato_dello_scatto(connessione: sqlite3.Connection, bottega, scatto_id: int,
             "simili": _con_la_miniatura(connessione, proposta.simili),
             "esempi": proposta.esempi,
             "perche_il_luogo": proposta.perche_il_luogo,
+            "perche_l_oggetto": proposta.perche_l_oggetto,
+            "dall_oggetto": proposta.per_l_oggetto,
         })
 
     if cartella_modelli is not None:
@@ -146,6 +148,7 @@ def _a_parole(connessione: sqlite3.Connection, cartella_modelli, scatto_id: int,
         "simili": [],
         "esempi": 0,
         "perche_il_luogo": None,
+        "perche_l_oggetto": None,
         "a_parole": True,
         "incerta": voce["incerta"],
     } for voce in trovate]

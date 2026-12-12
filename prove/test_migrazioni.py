@@ -195,3 +195,52 @@ def test_annullare_una_cartella_e_svelto(archivio_pieno):
         inizio = time.monotonic()
         annulla.annulla(connessione, cartella)
         assert time.monotonic() - inizio < 5
+
+
+def test_le_sagome_e_le_impronte_restano_quando_arrivano_gli_oggetti(tmp_path, monkeypatch):
+    monkeypatch.setenv("OFFICINA_ARCHIVIO", str(tmp_path / "archivio"))
+    accesso.chiudi(con_copia=False)
+    from officina.impostazioni import posizione
+
+    dove = posizione("finto")
+    dove.database.parent.mkdir(parents=True, exist_ok=True)
+    connessione = database.connetti(dove.database)
+    database.crea_da_zero(connessione)
+    for migrazione in migrazioni.MIGRAZIONI:
+        if 2 <= migrazione.versione <= 110:
+            migrazione.applica(connessione)
+    connessione.execute("PRAGMA user_version = 110")
+    ora = "2026-01-01T00:00:00Z"
+    connessione.execute("INSERT INTO scatti (id, genere, creato_il) VALUES (1, 'video', ?)",
+                        (ora,))
+    connessione.execute(
+        "INSERT INTO file_media (id, scatto_id, impronta, dimensione, genere, aggiunto_il) "
+        "VALUES (1, 1, 'finta', 10, 'video', ?)", (ora,))
+    connessione.execute("INSERT INTO nodi (id, nome, creato_il) VALUES (5, 'nodo', ?)", (ora,))
+    for sagoma, fotogramma, come, origine in ((1, 0, "mano", None), (2, 1, "seguita", 1),
+                                              (3, 2, "seguita", 1)):
+        connessione.execute(
+            "INSERT INTO sagome (id, scatto_id, file_id, fotogramma, nodo_id, maschera, x, y, "
+            "w, h, area, come, origine_id, creata_il, cambiata_il) "
+            "VALUES (?, 1, 1, ?, 5, x'01', 0, 0, 1, 1, 1, ?, ?, ?, ?)",
+            (sagoma, fotogramma, come, origine, ora, ora))
+    connessione.execute(
+        "INSERT INTO impronte_sagome (sagoma_id, descrittore, versione, valori, calcolata_il) "
+        "VALUES (1, 'finto', '1', x'00', ?)", (ora,))
+    connessione.commit()
+    connessione.close()
+
+    aperto = accesso.apri("finto")
+    try:
+        righe = [tuple(r) for r in aperto.connessione.execute(
+            "SELECT id, nodo_id, oggetto_id, chiave, origine_id FROM sagome ORDER BY id")]
+        assert righe == [(1, 5, None, 5, None), (2, 5, None, 5, 1), (3, 5, None, 5, 1)]
+        assert [tuple(r) for r in aperto.connessione.execute(
+            "SELECT sagoma_id, descrittore FROM impronte_sagome")] == [(1, "finto")]
+        aperto.connessione.execute("DELETE FROM sagome WHERE id = 1")
+        assert aperto.connessione.execute("SELECT count(*) FROM sagome").fetchone()[0] == 0
+        assert aperto.connessione.execute(
+            "SELECT count(*) FROM impronte_sagome").fetchone()[0] == 0
+        assert aperto.connessione.execute("PRAGMA foreign_key_check").fetchall() == []
+    finally:
+        accesso.chiudi(con_copia=False)

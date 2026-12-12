@@ -194,8 +194,10 @@ def _condizioni(connessione: sqlite3.Connection, filtro: Filtro) -> tuple[str, l
             "ON o.genitore_id = r.id WHERE r.livello < ?) "
             "SELECT t.scatto_id FROM oggetti_trovati t WHERE t.stato != 'no' "
             "AND (t.oggetto_id IN (SELECT id FROM ramo) OR t.figlio_id IN (SELECT id FROM ramo)) "
-            "AND (t.stato = 'si' OR t.sicurezza >= ?))")
-        parametri.extend([oggetto_id, oggetti.PROFONDITA_MASSIMA, oggetti.SICUREZZA_MOSTRATA])
+            "AND (t.stato = 'si' OR t.sicurezza >= ?) "
+            f"GROUP BY t.scatto_id HAVING {oggetti.ABBASTANZA})")
+        parametri.extend([oggetto_id, oggetti.PROFONDITA_MASSIMA, oggetti.SICUREZZA_MOSTRATA,
+                          oggetti.QUOTA_NEL_VIDEO])
 
     if filtro.luogo:
         pezzi.append(

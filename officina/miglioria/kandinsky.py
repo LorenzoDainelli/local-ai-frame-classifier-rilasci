@@ -72,6 +72,7 @@ class Kandinsky:
 
     nome = NOME
     versione = f"imagesr2-q8-{kandinsky_pesi.COMMIT[:7]}"
+    resta_acceso = True
 
     def __init__(self, cartella_modelli: str | None = None, **_opzioni) -> None:
         if not cartella_modelli or not kandinsky_pesi.e_in_casa(Path(cartella_modelli)):

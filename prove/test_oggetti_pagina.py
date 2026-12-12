@@ -63,3 +63,24 @@ def test_la_prova_risponde_con_le_foto_e_non_salva_niente(cliente, monkeypatch):
     assert risposta.status_code == 200
     assert risposta.json()["foto"][0]["trovate"][0]["sicurezza"] == 0.9
     assert _elenco() == []
+
+
+def test_si_collegano_e_si_scollegano_i_nodi_che_l_oggetto_aiuta(cliente):
+    from officina.modello import nodi
+
+    with accesso.aperto().scrittura() as connessione:
+        scrollare = nodi.crea(connessione, "scrollare")
+    cliente.post("/intelligenza/oggetti", data={"nome": "Telefono", "parola": "phone"})
+    telefono = _elenco()[0]["id"]
+    assert "nessuno scelto da te" in cliente.get("/intelligenza/parti").text
+    risposta = cliente.post(f"/intelligenza/oggetti/{telefono}/nodi",
+                            data={"nodo": str(scrollare)}, follow_redirects=False)
+    assert risposta.status_code == 303
+    assert _elenco()[0]["nodi"] == [{"nodo_id": scrollare, "nome": "scrollare"}]
+    testo = cliente.get("/intelligenza/parti").text
+    assert f"/intelligenza/oggetti/{telefono}/nodi/{scrollare}/togli" in testo
+    vuota = cliente.post(f"/intelligenza/oggetti/{telefono}/nodi", data={"nodo": ""},
+                         headers={"accept": "application/json"})
+    assert vuota.status_code == 400
+    cliente.post(f"/intelligenza/oggetti/{telefono}/nodi/{scrollare}/togli")
+    assert _elenco()[0]["nodi"] == []

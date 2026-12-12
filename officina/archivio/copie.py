@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import sqlite3
+import sys
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -21,6 +22,9 @@ UNA_SETTIMANA = 7 * 24 * 3600
 MOTIVO_AMMESSO = re.compile(r"^[a-z_]{1,24}$")
 IN_ARRIVO = ".in-arrivo"
 COMPAGNI = ("", "-wal", "-shm", "-journal")
+PEZZO_DELLA_COPIA = 64 * 1024 * 1024
+CACHE_DEL_CONTROLLO_KIB = 1024 * 1024
+MAPPA_DEL_CONTROLLO_MASSIMA = 64 * 1024 ** 3
 
 
 @dataclass(frozen=True)
@@ -59,6 +63,9 @@ def verifica(percorso: Path) -> None:
         raise DatabaseIncoerente(f"La copia {percorso.name} è vuota o non esiste.")
     prova = sqlite3.connect(percorso)
     try:
+        prova.execute(f"PRAGMA cache_size = -{CACHE_DEL_CONTROLLO_KIB}")
+        prova.execute(f"PRAGMA mmap_size = "
+                      f"{min(percorso.stat().st_size, MAPPA_DEL_CONTROLLO_MASSIMA)}")
         esito = prova.execute("PRAGMA integrity_check").fetchone()
         if not esito or esito[0] != "ok":
             raise DatabaseIncoerente(
@@ -84,15 +91,61 @@ def _togli_con_i_compagni(percorso: Path) -> None:
         Path(str(percorso) + resto).unlink(missing_ok=True)
 
 
+def _passo(nome: str) -> None:
+    cronometro = sys.modules.get("officina.programma.cronometro")
+    if cronometro is not None:
+        cronometro.passo(nome)
+
+
+def _file_del_database(da: sqlite3.Connection) -> Path | None:
+    for _, nome, file in da.execute("PRAGMA database_list").fetchall():
+        if nome == "main":
+            return Path(file) if file else None
+    return None
+
+
+def _copia_dritta(da: sqlite3.Connection, provvisoria: Path) -> bool:
+    if not isinstance(da, sqlite3.Connection):
+        return False
+    file = _file_del_database(da)
+    if file is None or not file.exists():
+        return False
+    mia = not da.in_transaction
+    if mia:
+        da.execute("BEGIN")
+    try:
+        da.execute("SELECT count(*) FROM sqlite_master").fetchone()
+        modo = da.execute("PRAGMA journal_mode").fetchone()[0].lower()
+        diario = Path(str(file) + "-wal")
+        if modo == "wal" and diario.exists() and diario.stat().st_size > 0:
+            return False
+        with open(file, "rb") as sorgente, open(provvisoria, "wb") as arrivo:
+            while True:
+                pezzo = sorgente.read(PEZZO_DELLA_COPIA)
+                if not pezzo:
+                    break
+                arrivo.write(pezzo)
+            arrivo.flush()
+            os.fsync(arrivo.fileno())
+        return True
+    finally:
+        if mia:
+            da.execute("COMMIT")
+
+
 def _copia_verificata(da: sqlite3.Connection, destinazione: Path) -> None:
     provvisoria = Path(str(destinazione) + IN_ARRIVO)
     try:
-        dentro = sqlite3.connect(provvisoria)
-        try:
-            da.backup(dentro)
-        finally:
-            dentro.close()
+        if not _copia_dritta(da, provvisoria):
+            _togli_con_i_compagni(provvisoria)
+            dentro = sqlite3.connect(provvisoria)
+            try:
+                da.backup(dentro)
+            finally:
+                dentro.close()
+        _passo("copia del database")
         verifica(provvisoria)
+        _passo("controllo della copia")
         os.replace(provvisoria, destinazione)
     finally:
         _togli_con_i_compagni(provvisoria)

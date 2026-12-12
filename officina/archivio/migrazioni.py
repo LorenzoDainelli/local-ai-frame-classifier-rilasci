@@ -2275,6 +2275,68 @@ def _versione_109(connessione: sqlite3.Connection) -> None:
     connessione.execute("CREATE INDEX oggetti_guardati_per_oggetto ON oggetti_guardati(oggetto_id)")
 
 
+def _versione_110(connessione: sqlite3.Connection) -> None:
+    connessione.execute(
+        "CREATE TABLE oggetti_impronte ("
+        " trovato_id INTEGER PRIMARY KEY REFERENCES oggetti_trovati(id) ON DELETE CASCADE,"
+        " descrittore TEXT NOT NULL,"
+        " fotogramma INTEGER NOT NULL,"
+        " riquadro TEXT NOT NULL,"
+        " vettore BLOB NOT NULL)")
+    connessione.execute(
+        "ALTER TABLE oggetti_trovati ADD COLUMN figlio_rifiutato INTEGER "
+        "REFERENCES oggetti(id) ON DELETE SET NULL")
+    connessione.execute(
+        "CREATE INDEX oggetti_trovati_per_rifiutato ON oggetti_trovati(figlio_rifiutato)")
+
+
+def _versione_111(connessione: sqlite3.Connection) -> None:
+    connessione.execute("CREATE TEMP TABLE impronte_sagome_tenute AS SELECT * FROM impronte_sagome")
+    connessione.execute(
+        """
+        CREATE TABLE sagome_nuove (
+            id              INTEGER PRIMARY KEY,
+            scatto_id       INTEGER NOT NULL REFERENCES scatti(id) ON DELETE CASCADE,
+            file_id         INTEGER NOT NULL REFERENCES file_media(id) ON DELETE CASCADE,
+            fotogramma      INTEGER NOT NULL DEFAULT -1,
+            istante_ms      INTEGER,
+            nodo_id         INTEGER REFERENCES nodi(id) ON DELETE CASCADE,
+            oggetto_id      INTEGER REFERENCES oggetti(id) ON DELETE CASCADE,
+            chiave          INTEGER GENERATED ALWAYS AS (coalesce(nodo_id, -oggetto_id)) VIRTUAL,
+            maschera        BLOB NOT NULL,
+            x               REAL NOT NULL,
+            y               REAL NOT NULL,
+            w               REAL NOT NULL,
+            h               REAL NOT NULL,
+            area            REAL NOT NULL,
+            come            TEXT NOT NULL,
+            sicurezza       REAL,
+            da_controllare  INTEGER NOT NULL DEFAULT 0,
+            buona           INTEGER NOT NULL DEFAULT 1,
+            origine_id      INTEGER REFERENCES sagome_nuove(id) ON DELETE CASCADE,
+            parte_persa     INTEGER REFERENCES parti_del_corpo(id) ON DELETE SET NULL,
+            creata_il       TEXT NOT NULL,
+            cambiata_il     TEXT NOT NULL,
+            controllata     INTEGER NOT NULL DEFAULT 0,
+            CHECK ((nodo_id IS NULL) <> (oggetto_id IS NULL)),
+            UNIQUE (file_id, fotogramma, chiave)
+        )
+        """)
+    colonne = ("id, scatto_id, file_id, fotogramma, istante_ms, nodo_id, maschera, x, y, w, h, "
+               "area, come, sicurezza, da_controllare, buona, origine_id, parte_persa, "
+               "creata_il, cambiata_il, controllata")
+    connessione.execute(
+        f"INSERT INTO sagome_nuove ({colonne}) SELECT {colonne} FROM sagome ORDER BY id")
+    connessione.execute("DROP TABLE sagome")
+    connessione.execute("ALTER TABLE sagome_nuove RENAME TO sagome")
+    connessione.execute("INSERT INTO impronte_sagome SELECT * FROM impronte_sagome_tenute")
+    connessione.execute("DROP TABLE impronte_sagome_tenute")
+    connessione.execute("CREATE INDEX sagome_per_scatto ON sagome(scatto_id)")
+    connessione.execute("CREATE INDEX sagome_per_nodo ON sagome(nodo_id, buona)")
+    connessione.execute("CREATE INDEX sagome_per_chiave ON sagome(chiave, buona)")
+    indici_dei_legami(connessione)
+
+
 MIGRAZIONI: list[Migrazione] = [
     Migrazione(1, "schema iniziale: file, scatti, percorsi, nodi, etichette", _versione_1),
     Migrazione(2, "i dispositivi autorizzati sulla rete di casa", _versione_2),
@@ -2476,6 +2538,9 @@ MIGRAZIONI: list[Migrazione] = [
                _versione_108),
     Migrazione(109, "gli oggetti: un albero di cose da cercare nelle foto, con le loro sagome",
                _versione_109),
+    Migrazione(110, "gli oggetti trovati si ricordano com'erano, per riconoscere i figli",
+               _versione_110),
+    Migrazione(111, "le sagome si possono disegnare anche sugli oggetti", _versione_111),
 ]
 
 

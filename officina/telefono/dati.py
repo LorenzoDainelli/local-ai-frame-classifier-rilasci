@@ -106,6 +106,22 @@ CREATE TABLE luoghi (
     quanti      INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE oggetti (
+    id              INTEGER PRIMARY KEY,
+    genitore_id     INTEGER,
+    nome            TEXT NOT NULL,
+    quanti          INTEGER NOT NULL DEFAULT 0,
+    quanti_col_ramo INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX oggetti_per_genitore ON oggetti(genitore_id);
+
+CREATE TABLE oggetti_negli_scatti (
+    scatto_id  INTEGER NOT NULL,
+    oggetto_id INTEGER NOT NULL,
+    PRIMARY KEY (scatto_id, oggetto_id)
+);
+CREATE INDEX oggetti_per_oggetto ON oggetti_negli_scatti(oggetto_id);
+
 -- Le parole calcolate dal PC (regola 378). Vuota finché non c'è il
 -- vocabolario: `informazioni.versione_vocabolario` dice quale, e vuoto vuol
 -- dire che sul telefono si cerca solo fra i nomi.
@@ -179,6 +195,7 @@ def costruisci(connessione: sqlite3.Connection, posti: list[Posto],
             usati = _scrivi_nodi_e_etichette(fuori, connessione, scelti)
             _scrivi_persone(fuori, connessione, volti)
             _scrivi_luoghi(fuori, connessione)
+            _scrivi_oggetti(fuori, connessione)
             _scrivi_scorta(fuori, scorta or {})
             _scrivi_informazioni(fuori, informazioni, len(posti), usati)
             fuori.commit()
@@ -207,6 +224,7 @@ def impronte_degli_scatti(connessione: sqlite3.Connection,
             _scrivi_nodi_e_etichette(fuori, connessione, [p.scatto_id for p in posti])
             _scrivi_persone(fuori, connessione, {})
             _scrivi_luoghi(fuori, connessione)
+            _scrivi_oggetti(fuori, connessione)
             return _impronte(fuori)
         finally:
             fuori.close()
@@ -227,10 +245,15 @@ def _impronte(fuori) -> dict[int, str]:
     for r in fuori.execute("SELECT scatto_id, persona_id FROM persone_negli_scatti "
                            "ORDER BY scatto_id, persona_id"):
         pezzi[r[0]].append(["p", r[1]])
+    for r in fuori.execute("SELECT scatto_id, oggetto_id FROM oggetti_negli_scatti "
+                           "ORDER BY scatto_id, oggetto_id"):
+        pezzi[r[0]].append(["o", r[1]])
     nomi = [["n", *r] for r in fuori.execute(
         "SELECT id, genitore_id, nome FROM nodi ORDER BY id")]
     nomi += [["p", *r] for r in fuori.execute("SELECT id, nome FROM persone ORDER BY id")]
     nomi += [["l", *r] for r in fuori.execute("SELECT id, nome FROM luoghi ORDER BY id")]
+    nomi += [["o", *r] for r in fuori.execute(
+        "SELECT id, genitore_id, nome FROM oggetti ORDER BY id")]
     pezzi[NOMI] = nomi
     return {s: hashlib.sha256(json.dumps(v, default=str).encode("utf-8")).hexdigest()[:32]
             for s, v in pezzi.items()}
@@ -395,6 +418,40 @@ def _scrivi_luoghi(fuori, connessione) -> None:
     fuori.executemany(
         "INSERT INTO luoghi (id, nome, latitudine, longitudine, quanti) "
         "VALUES (?,?,?,?,?)", righe)
+
+
+def _scrivi_oggetti(fuori, connessione) -> None:
+    confermati = tutti(
+        connessione,
+        "SELECT DISTINCT t.scatto_id, CASE WHEN t.figlio_come = 'tuo' AND t.figlio_id "
+        "IS NOT NULL THEN t.figlio_id ELSE t.oggetto_id END AS oggetto_id "
+        "FROM oggetti_trovati t JOIN temp.scelti c ON c.id = t.scatto_id "
+        "WHERE t.stato = 'si'")
+    if not confermati:
+        return
+    righe = tutti(connessione, "SELECT id, genitore_id, nome FROM oggetti "
+                               "ORDER BY nome COLLATE NOCASE, id")
+    genitore = {r["id"]: r["genitore_id"] for r in righe}
+    diretti: dict[int, set[int]] = defaultdict(set)
+    for r in confermati:
+        if r["oggetto_id"] in genitore:
+            diretti[r["oggetto_id"]].add(r["scatto_id"])
+    col_ramo: dict[int, set[int]] = defaultdict(set)
+    for oggetto_id, scatti in diretti.items():
+        salita, visti = oggetto_id, set()
+        while salita is not None and salita not in visti:
+            visti.add(salita)
+            col_ramo[salita] |= scatti
+            salita = genitore.get(salita)
+    fuori.executemany(
+        "INSERT INTO oggetti (id, genitore_id, nome, quanti, quanti_col_ramo) "
+        "VALUES (?,?,?,?,?)",
+        [(r["id"], r["genitore_id"], r["nome"], len(diretti.get(r["id"], ())),
+          len(col_ramo[r["id"]])) for r in righe if r["id"] in col_ramo])
+    fuori.executemany(
+        "INSERT OR IGNORE INTO oggetti_negli_scatti (scatto_id, oggetto_id) VALUES (?,?)",
+        [(scatto_id, oggetto_id) for oggetto_id, scatti in diretti.items()
+         for scatto_id in scatti])
 
 
 def _scrivi_scorta(fuori, scorta: dict) -> None:

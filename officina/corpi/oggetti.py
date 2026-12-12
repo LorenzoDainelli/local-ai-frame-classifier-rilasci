@@ -47,6 +47,15 @@ def quadri_di(archivio, scatto_id: int):
     return parti_lavoro.quadri_di(archivio, scatto_id, solo_con_corpi=False)
 
 
+def unisci(visti: list) -> list:
+    tenuti: list = []
+    for voce in sorted(visti, key=lambda v: -v[1]):
+        if all(elenco.sovrapposti(voce[0], altra[0]) < elenco.STESSO_OGGETTO
+               for altra in tenuti):
+            tenuti.append(voce)
+    return tenuti
+
+
 class Passata:
 
     def __init__(self, archivio, cercatore=None,
@@ -155,13 +164,17 @@ class Passata:
 
     def _cerca(self, da_cercare: list[int], parole: dict[int, str], pezzi):
         trovati: dict[int, list] = {oggetto_id: [] for oggetto_id in da_cercare}
+        sinonimi = {oggetto_id: elenco.parole_di(parole[oggetto_id])
+                    for oggetto_id in da_cercare}
+        tutte = list(dict.fromkeys(p for lista in sinonimi.values() for p in lista))
         for _, (numero, immagine) in pezzi:
             if self.fermata:
                 raise DaRifare("Fermato a metà.", codice="fermato")
-            esito = self.cercatore.cerca_con_sagome(
-                immagine, [parole[o] for o in da_cercare])
+            esito = self.cercatore.cerca_con_sagome(immagine, tutte)
             for oggetto_id in da_cercare:
-                for riquadro, sicurezza, maschera in esito.get(parole[oggetto_id], []):
+                visti = [voce for parola in sinonimi[oggetto_id]
+                         for voce in esito.get(parola, [])]
+                for riquadro, sicurezza, maschera in unisci(visti):
                     trovati[oggetto_id].append((numero, riquadro, sicurezza, maschera))
         return trovati
 
@@ -201,10 +214,12 @@ def prova(archivio, parola: str, quanti: int = 12, cercatore=None) -> list[dict]
             try:
                 file_id, quadri = quadri_di(archivio, scatto_id)
                 for _numero, immagine in quadri:
-                    esito = cercatore.cerca(immagine, [parola])
+                    sinonimi = elenco.parole_di(parola)
+                    esito = cercatore.cerca(immagine, sinonimi)
+                    visti = [voce for una in sinonimi for voce in esito.get(una, [])]
                     fuori.append({"scatto_id": scatto_id, "file_id": file_id, "trovate": [
                         {"riquadro": list(riquadro), "sicurezza": round(sicurezza, 3)}
-                        for riquadro, sicurezza in esito.get(parola, [])]})
+                        for riquadro, sicurezza in unisci(visti)]})
                     break
             except ErroreOfficina:
                 continue

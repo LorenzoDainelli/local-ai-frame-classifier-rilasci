@@ -36,9 +36,24 @@ def misure(dati: bytes) -> tuple[float, float, float, float, float]:
             float(pezzo.maschera.sum()) / totale)
 
 
+def e_un_oggetto(chiave: int) -> bool:
+    return int(chiave) < 0
+
+
+def colonne(chiave: int) -> tuple[int | None, int | None]:
+    chiave = int(chiave)
+    if chiave == 0:
+        raise SagomaSbagliata("Non so di cosa è questa sagoma.")
+    return (None, -chiave) if chiave < 0 else (chiave, None)
+
+
 def _controlla(connessione, scatto_id: int, file_id: int, nodo_id: int) -> None:
-    if uno(connessione, "SELECT 1 FROM nodi WHERE id = ? AND stato = 'attivo'",
-           nodo_id) is None:
+    nodo, oggetto = colonne(nodo_id)
+    if oggetto is not None:
+        if uno(connessione, "SELECT 1 FROM oggetti WHERE id = ?", oggetto) is None:
+            raise SagomaSbagliata("Questo oggetto non c'è più.")
+    elif uno(connessione, "SELECT 1 FROM nodi WHERE id = ? AND stato = 'attivo'",
+             nodo) is None:
         raise SagomaSbagliata("Questa etichetta non c'è più.")
     if uno(connessione, "SELECT 1 FROM file_media WHERE id = ? AND scatto_id = ?",
            file_id, scatto_id) is None:
@@ -65,7 +80,7 @@ def parti_del_nodo(connessione, nodo_id: int) -> list[int]:
 
 def _parte_persa(connessione, scatto_id: int, fotogramma: int, nodo_id: int,
                  riquadro) -> int | None:
-    if fotogramma != FOTO:
+    if fotogramma != FOTO or e_un_oggetto(nodo_id):
         return None
     for parte_id in parti_del_nodo(connessione, nodo_id):
         if uno(connessione, "SELECT 1 FROM parti_guardate WHERE scatto_id = ? AND parte_id = ?",
@@ -95,7 +110,7 @@ def salva(connessione, *, scatto_id: int, file_id: int, nodo_id: int, maschera: 
     ora = adesso()
     gia = uno(connessione,
               "SELECT id, creata_il FROM sagome WHERE file_id = ? AND fotogramma = ? "
-              "AND nodo_id = ?", file_id, fotogramma, nodo_id)
+              "AND chiave = ?", file_id, fotogramma, int(nodo_id))
     if gia is not None:
         connessione.execute(
             "UPDATE sagome SET maschera = ?, x = ?, y = ?, w = ?, h = ?, area = ?, come = ?, "
@@ -106,11 +121,12 @@ def salva(connessione, *, scatto_id: int, file_id: int, nodo_id: int, maschera: 
              persa, istante_ms, ora, gia["id"]))
         connessione.execute("DELETE FROM impronte_sagome WHERE sagoma_id = ?", (gia["id"],))
         return int(gia["id"])
+    nodo, oggetto = colonne(nodo_id)
     return int(connessione.execute(
-        "INSERT INTO sagome (scatto_id, file_id, fotogramma, istante_ms, nodo_id, maschera, "
-        "x, y, w, h, area, come, sicurezza, da_controllare, origine_id, parte_persa, "
-        "creata_il, cambiata_il) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        (scatto_id, file_id, fotogramma, istante_ms, nodo_id, maschera, x, y, w, h, area,
+        "INSERT INTO sagome (scatto_id, file_id, fotogramma, istante_ms, nodo_id, oggetto_id, "
+        "maschera, x, y, w, h, area, come, sicurezza, da_controllare, origine_id, parte_persa, "
+        "creata_il, cambiata_il) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (scatto_id, file_id, fotogramma, istante_ms, nodo, oggetto, maschera, x, y, w, h, area,
          come, sicurezza, int(da_controllare), origine_id, persa, ora, ora)).lastrowid)
 
 
@@ -135,16 +151,20 @@ def voti_seguiti(connessione, file_id: int, nodo_id: int) -> dict[int, dict]:
             for riga in tutti(
                 connessione,
                 "SELECT fotogramma, buona, maschera FROM sagome WHERE file_id = ? "
-                "AND nodo_id = ? AND come = ? AND controllata = 1", file_id, nodo_id, SEGUITA)}
+                "AND chiave = ? AND come = ? AND controllata = 1", file_id, int(nodo_id),
+                SEGUITA)}
 
 
 def di_scatto(connessione, scatto_id: int) -> list[dict]:
     return [dict(riga) for riga in tutti(
         connessione,
-        "SELECT s.id, s.file_id, s.fotogramma, s.istante_ms, s.nodo_id, n.nome AS nodo_nome, "
+        "SELECT s.id, s.file_id, s.fotogramma, s.istante_ms, s.chiave AS nodo_id, "
+        "coalesce(n.nome, o.nome) AS nodo_nome, s.oggetto_id IS NOT NULL AS oggetto, "
         "s.x, s.y, s.w, s.h, s.area, s.come, s.sicurezza, s.da_controllare, s.buona, "
-        "s.origine_id FROM sagome s JOIN nodi n ON n.id = s.nodo_id "
-        "WHERE s.scatto_id = ? AND s.origine_id IS NULL ORDER BY s.id", scatto_id)]
+        "s.origine_id FROM sagome s LEFT JOIN nodi n ON n.id = s.nodo_id "
+        "LEFT JOIN oggetti o ON o.id = s.oggetto_id "
+        "WHERE s.scatto_id = ? AND s.origine_id IS NULL "
+        "AND coalesce(n.id, o.id) IS NOT NULL ORDER BY s.id", scatto_id)]
 
 
 def seguite(connessione, origine_id: int) -> list[dict]:
@@ -157,7 +177,8 @@ def seguite(connessione, origine_id: int) -> list[dict]:
 def quante_per_nodo(connessione) -> dict[int, int]:
     return {riga["nodo_id"]: riga["q"] for riga in tutti(
         connessione,
-        "SELECT nodo_id, count(*) AS q FROM sagome WHERE buona = 1 GROUP BY nodo_id")}
+        "SELECT nodo_id, count(*) AS q FROM sagome WHERE buona = 1 AND nodo_id IS NOT NULL "
+        "GROUP BY nodo_id")}
 
 
 def buone_dei_nodi(connessione, nodi: list[int]) -> list[dict]:

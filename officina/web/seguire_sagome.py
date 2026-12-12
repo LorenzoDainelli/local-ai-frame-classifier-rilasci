@@ -32,7 +32,7 @@ def scelte_dell_utente(connessione, file_id: int, nodo_id: int) -> dict[int, dic
     return {riga["fotogramma"]: {**dict(riga), "manuale": True} for riga in tutti(
         connessione,
         "SELECT id, scatto_id, fotogramma, maschera, cambiata_il FROM sagome WHERE file_id = ? "
-        "AND nodo_id = ? AND fotogramma >= 0 AND origine_id IS NULL AND come IN "
+        "AND chiave = ? AND fotogramma >= 0 AND origine_id IS NULL AND come IN "
         f"({','.join('?' * len(sagome.FATTE_DALL_UTENTE))}) ORDER BY fotogramma",
         file_id, nodo_id, *sagome.FATTE_DALL_UTENTE)}
 
@@ -42,7 +42,7 @@ def buone_seguite(connessione, file_id: int, nodo_id: int) -> dict[int, dict]:
             for riga in tutti(
                 connessione,
                 "SELECT id, scatto_id, fotogramma, maschera, cambiata_il FROM sagome "
-                "WHERE file_id = ? AND nodo_id = ? AND come = ? AND fotogramma >= 0 "
+                "WHERE file_id = ? AND chiave = ? AND come = ? AND fotogramma >= 0 "
                 "AND controllata = 1 AND buona = 1 AND origine_id IS NOT NULL "
                 "ORDER BY fotogramma", file_id, nodo_id, sagome.SEGUITA)}
 
@@ -57,7 +57,7 @@ def seguite_da_rivedere(connessione, file_id: int, nodo_id: int) -> dict[int, di
     return {riga["fotogramma"]: dict(riga) for riga in tutti(
         connessione,
         "SELECT id, fotogramma, origine_id, cambiata_il, controllata, buona FROM sagome "
-        "WHERE file_id = ? AND nodo_id = ? AND come = ? AND fotogramma >= 0 "
+        "WHERE file_id = ? AND chiave = ? AND come = ? AND fotogramma >= 0 "
         "AND NOT (controllata = 1 AND buona = 1)", file_id, nodo_id, sagome.SEGUITA)}
 
 
@@ -83,7 +83,7 @@ def scrivi(connessione, file_id: int, nodo_id: int, scelte: dict[int, dict], ist
             assenti.pop(indice, None)
         if not maschera:
             connessione.execute(
-                "DELETE FROM sagome WHERE file_id = ? AND nodo_id = ? AND fotogramma = ? "
+                "DELETE FROM sagome WHERE file_id = ? AND chiave = ? AND fotogramma = ? "
                 "AND come = ?", (file_id, nodo_id, indice, sagome.SEGUITA))
             if assenti is not None:
                 assenti[indice] = {"id": None, "origine_id": scelte[da]["id"],

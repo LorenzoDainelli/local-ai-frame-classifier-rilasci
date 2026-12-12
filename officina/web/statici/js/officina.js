@@ -657,12 +657,28 @@ function sagomaDi(id) {
     return ((st.pezzo && st.pezzo.sagome) || []).find((voce) => voce.nodo_id === id && voce.file_id === principale && (video ? voce.fotogramma >= 0 : voce.fotogramma === -1)) || null;
 }
 
+function nomeDellOggetto(id) {
+    const n = indici[3].get(id);
+    if (!n) {
+        const voce = oggettiQui().find((x) => oggettoDi(x) === id);
+        return voce ? (voce.figlio_come === "tuo" && voce.figlio_nome ? voce.figlio_nome : voce.nome) : "";
+    }
+    const su = n.genitore !== null ? indici[3].get(n.genitore) : null;
+    return su ? `${su.nome} › ${n.nome}` : n.nome;
+}
+
+function cosePerLaSagoma() {
+    return [...mie(0), ...mie(3).map((id) => -id)];
+}
+
+function nomePerLaSagoma(chi) {
+    if (chi < 0) return nomeDellOggetto(-chi);
+    const voce = ((st.pezzo && st.pezzo.confermate) || []).find((x) => x.nodo_id === chi);
+    return nodo(chi) ? nomeCorto(chi).join(" › ") : (voce ? voce.nome : "");
+}
+
 function nodiPerLaSagoma() {
-    const confermate = (st.pezzo && st.pezzo.confermate) || [];
-    return mie(0).map((chi) => {
-        const voce = confermate.find((x) => x.nodo_id === chi);
-        return { nodo: chi, nome: nodo(chi) ? nomeCorto(chi).join(" › ") : (voce ? voce.nome : ""), idea: !!(nodo(chi) || {}).idea };
-    });
+    return cosePerLaSagoma().map((chi) => ({ nodo: chi, nome: nomePerLaSagoma(chi), idea: chi > 0 && !!(nodo(chi) || {}).idea }));
 }
 
 function proposteAParole() {
@@ -673,30 +689,31 @@ function proposteAParole() {
 
 function apriSagomeEParole(id = null) {
     if (!siDisegna()) return;
-    const scelti = mie(0);
-    if (!scelti.length) { avviso("Prima scegli i nodi in Tipologia"); return; }
+    const scelti = cosePerLaSagoma();
+    if (!scelti.length) { avviso("Prima scegli i nodi in Tipologia o gli oggetti in Oggetti"); return; }
     disegnaSagoma(scelti.includes(id) ? id : scelti[0]);
 }
 
 function segnaIlPallino() {
     const pallino = $("pallino-sagome");
     if (!pallino) return;
-    const scelti = st.pezzo ? mie(0) : [];
+    const scelti = st.pezzo ? cosePerLaSagoma() : [];
     pallino.hidden = !siDisegna() || !scelti.length;
     const fatte = scelti.filter((id) => sagomaDi(id)).length;
     pallino.classList.toggle("con", fatte > 0);
-    pallino.title = `Sagome e parole (I): ${scelti.length} ${scelti.length === 1 ? "nodo" : "nodi"}, ${fatte} con la sagoma`;
+    const oggetti = scelti.filter((id) => id < 0).length;
+    const deiNodi = scelti.length - oggetti;
+    const quanti = [deiNodi ? `${deiNodi} ${deiNodi === 1 ? "nodo" : "nodi"}` : "", oggetti ? `${oggetti} ${oggetti === 1 ? "oggetto" : "oggetti"}` : ""].filter(Boolean).join(" e ");
+    pallino.title = `Sagome e parole (I): ${quanti}, ${fatte} con la sagoma`;
 }
 
 function disegnaSagoma(id) {
     if (!siDisegna()) return;
-    const n = nodo(id);
-    const voce = (st.pezzo.confermate || []).find((x) => x.nodo_id === id);
     const fermo = (st.pezzo.striscia || []).find((q) => q.numero === st.fotogramma);
     apriSagoma({
         scatto: st.pezzo.scatto.id, nodo: id, foto: st.pezzo.scatto.principale,
         video: nelVideo(), istante: fermo ? fermo.istante : 0,
-        nome: n ? nomeCorto(id).join(" › ") : (voce ? voce.nome : ""),
+        nome: nomePerLaSagoma(id),
         sagoma: sagomaDi(id),
         nodi: nodiPerLaSagoma(),
         pannello: true,
@@ -739,7 +756,7 @@ function elencoPillole(tutte = false) {
     const confermate = st.pezzo ? st.pezzo.confermate || [] : [];
     const voceDi = (id) => confermate.find((voce) => voce.nodo_id === id);
     return mie(0).map((id) => `<button type="button" class="et-pillola et-mio" data-pmio="${id}" data-di="0" title="Clic per togliere">${testoTipo(id, voceDi(id))}</button>`).join("") +
-        proposte(0).map((voce) => `<button type="button" class="et-pillola et-ia" data-pia="${voce.nodo_id}" data-di="0" title="Proposta dell'IA: clic per confermare">${testoTipo(voce.nodo_id, voce)}</button>`).join("") +
+        proposte(0).map((voce) => `<button type="button" class="et-pillola et-ia" data-pia="${voce.nodo_id}" data-di="0" title="${voce.dall_oggetto ? "Proposta per un oggetto nella foto: clic per confermare" : "Proposta dell'IA: clic per confermare"}">${testoTipo(voce.nodo_id, voce)}</button>`).join("") +
         partiTrovate(tutte);
 }
 
@@ -951,6 +968,8 @@ function mostraPerche(voce) {
     $("perche-testo").textContent = voce.perche;
     $("perche-luogo").textContent = voce.perche_il_luogo || "";
     $("perche-luogo").hidden = !voce.perche_il_luogo;
+    $("perche-oggetto").textContent = voce.perche_l_oggetto || "";
+    $("perche-oggetto").hidden = !voce.perche_l_oggetto;
     $("perche-simili").innerHTML = (voce.simili || []).map((simile) =>
         `<a class="provino" href="/scatto/${simile.scatto_id}" title="Uno degli scatti che hai confermato">` +
         `<img src="/miniatura/${simile.file_id}" alt="" loading="lazy"></a>`).join("");

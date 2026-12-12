@@ -175,6 +175,7 @@ def _guarda_i_corpi(passata) -> None:
         passi.fai("parti", lambda: _cerca_le_parti(passata), fermata)
         passi.fai("imparate", lambda: _cerca_le_parti_imparate(passata), fermata)
         passi.fai("oggetti", lambda: _cerca_gli_oggetti(passata), fermata)
+        passi.fai("figli", lambda: _riconosci_i_figli(passata), fermata)
         passi.fai("chi_e", lambda: cerca_chi_e(
             passata.archivio, comune.lavoro_corpi, fermato=fermata,
             segna=lambda numeri: _metti_corpi("chi_e", numeri)), fermata)
@@ -192,6 +193,7 @@ PASSI_DEI_CORPI = {
     "parti": "Parti del corpo",
     "imparate": "Parti imparate",
     "oggetti": "Oggetti",
+    "figli": "Figli degli oggetti",
     "chi_e": "Chi è",
     "stanze": "Stanze",
 }
@@ -242,6 +244,10 @@ def _stime_dei_corpi(passata) -> dict[str, int]:
 
         if not oggetti_lavoro.cosa_manca(modelli):
             prova("oggetti", lambda: elenco_degli_oggetti.quanti_mancano(connessione))
+            from officina.corpi import figli_oggetti
+
+            if not figli_oggetti.Riconoscimento.cosa_manca(modelli):
+                prova("figli", lambda: figli_oggetti.quanti_mancano(connessione))
         if not costruzione.cosa_manca(modelli):
             prova("stanze", lambda: len(costruzione.da_fare(connessione)))
     return stime
@@ -369,13 +375,32 @@ def _cerca_le_parti(passata_corpi) -> None:
 
 def _cerca_gli_oggetti(passata_corpi) -> None:
     from officina.corpi import oggetti
-    from officina.parole.motore import Avanzamento as Misuratore
 
     if oggetti.cosa_manca(passata_corpi.archivio.dove.modelli):
         return
     passata = oggetti.Passata(passata_corpi.archivio, fermato=lambda: passata_corpi.fermata)
-    if not passata.quanti_mancano():
+    if passata.quanti_mancano():
+        _passa_gli_oggetti(passata)
+
+
+def _riconosci_i_figli(passata_corpi) -> None:
+    from officina.corpi import figli_oggetti
+
+    archivio = passata_corpi.archivio
+    if figli_oggetti.Riconoscimento.cosa_manca(archivio.dove.modelli):
         return
+    lavoro = figli_oggetti.Riconoscimento(archivio, fermato=lambda: passata_corpi.fermata)
+    try:
+        lavoro.esegui()
+    except ErroreOfficina as errore:
+        comune.lavoro_corpi.di(errore.messaggio.split("\n")[0])
+        return
+    comune.lavoro_corpi.di(lavoro.avanzamento.a_parole())
+
+
+def _passa_gli_oggetti(passata) -> None:
+    from officina.parole.motore import Avanzamento as Misuratore
+
     partito = time.monotonic()
 
     def al_passo(avanzamento) -> None:
@@ -614,6 +639,11 @@ def quanti_mancano_ia(archivio) -> dict:
 
             if not oggetti_lavoro.cosa_manca(archivio.dove.modelli):
                 corpi_mancano += elenco_degli_oggetti.quanti_mancano(connessione)
+            from officina.corpi import figli_oggetti
+
+            if (not oggetti_lavoro.cosa_manca(archivio.dove.modelli)
+                    and not figli_oggetti.Riconoscimento.cosa_manca(archivio.dove.modelli)):
+                corpi_mancano += figli_oggetti.quanti_mancano(connessione)
         except (ErroreOfficina, sqlite3.Error) as guasto:
             registro.avviso("oggetti.non_contati", motivo=registro.tipo_di(guasto))
         try:
@@ -973,6 +1003,24 @@ def togli_un_oggetto(oggetto_id: int):
     fuori = _oggetti_o_errore(lambda oggetti, connessione: oggetti.togli(
         connessione, oggetto_id))
     registro.evento("oggetti.tolto")
+    return fuori
+
+
+@strada.post("/intelligenza/oggetti/{oggetto_id}/nodi")
+def collega_un_nodo(oggetto_id: int, nodo: str = Form("")):
+    if not nodo.isdecimal():
+        raise ErroreOfficina("Scegli il nodo da collegare.")
+    fuori = _oggetti_o_errore(lambda oggetti, connessione: oggetti.collega_nodo(
+        connessione, oggetto_id, int(nodo)))
+    registro.evento("oggetti.nodo_collegato")
+    return fuori
+
+
+@strada.post("/intelligenza/oggetti/{oggetto_id}/nodi/{nodo_id}/togli")
+def scollega_un_nodo(oggetto_id: int, nodo_id: int):
+    fuori = _oggetti_o_errore(lambda oggetti, connessione: oggetti.scollega_nodo(
+        connessione, oggetto_id, nodo_id))
+    registro.evento("oggetti.nodo_scollegato")
     return fuori
 
 

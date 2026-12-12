@@ -422,7 +422,7 @@ def api_oggetto_trovato(trovato_id: int = Form(...), stato: str = Form(...)):
         if stato == "figlio_si" and voce["figlio_id"]:
             oggetti.scegli_figlio(connessione, trovato_id, voce["figlio_id"])
         elif stato == "figlio_no":
-            oggetti.scegli_figlio(connessione, trovato_id, None)
+            oggetti.rifiuta_figlio(connessione, trovato_id)
         else:
             oggetti.decidi(connessione, trovato_id, stato)
         return _oggetti_qui(connessione, voce["scatto_id"])

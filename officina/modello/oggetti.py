@@ -8,6 +8,8 @@ from officina.modello import parti
 
 NOME_MASSIMO = parti.NOME_MASSIMO
 PAROLA_MASSIMA = parti.PAROLA_MASSIMA
+PAROLE_AL_MASSIMO = 6
+SEPARATORE = ", "
 CERCATI_AL_MASSIMO = parti.QUANTE_AL_MASSIMO
 TUTTI_AL_MASSIMO = 500
 PROFONDITA_MASSIMA = 6
@@ -26,9 +28,19 @@ def _pulita(testo) -> str:
     return " ".join(str(testo or "").split())
 
 
+def parole_di(parola: str | None) -> list[str]:
+    fuori: list[str] = []
+    for pezzo in str(parola or "").split(","):
+        pezzo = _pulita(pezzo).lower()
+        if pezzo and pezzo not in fuori:
+            fuori.append(pezzo)
+    return fuori
+
+
 def controlla(nome: str, parola: str | None, con_genitore: bool) -> tuple[str, str | None]:
     nome = _pulita(nome)
-    parola = _pulita(parola).lower() or None
+    parole = parole_di(parola)
+    parola = SEPARATORE.join(parole) or None
     if not nome:
         raise OggettoSbagliato("Scrivi il nome dell'oggetto, in italiano.")
     if len(nome) > NOME_MASSIMO:
@@ -39,12 +51,17 @@ def controlla(nome: str, parola: str | None, con_genitore: bool) -> tuple[str, s
                 "Scrivi la parola inglese da cercare, per esempio «phone». "
                 "Solo i figli possono stare senza: li impara dai tuoi esempi.")
         return nome, None
-    if len(parola) > PAROLA_MASSIMA:
+    if len(parole) > PAROLE_AL_MASSIMO:
         raise OggettoSbagliato(
-            f"La parola inglese è troppo lunga: al massimo {PAROLA_MASSIMA} lettere.")
-    if not parti.PAROLA_BUONA.fullmatch(parola):
-        raise OggettoSbagliato(
-            "La parola inglese può avere solo lettere senza accenti, spazi e trattini.")
+            f"Al massimo {PAROLE_AL_MASSIMO} parole inglesi per oggetto, separate da virgola.")
+    for una in parole:
+        if len(una) > PAROLA_MASSIMA:
+            raise OggettoSbagliato(
+                f"La parola inglese «{una}» è troppo lunga: al massimo {PAROLA_MASSIMA} lettere.")
+        if not parti.PAROLA_BUONA.fullmatch(una):
+            raise OggettoSbagliato(
+                "Le parole inglesi possono avere solo lettere senza accenti, spazi e "
+                "trattini, separate da virgola.")
     return nome, parola
 
 
@@ -125,8 +142,10 @@ def _gia_c_e(connessione, nome: str, parola: str | None, genitore_id: int | None
     for riga in tutti(connessione, "SELECT id, nome, parola, genitore_id FROM oggetti"):
         if riga["id"] == tranne:
             continue
-        if parola is not None and riga["parola"] == parola:
-            raise OggettoSbagliato("Questa parola inglese c'è già nell'elenco.")
+        comuni = set(parole_di(parola)) & set(parole_di(riga["parola"]))
+        if comuni:
+            raise OggettoSbagliato(
+                f"La parola inglese «{min(comuni)}» c'è già in un altro oggetto.")
         if (riga["genitore_id"] == genitore_id
                 and riga["nome"].casefold() == nome.casefold()):
             raise OggettoSbagliato("Questo nome c'è già in questo punto dell'albero.")
@@ -335,6 +354,16 @@ def scegli_figlio(connessione, trovato_id: int, figlio_id: int | None) -> None:
         (figlio_id, adesso(), trovato_id))
 
 
+def rifiuta_figlio(connessione, trovato_id: int) -> None:
+    voce = trovato(connessione, trovato_id)
+    if voce is None:
+        raise OggettoSbagliato("Questo oggetto trovato non c'è più.")
+    connessione.execute(
+        "UPDATE oggetti_trovati SET figlio_rifiutato = coalesce(figlio_id, figlio_rifiutato), "
+        "figlio_id = NULL, figlio_sicurezza = NULL, figlio_come = NULL, cambiato_il = ? "
+        "WHERE id = ?", (adesso(), trovato_id))
+
+
 def proponi_figlio(connessione, trovato_id: int, figlio_id: int | None,
                    sicurezza: float | None) -> bool:
     return connessione.execute(
@@ -435,6 +464,13 @@ def da_ripassare(connessione, oggetto_id: int, quanti: int = RIPASSATI_PER_VOLTA
     return [{**dict(riga), "riquadro": json.loads(riga["riquadro"])} for riga in righe]
 
 
+QUOTA_NEL_VIDEO = 0.2
+ABBASTANZA = (
+    "max(t.stato = 'si') OR count(DISTINCT t.fotogramma) >= ? * max(1, "
+    "(SELECT count(DISTINCT i.fotogramma) FROM impronte i WHERE i.scatto_id = t.scatto_id "
+    "AND i.inquadratura = 'intera'))")
+
+
 def scatti_con(connessione, oggetto_id: int, sicurezza_minima: float = 0.0) -> list[int]:
     ramo = discendenti(connessione, oggetto_id)
     if not ramo:
@@ -442,11 +478,11 @@ def scatti_con(connessione, oggetto_id: int, sicurezza_minima: float = 0.0) -> l
     segni = ",".join("?" * len(ramo))
     return [riga["scatto_id"] for riga in tutti(
         connessione,
-        "SELECT scatto_id, max(sicurezza) AS s FROM oggetti_trovati "
-        f"WHERE stato != 'no' AND (oggetto_id IN ({segni}) OR figlio_id IN ({segni})) "
-        "AND (stato = 'si' OR sicurezza >= ?) "
-        "GROUP BY scatto_id ORDER BY s DESC, scatto_id DESC",
-        *ramo, *ramo, sicurezza_minima)]
+        "SELECT t.scatto_id, max(t.sicurezza) AS s FROM oggetti_trovati t "
+        f"WHERE t.stato != 'no' AND (t.oggetto_id IN ({segni}) OR t.figlio_id IN ({segni})) "
+        "AND (t.stato = 'si' OR t.sicurezza >= ?) "
+        f"GROUP BY t.scatto_id HAVING {ABBASTANZA} ORDER BY s DESC, t.scatto_id DESC",
+        *ramo, *ramo, sicurezza_minima, QUOTA_NEL_VIDEO)]
 
 
 def esempi_di_figli(connessione, oggetto_id: int) -> list[dict]:

@@ -382,3 +382,54 @@ def test_alla_chiusura_non_si_ripassa_se_e_appena_stato_fatto(tmp_path, monkeypa
     aperto._ultimo_ripasso -= accesso.RIPASSO_FRESCO_SECONDI
     accesso.chiudi(con_copia=False)
     assert len(fatti) == 1
+
+
+def test_a_database_fermo_la_copia_e_il_file_dritto(archivio, tmp_path):
+    import sqlite3
+
+    with archivio.scrittura() as connessione:
+        nodi.crea(connessione, "nodo_1")
+    da = sqlite3.connect(archivio.dove.database)
+    try:
+        da.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        arrivo = tmp_path / "dritta.sqlite"
+        assert copie._copia_dritta(da, arrivo)
+        assert not da.in_transaction
+    finally:
+        da.close()
+    assert arrivo.read_bytes() == archivio.dove.database.read_bytes()
+    copie.verifica(arrivo)
+
+
+def test_con_scritture_non_ancora_nel_file_si_usa_la_copia_di_sqlite(archivio, tmp_path):
+    import sqlite3
+
+    da = sqlite3.connect(archivio.dove.database)
+    altro = sqlite3.connect(archivio.dove.database)
+    try:
+        da.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        altro.execute("PRAGMA wal_autocheckpoint = 0")
+        altro.execute("CREATE TABLE prova_nel_diario (x INTEGER)")
+        altro.execute("INSERT INTO prova_nel_diario VALUES (7)")
+        altro.commit()
+        assert not copie._copia_dritta(da, tmp_path / "no.sqlite")
+        copia = copie.fai_copia(da, archivio.dove, "prova")
+    finally:
+        altro.close()
+        da.close()
+    letta = sqlite3.connect(copia.percorso)
+    try:
+        assert letta.execute("SELECT x FROM prova_nel_diario").fetchall() == [(7,)]
+    finally:
+        letta.close()
+
+
+def test_la_copia_segna_a_parte_copia_e_controllo(archivio, monkeypatch):
+    import sys
+    import types
+
+    passi = []
+    finto = types.SimpleNamespace(passo=passi.append)
+    monkeypatch.setitem(sys.modules, "officina.programma.cronometro", finto)
+    archivio.copia_adesso("prova")
+    assert passi[-2:] == ["copia del database", "controllo della copia"]

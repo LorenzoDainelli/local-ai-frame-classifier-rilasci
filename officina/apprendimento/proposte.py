@@ -13,6 +13,7 @@ from officina import registro
 from officina.archivio import memoria
 from officina.apprendimento import classificatore, esempi as esempi_mod
 from officina.apprendimento import gruppi as divisione
+from officina.apprendimento import oggetti_aiutano
 from officina.apprendimento import pezzi as pezzi_mod
 from officina.archivio.database import leggi_impostazione, tutti, uno
 from officina.descrittori import vettori
@@ -72,6 +73,8 @@ class Proposta:
     si_nel_luogo: int = 0
     taratura: Taratura | None = None
     punteggio_base: float | None = None
+    dall_oggetto: oggetti_aiutano.Spinta | None = None
+    senza_modello: bool = False
 
     @property
     def ci_crede(self) -> bool:
@@ -81,7 +84,18 @@ class Proposta:
         return base >= max(self.soglia, self.taratura.soglia)
 
     @property
+    def per_l_oggetto(self) -> bool:
+        return (not self.ci_crede and self.dall_oggetto is not None
+                and self.dall_oggetto.spinta > 0 and self.punteggio >= self.soglia)
+
+    @property
+    def perche_l_oggetto(self) -> str:
+        return oggetti_aiutano.perche(self.dall_oggetto)
+
+    @property
     def perche(self) -> str:
+        if self.senza_modello:
+            return "Non ho ancora abbastanza esempi per questo nodo: lo propongo per l'oggetto."
         if self.simili:
             quanti = len(self.simili)
             uno_solo = quanti == 1
@@ -131,6 +145,7 @@ class Bottega:
         self.pezzi_di: dict[int, tuple[int, ...]] = {}
         self._usati_di: dict[int, tuple] = {}
         self._tenuta = memoria.Ricordo("la firma delle etichette")
+        self.oggetti = oggetti_aiutano.Tenute()
         self._lucchetto = threading.Lock()
         self._tabelle_dei_simili: OrderedDict = OrderedDict()
         self._lucchetto_dei_simili = threading.Lock()
@@ -318,18 +333,16 @@ class Bottega:
         letto = self._letto(connessione, scatto_id, letto)
         modelli, descrittore = self.modelli, self.descrittore
         esempi_di, luoghi_di, tarature = self.esempi_di, self.luoghi_di, self.tarature
-        if not modelli or not descrittore:
-            return []
-
         impronta = letto["impronta"]
-        if impronta is None:
-            return []
-
         caselle, come, righe_dei_nodi = letto["caselle"], letto["come"], letto["nodi"]
+        presenze = self.oggetti.prendi(connessione)
+        presenti = presenze.nello_scatto(scatto_id)
+        gia = escludi or set()
+        if not modelli or not descrittore or impronta is None:
+            modelli = {}
 
         luogo_id, nome_del_luogo = _dove_e_stato_preso(connessione, scatto_id)
 
-        gia = escludi or set()
         fuori: list[Proposta] = []
         for nodo_id, modello in modelli.items():
             if nodo_id in gia:
@@ -353,16 +366,21 @@ class Bottega:
                 _aggiungi_il_luogo(proposta, gli_esempi,
                                    luoghi_di.get(nodo_id, {}), luogo_id,
                                    nome_del_luogo)
+            if gli_esempi:
+                _aggiungi_l_oggetto(proposta, presenze, presenti, gli_esempi)
             fuori.append(proposta)
+        fuori.extend(_solo_per_l_oggetto(presenze, presenti, righe_dei_nodi,
+                                         gia | set(modelli), esempi_di))
 
-        fuori.sort(key=lambda p: (not p.ci_crede, -p.punteggio))
+        fuori.sort(key=lambda p: (not p.ci_crede, not p.per_l_oggetto, -p.punteggio))
         fuori = fuori[:quante]
 
         for proposta in fuori:
             proposta.percorso = _percorso_del_genitore(
                 connessione, righe_dei_nodi[proposta.nodo_id])
-            proposta.simili = self.simili_confermati(
-                connessione, scatto_id, proposta.nodo_id, impronta)
+            if impronta is not None and not proposta.senza_modello:
+                proposta.simili = self.simili_confermati(
+                    connessione, scatto_id, proposta.nodo_id, impronta)
         return fuori
 
     def piu_probabile(self, connessione: sqlite3.Connection, scatto_id: int,
@@ -697,6 +715,39 @@ def _aggiungi_il_luogo(proposta: Proposta, gli_esempi: esempi_mod.Esempi,
 
 def _logit(p: float) -> float:
     return math.log(p / (1.0 - p))
+
+
+def _aggiungi_l_oggetto(proposta: Proposta, presenze: oggetti_aiutano.Presenze,
+                        presenti: set[int], gli_esempi: esempi_mod.Esempi) -> None:
+    voce = oggetti_aiutano.migliore(presenze, presenti, proposta.nodo_id,
+                                    gli_esempi.si, gli_esempi.no)
+    if voce is None or not voce.spinta:
+        return
+    proposta.dall_oggetto = voce
+    proposta.punteggio = oggetti_aiutano.spingi(proposta.punteggio, voce.spinta)
+
+
+def _solo_per_l_oggetto(presenze: oggetti_aiutano.Presenze, presenti: set[int],
+                        righe_dei_nodi: dict, tranne: set[int],
+                        esempi_di: dict[int, esempi_mod.Esempi]) -> list[Proposta]:
+    fuori = []
+    for nodo_id, collegati in presenze.collegati.items():
+        if nodo_id in tranne or not collegati & presenti:
+            continue
+        riga = righe_dei_nodi.get(nodo_id)
+        if riga is None or riga["stato"] != "attivo":
+            continue
+        gli_esempi = esempi_di.get(nodo_id)
+        voce = oggetti_aiutano.migliore(
+            presenze, collegati & presenti, nodo_id,
+            gli_esempi.si if gli_esempi else [], gli_esempi.no if gli_esempi else [])
+        if voce is None or voce.spinta <= 0:
+            continue
+        fuori.append(Proposta(nodo_id=nodo_id, nome=riga["nome"], percorso="",
+                              punteggio=voce.quota, soglia=float(riga["soglia"]),
+                              esempi=gli_esempi.quanti if gli_esempi else 0,
+                              dall_oggetto=voce, senza_modello=True))
+    return fuori
 
 
 def _percorso_del_genitore(connessione: sqlite3.Connection,

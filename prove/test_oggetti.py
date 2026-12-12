@@ -311,3 +311,51 @@ def test_il_filtro_della_galleria_segue_l_albero_e_le_tue_decisioni(archivio):
         assert vista.parametri_da_filtro(filtro)["oggetto"] == f"{telefono}"
         pillole = vista.pillole_attive(connessione, filtro)
         assert any("telefono" in str(p).lower() for p in pillole)
+
+
+def test_un_oggetto_puo_avere_piu_parole_e_nessuna_due_volte(archivio):
+    with archivio.scrittura() as connessione:
+        telefono = oggetti.aggiungi(connessione, "Telefono", " Phone,smartphone , phone,cellphone")
+        assert oggetti.uno_solo(connessione, telefono)["parola"] == "phone, smartphone, cellphone"
+        assert oggetti.parole_di(oggetti.cercati(connessione)[telefono]) == [
+            "phone", "smartphone", "cellphone"]
+        with pytest.raises(oggetti.OggettoSbagliato):
+            oggetti.aggiungi(connessione, "Cellulare", "mobile phone, cellphone")
+        with pytest.raises(oggetti.OggettoSbagliato):
+            oggetti.aggiungi(connessione, "Troppe", "a, b, c, d, e, f, g")
+
+
+def test_lo_stesso_oggetto_visto_da_due_parole_conta_una_volta():
+    from officina.corpi import oggetti as lavoro
+
+    visti = [((10, 10, 50, 50), 0.6, b"a"), ((12, 11, 50, 49), 0.9, b"b"),
+             ((200, 200, 30, 30), 0.4, b"c")]
+    assert [v[2] for v in lavoro.unisci(visti)] == [b"b", b"c"]
+
+
+def test_nel_video_conta_solo_se_c_e_in_un_quinto_dei_fotogrammi_o_lo_dici_tu(archivio):
+    from officina.modello.scatti import Filtro, soli_numeri
+
+    with archivio.scrittura() as connessione:
+        telefono = oggetti.aggiungi(connessione, "Telefono", "phone")
+        connessione.execute("INSERT INTO scatti (genere, origine_data, creato_il) "
+                            "VALUES ('video','assente','2026-01-01T00:00:00')")
+        video = connessione.execute("SELECT max(id) FROM scatti").fetchone()[0]
+        for numero in range(10):
+            connessione.execute(
+                "INSERT INTO impronte (scatto_id, descrittore, versione, inquadratura, "
+                "metodo, dimensione, valori, calcolata_il, fotogramma, istante_ms) "
+                "VALUES (?, 'disegnato', '2', 'intera', 'intera', 2, X'0000', "
+                "'2026-01-01T00:00:00Z', ?, ?)", (video, numero, numero * 100))
+        oggetti.salva(connessione, video, None, telefono,
+                      [(0, (0.1, 0.1, 0.2, 0.2), 0.9, None)], "sam3", "1")
+        assert oggetti.scatti_con(connessione, telefono) == []
+        assert video not in soli_numeri(connessione, Filtro(oggetti=[telefono]))
+        oggetti.salva(connessione, video, None, telefono,
+                      [(0, (0.1, 0.1, 0.2, 0.2), 0.9, None),
+                       (5, (0.1, 0.1, 0.2, 0.2), 0.9, None)], "sam3", "1")
+        assert oggetti.scatti_con(connessione, telefono) == [video]
+        assert video in soli_numeri(connessione, Filtro(oggetti=[telefono]))
+        foto = _scatto(connessione)
+        oggetti.c_e(connessione, foto, telefono)
+        assert set(oggetti.scatti_con(connessione, telefono)) == {video, foto}

@@ -259,6 +259,7 @@ def test_una_stanza_che_non_si_chiude_da_sola_si_ferma(tmp_path, monkeypatch, ap
 @pytest.mark.parametrize("genere, nome, resta", [
     ("immagine", motori.SEEDVR2, True), ("video", motori.SEEDVR2, True),
     ("immagine", motori.FINTO, True), ("video", motori.FINTO, True),
+    ("immagine", motori.KANDINSKY, True), ("video", motori.KANDINSKY, False),
     ("immagine", motori.LUCIDFLUX, False), ("video", motori.LUCIDFLUX, False),
     ("immagine", "nessuno", False), ("immagine", None, False),
 ])

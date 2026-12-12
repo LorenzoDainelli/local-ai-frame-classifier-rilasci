@@ -25,7 +25,7 @@
             <span class="bollino numeri" title="Oggetti con la parola in inglese">{{ oggetti_cercati }} su {{ oggetti_al_massimo }} cercati</span>
         </div>
         {% if not oggetti %}
-        <p class="pdc-vuoto piccolo tenue">Nessun oggetto ancora. Aggiungi il primo qui sotto, per esempio «Telefono» con la parola «phone».</p>
+        <p class="pdc-vuoto piccolo tenue">Nessun oggetto ancora. Aggiungi il primo qui sotto, per esempio «Telefono» con le parole «phone, smartphone, cellphone»: conta se lo trova con una qualsiasi.</p>
         {% else %}
         <div class="ogg-griglia pdc-testata piccolo tenue" aria-hidden="true">
             <span>Nome</span><span>Parola in inglese</span><span>Trovato in</span>
@@ -36,7 +36,7 @@
                 <form method="post" action="/intelligenza/oggetti/{{ oggetto.id }}" class="pdc-dentro" data-riga>
                     <span class="ogg-nome" style="--livello: {{ oggetto.livello }}">{% if oggetto.livello %}<span class="ogg-ramo" aria-hidden="true">└</span>{% endif %}
                         <input class="campo" name="nome" value="{{ oggetto.nome }}" maxlength="40" autocomplete="off" aria-label="Nome in italiano" required></span>
-                    <input class="campo" name="parola" value="{{ oggetto.parola or '' }}" maxlength="60" autocomplete="off" aria-label="Parola in inglese" {% if oggetto.livello %}placeholder="dai tuoi esempi"{% else %}required{% endif %} data-parola>
+                    <input class="campo" name="parola" value="{{ oggetto.parola or '' }}" maxlength="400" autocomplete="off" aria-label="Parole in inglese, separate da virgola" {% if oggetto.livello %}placeholder="dai tuoi esempi"{% else %}required{% endif %} data-parola>
                     <span class="pdc-trovate">
                         {% if oggetto.trovati or oggetto.esempi %}<a class="tasto-comando nudo piccolo" href="/?oggetto={{ oggetto.id }}" title="Vedi in Galleria">{{ icona('occhio', 14) }} {{ (oggetto.trovati + oggetto.esempi)|numero }}</a>{% if oggetto.da_ripassare %} <a class="tasto-comando nudo piccolo" href="/intelligenza/oggetti/{{ oggetto.id }}/ripassa" title="Rispondi sì o no alle foto trovate dall'IA">Ripassa {{ oggetto.da_ripassare|numero }}</a>{% endif %}
                         {% else %}<span class="piccolo tenue">nessuna foto</span>{% endif %}
@@ -50,6 +50,19 @@
                 <form method="post" action="/intelligenza/oggetti/{{ oggetto.id }}/togli" class="pdc-dentro">
                     <button class="tasto-comando nudo piccolo pdc-togli" type="submit" title="Togli «{{ oggetto.nome }}» e i suoi figli" aria-label="Togli «{{ oggetto.nome }}» e i suoi figli">{{ icona('cestino', 16) }}</button>
                 </form>
+                <div class="ogg-nodi" style="--livello: {{ oggetto.livello }}">
+                    <span class="piccolo tenue">Aiuta i nodi:</span>
+                    {% for legato in oggetto.nodi %}<form method="post" action="/intelligenza/oggetti/{{ oggetto.id }}/nodi/{{ legato.nodo_id }}/togli" class="ogg-legato">
+                        <button class="tasto-comando nudo piccolo" type="submit" title="Scollega «{{ legato.nome }}» da «{{ oggetto.nome }}»">{{ legato.nome }} {{ icona('x', 12) }}</button>
+                    </form>{% else %}<span class="piccolo tenue">nessuno scelto da te</span>{% endfor %}
+                    <form method="post" action="/intelligenza/oggetti/{{ oggetto.id }}/nodi" class="ogg-collega">
+                        <select class="campo piccolo" name="nodo" aria-label="Nodo da collegare a «{{ oggetto.nome }}»" required>
+                            <option value="">Collega un nodo…</option>
+                            {% for nodo in nodi %}{% if nodo.id not in oggetto.nodi|map(attribute='nodo_id') %}<option value="{{ nodo.id }}">{{ nodo.percorso }}</option>{% endif %}{% endfor %}
+                        </select>
+                        <button class="tasto-comando piccolo" type="submit">Collega</button>
+                    </form>
+                </div>
             </li>
             {% endfor %}
         </ul>
@@ -58,13 +71,15 @@
             <p>Tu confermi o correggi. Più esempi dai, più è preciso.</p>
             <p>Un figlio può avere anche la sua parola in inglese: allora viene cercato anche da solo.</p>
             <p>Cercando un oggetto trovi anche tutti i suoi figli.</p>
+            <p>«Aiuta i nodi»: se colleghi «Telefono» a «scrollare», quando il programma vede un telefono ti propone «scrollare», anche prima di averlo imparato. All'inizio lo considera giusto 9 volte su 10; poi conta quanto spesso hai detto davvero sì e si corregge da solo.</p>
+            <p>Anche senza collegarli, ogni nodo impara da solo quali oggetti stanno con lui. Sono solo proposte: confermi sempre tu.</p>
         {% endcall %}</p>
         {% endif %}
         <form method="post" action="/intelligenza/oggetti" class="ogg-nuovo" id="ogg-nuovo">
             <label class="pdc-campo"><span class="piccolo tenue">Nome in italiano</span>
                 <input class="campo" name="nome" maxlength="40" autocomplete="off" placeholder="telefono" required></label>
-            <label class="pdc-campo"><span class="piccolo tenue">Parola in inglese</span>
-                <input class="campo" name="parola" maxlength="60" autocomplete="off" placeholder="phone" data-parola></label>
+            <label class="pdc-campo"><span class="piccolo tenue">Parole in inglese, separate da virgola</span>
+                <input class="campo" name="parola" maxlength="400" autocomplete="off" placeholder="phone, smartphone, cellphone" data-parola></label>
             <label class="pdc-campo"><span class="piccolo tenue">Sotto a</span>
                 <select class="campo" name="genitore" data-genitore>
                     <option value="">Nessuno: è un oggetto principale</option>

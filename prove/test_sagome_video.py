@@ -8,7 +8,7 @@ import pytest
 from PIL import Image
 
 from officina.archivio.database import tutti, uno
-from officina.modello import nodi, sagome
+from officina.modello import nodi, oggetti, sagome
 from officina.ritocco import seguiti
 from officina.web import ritocco as ritocco_web
 from officina.web import seguire, seguire_sagome
@@ -241,3 +241,24 @@ def test_si_segue_a_blocchi_e_si_continua_da_dove_sei(apri, pronto, monkeypatch)
     assert finale["mancano"] == 0 and finale["prossimo"] is None
     for sbagliato in ({"dove": -1}, {"dove": "4"}, {"tutto": 1}, {"dove": True}):
         assert cliente.post(indirizzo, json=sbagliato).status_code == 400
+
+
+def test_anche_la_sagoma_di_un_oggetto_si_segue_nel_video(apri, pronto):  # noqa: F811
+    with pronto["archivio"].scrittura() as connessione:
+        telefono = oggetti.aggiungi(connessione, "Telefono", "phone")
+    dell_oggetto = {**pronto, "nodo": -telefono}
+    cliente = apri()
+    preparato = _preparato(cliente, pronto["file_id"])
+    quanti = preparato["quanti"]
+    dati = cliente.post("/api/sagome/salva", json=_sagoma(dell_oggetto, preparato, 1),
+                        headers=JSON).json()
+    assert _aspetta(lambda: _nel_video(cliente, dell_oggetto)["seguita"]["stato"]
+                    == seguire_sagome.SEGUITA)
+    righe = _nel_video(cliente, dell_oggetto)["fotogrammi"]
+    assert [r["fotogramma"] for r in righe] == list(range(quanti))
+    assert _nel_video(cliente, pronto)["fotogrammi"] == []
+    with pronto["archivio"].lettura() as connessione:
+        assert {(r["nodo_id"], r["oggetto_id"]) for r in tutti(
+            connessione, "SELECT nodo_id, oggetto_id FROM sagome")} == {(None, telefono)}
+    [voce] = dati["sagome"]
+    assert voce["nodo_id"] == -telefono and voce["oggetto"]

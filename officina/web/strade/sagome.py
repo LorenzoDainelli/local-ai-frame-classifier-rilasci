@@ -41,6 +41,13 @@ def _intero(valore, *, minimo: int = 0, massimo: int = 10 ** 9) -> int:
     return valore
 
 
+def _chiave(valore) -> int:
+    chiave = _intero(valore, minimo=-(10 ** 9))
+    if chiave == 0:
+        raise ValueError
+    return chiave
+
+
 async def _corpo(richiesta: Request) -> dict:
     try:
         dati = await richiesta.json()
@@ -105,7 +112,7 @@ def elenco(connessione, scatto_id: int) -> list[dict]:
 def _salva(dati: dict) -> dict:
     scatto_id = _intero(dati.get("scatto_id"), minimo=1)
     file_id = _intero(dati.get("file_id"), minimo=1)
-    nodo_id = _intero(dati.get("nodo_id"), minimo=1)
+    nodo_id = _chiave(dati.get("nodo_id"))
     fotogramma = _intero(dati.get("fotogramma", magazzino.FOTO), minimo=magazzino.FOTO)
     come = dati.get("come")
     if come not in magazzino.FATTE_DALL_UTENTE:
@@ -215,7 +222,7 @@ def striscia(connessione, file_id: int, nodo_id: int) -> list[dict]:
              "w": riga["w"], "h": riga["h"], "area": riga["area"]}
             for riga in connessione.execute(
                 "SELECT id, fotogramma, come, sicurezza, buona, da_controllare, controllata, "
-                "x, y, w, h, area FROM sagome WHERE file_id = ? AND nodo_id = ? AND fotogramma >= 0 "
+                "x, y, w, h, area FROM sagome WHERE file_id = ? AND chiave = ? AND fotogramma >= 0 "
                 "ORDER BY fotogramma", (file_id, nodo_id))]
 
 
@@ -245,7 +252,7 @@ def _segui_di_nuovo(file_id: int, nodo_id: int, dove: int = 0, tutto: bool = Fal
 def leggi_i_nodi(valori) -> tuple:
     if not isinstance(valori, list) or not 1 <= len(valori) <= NODI_INSIEME:
         raise ValueError
-    return seguire_sagome.insieme(_intero(valore, minimo=1) for valore in valori)
+    return seguire_sagome.insieme(_chiave(valore) for valore in valori)
 
 
 def _insieme(file_id: int, nodi: tuple) -> dict:

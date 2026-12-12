@@ -142,27 +142,22 @@ def piano(ancore: dict[int, dict], fatte: dict[int, dict], quanti: int, dove: in
                     sbagliate.add(indice)
         gruppi.setdefault(chi, []).append(indice)
 
-    def vicinanza(chiave):
-        quali = gruppi[chiave]
-        return (0 if quali[-1] >= dove else 1, min(abs(f - dove) for f in quali), chiave)
-
-    resta = blocco
+    if blocco is None:
+        presi_per = {chiave: list(quali) for chiave, quali in gruppi.items()}
+    else:
+        vicini = sorted((abs(f - dove), 0 if f >= dove else 1, f, chiave)
+                        for chiave, quali in gruppi.items() for f in quali)[:blocco]
+        presi_per = {}
+        for _, _, f, chiave in vicini:
+            presi_per.setdefault(chiave, []).append(f)
     presi: list[Tratto] = []
     scelti: set[int] = set()
-    for da, indietro in sorted(gruppi, key=vicinanza):
-        if resta is not None and resta <= 0:
-            break
+    for (da, indietro), vicine in sorted(presi_per.items()):
         quali = gruppi[(da, indietro)]
         if indietro:
-            presa = list(reversed(quali))[:resta] if resta is not None else list(quali)
-            contati = len(presa)
+            presa = [f for f in quali if f >= min(vicine)]
         else:
-            contano = [f for f in quali if f >= dove] or quali
-            tenuti = contano[:resta] if resta is not None else contano
-            presa = [f for f in quali if f <= tenuti[-1]]
-            contati = len(tenuti)
-        if resta is not None:
-            resta -= contati
+            presa = [f for f in quali if f <= max(vicine)]
         scelti.update(presa)
         presi.append(Tratto(da, min(presa), max(presa)))
     rimasti = sorted(f for quali in gruppi.values() for f in quali if f not in scelti)

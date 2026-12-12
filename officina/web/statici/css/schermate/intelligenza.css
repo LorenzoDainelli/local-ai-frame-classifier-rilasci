@@ -79,6 +79,9 @@ li.pm-sistemato [data-pm-via-detto] { font-weight: 600; }
 .ogg-nome { display: flex; align-items: center; gap: 6px; min-width: 0; padding-left: calc(var(--livello, 0) * 22px); }
 .ogg-nome .campo { min-width: 0; flex: 1; }
 .ogg-ramo { color: var(--tenue); flex: none; }
+.ogg-nodi { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding-left: calc(var(--livello, 0) * 22px); }
+.ogg-legato, .ogg-collega { display: flex; align-items: center; gap: 6px; margin: 0; }
+.ogg-collega .campo { max-width: 260px; }
 .ogg-nuovo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 8px; align-items: end; margin-top: 14px; }
 .pdc-nuova { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 8px; align-items: end; }
 .pdc-campo { display: grid; gap: 4px; min-width: 0; }
