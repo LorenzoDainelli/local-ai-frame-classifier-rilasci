@@ -272,6 +272,29 @@ def test_dopo_passa_alla_prossima_e_poi_ricomincia(cliente, importato):
     assert "1 di 2" in _pagina(cliente, f"/miglioramento/rivedi?saltate={tutte}")
 
 
+def test_rivedi_apre_quella_scelta_e_da_l_ordine(cliente, importato):
+    _metti(importato, "piccola.jpg", "breve.MOV")
+    _gira(importato)
+    ids = [riga["id"] for riga in _riga(importato, coda.DA_RIVEDERE)]
+
+    ordine = cliente.get("/api/miglioramento/rivedi/ordine").json()["ordine"]
+    assert sorted(ordine) == sorted(ids)
+    assert "2 di 2" in _pagina(cliente, f"/miglioramento/rivedi?quale={ordine[1]}")
+    assert "1 di 2" in _pagina(cliente, "/miglioramento/rivedi?quale=999999")
+    pagina = _pagina(cliente, "/miglioramento/rivedi")
+    assert 'data-decidi="prima"' in pagina
+    assert 'data-decidi="dopo"' in pagina
+    assert 'data-tasto-di="rivedi.prima"' in pagina
+
+
+def test_con_una_sola_prima_e_dopo_restano_nascosti(cliente, importato):
+    _metti(importato, "piccola.jpg")
+    _gira(importato)
+    pagina = _pagina(cliente, "/miglioramento/rivedi")
+    assert 'data-decidi="prima" hidden' in pagina
+    assert 'data-decidi="dopo" hidden' in pagina
+
+
 def test_il_video_che_non_parte_ha_la_sua_copia_da_guardare(cliente, importato):
     _metti(importato, "breve.MOV")
     _gira(importato)
@@ -370,3 +393,79 @@ def test_avvia_parte_e_ferma_si_ferma(cliente, importato, pronto, monkeypatch):
         assert cliente.get("/api/miglioramento").json()["conti"]["fallita"] == 1
     finally:
         miglioramento._miglioratore = None
+
+
+def _fai_una_live(importato, foto: str, video: str) -> int:
+    scatto_foto, scatto_video = _scatto_di(importato, foto), _scatto_di(importato, video)
+    with importato.scrittura() as connessione:
+        connessione.execute("UPDATE file_media SET scatto_id = ?, ruolo = 'movimento' "
+                            "WHERE scatto_id = ?", (scatto_foto, scatto_video))
+        connessione.execute("UPDATE scatti SET genere = 'live' WHERE id = ?", (scatto_foto,))
+    return scatto_foto
+
+
+def _metti_scatti(importato, *scatti: int) -> coda.Esito:
+    with importato.scrittura() as connessione:
+        return coda.metti(connessione, list(scatti))
+
+
+def test_la_live_va_in_coda_solo_intera(importato):
+    live = _fai_una_live(importato, "piccola.jpg", "breve.MOV")
+    with importato.scrittura() as connessione:
+        connessione.execute("UPDATE file_media SET larghezza = 4000, altezza = 3000 "
+                            "WHERE scatto_id = ? AND genere = 'immagine'", (live,))
+    esito = _metti_scatti(importato, live)
+    assert esito.messi == 0
+    assert esito.live_a_meta == 1
+    assert "Live lasciata com'è" in esito.a_parole()
+    assert _riga(importato) == []
+
+
+def test_la_live_si_approva_tutta_insieme(cliente, importato, cartella):
+    live = _fai_una_live(importato, "piccola.jpg", "breve.MOV")
+    assert _metti_scatti(importato, live).messi == 2
+    _gira(importato)
+    foto = _da_rivedere(importato, "immagine")
+    video = _da_rivedere(importato, "video")
+    assert foto is not None and video is not None
+    assert "è una Live" in _pagina(cliente, f"/miglioramento/rivedi?quale={foto['id']}")
+
+    risposta = cliente.post(f"/api/miglioramento/{foto['id']}/approva", headers=JSON)
+    assert risposta.status_code == 200, risposta.text
+    assert "anche l'altra metà" in risposta.json()["detto"]
+    stati = {riga["id"]: riga["stato"] for riga in _riga(importato)}
+    assert stati == {foto["id"]: coda.APPROVATA, video["id"]: coda.APPROVATA}
+
+
+def test_la_live_si_rifiuta_tutta_insieme(cliente, importato):
+    live = _fai_una_live(importato, "piccola.jpg", "breve.MOV")
+    _metti_scatti(importato, live)
+    _gira(importato)
+    video = _da_rivedere(importato, "video")
+
+    risposta = cliente.post(f"/api/miglioramento/{video['id']}/rifiuta", headers=JSON)
+    assert risposta.status_code == 200
+    assert "anche l'altra metà" in risposta.json()["detto"]
+    assert {riga["stato"] for riga in _riga(importato)} == {coda.RIFIUTATA}
+
+
+def test_la_live_a_meta_non_si_approva(cliente, importato):
+    live = _fai_una_live(importato, "piccola.jpg", "breve.MOV")
+    _metti_scatti(importato, live)
+    _gira(importato)
+    foto = _da_rivedere(importato, "immagine")
+    video = _da_rivedere(importato, "video")
+    with importato.scrittura() as connessione:
+        coda.segna(connessione, video["id"], coda.IN_CODA)
+
+    risposta = cliente.post(f"/api/miglioramento/{foto['id']}/approva", headers=JSON)
+    assert risposta.status_code == 400
+    assert "non è ancora pronta" in risposta.json()["messaggio"]
+    with importato.lettura() as connessione:
+        assert coda.per_id(connessione, foto["id"])["stato"] == coda.DA_RIVEDERE
+
+    with importato.scrittura() as connessione:
+        coda.segna(connessione, video["id"], coda.RIFIUTATA)
+    risposta = cliente.post(f"/api/miglioramento/{foto['id']}/approva", headers=JSON)
+    assert risposta.status_code == 400
+    assert "solo a metà" in risposta.json()["messaggio"]

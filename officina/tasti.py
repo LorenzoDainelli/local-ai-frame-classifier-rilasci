@@ -72,6 +72,7 @@ COMANDI: tuple[Comando, ...] = (
     _c("etichetta.parte_cose", "Passa alle cose", "Q"),
     _c("etichetta.parte_persone", "Passa alle persone", "W"),
     _c("etichetta.parte_luoghi", "Passa ai luoghi", "E"),
+    _c("etichetta.parte_oggetti", "Passa agli oggetti", "R"),
     _c("etichetta.nessuna_persona", "Nessuna persona", "N"),
     _c("etichetta.non_so_dove", "Non so dove", "?"),
     _c("etichetta.cuore", "Cuore: fra i preferiti", "C"),

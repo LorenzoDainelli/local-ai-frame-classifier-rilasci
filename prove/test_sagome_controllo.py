@@ -143,6 +143,12 @@ class SeguitoFinto:
         return {"fermato": fermato, "fatti": len(arrivati), "dove": "scheda"}
 
 
+def _invecchia(archivio) -> None:
+    with archivio.scrittura() as connessione:
+        connessione.execute("UPDATE sagome SET cambiata_il = '2000-01-01T00:00:00Z' "
+                            "WHERE come = 'seguita'")
+
+
 def test_un_seguito_fermato_non_perde_i_voti_non_ancora_riscritti(pronto, tmp_path):
     archivio = pronto["archivio"]
     with archivio.scrittura() as connessione:
@@ -153,10 +159,11 @@ def test_un_seguito_fermato_non_perde_i_voti_non_ancora_riscritti(pronto, tmp_pa
                                                    pronto["nodo"])
         seguire_sagome.scrivi(connessione, pronto["file_id"], pronto["nodo"], scelte, [], 0,
                               [(1, 0, _maschera(), 0.9), (2, 0, _maschera(), 0.9)])
-        for fotogramma, buona in ((1, True), (2, False)):
+        for fotogramma in (1, 2):
             sagome.segna_buona(connessione, uno(
                 connessione, "SELECT id FROM sagome WHERE fotogramma = ? AND origine_id = ?",
-                fotogramma, scelta)["id"], buona)
+                fotogramma, scelta)["id"], False)
+    _invecchia(archivio)
     tutti_e_due = [(1, 0, _maschera(), 0.9), (2, 0, _maschera(), 0.9)]
     finto = SeguitoFinto([([(1, 0, _maschera(), 0.9)], True), (tutti_e_due, False),
                           (tutti_e_due, False)])
@@ -171,12 +178,13 @@ def test_un_seguito_fermato_non_perde_i_voti_non_ancora_riscritti(pronto, tmp_pa
                 "WHERE come = 'seguita'")}
 
     seguitore._un_giro(chi, tmp_path, tmp_path / "finto.mp4", "chiave", preparato)
-    assert voti() == {1: (1, 1)}
+    assert voti() == {1: (0, 1)}
     seguitore._un_giro(chi, tmp_path, tmp_path / "finto.mp4", "chiave", preparato)
-    assert voti() == {1: (1, 1), 2: (0, 1)}
+    assert voti() == {1: (0, 1), 2: (0, 1)}
     with archivio.scrittura() as connessione:
         connessione.execute("UPDATE sagome SET buona = 1, controllata = 0 "
                             "WHERE come = 'seguita'")
+    _invecchia(archivio)
     seguitore._un_giro(chi, tmp_path, tmp_path / "finto.mp4", "chiave", preparato)
     assert voti() == {1: (1, 0), 2: (1, 0)}
 
@@ -193,8 +201,10 @@ def test_seguire_di_nuovo_tiene_le_buone_e_parte_anche_da_loro(pronto, tmp_path)
                               [(f, 0, _maschera(spostata=f), 0.9) for f in (1, 2, 3)])
         righe = {r["fotogramma"]: r["id"] for r in tutti(
             connessione, "SELECT id, fotogramma FROM sagome WHERE origine_id = ?", scelta)}
-        sagome.segna_buona(connessione, righe[2], True)
         sagome.segna_buona(connessione, righe[3], False)
+    _invecchia(archivio)
+    with archivio.scrittura() as connessione:
+        sagome.segna_buona(connessione, righe[2], True)
     finto = SeguitoFinto([([(f, 0 if f == 1 else 2, _maschera(spostata=9), 0.9)
                             for f in (1, 2, 3)], False)])
     seguitore = seguire_sagome.SeguitoreDelleSagome(al_clic=finto)
@@ -210,7 +220,7 @@ def test_seguire_di_nuovo_tiene_le_buone_e_parte_anche_da_loro(pronto, tmp_path)
     assert dopo[2]["buona"] and dopo[2]["controllata"]
     assert dopo[3]["id"] != righe[3] and not dopo[3]["controllata"]
     assert dopo[3]["maschera"] == _maschera(spostata=9)
-    assert {r["origine_id"] for r in dopo.values()} == {scelta}
+    assert dopo[1]["origine_id"] == scelta and dopo[3]["origine_id"] == righe[2]
 
 
 def test_dopo_aver_lasciato_passare_un_clic_il_seguito_riparte_da_solo(pronto, tmp_path):
@@ -351,3 +361,46 @@ def test_il_voto_non_finisce_su_una_sagoma_che_l_utente_non_ha_visto(apri, pront
     assert cliente.post(indirizzo, json={"buona": False, "vista": vista}).status_code == 200
     dopo = _seguita_tutta(cliente, pronto)[2]
     assert dopo["controllata"] and not dopo["buona"]
+
+
+def test_il_seguito_in_fila_dice_perche_aspetta(pronto, tmp_path, monkeypatch):
+    from officina.web import lavori
+    from officina.web import ritocco as ritocco_web
+
+    archivio = pronto["archivio"]
+    with archivio.scrittura() as connessione:
+        sagome.salva(connessione, scatto_id=pronto["scatto_id"], file_id=pronto["file_id"],
+                     nodo_id=pronto["nodo"], maschera=_maschera(), come=sagome.MANO,
+                     fotogramma=0)
+    chi = (pronto["file_id"], pronto["nodo"])
+    preparato = {"quanti": 3, "istanti": [0, 40, 80], "inizio": 0}
+    arrivati = [(1, 0, _maschera(), 0.9), (2, 0, _maschera(), 0.9)]
+
+    ceduto = seguire_sagome.SeguitoreDelleSagome(al_clic=SeguitoFinto([(arrivati, True)], cede=1))
+    assert ceduto._un_giro(chi, tmp_path, tmp_path / "finto.mp4", "chiave", preparato)
+    stato = ceduto.stato(*chi)
+    assert stato["stato"] == seguire_sagome.IN_CODA
+    assert stato["attesa"] == seguire_sagome.MENTRE_DISEGNI
+
+    class Occupata(SeguitoFinto):
+        lavoro = lavori.Lavoro("ritocco")
+
+        def segui(self, *argomenti):
+            raise ritocco_web.SchedaOccupata("occupata")
+
+    with archivio.scrittura() as connessione:
+        connessione.execute("DELETE FROM sagome WHERE come = ?", (sagome.SEGUITA,))
+    occupata = seguire_sagome.SeguitoreDelleSagome(al_clic=Occupata([]))
+    chi_la_tiene = lavori.Lavoro("miglioramento")
+    visti = []
+
+    def prendi(lavoro, nome):
+        visti.append(dict(occupata.stato(*chi)))
+        return False
+
+    monkeypatch.setattr(lavori.turno, "_chi", chi_la_tiene)
+    monkeypatch.setattr(lavori.turno, "prendi", prendi)
+    assert not occupata._un_giro(chi, tmp_path, tmp_path / "finto.mp4", "chiave", preparato)
+    assert visti[0]["stato"] == seguire_sagome.IN_CODA
+    assert visti[0]["attesa"] == "il miglioramento"
+    assert occupata.stato(*chi)["stato"] == seguire_sagome.FERMATA

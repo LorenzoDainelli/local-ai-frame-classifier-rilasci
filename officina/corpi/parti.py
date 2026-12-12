@@ -59,7 +59,9 @@ def _di_lavoro(intera):
     return lavoro
 
 
-def quadri_di(archivio, scatto_id: int):
+def quadri_di(archivio, scatto_id: int, solo_con_corpi: bool = True):
+    con_corpi = ("AND i.fotogramma IN (SELECT c.fotogramma FROM corpi c "
+                 "WHERE c.scatto_id = i.scatto_id) " if solo_con_corpi else "")
     with archivio.lettura() as connessione:
         righe = file_media.di_scatto(connessione, scatto_id)
         principale = file_media.quello_da_guardare(righe)
@@ -70,9 +72,8 @@ def quadri_di(archivio, scatto_id: int):
         fotogrammi = [(riga["fotogramma"], riga["istante_ms"]) for riga in tutti(
             connessione,
             "SELECT i.fotogramma, min(i.istante_ms) AS istante_ms FROM impronte i "
-            "WHERE i.scatto_id = ? AND i.inquadratura = 'intera' AND i.fotogramma IN "
-            "(SELECT c.fotogramma FROM corpi c WHERE c.scatto_id = i.scatto_id) "
-            "GROUP BY i.fotogramma ORDER BY i.fotogramma", scatto_id)]
+            "WHERE i.scatto_id = ? AND i.inquadratura = 'intera' "
+            f"{con_corpi}GROUP BY i.fotogramma ORDER BY i.fotogramma", scatto_id)]
     if percorso is None:
         raise ErroreOfficina("Il file non si trova sul disco.", codice="file_non_trovato")
 

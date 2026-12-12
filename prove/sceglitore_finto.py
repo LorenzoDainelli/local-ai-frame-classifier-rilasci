@@ -121,8 +121,9 @@ class Finto:
         for tratto in tratti:
             pezzo = maschere.per_misura(maschere.apri(scelte[tratto.da]), pronto.larghezza,
                                         pronto.altezza)
-            ordine = [tratto.da, *range(tratto.da + 1, tratto.fine + 1),
-                      *range(tratto.da - 1, tratto.inizio - 1, -1)]
+            ordine = [indice for indice in [tratto.da, *range(tratto.da + 1, tratto.fine + 1),
+                                            *range(tratto.da - 1, tratto.inizio - 1, -1)]
+                      if tratto.inizio <= indice <= tratto.fine]
             for indice in ordine:
                 if fermati is not None and fermati():
                     return {"fatti": fatti, "dove": self._dove(), "quanti": pronto.quanti,
@@ -141,14 +142,12 @@ class Finto:
 
     def segui_insieme(self, chiave: str, percorso: Path, scelte_per: dict, sulla_scheda: bool,
                       al_fotogramma, al_passo=None, fermati=None, al_conto=None,
-                      salvati=None) -> dict:
-        from officina.ritocco import segui
-
+                      salvati=None, tratti_per=None) -> dict:
         self.accendi(sulla_scheda)
         pronto = self.prepara(chiave, percorso, al_passo, fermati, salvati)
         piene = {chi: scelta.piene_per_misura(scelte, pronto.larghezza, pronto.altezza)
                  for chi, scelte in scelte_per.items()}
-        piani = segui.passaggi(piene, pronto.quanti)
+        piani = scelta.piani_insieme(piene, pronto.quanti, tratti_per)
         with open(self.cartella / SEGUITI, "a", encoding="utf-8") as scritto:
             scritto.write(json.dumps({
                 "insieme": True, "dove": self._dove(), "pid": os.getpid(),
@@ -156,8 +155,9 @@ class Finto:
         attesi = sum(p.fine - p.inizio + 1 for p in piani)
         fatti = conto = 0
         for piano in piani:
-            ordine = [piano.da, *range(piano.da + 1, piano.fine + 1),
-                      *range(piano.da - 1, piano.inizio - 1, -1)]
+            ordine = [indice for indice in [piano.da, *range(piano.da + 1, piano.fine + 1),
+                                            *range(piano.da - 1, piano.inizio - 1, -1)]
+                      if piano.inizio <= indice <= piano.fine]
             for indice in ordine:
                 if fermati is not None and fermati():
                     return {"fatti": fatti, "dove": self._dove(), "quanti": pronto.quanti,
@@ -254,7 +254,8 @@ class Rotta(Finto):
         raise ValueError("dentro c'era /una/cartella/segreta.mp4")
 
     def segui_insieme(self, chiave, percorso, scelte_per, sulla_scheda, al_fotogramma,
-                      al_passo=None, fermati=None, al_conto=None, salvati=None):
+                      al_passo=None, fermati=None, al_conto=None, salvati=None,
+                      tratti_per=None):
         raise ValueError("dentro c'era /una/cartella/segreta.mp4")
 
 

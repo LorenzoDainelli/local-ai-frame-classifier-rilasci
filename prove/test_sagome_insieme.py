@@ -245,8 +245,8 @@ def test_tutti_i_nodi_si_seguono_con_un_solo_comando(apri, pronto, sam3):
     assert _aspetta(lambda: _insieme(cliente, pronto, [uno_, due, tre])["insieme"]["stato"]
                     == seguire_sagome.SEGUITA)
     fatto = _insieme(cliente, pronto, [uno_, due, tre])
-    assert fatto["insieme"]["fatti"] == fatto["insieme"]["quanti"] == quanti
-    assert fatto["insieme"]["nodi"] == 3 and fatto["insieme"]["passaggi"] == 1
+    assert fatto["insieme"]["fatti"] == fatto["insieme"]["quanti"] == quanti - 1
+    assert fatto["insieme"]["nodi"] == 3 and fatto["insieme"]["passaggi"] == 2
     for nodo in (uno_, due, tre):
         voce = fatto["nodi"][str(nodo)]
         assert voce["seguita"]["stato"] == seguire_sagome.SEGUITA
@@ -254,7 +254,8 @@ def test_tutti_i_nodi_si_seguono_con_un_solo_comando(apri, pronto, sam3):
         assert [r["fotogramma"] for r in voce["fotogrammi"] if r["come"] != "seguita"] == [1]
     giri = sceglitore_finto.seguiti(sam3)
     assert len(giri) == 1 and giri[0]["insieme"]
-    assert giri[0]["passaggi"] == [[1, 0, quanti - 1, sorted([uno_, due, tre])]]
+    assert giri[0]["passaggi"] == [[1, 2, quanti - 1, sorted([uno_, due, tre])],
+                                   [1, 0, 0, sorted([uno_, due, tre])]]
     with pronto["archivio"].lettura() as connessione:
         per_nodo = {r["nodo_id"]: r["q"] for r in tutti(
             connessione, "SELECT nodo_id, count(*) AS q FROM sagome WHERE come = 'seguita' "
@@ -294,7 +295,7 @@ def test_due_nodi_che_si_coprono_fanno_due_passaggi(apri, pronto, sam3):
                     == seguire_sagome.SEGUITA)
     fatto = _insieme(cliente, pronto, [uno_, due])
     assert fatto["insieme"]["passaggi"] == 2
-    assert fatto["insieme"]["quanti"] == 2 * preparato["quanti"]
+    assert fatto["insieme"]["quanti"] == 2 * (preparato["quanti"] - 1)
     giri = sceglitore_finto.seguiti(sam3)
     assert [voce[3] for voce in giri[-1]["passaggi"]] == [[uno_], [due]]
 
@@ -367,11 +368,11 @@ def test_seguire_di_nuovo_tutti_i_nodi_non_perde_i_voti(apri, pronto, sam3):
         cliente.post("/api/sagome/salva", headers=JSON,
                      json=_sagoma(pronto, preparato, nodo, 1, x, segui=False))
 
-    def segui_tutti() -> dict:
+    def segui_tutti(nuovo_giro: bool = True) -> dict:
         giri = len(sceglitore_finto.seguiti(sam3))
         cliente.post(f"/api/sagome/insieme/{pronto['file_id']}/segui", headers=JSON,
                      json={"nodi": [uno_, due]})
-        assert _aspetta(lambda: len(sceglitore_finto.seguiti(sam3)) > giri
+        assert _aspetta(lambda: (len(sceglitore_finto.seguiti(sam3)) > giri or not nuovo_giro)
                         and _insieme(cliente, pronto, [uno_, due])["insieme"]["stato"]
                         == seguire_sagome.SEGUITA)
         fatto = _insieme(cliente, pronto, [uno_, due])
@@ -383,8 +384,10 @@ def test_seguire_di_nuovo_tutti_i_nodi_non_perde_i_voti(apri, pronto, sam3):
         risposta = cliente.post(f"/api/sagome/{prima[nodo][fotogramma]['id']}/buona",
                                 json={"buona": buona})
         assert risposta.status_code == 200
-    dopo = segui_tutti()
+    dopo = segui_tutti(nuovo_giro=False)
     assert dopo[uno_][0]["controllata"] and dopo[uno_][0]["buona"]
     assert dopo[due][2]["controllata"] and not dopo[due][2]["buona"]
     assert not dopo[uno_][2]["controllata"] and not dopo[due][0]["controllata"]
-    assert len(sceglitore_finto.seguiti(sam3)) == 2
+    assert len(sceglitore_finto.seguiti(sam3)) == 1
+    assert {nodo: [r["id"] for r in righe.values()] for nodo, righe in dopo.items()} == \
+        {nodo: [r["id"] for r in righe.values()] for nodo, righe in prima.items()}

@@ -170,6 +170,7 @@ def test_il_banco_prove_porta_a_riguardare_la_gara():
     cartella = Path(__file__).resolve().parents[1] / "officina/web/templates"
     testo = (cartella / "banco-prove.html").read_text(encoding="utf-8")
     assert 'href="/gara-motori">Riguarda la gara' in testo
+    assert "{% if gara_motori_c_e %}" in testo
 
 
 def test_pagina_nel_browser(archivio, monkeypatch):

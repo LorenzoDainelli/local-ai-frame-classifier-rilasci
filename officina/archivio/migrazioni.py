@@ -2222,6 +2222,59 @@ def _versione_108(connessione: sqlite3.Connection) -> None:
     connessione.execute("CREATE INDEX risposte_a_parole_per_file ON risposte_a_parole(file_id)")
 
 
+def _versione_109(connessione: sqlite3.Connection) -> None:
+    connessione.execute(
+        "CREATE TABLE oggetti ("
+        " id INTEGER PRIMARY KEY,"
+        " nome TEXT NOT NULL,"
+        " parola TEXT,"
+        " genitore_id INTEGER REFERENCES oggetti(id) ON DELETE CASCADE,"
+        " creato_il TEXT NOT NULL,"
+        " cambiato_il TEXT NOT NULL)")
+    connessione.execute("CREATE INDEX oggetti_per_genitore ON oggetti(genitore_id)")
+    connessione.execute(
+        "CREATE UNIQUE INDEX oggetti_parola_unica ON oggetti(parola) WHERE parola IS NOT NULL")
+    connessione.execute(
+        "CREATE TABLE oggetti_nodi ("
+        " oggetto_id INTEGER NOT NULL REFERENCES oggetti(id) ON DELETE CASCADE,"
+        " nodo_id INTEGER NOT NULL REFERENCES nodi(id) ON DELETE CASCADE,"
+        " PRIMARY KEY (oggetto_id, nodo_id))")
+    connessione.execute("CREATE INDEX oggetti_nodi_per_nodo ON oggetti_nodi(nodo_id)")
+    connessione.execute(
+        "CREATE TABLE oggetti_trovati ("
+        " id INTEGER PRIMARY KEY,"
+        " oggetto_id INTEGER NOT NULL REFERENCES oggetti(id) ON DELETE CASCADE,"
+        " scatto_id INTEGER NOT NULL REFERENCES scatti(id) ON DELETE CASCADE,"
+        " file_id INTEGER REFERENCES file_media(id) ON DELETE SET NULL,"
+        " fotogramma INTEGER NOT NULL DEFAULT 0,"
+        " riquadro TEXT NOT NULL,"
+        " sicurezza REAL NOT NULL,"
+        " maschera BLOB,"
+        " come TEXT NOT NULL CHECK (come IN ('parola', 'tuo')),"
+        " stato TEXT NOT NULL DEFAULT 'proposto' CHECK (stato IN ('proposto', 'si', 'no')),"
+        " figlio_id INTEGER REFERENCES oggetti(id) ON DELETE SET NULL,"
+        " figlio_sicurezza REAL,"
+        " figlio_come TEXT CHECK (figlio_come IN ('tuo', 'proposto')),"
+        " trovato_il TEXT NOT NULL,"
+        " cambiato_il TEXT NOT NULL)")
+    connessione.execute(
+        "CREATE INDEX oggetti_trovati_per_scatto ON oggetti_trovati(scatto_id, oggetto_id)")
+    connessione.execute(
+        "CREATE INDEX oggetti_trovati_per_oggetto ON oggetti_trovati(oggetto_id, sicurezza)")
+    connessione.execute("CREATE INDEX oggetti_trovati_per_figlio ON oggetti_trovati(figlio_id)")
+    connessione.execute("CREATE INDEX oggetti_trovati_per_file ON oggetti_trovati(file_id)")
+    connessione.execute(
+        "CREATE TABLE oggetti_guardati ("
+        " scatto_id INTEGER NOT NULL REFERENCES scatti(id) ON DELETE CASCADE,"
+        " oggetto_id INTEGER NOT NULL REFERENCES oggetti(id) ON DELETE CASCADE,"
+        " modello TEXT NOT NULL,"
+        " versione TEXT NOT NULL,"
+        " quanti INTEGER NOT NULL DEFAULT 0,"
+        " guardato_il TEXT NOT NULL,"
+        " PRIMARY KEY (scatto_id, oggetto_id))")
+    connessione.execute("CREATE INDEX oggetti_guardati_per_oggetto ON oggetti_guardati(oggetto_id)")
+
+
 MIGRAZIONI: list[Migrazione] = [
     Migrazione(1, "schema iniziale: file, scatti, percorsi, nodi, etichette", _versione_1),
     Migrazione(2, "i dispositivi autorizzati sulla rete di casa", _versione_2),
@@ -2421,6 +2474,8 @@ MIGRAZIONI: list[Migrazione] = [
                _versione_107),
     Migrazione(108, "le frasi dei nodi diventano numeri e le tue risposte insegnano quando proporle",
                _versione_108),
+    Migrazione(109, "gli oggetti: un albero di cose da cercare nelle foto, con le loro sagome",
+               _versione_109),
 ]
 
 

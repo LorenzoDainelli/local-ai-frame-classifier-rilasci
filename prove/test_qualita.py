@@ -24,10 +24,13 @@ def cliente(archivio_pieno):
 
 
 def test_il_voto_guarda_il_lato_corto():
-    assert qualita.voto(1920, 1079) == qualita.BASSA
-    assert qualita.voto(1080, 1920) == qualita.MEDIA
-    assert qualita.voto(3840, 2159) == qualita.MEDIA
-    assert qualita.voto(3024, 4032) == qualita.ALTA
+    assert qualita.voto(1280, 719) == qualita.BASSA
+    assert qualita.voto(720, 1280) == qualita.MEDIA
+    assert qualita.voto(1920, 1079) == qualita.MEDIA
+    assert qualita.voto(1080, 1920) == qualita.ALTA
+    assert qualita.voto(3840, 2159) == qualita.ALTA
+    assert qualita.voto(2160, 3840) == qualita.MASSIMA
+    assert qualita.voto(3024, 4032) == qualita.MASSIMA
     assert qualita.voto(None, 100) is None
 
 
@@ -44,24 +47,31 @@ def test_da_dove_viene_si_capisce_dal_nome_e_dalla_cartella():
     assert qualita.fonte("/x/vacanze.jpg") == qualita.ALTRO
 
 
-def _voce(i, fonte, voto, video=False):
+def _voce(i, fonte, voto, genere="foto"):
     return qualita.Voce(scatto_id=i, file_id=i, fonte=fonte, voto=voto,
-                        lato=720, video=video)
+                        lato=720, genere=genere)
 
 
 def test_tabella_e_filtri_contano_giusto():
     voci = [_voce(1, qualita.SNAPCHAT, qualita.BASSA),
-            _voce(2, qualita.SNAPCHAT, qualita.BASSA, video=True),
+            _voce(2, qualita.SNAPCHAT, qualita.BASSA, genere="video"),
             _voce(3, qualita.IPHONE, qualita.ALTA),
-            _voce(4, qualita.WHATSAPP, qualita.MEDIA)]
+            _voce(4, qualita.WHATSAPP, qualita.MEDIA),
+            _voce(5, qualita.IPHONE, qualita.MASSIMA, genere="live")]
     tabella = qualita.tabella(voci)
-    assert tabella["bassi"] == 2 and tabella["totale"] == 4
+    assert tabella["bassi"] == 2 and tabella["totale"] == 5
     snap = next(r for r in tabella["righe"] if r["fonte"] == qualita.SNAPCHAT)
-    assert snap["conti"] == [2, 0, 0]
+    assert snap["conti"] == [2, 0, 0, 0]
+    iphone = next(r for r in tabella["righe"] if r["fonte"] == qualita.IPHONE)
+    assert iphone["conti"] == [0, 0, 1, 1]
     assert [v.scatto_id for v in qualita.filtra(voci, ["snapchat"], ["bassa"])] == [1, 2]
     assert [v.scatto_id for v in qualita.filtra(voci, ["snapchat"], ["bassa"], "foto")] == [1]
-    assert len(qualita.filtra(voci, [], [])) == 4
+    assert [v.scatto_id for v in qualita.filtra(voci, [], [], "live")] == [5]
+    assert [v.scatto_id for v in qualita.filtra(voci, [], ["massima"])] == [5]
+    assert len(qualita.filtra(voci, [], [])) == 5
     assert qualita.tabella(voci, "video")["totale"] == 1
+    assert qualita.tabella(voci, "live")["totale"] == 1
+    assert voci[1].video and not voci[4].video
 
 
 def test_la_pagina_ha_la_tabella_e_l_api_risponde(cliente, archivio_pieno):

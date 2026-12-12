@@ -477,10 +477,10 @@ def _metti_in_coda_per_qualita(dati: dict) -> dict:
 
 
 @strada.get("/miglioramento/rivedi", response_class=HTMLResponse)
-def miglioramento_rivedi(richiesta: Request, saltate: str = ""):
+def miglioramento_rivedi(richiesta: Request, saltate: str = "", quale: int | None = None):
     archivio = accesso.aperto()
     viste = {int(pezzo) for pezzo in saltate.split(",") if pezzo.strip().isdecimal()}
-    scelta = miglioramento_web.da_rivedere(archivio, viste)
+    scelta = miglioramento_web.da_rivedere(archivio, viste, quale)
     if scelta is not None and scelta["ricominciato"]:
         viste = set()
     return base.pagine.TemplateResponse(richiesta, "miglioramento-rivedi.html", {
@@ -493,6 +493,11 @@ def miglioramento_rivedi(richiesta: Request, saltate: str = ""):
             "copie": miglioramento_web.copie.come_va(),
         }),
     })
+
+
+@strada.get("/api/miglioramento/rivedi/ordine")
+def api_miglioramento_rivedi_ordine():
+    return {"ordine": miglioramento_web.ordine_da_rivedere(accesso.aperto())}
 
 
 @strada.get("/miglioramento/{miglioria_id}/mostra/{lato}")
@@ -597,45 +602,115 @@ def _prima_si_vota(archivio, miglioria_id: int) -> None:
                 "approva.")
 
 
-@strada.post("/api/miglioramento/{miglioria_id}/approva")
-def api_miglioramento_approva(miglioria_id: int):
+def _l_altra_meta_della_live(archivio, miglioria_id: int) -> list[int]:
+    from officina.miglioria import coda as miglioria_coda
+
+    with archivio.lettura() as connessione:
+        compagne = miglioria_coda.compagne(connessione, miglioria_id)
+    insieme = []
+    for _, riga in compagne:
+        stato = riga["stato"] if riga is not None else None
+        if stato == miglioria_coda.APPROVATA:
+            continue
+        if stato == miglioria_coda.DA_RIVEDERE:
+            insieme.append(riga["id"])
+        elif stato in (miglioria_coda.IN_CODA, miglioria_coda.IN_LAVORO,
+                       miglioria_coda.IN_SCAMBIO):
+            raise ErroreOfficina(
+                "È una Live: la foto e il suo video si approvano insieme, e l'altra metà "
+                "non è ancora pronta. Nessun file è stato toccato: torna quando arriva qui.")
+        else:
+            raise ErroreOfficina(
+                "È una Live, ma è migliorata solo a metà: una Live a metà si vedrebbe "
+                "strana. Nessun file è stato toccato: rifiutala, oppure rimetti in coda "
+                "lo scatto intero.")
+    for altra in insieme:
+        _prima_si_vota(archivio, altra)
+    return insieme
+
+
+def _approva_una(archivio, miglioria_id: int):
     from officina.miglioria import coda as miglioria_coda
     from officina.miglioria import da_guardare, scambio
 
-    archivio = accesso.aperto()
-    _prima_si_vota(archivio, miglioria_id)
     with archivio.lettura() as connessione:
         prima = miglioria_coda.per_id(connessione, miglioria_id)
+    finale = scambio.approva(archivio, miglioria_id)
+    da_guardare.togli(archivio.dove, miglioria_id)
+    with archivio.lettura() as connessione:
+        dopo = miglioria_coda.per_id(connessione, miglioria_id)
+    if dopo is None or not dopo["nell_archivio"]:
+        return finale, None
+    return finale, {"avviso": miglioramento_web.avviso_dopo_il_si(
+        dopo, prima["in_revisione"] if prima is not None else None)}
+
+
+@strada.post("/api/miglioramento/{miglioria_id}/approva")
+def api_miglioramento_approva(miglioria_id: int):
+    from officina.miglioria import scambio
+
+    archivio = accesso.aperto()
+    _prima_si_vota(archivio, miglioria_id)
+    insieme = _l_altra_meta_della_live(archivio, miglioria_id)
     try:
-        finale = scambio.approva(archivio, miglioria_id)
+        finale, archiviata = _approva_una(archivio, miglioria_id)
     except scambio.ScambioFermato as errore:
         if errore.codice != scambio.SICURO_CHIUSO:
             raise
         return JSONResponse({"messaggio": errore.messaggio, "codice": errore.codice},
                             status_code=400)
-    da_guardare.togli(archivio.dove, miglioria_id)
-    with archivio.lettura() as connessione:
-        dopo = miglioria_coda.per_id(connessione, miglioria_id)
-    if dopo is None or not dopo["nell_archivio"]:
-        return {"detto": f"Approvata: «{finale.name}» ora è la migliorata, e "
-                         f"l'originale sta nella cartella «Originali» accanto."}
-    return {"detto": f"Approvata: «{finale.name}» ora è la migliorata nell'Archivio "
-                     "sicuro, e l'originale resta custodito lì, nella cartella "
-                     "«Originali».",
-            "avviso": miglioramento_web.avviso_dopo_il_si(
-                dopo, prima["in_revisione"] if prima is not None else None)}
+    if archiviata is None:
+        risposta = {"detto": f"Approvata: «{finale.name}» ora è la migliorata, e "
+                             f"l'originale sta nella cartella «Originali» accanto."}
+    else:
+        risposta = {"detto": f"Approvata: «{finale.name}» ora è la migliorata "
+                             "nell'Archivio sicuro, e l'originale resta custodito lì, "
+                             "nella cartella «Originali».", **archiviata}
+    avvisi = [risposta["avviso"]] if risposta.get("avviso") else []
+    for altra in insieme:
+        try:
+            _, sua = _approva_una(archivio, altra)
+        except scambio.ScambioFermato as errore:
+            avvisi.append("Attenzione: l'altra metà della Live non è stata approvata, e "
+                          f"così la Live è a metà. {errore.messaggio}")
+            continue
+        risposta["detto"] += " È una Live: approvata insieme anche l'altra metà."
+        if sua and sua.get("avviso"):
+            avvisi.append(sua["avviso"])
+    if avvisi:
+        risposta["avviso"] = " ".join(avvisi)
+    return risposta
 
 
 @strada.post("/api/miglioramento/{miglioria_id}/rifiuta")
 def api_miglioramento_rifiuta(miglioria_id: int):
-    from officina.miglioria import da_guardare, scambio
+    from officina.miglioria import coda as miglioria_coda
+    from officina.miglioria import da_guardare, scambio, sfida
 
     archivio = accesso.aperto()
     _prima_si_vota(archivio, miglioria_id)
+    with archivio.lettura() as connessione:
+        compagne = miglioria_coda.compagne(connessione, miglioria_id)
     scambio.rifiuta(archivio, miglioria_id)
     da_guardare.togli(archivio.dove, miglioria_id)
-    return {"detto": "Rifiutata: la copia è cancellata, e l'originale non è "
-                     "mai stato toccato."}
+    detto = "Rifiutata: la copia è cancellata, e l'originale non è mai stato toccato."
+    anche = False
+    for _, riga in compagne:
+        if riga is None:
+            continue
+        if riga["stato"] == miglioria_coda.DA_RIVEDERE:
+            with archivio.lettura() as connessione:
+                if riga["id"] in sfida.aspettano(connessione):
+                    continue
+            scambio.rifiuta(archivio, riga["id"])
+            da_guardare.togli(archivio.dove, riga["id"])
+            anche = True
+        elif riga["stato"] == miglioria_coda.IN_CODA:
+            with archivio.scrittura() as connessione:
+                anche = miglioria_coda.togli(connessione, riga["id"]) or anche
+    if anche:
+        detto += " È una Live: tolta anche l'altra metà, così resta com'era."
+    return {"detto": detto}
 
 
 @strada.post("/api/miglioramento/{miglioria_id}/copie")

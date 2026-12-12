@@ -1312,7 +1312,8 @@ svg.fili { position: absolute; left: 0; top: 0; overflow: visible; pointer-event
 .qa-pallino { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .qa-pallino.qa-bassa { background: var(--male); }
 .qa-pallino.qa-media { background: var(--attenzione); }
-.qa-pallino.qa-alta { background: var(--bene); }
+.qa-pallino.qa-alta { background: var(--accento); }
+.qa-pallino.qa-massima { background: var(--bene); }
 .qa-tabella { overflow-x: auto; }
 
 .qa-cella { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 2px 8px; border-radius: var(--raggio-piccolo); transition: background var(--gesto) var(--uscita); }

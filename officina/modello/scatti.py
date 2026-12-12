@@ -8,7 +8,7 @@ from pathlib import Path
 
 from officina.archivio import memoria
 from officina.archivio.database import adesso, inserisci, tutti, uno
-from officina.modello import nodi, persone, posti
+from officina.modello import nodi, oggetti, persone, posti
 from officina.modello.luoghi import coordinate_valide
 
 MESI = ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio",
@@ -54,6 +54,7 @@ class Filtro:
     senza_evidenziati: bool = False
     persone: list[int] = field(default_factory=list)
     parti: list[int] = field(default_factory=list)
+    oggetti: list[int] = field(default_factory=list)
     luogo: int | None = None
     importazione: int | None = None
     gruppo: int | None = None
@@ -75,7 +76,7 @@ class Filtro:
             self.solo_schermate, self.escludi_schermate, self.fuori_archivio,
             self.col_cuore, self.evidenziati,
             self.persone, self.luogo, self.simili_a, self.importazione, self.parole,
-            self.gruppo, self.zona, self.parti, self.fotocamera, self.obiettivo,
+            self.gruppo, self.zona, self.parti, self.oggetti, self.fotocamera, self.obiettivo,
         ])
 
     def copia_con(self, **cambi) -> "Filtro":
@@ -83,6 +84,7 @@ class Filtro:
                         nodi_meno=list(self.nodi_meno),
                         persone=list(self.persone),
                         parti=list(self.parti),
+                        oggetti=list(self.oggetti),
                         simili_ids=(None if self.simili_ids is None
                                     else list(self.simili_ids)))
         for chiave, valore in cambi.items():
@@ -184,6 +186,16 @@ def _condizioni(connessione: sqlite3.Connection, filtro: Filtro) -> tuple[str, l
         pezzi.append("EXISTS (SELECT 1 FROM parti_trovate pt "
                      "WHERE pt.scatto_id = s.id AND pt.parte_id = ?)")
         parametri.append(parte_id)
+
+    for oggetto_id in filtro.oggetti:
+        pezzi.append(
+            "s.id IN (WITH RECURSIVE ramo(id, livello) AS (SELECT id, 0 FROM oggetti WHERE id = ? "
+            "UNION ALL SELECT o.id, r.livello + 1 FROM oggetti o JOIN ramo r "
+            "ON o.genitore_id = r.id WHERE r.livello < ?) "
+            "SELECT t.scatto_id FROM oggetti_trovati t WHERE t.stato != 'no' "
+            "AND (t.oggetto_id IN (SELECT id FROM ramo) OR t.figlio_id IN (SELECT id FROM ramo)) "
+            "AND (t.stato = 'si' OR t.sicurezza >= ?))")
+        parametri.extend([oggetto_id, oggetti.PROFONDITA_MASSIMA, oggetti.SICUREZZA_MOSTRATA])
 
     if filtro.luogo:
         pezzi.append(

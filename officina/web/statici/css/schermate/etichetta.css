@@ -419,3 +419,6 @@ body.et-intero .et-scena:hover .et-bottoni { opacity: 1; }
 .sg-segno { font: inherit; font-size: 11px; font-variant-numeric: tabular-nums; height: 22px; padding: 0 8px; border-radius: var(--raggio-pillola); border: 1px solid var(--linea-forte); background: var(--superficie); color: var(--ink); cursor: pointer; }
 .sg-segno.qui { border-color: var(--ink); font-weight: 600; }
 .sg-pannello[data-parole] .sg-quadro canvas { cursor: default; }
+.et-pillola.et-con-scelta { display: inline-flex; align-items: center; gap: 6px; cursor: default; }
+.et-pillola.et-con-scelta button { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, currentColor 14%, transparent); color: inherit; font: inherit; font-size: 12px; line-height: 1; cursor: pointer; }
+.et-pillola.et-con-scelta button:hover { background: color-mix(in srgb, currentColor 28%, transparent); }

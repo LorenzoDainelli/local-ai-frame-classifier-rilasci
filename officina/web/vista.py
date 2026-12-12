@@ -6,7 +6,7 @@ import sqlite3
 from urllib.parse import urlencode
 
 from officina.archivio.database import uno
-from officina.modello import fotocamere, mappa, nodi, parti, persone, posti, scatti
+from officina.modello import fotocamere, mappa, nodi, oggetti, parti, persone, posti, scatti
 from officina.modello.scatti import Filtro
 
 
@@ -107,6 +107,7 @@ def filtro_da_parametri(parametri) -> Filtro:
         evidenziati=acceso("stella"),
         persone=numeri("persona"),
         parti=numeri("parte"),
+        oggetti=numeri("oggetto"),
         luogo=_intero(parametri.get("luogo")),
         importazione=_intero(parametri.get("importazione")),
         gruppo=_intero(parametri.get("gruppo")),
@@ -157,6 +158,8 @@ def parametri_da_filtro(filtro: Filtro) -> dict:
         parametri["persona"] = ",".join(str(x) for x in filtro.persone)
     if filtro.parti:
         parametri["parte"] = ",".join(str(x) for x in filtro.parti)
+    if filtro.oggetti:
+        parametri["oggetto"] = ",".join(str(x) for x in filtro.oggetti)
     if filtro.luogo:
         parametri["luogo"] = str(filtro.luogo)
     if filtro.importazione:
@@ -248,6 +251,12 @@ def pillole_attive(connessione: sqlite3.Connection, filtro: Filtro) -> list[dict
         nuovo.parti = [x for x in filtro.parti if x != parte_id]
         parte = parti.una(connessione, parte_id)
         aggiungi("con " + parte["nome"].lower() if parte else "una parte tolta", nuovo)
+
+    for oggetto_id in filtro.oggetti:
+        nuovo = filtro.copia_con()
+        nuovo.oggetti = [x for x in filtro.oggetti if x != oggetto_id]
+        oggetto = oggetti.uno_solo(connessione, oggetto_id)
+        aggiungi("con " + oggetto["nome"].lower() if oggetto else "un oggetto tolto", nuovo)
 
     if filtro.importazione:
         riga = uno(connessione, "SELECT nome FROM importazioni WHERE id = ?",

@@ -96,24 +96,34 @@ def test_una_sagoma_su_un_fotogramma_si_segue_in_tutto_il_video(apri, pronto):  
     assert [s["fotogramma"] for s in dati["sagome"]] == [1]
 
 
-def test_una_correzione_nel_mezzo_divide_il_video(apri, pronto):  # noqa: F811
+def test_una_correzione_nel_mezzo_rifa_solo_quelli_dopo(apri, pronto):  # noqa: F811
     cliente = apri()
     preparato = _preparato(cliente, pronto["file_id"])
     quanti = preparato["quanti"]
     cliente.post("/api/sagome/salva", json=_sagoma(pronto, preparato, 0))
     assert _aspetta(lambda: _nel_video(cliente, pronto)["seguita"]["stato"]
                     == seguire_sagome.SEGUITA)
-    ultimo = quanti - 1
-    cliente.post("/api/sagome/salva", json=_sagoma(pronto, preparato, ultimo, x=20))
+    mezzo = quanti // 2
+    with pronto["archivio"].lettura() as connessione:
+        prima = {r["fotogramma"]: r["id"] for r in tutti(
+            connessione, "SELECT id, fotogramma FROM sagome WHERE come = 'seguita'")}
+    corretta = cliente.post("/api/sagome/salva",
+                            json=_sagoma(pronto, preparato, mezzo, x=20)).json()["id"]
+    assert corretta == prima[mezzo]
     assert _aspetta(lambda: _nel_video(cliente, pronto)["seguita"]["stato"]
                     == seguire_sagome.SEGUITA)
     righe = {r["fotogramma"]: r for r in _nel_video(cliente, pronto)["fotogrammi"]}
-    assert righe[ultimo]["come"] == sagome.MANO and righe[0]["come"] == sagome.MANO
+    assert righe[mezzo]["come"] == sagome.MANO and righe[0]["come"] == sagome.MANO
+    assert sorted(righe) == list(range(quanti))
     with pronto["archivio"].lettura() as connessione:
-        da = {r["fotogramma"]: r["origine_id"] for r in tutti(
-            connessione, "SELECT fotogramma, origine_id FROM sagome WHERE come = 'seguita'")}
+        dopo = {r["fotogramma"]: dict(r) for r in tutti(
+            connessione, "SELECT id, fotogramma, origine_id FROM sagome WHERE come = 'seguita'")}
         primo = uno(connessione, "SELECT id FROM sagome WHERE fotogramma = 0")["id"]
-    assert da[1] == primo and da[ultimo - 1] != primo
+    for fotogramma in range(1, mezzo):
+        assert dopo[fotogramma]["id"] == prima[fotogramma]
+        assert dopo[fotogramma]["origine_id"] == primo
+    for fotogramma in range(mezzo + 1, quanti):
+        assert dopo[fotogramma]["origine_id"] == corretta
 
 
 def test_un_fotogramma_seguito_si_segna_non_buono(apri, pronto):  # noqa: F811
@@ -203,3 +213,31 @@ def test_un_guasto_fuori_dallo_strumento_non_lascia_il_seguito_appeso(apri, pron
     assert seguita["guasto"] == ritocco_web.NON_SEGUE
     assert seguita["dettaglio"].startswith("Guasto: KeyError")
     assert "segreta" not in seguita["dettaglio"]
+
+
+def test_si_segue_a_blocchi_e_si_continua_da_dove_sei(apri, pronto, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(seguire_sagome.segui, "BLOCCO", 5)
+    cliente = apri()
+    preparato = _preparato(cliente, pronto["file_id"])
+    quanti = preparato["quanti"]
+    assert quanti > 12
+    cliente.post("/api/sagome/salva", json=_sagoma(pronto, preparato, 0))
+    assert _aspetta(lambda: _nel_video(cliente, pronto)["seguita"]["stato"]
+                    == seguire_sagome.SEGUITA)
+    dati = _nel_video(cliente, pronto)
+    assert [r["fotogramma"] for r in dati["fotogrammi"]] == list(range(6))
+    assert dati["seguita"]["mancano"] == quanti - 6 and dati["seguita"]["prossimo"] == 6
+    indirizzo = f"/api/sagome/video/{pronto['file_id']}/{pronto['nodo']}/segui"
+    assert cliente.post(indirizzo, json={"dove": 4}).status_code == 200
+    assert _aspetta(lambda: _nel_video(cliente, pronto)["seguita"]["stato"]
+                    == seguire_sagome.SEGUITA
+                    and len(_nel_video(cliente, pronto)["fotogrammi"]) == 11)
+    assert _nel_video(cliente, pronto)["seguita"]["prossimo"] == 11
+    assert cliente.post(indirizzo, json={"dove": 4, "tutto": True}).status_code == 200
+    assert _aspetta(lambda: len(_nel_video(cliente, pronto)["fotogrammi"]) == quanti
+                    and _nel_video(cliente, pronto)["seguita"]["stato"]
+                    == seguire_sagome.SEGUITA)
+    finale = _nel_video(cliente, pronto)["seguita"]
+    assert finale["mancano"] == 0 and finale["prossimo"] is None
+    for sbagliato in ({"dove": -1}, {"dove": "4"}, {"tutto": 1}, {"dove": True}):
+        assert cliente.post(indirizzo, json=sbagliato).status_code == 400

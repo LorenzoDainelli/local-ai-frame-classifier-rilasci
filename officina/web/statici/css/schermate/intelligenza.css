@@ -75,6 +75,11 @@ li.pm-sistemato [data-pm-via-detto] { font-weight: 600; }
 .tasto-comando.pdc-togli { width: 36px; padding: 0; justify-content: center; }
 .tasto-comando.pdc-togli:hover { color: var(--male); }
 .pdc-togli svg { flex: none; }
+.ogg-griglia { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 104px auto 36px; gap: 8px; align-items: center; }
+.ogg-nome { display: flex; align-items: center; gap: 6px; min-width: 0; padding-left: calc(var(--livello, 0) * 22px); }
+.ogg-nome .campo { min-width: 0; flex: 1; }
+.ogg-ramo { color: var(--tenue); flex: none; }
+.ogg-nuovo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 8px; align-items: end; margin-top: 14px; }
 .pdc-nuova { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 8px; align-items: end; }
 .pdc-campo { display: grid; gap: 4px; min-width: 0; }
 .pdc-imparata { display: grid; gap: 6px; }
@@ -98,4 +103,18 @@ li.pm-sistemato [data-pm-via-detto] { font-weight: 600; }
     .pdc-griglia { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px; }
     .pdc-griglia select, .pdc-griglia .pdc-tasti { grid-column: 1 / 3; }
     .pdc-nuova { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .ogg-griglia { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px; }
+    .ogg-griglia .pdc-trovate, .ogg-griglia .pdc-tasti { grid-column: 1 / 3; }
+    .ogg-nuovo { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
+.rip-griglia { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.rip-carta { display: flex; flex-direction: column; gap: 8px; padding: 10px; min-width: 0; }
+.rip-foto { display: grid; place-items: center; background: var(--fondo); border-radius: 8px; overflow: hidden; aspect-ratio: 1; }
+.rip-dentro { position: relative; display: inline-block; max-width: 100%; max-height: 100%; line-height: 0; }
+.rip-dentro img { display: block; max-width: 100%; max-height: 220px; }
+.rip-riquadro { position: absolute; border: 2px solid var(--accento); border-radius: 4px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35); pointer-events: none; }
+.rip-dice { margin: 0; }
+.rip-figlio { display: flex; align-items: center; gap: 8px; }
+.rip-figlio select { flex: 1; min-width: 0; }
+.rip-tasti { display: flex; gap: 8px; }
+.rip-tasti .tasto-comando { flex: 1; }

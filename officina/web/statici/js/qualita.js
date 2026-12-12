@@ -7,7 +7,7 @@ const FONTI = [
     ["iphone", "iPhone"], ["snapchat", "Snapchat"], ["whatsapp", "WhatsApp"],
     ["instagram", "Instagram"], ["schermata", "Screenshot"], ["altro", "Altro"],
 ];
-const VOTI = [["bassa", "Bassa"], ["media", "Media"], ["alta", "Alta"]];
+const VOTI = [["bassa", "Bassa"], ["media", "Media"], ["alta", "Alta"], ["massima", "Massima"]];
 const SOGLIA_CALDA = 100;
 
 const scelta = { fonti: new Set(), voti: new Set(), tipo: "" };

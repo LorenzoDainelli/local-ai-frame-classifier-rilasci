@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% from "_icone.html" import icona %}
+{% block titolo %}Ripassa: {{ oggetto.nome }} — Local AI Frame Classifier{% endblock %}
+
+{% block corpo %}
+<div class="corpo">
+<main class="zona-principale">
+<div class="pagina ia">
+    <header class="ia-testa">
+        <p><a class="tasto-comando nudo piccolo pdc-indietro" href="/intelligenza/parti#pdc-oggetti">{{ icona('indietro', 14) }} Oggetti e parti del corpo</a></p>
+        <h1 class="titolo-pagina">Ripassa: {{ oggetto.nome }}</h1>
+        <p class="sottotitolo">Le foto dove l'IA pensa di aver trovato «{{ oggetto.nome|lower }}», dalla più sicura. Rispondi sì o no: le tue risposte non si perdono mai, anche quando il programma cerca di nuovo.{% if figli %} Se sai quale è, scegli anche il modello.{% endif %}</p>
+        <p class="piccolo tenue numeri" id="rip-conto" data-quanti="{{ quanti }}">Da ripassare: {{ quanti|numero }}{% if quanti > per_volta %} (qui le prime {{ per_volta }}){% endif %}</p>
+    </header>
+
+    {% if not voci %}
+    <p class="pdc-vuoto piccolo tenue">Niente da ripassare per «{{ oggetto.nome|lower }}».</p>
+    {% else %}
+    <ul class="rip-griglia" id="rip-griglia">
+        {% for voce in voci %}
+        {% set q = voce.riquadro %}
+        <li class="carta rip-carta" data-trovato="{{ voce.id }}">
+            <a class="rip-foto" href="/scatto/{{ voce.scatto_id }}" title="Apri lo scatto">
+                <span class="rip-dentro">
+                    <img src="/fotogramma/{{ voce.file_id }}?numero={{ voce.fotogramma }}&istante={{ voce.istante_ms or 0 }}&lato=480" alt="" loading="lazy">
+                    <span class="rip-riquadro" style="left: {{ q[0] * 100 }}%; top: {{ q[1] * 100 }}%; width: {{ q[2] * 100 }}%; height: {{ q[3] * 100 }}%"></span>
+                </span>
+            </a>
+            <p class="rip-dice piccolo"><span class="numeri tenue">sicura al {{ (voce.sicurezza * 100)|round|int }}%</span>{% if voce.genere == 'video' %}<span class="tenue"> · video</span>{% endif %}</p>
+            {% if figli %}
+            <label class="rip-figlio piccolo"><span class="tenue">Quale?</span>
+                <select class="campo" data-figlio>
+                    <option value="">non so</option>
+                    {% for figlio in figli %}<option value="{{ figlio.id }}"{% if voce.figlio_id == figlio.id %} selected{% endif %}>{{ '· ' * (figlio.livello - livello_base - 1) }}{{ figlio.nome }}</option>{% endfor %}
+                </select>
+            </label>
+            {% endif %}
+            <div class="rip-tasti">
+                <button class="tasto-comando principale piccolo" type="button" data-risposta="si">Sì, c'è</button>
+                <button class="tasto-comando piccolo" type="button" data-risposta="no">No</button>
+            </div>
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+</div>
+</main>
+</div>
+
+<script type="module">
+import { mandaModulo } from "/statici/js/comune.js";
+
+const griglia = document.getElementById("rip-griglia");
+const conto = document.getElementById("rip-conto");
+
+function togliCarta(carta) {
+    carta.remove();
+    const quanti = Math.max(0, Number(conto.dataset.quanti) - 1);
+    conto.dataset.quanti = String(quanti);
+    conto.textContent = `Da ripassare: ${quanti.toLocaleString("it-IT")}`;
+    if (griglia && !griglia.children.length) location.reload();
+}
+
+griglia?.addEventListener("click", async (evento) => {
+    const tasto = evento.target.closest("[data-risposta]");
+    if (!tasto) return;
+    const carta = tasto.closest("[data-trovato]");
+    const trovato = carta.dataset.trovato;
+    const figlio = carta.querySelector("[data-figlio]");
+    carta.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+    try {
+        if (tasto.dataset.risposta === "si" && figlio && figlio.value) {
+            await mandaModulo("/api/oggetto-trovato-figlio", { trovato_id: trovato, figlio_id: figlio.value });
+        } else {
+            await mandaModulo("/api/oggetto-trovato", { trovato_id: trovato, stato: tasto.dataset.risposta });
+        }
+        togliCarta(carta);
+    } catch (errore) {
+        carta.querySelectorAll("button").forEach((b) => { b.disabled = false; });
+        carta.querySelector(".rip-dice").textContent = errore.message;
+    }
+});
+</script>
+{% endblock %}

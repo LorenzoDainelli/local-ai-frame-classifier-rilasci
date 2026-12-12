@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import threading
+import time
 from pathlib import Path
 
 from officina import registro
 from officina.archivio import accesso
-from officina.archivio.database import tutti
+from officina.archivio.database import adesso, tutti
 from officina.errori import ErroreOfficina
 from officina.modello import sagome
 from officina.ritocco import segui
@@ -23,22 +24,24 @@ SEGUITA = "seguita"
 GUASTA = "guasta"
 FERMATA = "fermata"
 
+MENTRE_DISEGNI = "mentre_disegni"
+TENUTI_NELLO_STATO = ("mancano", "prossimo", "ms_per_fotogramma")
+
 
 def scelte_dell_utente(connessione, file_id: int, nodo_id: int) -> dict[int, dict]:
-    return {riga["fotogramma"]: dict(riga) for riga in tutti(
+    return {riga["fotogramma"]: {**dict(riga), "manuale": True} for riga in tutti(
         connessione,
-        "SELECT id, scatto_id, fotogramma, maschera FROM sagome WHERE file_id = ? "
+        "SELECT id, scatto_id, fotogramma, maschera, cambiata_il FROM sagome WHERE file_id = ? "
         "AND nodo_id = ? AND fotogramma >= 0 AND origine_id IS NULL AND come IN "
         f"({','.join('?' * len(sagome.FATTE_DALL_UTENTE))}) ORDER BY fotogramma",
         file_id, nodo_id, *sagome.FATTE_DALL_UTENTE)}
 
 
 def buone_seguite(connessione, file_id: int, nodo_id: int) -> dict[int, dict]:
-    return {riga["fotogramma"]: {"id": riga["origine_id"], "scatto_id": riga["scatto_id"],
-                                 "fotogramma": riga["fotogramma"], "maschera": riga["maschera"]}
+    return {riga["fotogramma"]: {**dict(riga), "manuale": False}
             for riga in tutti(
                 connessione,
-                "SELECT scatto_id, fotogramma, maschera, origine_id FROM sagome "
+                "SELECT id, scatto_id, fotogramma, maschera, cambiata_il FROM sagome "
                 "WHERE file_id = ? AND nodo_id = ? AND come = ? AND fotogramma >= 0 "
                 "AND controllata = 1 AND buona = 1 AND origine_id IS NOT NULL "
                 "ORDER BY fotogramma", file_id, nodo_id, sagome.SEGUITA)}
@@ -50,8 +53,17 @@ def con_le_buone(connessione, file_id: int, nodo_id: int, scelte: dict[int, dict
     return {**buone_seguite(connessione, file_id, nodo_id), **scelte}
 
 
-TOGLI_LE_SEGUITE = ("DELETE FROM sagome WHERE file_id = ? AND nodo_id = ? AND come = ? "
-                    "AND NOT (controllata = 1 AND buona = 1)")
+def seguite_da_rivedere(connessione, file_id: int, nodo_id: int) -> dict[int, dict]:
+    return {riga["fotogramma"]: dict(riga) for riga in tutti(
+        connessione,
+        "SELECT id, fotogramma, origine_id, cambiata_il, controllata, buona FROM sagome "
+        "WHERE file_id = ? AND nodo_id = ? AND come = ? AND fotogramma >= 0 "
+        "AND NOT (controllata = 1 AND buona = 1)", file_id, nodo_id, sagome.SEGUITA)}
+
+
+def togli(connessione, quali) -> None:
+    connessione.executemany("DELETE FROM sagome WHERE id = ? AND come = ?",
+                            [(int(quale), sagome.SEGUITA) for quale in quali])
 
 
 def rimetti_il_voto(connessione, sagoma_id: int, maschera: bytes, voto: dict | None) -> None:
@@ -60,16 +72,22 @@ def rimetti_il_voto(connessione, sagoma_id: int, maschera: bytes, voto: dict | N
 
 
 def scrivi(connessione, file_id: int, nodo_id: int, scelte: dict[int, dict], istanti: list,
-           inizio: int, arrivati, voti: dict[int, dict] | None = None) -> int:
+           inizio: int, arrivati, voti: dict[int, dict] | None = None, solo=None,
+           assenti: dict[int, dict] | None = None) -> int:
     scritti = 0
     for indice, da, maschera, sicurezza in arrivati:
         indice, da = int(indice), int(da)
-        if indice in scelte or da not in scelte:
+        if indice in scelte or da not in scelte or (solo is not None and indice not in solo):
             continue
+        if assenti is not None:
+            assenti.pop(indice, None)
         if not maschera:
             connessione.execute(
                 "DELETE FROM sagome WHERE file_id = ? AND nodo_id = ? AND fotogramma = ? "
                 "AND come = ?", (file_id, nodo_id, indice, sagome.SEGUITA))
+            if assenti is not None:
+                assenti[indice] = {"id": None, "origine_id": scelte[da]["id"],
+                                   "cambiata_il": adesso()}
             continue
         try:
             sagoma_id = sagome.salva(
@@ -95,12 +113,16 @@ def _di_un_gruppo(chi) -> bool:
 
 
 def scrivi_insieme(connessione, file_id: int, scelte_per: dict, istanti: list, inizio: int,
-                   arrivati, voti_per: dict[int, dict] | None = None) -> dict[int, int]:
+                   arrivati, voti_per: dict[int, dict] | None = None,
+                   solo_per: dict | None = None,
+                   assenti_per: dict[int, dict] | None = None) -> dict[int, int]:
     per_nodo: dict[int, list] = {}
     for nodo, *resto in arrivati:
         per_nodo.setdefault(int(nodo), []).append(resto)
     return {nodo: scrivi(connessione, file_id, nodo, scelte_per[nodo], istanti, inizio, righe,
-                         (voti_per or {}).get(nodo))
+                         (voti_per or {}).get(nodo),
+                         None if solo_per is None else solo_per.get(nodo, ()),
+                         None if assenti_per is None else assenti_per.setdefault(nodo, {}))
             for nodo, righe in per_nodo.items() if nodo in scelte_per}
 
 
@@ -115,6 +137,7 @@ class SeguitoreDelleSagome:
         self._chi: tuple[int, int] | None = None
         self._lasciati: set[tuple[int, int]] = set()
         self._voti: dict[tuple[int, int], dict[int, dict]] = {}
+        self._assenti: dict[tuple[int, int], dict[int, dict]] = {}
         self._gira = False
 
     @property
@@ -126,12 +149,16 @@ class SeguitoreDelleSagome:
             return dict(self._stati.get((file_id, nodo_id)) or {"stato": FERMA})
 
     def parti(self, file_id: int, nodo_id: int, cartella: Path, percorso, chiave: str,
-              preparato: dict) -> dict:
+              preparato: dict, dove: int = 0, tutto: bool = False) -> dict:
         chi = (file_id, nodo_id)
         with self._lucchetto:
             self._lasciati.discard(chi)
-            self._richieste[chi] = (Path(cartella), percorso, chiave, dict(preparato))
-            self._stati[chi] = {"stato": IN_CODA, "fatti": 0, "quanti": preparato["quanti"]}
+            self._richieste[chi] = (Path(cartella), percorso, chiave, dict(preparato),
+                                    int(dove), bool(tutto))
+            prima = self._stati.get(chi) or {}
+            self._stati[chi] = {"stato": IN_CODA, "fatti": 0, "quanti": preparato["quanti"],
+                                **{chiave_: prima[chiave_] for chiave_ in TENUTI_NELLO_STATO
+                                   if chiave_ in prima}}
             if self._gira:
                 if self._chi == chi:
                     self.al_clic.ferma()
@@ -149,14 +176,17 @@ class SeguitoreDelleSagome:
             return dict(self._stati.get((file_id, insieme(nodi))) or {"stato": FERMA})
 
     def parti_insieme(self, file_id: int, nodi, cartella: Path, percorso, chiave: str,
-                      preparato: dict) -> dict:
+                      preparato: dict, dove: int = 0, tutto: bool = False) -> dict:
         gruppo = insieme(nodi)
         with self._lucchetto:
             for nodo in gruppo:
                 self._lasciati.discard((file_id, nodo))
-                self._stati[(file_id, nodo)] = {"stato": IN_CODA, "fatti": 0,
-                                                "quanti": preparato["quanti"]}
-        return self.parti(file_id, gruppo, cartella, percorso, chiave, preparato)
+                prima = self._stati.get((file_id, nodo)) or {}
+                self._stati[(file_id, nodo)] = {
+                    "stato": IN_CODA, "fatti": 0, "quanti": preparato["quanti"],
+                    **{chiave_: prima[chiave_] for chiave_ in TENUTI_NELLO_STATO
+                       if chiave_ in prima}}
+        return self.parti(file_id, gruppo, cartella, percorso, chiave, preparato, dove, tutto)
 
     def ferma(self, file_id: int, nodo_id: int) -> None:
         chi = (file_id, nodo_id)
@@ -199,12 +229,12 @@ class SeguitoreDelleSagome:
                         self._gira = False
                         return
                     chi = next(iter(self._richieste))
-                    cartella, percorso, chiave, preparato = self._richieste.pop(chi)
+                    richiesta = self._richieste.pop(chi)
                     self._chi = chi
                 fai = self._un_giro_insieme if _di_un_gruppo(chi) else self._un_giro
                 ceduto = False
                 try:
-                    ceduto = bool(fai(chi, cartella, percorso, chiave, preparato))
+                    ceduto = bool(fai(chi, *richiesta))
                 except ErroreOfficina as errore:
                     self._segna_tutti(chi, stato=GUASTA, guasto=errore.messaggio,
                                       dettaglio=getattr(errore, "dettaglio", "") or "")
@@ -220,20 +250,20 @@ class SeguitoreDelleSagome:
                     with self._lucchetto:
                         self._chi = None
                 if ceduto:
-                    self._riprendi(chi, cartella, percorso, chiave, preparato)
+                    self._riprendi(chi, richiesta)
         except BaseException:
             with self._lucchetto:
                 self._gira = False
             raise
 
-    def _riprendi(self, chi, cartella: Path, percorso, chiave: str, preparato: dict) -> None:
+    def _riprendi(self, chi, richiesta: tuple) -> None:
         lasciato = (lambda: chi in self._lasciati
                     or any(quale in self._lasciati for quale in self._del_gruppo(chi)))
         self.al_clic.lascia_passare(fermati=lasciato)
         with self._lucchetto:
             if lasciato():
                 return
-            self._richieste.setdefault(chi, (cartella, percorso, chiave, preparato))
+            self._richieste.setdefault(chi, richiesta)
 
     def _ha_ceduto(self, esito: dict, lasciato: bool) -> bool:
         return bool(esito.get("fermato")) and not lasciato and self.al_clic.ha_ceduto()
@@ -242,136 +272,215 @@ class SeguitoreDelleSagome:
         for quale in (chi, *self._del_gruppo(chi)):
             self._segna(quale, **cosa)
 
-    def _un_giro_insieme(self, chi, cartella: Path, percorso, chiave: str,
-                         preparato: dict) -> bool:
+    def _piano(self, connessione, file_id: int, nodo: int, quanti: int, dove: int,
+               blocco: int | None) -> tuple[dict, segui.Piano]:
+        scelte = con_le_buone(connessione, file_id, nodo,
+                              scelte_dell_utente(connessione, file_id, nodo))
+        scelte = {f: v for f, v in scelte.items() if 0 <= f < quanti}
+        fatte = {**self._assenti.get((file_id, nodo), {}),
+                 **seguite_da_rivedere(connessione, file_id, nodo)}
+        return scelte, segui.piano(scelte, fatte, quanti, dove, blocco)
+
+    def _resta(self, archivio, file_id: int, nodi, quanti: int, dove: int) -> dict:
+        with archivio.lettura() as connessione:
+            return {nodo: self._piano(connessione, file_id, nodo, quanti, dove, 0)[1]
+                    for nodo in nodi}
+
+    def _ricorda_i_voti(self, connessione, file_id: int, nodo: int) -> dict[int, dict]:
+        nel_video = sagome.voti_seguiti(connessione, file_id, nodo)
+        with self._lucchetto:
+            voti = self._voti[(file_id, nodo)] = {**self._voti.get((file_id, nodo), {}),
+                                                  **nel_video}
+        return voti
+
+    def togli_le_figlie(self, connessione, file_id: int, nodo_id: int, sagoma_id: int) -> None:
+        self._ricorda_i_voti(connessione, file_id, nodo_id)
+        connessione.execute(
+            "DELETE FROM sagome WHERE origine_id = ? AND come = ? "
+            "AND NOT (controllata = 1 AND buona = 1)", (int(sagoma_id), sagome.SEGUITA))
+
+    def _dopo_il_giro(self, file_id: int, nodo: int, resta: segui.Piano, fermato: bool) -> None:
+        with self._lucchetto:
+            if not fermato and resta.mancano == 0:
+                self._voti.pop((file_id, nodo), None)
+
+    def _un_giro_insieme(self, chi, cartella: Path, percorso, chiave: str, preparato: dict,
+                         dove: int = 0, tutto: bool = False) -> bool:
         file_id, gruppo = chi
         archivio = accesso.aperto()
         quanti = int(preparato["quanti"])
+        blocco = None if tutto else segui.BLOCCO
         with archivio.lettura() as connessione:
-            scelte_per = {nodo: con_le_buone(connessione, file_id, nodo,
-                                             scelte_dell_utente(connessione, file_id, nodo))
-                          for nodo in gruppo}
-        scelte_per = {nodo: {f: v for f, v in scelte.items() if 0 <= f < quanti}
-                      for nodo, scelte in scelte_per.items()}
-        senza = [nodo for nodo, scelte in scelte_per.items() if not scelte]
-        for nodo in senza:
-            self._segna((file_id, nodo), stato=FERMA, fatti=0)
-            del scelte_per[nodo]
-        if not scelte_per:
-            self._segna(chi, stato=FERMA, fatti=0, nodi=0)
-            return
+            piani = {nodo: self._piano(connessione, file_id, nodo, quanti, dove, blocco)
+                     for nodo in gruppo}
+        for nodo, (scelte, progetto) in piani.items():
+            if not scelte:
+                self._segna((file_id, nodo), stato=FERMA, fatti=0, mancano=0, prossimo=None)
+            elif not progetto.tratti:
+                self._segna((file_id, nodo), stato=SEGUITA, fatti=0, mancano=0, prossimo=None)
+        attivi = {nodo: valori for nodo, valori in piani.items() if valori[0] and valori[1].tratti}
+        if not attivi:
+            self._segna(chi, stato=SEGUITA if any(s for s, _ in piani.values()) else FERMA,
+                        fatti=0, nodi=0, mancano=0, prossimo=None)
+            return False
         voti_per: dict[int, dict] = {}
         with archivio.scrittura() as connessione:
-            for nodo in scelte_per:
-                nel_video = sagome.voti_seguiti(connessione, file_id, nodo)
-                with self._lucchetto:
-                    voti_per[nodo] = self._voti[(file_id, nodo)] = {
-                        **self._voti.get((file_id, nodo), {}), **nel_video}
-                connessione.execute(TOGLI_LE_SEGUITE, (file_id, nodo, sagome.SEGUITA))
-        for nodo in scelte_per:
-            self._segna((file_id, nodo), stato=IN_LAVORO, fatti=0, quanti=quanti,
-                        guasto=None, dettaglio="")
-        self._segna(chi, stato=IN_LAVORO, fatti=0, quanti=quanti, nodi=len(scelte_per),
-                    guasto=None, dettaglio="")
+            for nodo, (_, progetto) in attivi.items():
+                voti_per[nodo] = self._ricorda_i_voti(connessione, file_id, nodo)
+                togli(connessione, progetto.da_togliere)
+        attesi = sum(len(progetto.da_scrivere) for _, progetto in attivi.values())
+        for nodo, (_, progetto) in attivi.items():
+            self._segna((file_id, nodo), stato=IN_LAVORO, fatti=0,
+                        quanti=len(progetto.da_scrivere), guasto=None, dettaglio="",
+                        mancano=progetto.mancano, prossimo=progetto.prossimo, attesa=None)
+        self._segna(chi, stato=IN_LAVORO, fatti=0, quanti=attesi, nodi=len(attivi),
+                    guasto=None, dettaglio="", attesa=None)
         istanti = list(preparato.get("istanti") or [])
         inizio = int(preparato.get("inizio") or 0)
+        scelte_per = {nodo: scelte for nodo, (scelte, _) in attivi.items()}
+        solo_per = {nodo: progetto.da_scrivere for nodo, (_, progetto) in attivi.items()}
+        assenti_per = {nodo: self._assenti.setdefault((file_id, nodo), {}) for nodo in attivi}
 
         def al_passo(dati: dict) -> None:
             arrivati = dati.get("fotogrammi") or []
             if arrivati:
                 with archivio.scrittura() as connessione:
-                    scrivi_insieme(connessione, file_id, scelte_per, istanti, inizio, arrivati,
-                                   voti_per)
+                    scrivi_insieme(connessione, file_id, scelte_per, istanti, inizio,
+                                   arrivati, voti_per, solo_per, assenti_per)
             with self._lucchetto:
-                for nodo, *_ in arrivati:
+                for nodo, indice, *_ in arrivati:
                     stato = self._stati.get((file_id, int(nodo)))
-                    if stato is not None:
+                    if stato is not None and int(indice) in solo_per.get(int(nodo), ()):
                         stato["fatti"] = stato.get("fatti", 0) + 1
                 gruppo_ora = self._stati.get(chi)
                 if gruppo_ora is not None and dati.get("da_seguire"):
                     gruppo_ora["fatti"] = int(dati.get("seguiti") or 0)
                     gruppo_ora["quanti"] = int(dati["da_seguire"])
 
-        maschere = {nodo: {f: v["maschera"] for f, v in scelte.items()}
-                    for nodo, scelte in scelte_per.items()}
+        maschere = {nodo: {da: scelte[da]["maschera"]
+                           for da in {tratto.da for tratto in progetto.tratti}}
+                    for nodo, (scelte, progetto) in attivi.items()}
+        tratti_per = {nodo: list(progetto.tratti) for nodo, (_, progetto) in attivi.items()}
+        partito = time.monotonic()
         try:
             esito = self.al_clic.segui_insieme(cartella, chiave, percorso, maschere, al_passo,
-                                               None, None)
+                                               None, None, tratti_per=tratti_per)
         except ritocco_web.SchedaOccupata:
-            self._segna_tutti(chi, stato=IN_CODA)
+            self._segna_tutti(chi, stato=IN_CODA, attesa=_chi_ha_la_scheda())
             if not lavori.turno.prendi(self.al_clic.lavoro, IN_FILA):
                 self._segna_tutti(chi, stato=FERMATA)
-                return
+                return False
+            partito = time.monotonic()
             esito = self.al_clic.segui_insieme(cartella, chiave, percorso, maschere, al_passo,
-                                               True, None)
+                                               True, None, tratti_per=tratti_per)
+        tempo = _ms_per_fotogramma(partito, esito)
         with self._lucchetto:
             lasciato = chi in self._lasciati or any(
-                (file_id, nodo) in self._lasciati for nodo in scelte_per)
-            if not (esito.get("fermato") or lasciato):
-                for nodo in scelte_per:
-                    self._voti.pop((file_id, nodo), None)
+                (file_id, nodo) in self._lasciati for nodo in attivi)
         ceduto = self._ha_ceduto(esito, lasciato)
-        finale = IN_CODA if ceduto else FERMATA if esito.get("fermato") or lasciato else SEGUITA
-        for nodo in scelte_per:
-            self._segna((file_id, nodo), stato=finale, dove=esito.get("dove"))
+        fermato = bool(esito.get("fermato") or lasciato)
+        finale = IN_CODA if ceduto else FERMATA if fermato else SEGUITA
+        attesa = {"attesa": MENTRE_DISEGNI if ceduto else None}
+        resta = self._resta(archivio, file_id, attivi, quanti, dove)
+        for nodo in attivi:
+            self._dopo_il_giro(file_id, nodo, resta[nodo], fermato)
+            self._segna((file_id, nodo), stato=finale, dove=esito.get("dove"),
+                        mancano=resta[nodo].mancano, prossimo=resta[nodo].prossimo,
+                        **tempo, **attesa)
         self._segna(chi, stato=finale, dove=esito.get("dove"),
-                    passaggi=int(esito.get("passaggi") or 0))
-        registro.evento("sagome.seguite_insieme", file=file_id, nodi=len(scelte_per),
+                    passaggi=int(esito.get("passaggi") or 0),
+                    mancano=sum(piano_.mancano for piano_ in resta.values()),
+                    prossimo=_il_piu_vicino([piano_.prossimo for piano_ in resta.values()],
+                                            dove), **tempo, **attesa)
+        registro.evento("sagome.seguite_insieme", file=file_id, nodi=len(attivi),
                         passaggi=int(esito.get("passaggi") or 0), fatti=esito.get("fatti", 0))
         return ceduto
 
-    def _un_giro(self, chi, cartella: Path, percorso, chiave: str, preparato: dict) -> bool:
+    def _un_giro(self, chi, cartella: Path, percorso, chiave: str, preparato: dict,
+                 dove: int = 0, tutto: bool = False) -> bool:
         file_id, nodo_id = chi
         archivio = accesso.aperto()
-        with archivio.lettura() as connessione:
-            scelte = con_le_buone(connessione, file_id, nodo_id,
-                                  scelte_dell_utente(connessione, file_id, nodo_id))
         quanti = int(preparato["quanti"])
-        scelte = {f: v for f, v in scelte.items() if 0 <= f < quanti}
+        with archivio.lettura() as connessione:
+            scelte, progetto = self._piano(connessione, file_id, nodo_id, quanti, dove,
+                                           None if tutto else segui.BLOCCO)
         if not scelte:
-            self._segna(chi, stato=FERMA, fatti=0)
-            return
-        tratti = segui.regioni(scelte, quanti)
+            self._segna(chi, stato=FERMA, fatti=0, mancano=0, prossimo=None)
+            return False
+        if not progetto.tratti:
+            self._segna(chi, stato=SEGUITA, fatti=0, mancano=0, prossimo=None)
+            return False
         with archivio.scrittura() as connessione:
-            nel_video = sagome.voti_seguiti(connessione, file_id, nodo_id)
-            with self._lucchetto:
-                voti = self._voti[chi] = {**self._voti.get(chi, {}), **nel_video}
-            connessione.execute(TOGLI_LE_SEGUITE, (file_id, nodo_id, sagome.SEGUITA))
-        self._segna(chi, stato=IN_LAVORO, fatti=0, quanti=quanti, guasto=None, dettaglio="")
+            voti = self._ricorda_i_voti(connessione, file_id, nodo_id)
+            togli(connessione, progetto.da_togliere)
+        self._segna(chi, stato=IN_LAVORO, fatti=0, quanti=len(progetto.da_scrivere),
+                    guasto=None, dettaglio="", mancano=progetto.mancano,
+                    prossimo=progetto.prossimo, attesa=None)
         istanti = list(preparato.get("istanti") or [])
         inizio = int(preparato.get("inizio") or 0)
+        assenti = self._assenti.setdefault(chi, {})
 
         def al_passo(dati: dict) -> None:
             arrivati = dati.get("fotogrammi")
             if not arrivati:
                 return
             with archivio.scrittura() as connessione:
-                scrivi(connessione, file_id, nodo_id, scelte, istanti, inizio, arrivati, voti)
+                scrivi(connessione, file_id, nodo_id, scelte, istanti, inizio, arrivati,
+                       voti, progetto.da_scrivere, assenti)
             with self._lucchetto:
                 stato = self._stati.get(chi)
                 if stato is not None:
-                    stato["fatti"] = stato.get("fatti", 0) + len(arrivati)
+                    stato["fatti"] = stato.get("fatti", 0) + sum(
+                        1 for indice, *_ in arrivati if int(indice) in progetto.da_scrivere)
 
-        maschere = {f: v["maschera"] for f, v in scelte.items()}
+        maschere = {da: scelte[da]["maschera"] for da in {tratto.da for tratto in progetto.tratti}}
+        tratti = list(progetto.tratti)
+        partito = time.monotonic()
         try:
             esito = self.al_clic.segui(cartella, chiave, percorso, maschere, tratti, al_passo,
                                        None, None)
         except ritocco_web.SchedaOccupata:
-            self._segna(chi, stato=IN_CODA)
+            self._segna(chi, stato=IN_CODA, attesa=_chi_ha_la_scheda())
             if not lavori.turno.prendi(self.al_clic.lavoro, IN_FILA):
                 self._segna(chi, stato=FERMATA)
-                return
+                return False
+            partito = time.monotonic()
             esito = self.al_clic.segui(cartella, chiave, percorso, maschere, tratti, al_passo,
                                        True, None)
+        tempo = _ms_per_fotogramma(partito, esito)
         with self._lucchetto:
             lasciato = chi in self._lasciati
-            if not (esito.get("fermato") or lasciato):
-                self._voti.pop(chi, None)
         ceduto = self._ha_ceduto(esito, lasciato)
-        self._segna(chi, stato=IN_CODA if ceduto else FERMATA if esito.get("fermato") or lasciato
-                    else SEGUITA, dove=esito.get("dove"))
+        fermato = bool(esito.get("fermato") or lasciato)
+        resta = self._resta(archivio, file_id, [nodo_id], quanti, dove)[nodo_id]
+        self._dopo_il_giro(file_id, nodo_id, resta, fermato)
+        self._segna(chi, stato=IN_CODA if ceduto else FERMATA if fermato else SEGUITA,
+                    dove=esito.get("dove"), mancano=resta.mancano, prossimo=resta.prossimo,
+                    attesa=MENTRE_DISEGNI if ceduto else None, **tempo)
         registro.evento("sagome.seguita", file=file_id, fatti=esito.get("fatti", 0))
         return ceduto
+
+
+def _chi_ha_la_scheda() -> str:
+    chi = lavori.turno.chi
+    if chi is None:
+        return lavori.NOMI_NEL_TURNO.get("", "un altro lavoro")
+    return lavori.NOMI_NEL_TURNO.get(chi.cosa, chi.cosa)
+
+
+def _ms_per_fotogramma(partito: float, esito: dict) -> dict:
+    fatti = int(esito.get("fatti") or 0)
+    if fatti <= 0 or esito.get("fermato"):
+        return {}
+    return {"ms_per_fotogramma": round((time.monotonic() - partito) * 1000 / fatti, 1)}
+
+
+def _il_piu_vicino(prossimi: list, dove: int) -> int | None:
+    avanti = [p for p in prossimi if p is not None and p >= dove]
+    if avanti:
+        return min(avanti)
+    dietro = [p for p in prossimi if p is not None]
+    return max(dietro) if dietro else None
 
 
 seguitore = SeguitoreDelleSagome()

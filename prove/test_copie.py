@@ -25,10 +25,58 @@ def test_una_copia_rovinata_viene_riconosciuta(archivio, tmp_path):
         copie.verifica(rovinata)
 
 
-def test_se_ne_tengono_trenta(archivio):
-    for _ in range(35):
+def test_se_ne_tengono_le_cinque_recenti_e_una_per_settimana(archivio, monkeypatch):
+    import os
+    import time
+
+    vera_potatura = copie.pota
+    monkeypatch.setattr(copie, "pota", lambda posizione, adesso=None: 0)
+
+    adesso = time.time()
+    giorno = 24 * 3600
+    eta_in_giorni = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 1, 2, 8, 9, 15, 22, 23, 29, 36, 50]
+    nate = {}
+    for eta in eta_in_giorni:
+        copia = archivio.copia_adesso("prova")
+        quando = adesso - eta * giorno
+        os.utime(copia.percorso, (quando, quando))
+        nate[copia.nome] = eta
+    vera_potatura(archivio.dove, adesso)
+    rimaste = sorted(nate[c.nome] for c in archivio.copie_esistenti() if c.nome in nate)
+    assert rimaste == [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 8, 15, 22, 29]
+    assert len(rimaste) <= copie.QUANTE_SE_NE_TENGONO
+
+
+def test_tante_copie_dello_stesso_giorno_ne_restano_sei(archivio):
+    for _ in range(14):
         archivio.copia_adesso("prova")
-    assert len(archivio.copie_esistenti()) == copie.QUANTE_SE_NE_TENGONO
+    assert len(archivio.copie_esistenti()) == 6
+
+
+def test_le_copie_in_piu_si_tolgono_gia_all_apertura(tmp_path, monkeypatch):
+    import os
+    import time
+
+    from officina.archivio import accesso
+
+    monkeypatch.setenv("OFFICINA_ARCHIVIO", str(tmp_path))
+    aperto = accesso.apri("finto")
+    monkeypatch.setattr(copie, "pota", lambda posizione, adesso=None: 0)
+    try:
+        for eta in range(12):
+            copia = aperto.copia_adesso("prova")
+            quando = time.time() - (100 + eta) * 24 * 3600
+            os.utime(copia.percorso, (quando, quando))
+    finally:
+        accesso.chiudi(con_copia=False)
+    monkeypatch.undo()
+    monkeypatch.setenv("OFFICINA_ARCHIVIO", str(tmp_path))
+    assert len(copie.elenco(aperto.dove)) == 12
+    riaperto = accesso.apri("finto")
+    try:
+        assert len(riaperto.copie_esistenti()) == copie.LE_PIU_RECENTI
+    finally:
+        accesso.chiudi(con_copia=False)
 
 
 def test_il_ripristino_riporta_indietro_e_si_annulla(archivio, tmp_path, monkeypatch):

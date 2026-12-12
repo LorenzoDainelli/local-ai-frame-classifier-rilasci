@@ -3,8 +3,9 @@
         <div>
             <h2>Controllo qualità{% call spiega("Come si decide") %}
                 <p>Si guarda il lato corto di ogni foto e video di tutto
-                l'archivio: sotto 1080 è <b>Bassa</b>, da 1080 a 2159 è
-                <b>Media</b>, da 2160 in su è <b>Alta</b>. Per le foto già
+                l'archivio: sotto 720 è <b>Bassa</b>, da 720 a 1079 è
+                <b>Media</b> (HD), da 1080 a 2159 è <b>Alta</b> (Full HD e 2K),
+                da 2160 in su è <b>Massima</b> (4K). Per le foto già
                 migliorate conta la misura nuova.</p>
                 <p>Da dove viene si capisce dal nome del file e dalla cartella,
                 senza guardare le immagini: per esempio &laquo;Snapchat-&hellip;&raquo;
@@ -14,7 +15,7 @@
                 lo misuro mentre guardi questa pagina. Resta fuori dal conto
                 solo se il file non si apre o non è più sul disco.</p>
             {% endcall %}</h2>
-            <p class="piccolo attenuato"><span class="qa-grande numeri" data-bassi>&hellip;</span> bassi su <span class="numeri" data-totale>&hellip;</span> foto e video<span data-senza-misura hidden></span></p>
+            <p class="piccolo attenuato"><span class="qa-grande numeri" data-bassi>&hellip;</span> bassi su <span class="numeri" data-totale>&hellip;</span> foto, video e Live<span data-senza-misura hidden></span></p>
         </div>
         <button class="tasto-comando accento" type="button" data-proponi>Controlla gli scatti</button>
     </div>
@@ -31,6 +32,7 @@
                 <th scope="col"><i class="qa-pallino qa-bassa"></i> Bassa</th>
                 <th scope="col"><i class="qa-pallino qa-media"></i> Media</th>
                 <th scope="col"><i class="qa-pallino qa-alta"></i> Alta</th>
+                <th scope="col"><i class="qa-pallino qa-massima"></i> Massima</th>
                 <th scope="col">Totale</th>
             </tr></thead>
             <tbody data-tabella></tbody>
@@ -41,9 +43,10 @@
         <div class="qa-gruppo"><span class="qa-etichetta">Da dove viene</span><span class="qa-pillole" data-fonti></span></div>
         <div class="qa-gruppo"><span class="qa-etichetta">Qualità</span><span class="qa-pillole" data-voti></span></div>
         <div class="qa-gruppo"><span class="qa-etichetta">Tipo</span><span class="qa-pillole" data-tipi>
-            <button class="pillola piena" type="button" data-tipo="" aria-pressed="true">Foto e video</button>
-            <button class="pillola" type="button" data-tipo="foto" aria-pressed="false">Solo foto</button>
-            <button class="pillola" type="button" data-tipo="video" aria-pressed="false">Solo video</button>
+            <button class="pillola piena" type="button" data-tipo="" aria-pressed="true">Tutti</button>
+            <button class="pillola" type="button" data-tipo="foto" aria-pressed="false">Foto</button>
+            <button class="pillola" type="button" data-tipo="video" aria-pressed="false">Video</button>
+            <button class="pillola" type="button" data-tipo="live" aria-pressed="false">Live</button>
         </span></div>
     </div>
 

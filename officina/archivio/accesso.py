@@ -118,6 +118,10 @@ class Archivio:
             copie.rimetti_se_prenotata(self.dove)
         except Exception:
             registro.errore("copie.ripristino_fallito")
+        try:
+            copie.pota(self.dove)
+        except OSError:
+            registro.errore("copie.potatura_fallita")
 
         nuovo = not self.dove.database.exists()
         self._connessione = database.connetti(self.dove.database, principale=True)
@@ -142,6 +146,7 @@ class Archivio:
                               or database.non_ha_mai_guardato(self._connessione)):
                 apertura.passo("Statistiche del database")
                 database.impara_com_e_fatto(self._connessione)
+            self._sistema_i_percorsi_spostati()
         finally:
             apertura.finisci()
         if nuovo:
@@ -402,6 +407,13 @@ class Archivio:
             finally:
                 suo_lucchetto.release()
 
+
+    def _sistema_i_percorsi_spostati(self) -> None:
+        from officina.programma import trasloco
+
+        if trasloco.da_sistemare(self.dove.radice):
+            apertura.passo("Aggiorno i percorsi nella cartella nuova")
+            trasloco.sistema_il_database(self._connessione, self.dove.radice)
 
     def _scrivi_valori_di_partenza(self) -> None:
         with self._lucchetto:

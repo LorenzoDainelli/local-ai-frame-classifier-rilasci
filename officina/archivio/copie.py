@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import sqlite3
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,7 +14,10 @@ from officina.archivio.database import ora_a_parole
 from officina.errori import DatabaseIncoerente
 from officina.impostazioni import Posizione
 
-QUANTE_SE_NE_TENGONO = 30
+LE_PIU_RECENTI = 5
+SETTIMANE = 5
+QUANTE_SE_NE_TENGONO = LE_PIU_RECENTI + SETTIMANE
+UNA_SETTIMANA = 7 * 24 * 3600
 MOTIVO_AMMESSO = re.compile(r"^[a-z_]{1,24}$")
 IN_ARRIVO = ".in-arrivo"
 COMPAGNI = ("", "-wal", "-shm", "-journal")
@@ -201,12 +205,25 @@ def elenco(posizione: Posizione) -> list[Copia]:
     return sorted(trovate, key=lambda c: (c.nato_il, c.istante), reverse=True)
 
 
-def pota(posizione: Posizione) -> int:
+def da_tenere(tutte: list[Copia], adesso: float) -> set[str]:
+    tenute = {copia.nome for copia in tutte[:LE_PIU_RECENTI]}
+    for settimana in range(SETTIMANE):
+        fine = adesso - settimana * UNA_SETTIMANA
+        inizio = fine - UNA_SETTIMANA
+        scelta = next((copia for copia in tutte
+                       if inizio < copia.nato_il <= fine and copia.nome not in tenute), None)
+        if scelta is not None:
+            tenute.add(scelta.nome)
+    return tenute
+
+
+def pota(posizione: Posizione, adesso: float | None = None) -> int:
     tutte = elenco(posizione)
+    tenute = da_tenere(tutte, time.time() if adesso is None else adesso)
     tenuta = prenotata(posizione)
     tolte = 0
-    for vecchia in tutte[QUANTE_SE_NE_TENGONO:]:
-        if vecchia.nome == tenuta:
+    for vecchia in tutte:
+        if vecchia.nome in tenute or vecchia.nome == tenuta:
             continue
         vecchia.percorso.unlink(missing_ok=True)
         tolte += 1

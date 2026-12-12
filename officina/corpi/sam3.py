@@ -87,7 +87,7 @@ class Separatore:
                 for chiave in ("input_ids", "attention_mask") if chiave in testo}
         return self._parole[parola]
 
-    def cerca(self, immagine, parole, sicurezza_minima: float | None = None) -> dict:
+    def _uscite(self, immagine, parole):
         import torch
 
         self.accendi()
@@ -96,7 +96,6 @@ class Separatore:
         ingresso = self._preparatore(images=intera, return_tensors="pt")
         pixel = ingresso["pixel_values"].to(self._dispositivo, dtype=self._tipo)
         vista = None
-        fuori = {}
         with torch.inference_mode():
             if self.una_volta_sola:
                 try:
@@ -114,17 +113,43 @@ class Separatore:
                         vista = None
                 if uscita is None:
                     uscita = self._modello(pixel_values=pixel, **testo)
-                leggibile = SimpleNamespace(
+                yield parola, SimpleNamespace(
                     pred_logits=uscita.pred_logits.float(),
                     pred_boxes=uscita.pred_boxes.float(),
                     pred_masks=uscita.pred_masks.float(),
                     presence_logits=(
                         None if getattr(uscita, "presence_logits", None) is None
-                        else uscita.presence_logits.float()))
-                fuori[parola] = [
-                    ((x / larga, y / alta, (x2 - x) / larga, (y2 - y) / alta), sicurezza)
-                    for (x, y, x2, y2), sicurezza in self.riquadri(
-                        leggibile, (alta, larga), sicurezza_minima)]
+                        else uscita.presence_logits.float())), (alta, larga)
+
+    def cerca(self, immagine, parole, sicurezza_minima: float | None = None) -> dict:
+        fuori = {}
+        for parola, uscita, (alta, larga) in self._uscite(immagine, parole):
+            fuori[parola] = [
+                ((x / larga, y / alta, (x2 - x) / larga, (y2 - y) / alta), sicurezza)
+                for (x, y, x2, y2), sicurezza in self.riquadri(
+                    uscita, (alta, larga), sicurezza_minima)]
+        return fuori
+
+    def cerca_con_sagome(self, immagine, parole, sicurezza_minima: float | None = None
+                         ) -> dict:
+        from officina.corpi import maschere
+
+        fuori = {}
+        for parola, uscita, (alta, larga) in self._uscite(immagine, parole):
+            trovati = []
+            for (x, y, x2, y2), sicurezza, maschera in self.scegli(
+                    uscita, (alta, larga), sicurezza_minima):
+                sinistra, sopra = max(0.0, x), max(0.0, y)
+                destra, sotto = min(float(larga), x2), min(float(alta), y2)
+                if destra <= sinistra or sotto <= sopra:
+                    continue
+                trovati.append((
+                    (sinistra / larga, sopra / alta, (destra - sinistra) / larga,
+                     (sotto - sopra) / alta),
+                    sicurezza,
+                    maschere.comprimi(maschere.ritaglia(
+                        maschera, (sinistra, sopra, destra, sotto)))))
+            fuori[parola] = trovati
         return fuori
 
     def riquadri(self, uscita, misura, sicurezza_minima: float | None = None):

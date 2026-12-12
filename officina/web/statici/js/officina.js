@@ -16,7 +16,7 @@ function tra(comando) {
 const dati = leggiDatiIncorporati("dati-officina") || {};
 const $ = (nome) => document.getElementById(nome);
 
-const indici = { 0: new Map(), 2: new Map() };
+const indici = { 0: new Map(), 2: new Map(), 3: new Map() };
 let indice = indici[0];
 
 function caricaNodi(elenco, mappa = indice) {
@@ -43,7 +43,7 @@ function caricaNodi(elenco, mappa = indice) {
 const nodo = (id) => indice.get(id);
 const foglia = (n) => !n.figli.length;
 const daSolo = (n) => { for (let x = n; x; x = x.genitore !== null ? nodo(x.genitore) : null) if (x.da_solo) return true; return false; };
-const sceglibile = (n) => foglia(n) || st.parte === 2 || (st.parte === 0 && daSolo(n));
+const sceglibile = (n) => foglia(n) || st.parte >= 2 || (st.parte === 0 && daSolo(n));
 const radici = () => [...indice.values()].filter((n) => n.genitore === null).map((n) => n.id);
 
 function percorso(n) {
@@ -84,7 +84,7 @@ const st = {
     filtro: dati.filtro || {},
     aperti: new Set(leggi("eti-aperti", [])),
     parte: 0,
-    apertiDi: { 0: null, 2: new Set(leggi("eti-aperti-luoghi", [])) },
+    apertiDi: { 0: null, 2: new Set(leggi("eti-aperti-luoghi", [])), 3: new Set(leggi("eti-aperti-oggetti", [])) },
     persone: dati.persone || [],
     cursore: 0,
     vista: { x: 20, y: 20, k: 1 },
@@ -214,8 +214,13 @@ async function salva(indirizzo, campi) {
 
 const questoScatto = () => (st.pezzo ? st.pezzo.scatto.id : null);
 
+const oggettiQui = () => (st.pezzo && st.pezzo.oggetti) || [];
+const oggettoDi = (voce) => (voce.figlio_id && voce.figlio_come === "tuo" ? voce.figlio_id : voce.oggetto_id);
+const DOVE_SI_RICORDA = ["eti-aperti", "eti-aperti", "eti-aperti-luoghi", "eti-aperti-oggetti"];
+
 function mie(parte = st.parte) {
     if (!st.pezzo) return [];
+    if (parte === 3) return [...new Set(oggettiQui().filter((voce) => voce.stato === "si").map(oggettoDi))];
     if (parte === 2) return (st.pezzo.luoghi || []).map((voce) => voce.posto_id);
     const ordine = st.ordine.get(questoScatto()) || [];
     const ci = (st.pezzo.confermate || []).map((voce) => voce.nodo_id);
@@ -224,6 +229,15 @@ function mie(parte = st.parte) {
 
 function proposte(parte = st.parte) {
     if (!st.pezzo) return [];
+    if (parte === 3) {
+        const giaMie = new Set(mie(3));
+        const fuori = [];
+        oggettiQui().forEach((voce) => {
+            const id = voce.stato === "si" ? (voce.figlio_come === "proposto" ? voce.figlio_id : null) : (voce.figlio_id || voce.oggetto_id);
+            if (id && !giaMie.has(id) && !fuori.some((x) => x.nodo_id === id)) fuori.push({ ...voce, nodo_id: id });
+        });
+        return fuori;
+    }
     if (parte === 2) {
         const voce = st.pezzo.proposta_luogo;
         return voce && !mie(2).includes(voce.posto_id) ? [{ ...voce, nodo_id: voce.posto_id }] : [];
@@ -273,7 +287,37 @@ function mettiLuogo(id, via) {
         .catch(() => {});
 }
 
+function mettiOggetto(id, via) {
+    const scattoId = questoScatto();
+    if (!scattoId) return;
+    battito(id);
+    disegnaTutto();
+    salva("/api/oggetto", { scatto_id: scattoId, oggetto_id: id, stato: via ? "togli" : "metti" })
+        .then((risposta) => {
+            giaPronti.delete(scattoId);
+            if (questoScatto() !== scattoId || !st.pezzo) return;
+            st.pezzo.oggetti = risposta.oggetti;
+            disegnaTutto();
+        })
+        .catch(() => {});
+}
+
+function rispondiOggetto(trovatoId, stato) {
+    const scattoId = questoScatto();
+    if (!scattoId) return;
+    salva("/api/oggetto-trovato", { trovato_id: trovatoId, stato })
+        .then((risposta) => {
+            giaPronti.delete(scattoId);
+            if (questoScatto() !== scattoId || !st.pezzo) return;
+            st.pezzo.oggetti = risposta.oggetti;
+            mostraOggetto(null);
+            disegnaTutto();
+        })
+        .catch(() => {});
+}
+
 function metti(id, parte = st.parte) {
+    if (parte === 3) { if (st.pezzo && !mie(3).includes(id)) mettiOggetto(id, false); return; }
     if (parte === 2) { if (st.pezzo && !mie(2).includes(id)) mettiLuogo(id, false); return; }
     const n = st.parte === 0 ? nodo(id) : null;
     const voce = n ? null : (st.pezzo && (st.pezzo.proposte || []).find((x) => x.nodo_id === id));
@@ -294,6 +338,7 @@ function metti(id, parte = st.parte) {
 
 function togli(id, parte = st.parte) {
     if (!st.pezzo) return;
+    if (parte === 3) { mettiOggetto(id, true); return; }
     if (parte === 2) { mettiLuogo(id, true); return; }
     const scattoId = questoScatto();
     st.pezzo.confermate = (st.pezzo.confermate || []).filter((voce) => voce.nodo_id !== id);
@@ -331,7 +376,7 @@ function curva(x1, y1, x2, y2) {
 
 function disegnaAlbero() {
     const mondo = $("mondo");
-    $("albero-vuoto").hidden = indice.size > 0;
+    $("albero-vuoto").hidden = indice.size > 0 || st.parte >= 2;
     if (!indice.size) { mondo.innerHTML = ""; return; }
     misura.font = `14px ${getComputedStyle(document.documentElement).getPropertyValue("--sans") || "system-ui"}`;
 
@@ -423,7 +468,7 @@ function disegnaAlbero() {
             `style="left:${p.x}px;top:${p.y - 15}px;width:${p.w}px">` +
             (foglia(n) ? "" : `<span class="ramo">${aperto(n) ? "−" : "+"}</span>`) +
             `<span>${scampa(n.nome)}</span></div>`;
-        if (!foglia(n)) {
+        if (!foglia(n) && st.parte !== 3) {
             html += `<div class="et-piu" data-piu="${n.id}" style="left:${p.x + p.w - 12}px;top:${p.y + 5}px" ` +
                 `title="Nuovo nodo dentro ${scampa(n.nome)}">+</div>`;
         }
@@ -474,7 +519,7 @@ function apriFinoA(id) {
     const n = nodo(id);
     if (!n) return;
     percorso(n).forEach((x) => { if (!foglia(x)) st.aperti.add(x.id); });
-    ricorda(st.parte === 2 ? "eti-aperti-luoghi" : "eti-aperti", [...st.aperti]);
+    ricorda(DOVE_SI_RICORDA[st.parte], [...st.aperti]);
 }
 
 function testoPillola(id, riserva) {
@@ -539,6 +584,68 @@ function mostraZone(indice) {
         strato.appendChild(riquadro);
     });
     quadro.appendChild(strato);
+}
+
+function mostraOggetto(trovatoId) {
+    const quadro = $("quadro");
+    const media = $("media");
+    if (!quadro) return;
+    quadro.querySelector(".et-oggetto-zona")?.remove();
+    const voce = trovatoId === null ? null : oggettiQui().find((x) => x.id === trovatoId);
+    if (!voce || !media || !Array.isArray(voce.riquadro)) return;
+    if (media.tagName !== "IMG" && voce.fotogramma !== st.fotogramma) return;
+    const [x, y, w, h] = voce.riquadro;
+    if ([x, y, w, h].some((v) => typeof v !== "number") || (w >= 0.999 && h >= 0.999)) return;
+    const strato = document.createElement("div");
+    strato.className = "et-volti et-zone et-oggetto-zona";
+    Object.assign(strato.style, {
+        left: `${media.offsetLeft}px`, top: `${media.offsetTop}px`,
+        width: `${media.offsetWidth}px`, height: `${media.offsetHeight}px`,
+    });
+    const riquadro = document.createElement("div");
+    riquadro.className = "et-volto et-zona-segno";
+    Object.assign(riquadro.style, { left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` });
+    riquadro.innerHTML = `<span>${scampa((voce.figlio_nome || voce.nome).toLowerCase())}</span>`;
+    strato.appendChild(riquadro);
+    quadro.appendChild(strato);
+}
+
+function nomeOggetto(id, riserva) {
+    const n = indici[3].get(id);
+    if (!n) return scampa(riserva || "?");
+    const via = [];
+    let su = n.genitore;
+    while (su !== null && indici[3].get(su) && via.length < 8) { via.unshift(indici[3].get(su).nome); su = indici[3].get(su).genitore; }
+    return via.length ? `<span class="via">${scampa(via[via.length - 1])} ›</span>&nbsp;${scampa(n.nome)}` : scampa(n.nome);
+}
+
+function pilloleOggetti() {
+    const voci = oggettiQui();
+    const fatti = new Set();
+    let html = "";
+    voci.filter((voce) => voce.stato === "si").forEach((voce) => {
+        const id = oggettoDi(voce);
+        if (fatti.has(`m${id}`)) return;
+        fatti.add(`m${id}`);
+        html += `<button type="button" class="et-pillola et-mio" data-ogg-togli="${id}" data-ogg-zona="${voce.id}" title="Clic per togliere">${nomeOggetto(id, voce.figlio_nome || voce.nome)}</button>`;
+        if (voce.figlio_come === "proposto" && voce.figlio_id) {
+            html += `<span class="et-pillola et-ia et-con-scelta" data-ogg-zona="${voce.id}">${nomeOggetto(voce.figlio_id, voce.figlio_nome)}? ` +
+                `<button type="button" data-ogg-risposta="figlio_si" data-ogg-trovato="${voce.id}" aria-label="Sì" title="Sì, è questo">✓</button>` +
+                `<button type="button" data-ogg-risposta="figlio_no" data-ogg-trovato="${voce.id}" aria-label="No" title="No, non è questo">×</button></span>`;
+        }
+    });
+    voci.filter((voce) => voce.stato === "proposto").forEach((voce) => {
+        const percento = Math.round(voce.sicurezza * 100);
+        html += `<span class="et-pillola et-ia et-con-scelta" data-ogg-zona="${voce.id}" title="Trovato dall'IA, sicura al ${percento}%">${nomeOggetto(voce.figlio_id || voce.oggetto_id, voce.figlio_nome || voce.nome)}? ` +
+            `<button type="button" data-ogg-risposta="si" data-ogg-trovato="${voce.id}" aria-label="Sì" title="Sì, c'è">✓</button>` +
+            `<button type="button" data-ogg-risposta="no" data-ogg-trovato="${voce.id}" aria-label="No" title="No, non c'è">×</button></span>`;
+    });
+    if (!html) {
+        html = indici[3].size
+            ? '<span class="vuote">Nessun oggetto trovato. Clicca un oggetto nell\'albero se c\'è.</span>'
+            : '<span class="vuote">Nessun oggetto da cercare. <a href="/intelligenza/parti#pdc-oggetti">Scrivili qui</a>.</span>';
+    }
+    return html;
 }
 
 const siDisegna = () => !!(st.pezzo && st.pezzo.scatto && st.pezzo.scatto.principale !== null);
@@ -736,6 +843,7 @@ function disegnaLeTre() {
         luoghiQui.map((voce) => `<button type="button" class="et-pillola et-mio" data-pmio="${voce.posto_id}" data-di="2" title="${scampa(voce.percorso)}: clic per togliere">${via(voce)}${scampa(voce.nome)}</button>`).join("") +
         (altro ? `<button type="button" class="et-pillola et-ia" data-pia="${altro.posto_id}" data-di="2" title="Proposta: ${scampa(altro.perche || "")}">${via(altro)}${scampa(altro.nome)}? <span class="via">· ${scampa(altro.perche || "")}</span></button>` : "") +
         `<button type="button" class="et-pillola et-scappa${tre.non_so ? " et-mio" : ""}" data-nonso="1" title="Non so dove${tra("etichetta.non_so_dove")}">Non so dove</button>`;
+    $("pillole-oggetti").innerHTML = pilloleOggetti();
     const manca = PARTI.filter((_, j) => !f[j]);
     $("manca").textContent = manca.length ? `Manca: ${manca.join(", ")}` : "Scatto finito";
     $("manca").classList.toggle("finito", !manca.length);
@@ -776,7 +884,7 @@ function cambiaParte(parte) {
     st.parte = parte;
     $("cerca").value = "";
     $("risultati").hidden = true;
-    $("cerca").placeholder = ["Cerca un nodo…", "Cerca una persona…", "Cerca un luogo…"][parte];
+    $("cerca").placeholder = ["Cerca un nodo…", "Cerca una persona…", "Cerca un luogo…", "Cerca un oggetto…"][parte];
     $("gente").hidden = parte !== 1;
     $("tela").hidden = parte === 1;
     if (parte !== 1) {
@@ -785,6 +893,7 @@ function cambiaParte(parte) {
         st.cursore = 0;
     }
     $("luoghi-vuoti").hidden = !(parte === 2 && !indici[2].size);
+    $("oggetti-vuoti").hidden = !(parte === 3 && !indici[3].size);
     disegnaTutto();
 }
 
@@ -1547,6 +1656,10 @@ function scampa(testo) {
 let trascinato = false;
 
 document.addEventListener("click", (evento) => {
+    const risposta = evento.target.closest("[data-ogg-risposta]");
+    if (risposta) { rispondiOggetto(Number(risposta.dataset.oggTrovato), risposta.dataset.oggRisposta); return; }
+    const viaOggetto = evento.target.closest("[data-ogg-togli]");
+    if (viaOggetto) { mettiOggetto(Number(viaOggetto.dataset.oggTogli), true); return; }
     const t = evento.target.closest("[data-nodo],[data-piu],[data-pmio],[data-pia],[data-altre],[data-ris],[data-quadro],[data-persona],[data-togli-persona],[data-parte],[data-gente],[data-nessuna],[data-nonso],[data-corpo],[data-suo-volto]");
     if (!t) return;
     if (trascinato && t.closest("#tela")) return;
@@ -1582,6 +1695,9 @@ document.addEventListener("mouseover", (evento) => {
     const sopraCorpo = evento.target.closest("[data-sopra-corpo]");
     if (sopraCorpo) mostraConfronto(Number(sopraCorpo.dataset.sopraCorpo), sopraCorpo.closest(".et-pillole") ? sopraCorpo : null);
     else if (document.querySelector(".et-fumetto, .et-sagoma.acceso")) nascondiConfronto();
+    const oggetto = evento.target.closest("[data-ogg-zona]");
+    if (oggetto) mostraOggetto(Number(oggetto.dataset.oggZona));
+    else if (document.querySelector(".et-oggetto-zona")) mostraOggetto(null);
     const zona = evento.target.closest("[data-zone]");
     if (zona) mostraZone(Number(zona.dataset.zone));
     else if (document.querySelector(".et-zone")) mostraZone(null);
@@ -1719,7 +1835,7 @@ document.addEventListener("keydown", (evento) => {
     const comando = quale(evento, [
         "etichetta.dopo", "etichetta.prima", "etichetta.giu", "etichetta.su", "etichetta.apri_ramo",
         "etichetta.scegli", "etichetta.video", "etichetta.parte_cose", "etichetta.parte_persone",
-        "etichetta.parte_luoghi", "etichetta.nessuna_persona", "etichetta.non_so_dove", "etichetta.cuore",
+        "etichetta.parte_luoghi", "etichetta.parte_oggetti", "etichetta.nessuna_persona", "etichetta.non_so_dove", "etichetta.cuore",
         "etichetta.stella", "etichetta.live", "etichetta.sagome",
     ]);
     if (comando === "etichetta.dopo") { evento.preventDefault(); avanti(); }
@@ -1744,6 +1860,7 @@ document.addEventListener("keydown", (evento) => {
     } else if (comando === "etichetta.parte_cose") cambiaParte(0);
     else if (comando === "etichetta.parte_persone") cambiaParte(1);
     else if (comando === "etichetta.parte_luoghi") cambiaParte(2);
+    else if (comando === "etichetta.parte_oggetti") cambiaParte(3);
     else if (comando === "etichetta.nessuna_persona") scappatoia("persone");
     else if (comando === "etichetta.non_so_dove") scappatoia("luogo");
     else if (comando === "etichetta.cuore") giraCuore();
@@ -1894,9 +2011,12 @@ function controllaLAlbero() {
 
 caricaNodi(dati.nodi, indici[0]);
 caricaNodi(dati.luoghi, indici[2]);
-indice = indici[2];
-if (!st.apertiDi[2].size) radici().forEach((id) => st.apertiDi[2].add(id));
-[...st.apertiDi[2]].forEach((id) => { if (!nodo(id)) st.apertiDi[2].delete(id); });
+caricaNodi(dati.oggetti, indici[3]);
+[2, 3].forEach((quale) => {
+    indice = indici[quale];
+    if (!st.apertiDi[quale].size) radici().forEach((id) => st.apertiDi[quale].add(id));
+    [...st.apertiDi[quale]].forEach((id) => { if (!nodo(id)) st.apertiDi[quale].delete(id); });
+});
 indice = indici[0];
 if (!st.aperti.size) radici().forEach((id) => st.aperti.add(id));
 [...st.aperti].forEach((id) => { if (!nodo(id)) st.aperti.delete(id); });

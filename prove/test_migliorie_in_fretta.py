@@ -61,7 +61,7 @@ def test_la_tabella_della_qualita_non_rallenta_col_quadrato_delle_migliorate(arc
     def fare(connessione, quanti):
         voci = qualita.tutte(connessione)
         assert len(voci) == quanti
-        assert {v.voto for v in voci} == {qualita.ALTA}
+        assert {v.voto for v in voci} == {qualita.MASSIMA}
 
     assert _cresce_come_le_foto(archivio, fare) < 4.5
 

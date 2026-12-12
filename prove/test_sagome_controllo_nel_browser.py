@@ -50,7 +50,8 @@ def test_il_controllo_veloce_vota_coi_tasti_e_va_avanti_da_solo(apri, pronto):
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente, larga, alta)
         chieste = []
-        pagina.on("request", lambda r: chieste.append(r.url)
+        tutte = []
+        pagina.on("request", lambda r: (chieste.append(r.url), tutte.append(r.url))
                   if "/fotogramma/" in r.url or "/maschera" in r.url else None)
         pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
         pagina.locator('#pallino-sagome').click()
@@ -76,7 +77,7 @@ def test_il_controllo_veloce_vota_coi_tasti_e_va_avanti_da_solo(apri, pronto):
         _aspetta_conta(pagina, 0, seguite)
         assert _qui(pagina) == da_fare[0]
         _aspetta_mostrato(pagina, da_fare[0])
-        assert _chiesto_prima(pagina, chieste, da_fare[1])
+        assert _chiesto_prima(pagina, tutte, da_fare[1])
         pagina.keyboard.press("s")
         _aspetta_conta(pagina, 1, seguite)
         assert _qui(pagina) == da_fare[1]

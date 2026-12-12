@@ -138,11 +138,13 @@ def _salva(dati: dict) -> dict:
                                     nodo_id=nodo_id, maschera=maschera, come=come,
                                     fotogramma=fotogramma, istante_ms=istante_ms,
                                     sicurezza=None if sicurezza is None else float(sicurezza))
+        if video is not None:
+            seguire_sagome.seguitore.togli_le_figlie(connessione, file_id, nodo_id, sagoma_id)
         fuori = {"id": sagoma_id, "sagome": elenco(connessione, scatto_id)}
     if video is not None and da_seguire:
         cartella, percorso, chiave, preparato = video
         fuori["seguita"] = seguire_sagome.seguitore.parti(file_id, nodo_id, cartella, percorso,
-                                                          chiave, preparato)
+                                                          chiave, preparato, fotogramma)
     return fuori
 
 
@@ -223,9 +225,20 @@ def _nel_video(file_id: int, nodo_id: int) -> dict:
     return {"seguita": seguire_sagome.seguitore.stato(file_id, nodo_id), "fotogrammi": righe}
 
 
-def _segui_di_nuovo(file_id: int, nodo_id: int) -> dict:
+def leggi_dove_e_tutto(dati: dict) -> tuple[int, bool]:
+    dove = dati.get("dove", 0)
+    tutto = dati.get("tutto", False)
+    if isinstance(dove, bool) or not isinstance(dove, int) or dove < 0:
+        raise ValueError
+    if tutto is not True and tutto is not False:
+        raise ValueError
+    return dove, tutto
+
+
+def _segui_di_nuovo(file_id: int, nodo_id: int, dove: int = 0, tutto: bool = False) -> dict:
     cartella, percorso, chiave, preparato = _video_pronto(file_id)
-    seguire_sagome.seguitore.parti(file_id, nodo_id, cartella, percorso, chiave, preparato)
+    seguire_sagome.seguitore.parti(file_id, nodo_id, cartella, percorso, chiave, preparato,
+                                   min(dove, max(int(preparato["quanti"]) - 1, 0)), tutto)
     return _nel_video(file_id, nodo_id)
 
 
@@ -243,7 +256,7 @@ def _insieme(file_id: int, nodi: tuple) -> dict:
     return {"insieme": seguire_sagome.seguitore.stato_insieme(file_id, nodi), "nodi": per_nodo}
 
 
-def _segui_insieme(file_id: int, nodi: tuple) -> dict:
+def _segui_insieme(file_id: int, nodi: tuple, dove: int = 0, tutto: bool = False) -> dict:
     cartella, percorso, chiave, preparato = _video_pronto(file_id)
     with accesso.aperto().lettura() as connessione:
         con_scelte = [nodo for nodo in nodi
@@ -251,7 +264,9 @@ def _segui_insieme(file_id: int, nodi: tuple) -> dict:
     if not con_scelte:
         raise ErroreOfficina(NESSUNA_DA_SEGUIRE, codice="sagome_niente_da_seguire")
     seguire_sagome.seguitore.parti_insieme(file_id, nodi, cartella, percorso, chiave,
-                                           preparato)
+                                           preparato,
+                                           min(dove, max(int(preparato["quanti"]) - 1, 0)),
+                                           tutto)
     return _insieme(file_id, nodi)
 
 
@@ -364,9 +379,18 @@ async def api_nel_video(file_id: int, nodo_id: int):
     return await consegna.subito(_nel_video, file_id, nodo_id)
 
 
+async def _dove_e_tutto(richiesta: Request) -> tuple[int, bool]:
+    dati = await _corpo(richiesta) if await richiesta.body() else {}
+    try:
+        return leggi_dove_e_tutto(dati)
+    except (ValueError, TypeError, AttributeError):
+        raise ErroreOfficina(NON_SI_CAPISCE, codice="sagoma_non_si_capisce") from None
+
+
 @strada.post("/api/sagome/video/{file_id}/{nodo_id}/segui")
-async def api_segui_di_nuovo(file_id: int, nodo_id: int):
-    return await consegna.subito(_segui_di_nuovo, file_id, nodo_id)
+async def api_segui_di_nuovo(file_id: int, nodo_id: int, richiesta: Request):
+    dove, tutto = await _dove_e_tutto(richiesta)
+    return await consegna.subito(_segui_di_nuovo, file_id, nodo_id, dove, tutto)
 
 
 @strada.post("/api/sagome/video/{file_id}/{nodo_id}/ferma")
@@ -398,7 +422,8 @@ async def api_insieme(file_id: int, nodi: str = ""):
 @strada.post("/api/sagome/insieme/{file_id}/segui")
 async def api_segui_insieme(file_id: int, richiesta: Request):
     nodi = await _nodi_del_corpo(richiesta)
-    return await consegna.subito(_segui_insieme, file_id, nodi)
+    dove, tutto = await _dove_e_tutto(richiesta)
+    return await consegna.subito(_segui_insieme, file_id, nodi, dove, tutto)
 
 
 @strada.post("/api/sagome/insieme/{file_id}/ferma")

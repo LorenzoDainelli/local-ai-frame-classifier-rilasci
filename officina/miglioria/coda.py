@@ -51,6 +51,7 @@ class Esito:
     fps120: bool = False
     generi_grandi: set = field(default_factory=set)
     interi_coi_tagli: int = 0
+    live_a_meta: int = 0
 
     def _misura_dei_grandi(self) -> str:
         if len(self.generi_grandi) == 1:
@@ -99,6 +100,11 @@ class Esito:
                          if self.video_ritoccati == 1 else
                          f"{self.video_ritoccati} video ritoccati: per ora i video ritoccati "
                          "non si migliorano")
+        if self.live_a_meta:
+            pezzi.append("1 Live lasciata com'è: la foto o il video non si migliora, e una Live "
+                         "a metà si vedrebbe strana" if self.live_a_meta == 1 else
+                         f"{self.live_a_meta} Live lasciate come sono: la foto o il video non "
+                         "si migliora, e una Live a metà si vedrebbe strana")
         if self.ritoccati:
             pezzi.append("1 ritoccato aspetta che tu dica sì" if self.ritoccati == 1 else
                          f"{self.ritoccati} ritoccati aspettano che tu dica sì")
@@ -120,6 +126,24 @@ def file_da_guardare(connessione: sqlite3.Connection,
                      scatto_id: int) -> list[sqlite3.Row]:
     return [riga for riga in file_media.di_scatto(connessione, scatto_id)
             if riga["ruolo"] in ("principale", "movimento")]
+
+
+def e_una_live(connessione: sqlite3.Connection, scatto_id: int) -> bool:
+    riga = uno(connessione, "SELECT genere FROM scatti WHERE id = ?", scatto_id)
+    return riga is not None and riga["genere"] == "live"
+
+
+def compagne(connessione: sqlite3.Connection,
+             miglioria_id: int) -> list[tuple[int, sqlite3.Row | None]]:
+    riga = per_id(connessione, miglioria_id)
+    if riga is None or not e_una_live(connessione, riga["scatto_id"]):
+        return []
+    suoi = [r["id"] for r in file_da_guardare(connessione, riga["scatto_id"])]
+    if riga["file_id"] not in suoi:
+        return []
+    return [(file_id, uno(connessione, "SELECT * FROM migliorie WHERE file_id = ? "
+                                       "ORDER BY id DESC LIMIT 1", file_id))
+            for file_id in suoi if file_id != riga["file_id"]]
 
 
 def _gia(connessione: sqlite3.Connection, file_id: int) -> sqlite3.Row | None:
@@ -211,8 +235,20 @@ def _metti_tutti(connessione: sqlite3.Connection, scelti: list[int],
             esito.lasciati += 1
             continue
         messi, chiusi = esito.messi, len(esito.chiusi)
+        live = len(righe) > 1 and e_una_live(connessione, scatto_id)
+        if live:
+            connessione.execute("SAVEPOINT una_live")
+            dall_archivio = esito.dall_archivio
         for riga in righe:
             _metti_uno(connessione, riga, esito)
+        if live:
+            if all(_gia(connessione, riga["id"]) is not None for riga in righe):
+                connessione.execute("RELEASE una_live")
+            else:
+                connessione.execute("ROLLBACK TO una_live")
+                connessione.execute("RELEASE una_live")
+                esito.messi, esito.dall_archivio = messi, dall_archivio
+                esito.live_a_meta += 1
         if ritoccato and esito.messi > messi:
             esito.con_ritocchi += 1
         if len(esito.chiusi) > chiusi:

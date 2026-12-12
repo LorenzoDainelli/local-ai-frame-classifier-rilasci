@@ -300,17 +300,25 @@ def _da_mostrare(archivio, miglioria_id: int, lato: str, file):
         return None
 
 
-def da_rivedere(archivio, saltate: set[int]) -> dict | None:
+def _righe_da_rivedere(archivio) -> list[sqlite3.Row]:
     with archivio.lettura() as connessione:
         aspettano = sfida.aspettano(connessione)
-        tutte = [riga for riga in tutti(
+        return [riga for riga in tutti(
             connessione, UNA_RIGA + "WHERE m.stato = ? ORDER BY m.id LIMIT ?",
             coda.DA_RIVEDERE, QUANTE_DA_RIVEDERE) if riga["id"] not in aspettano]
+
+
+def ordine_da_rivedere(archivio) -> list[int]:
+    return [riga["id"] for riga in _righe_da_rivedere(archivio)]
+
+
+def da_rivedere(archivio, saltate: set[int], scelta: int | None = None) -> dict | None:
+    tutte = _righe_da_rivedere(archivio)
     if not tutte:
         return None
     restano = [riga for riga in tutte if riga["id"] not in saltate]
     ricominciato = not restano
-    riga = (restano or tutte)[0]
+    riga = next((r for r in tutte if r["id"] == scelta), None) or (restano or tutte)[0]
     posizione = next(numero for numero, altra in enumerate(tutte, start=1)
                      if altra["id"] == riga["id"])
     from officina.miglioria import sopra
@@ -318,6 +326,7 @@ def da_rivedere(archivio, saltate: set[int]) -> dict | None:
     originale = Path(riga["percorso_originale"])
     with archivio.lettura() as connessione:
         ritoccato = sopra.di(connessione, riga) is not None
+        live = bool(coda.compagne(connessione, riga["id"]))
     prima, archivio_dice = il_prima(archivio, riga)
     lati = {da_guardare.PRIMA: prima, da_guardare.DOPO: Path(riga["in_revisione"] or "")}
     ci_sono = all(file is not None and file.is_file() for file in lati.values())
@@ -337,6 +346,7 @@ def da_rivedere(archivio, saltate: set[int]) -> dict | None:
         "va_in": str(Path(originale.parent.name) / originale.name if ritoccato
                      else Path(originale.parent.name) / attesa.ORIGINALI / originale.name),
         "ritoccato": ritoccato,
+        "live": live,
         "proporzione": _proporzione(riga),
         "fedelta": fedelta.in_parole(riga["fedelta"]),
     }

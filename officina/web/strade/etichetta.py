@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse
 from officina.archivio import accesso
 from officina.corpi import chi_e
 from officina.errori import ErroreOfficina
-from officina.modello import etichette, nodi, persone, scatti
+from officina.modello import etichette, nodi, oggetti, persone, scatti
 from officina.modello import posti as posti_mod
 from officina.ritocco import tagli
 from officina.web import etichettatura, lavori, sosta, vista
@@ -48,6 +48,8 @@ def pagina_officina(richiesta: Request, scatto: int | None = None, da: str = "")
         luoghi_piatti = [{"id": r["id"], "nome": r["nome"], "genitore": r["genitore_id"]}
                          for r in posti_mod.attivi(connessione)]
         tutte_le_persone = _persone_per_la_pagina(connessione)
+        oggetti_piatti = [{"id": r["id"], "nome": r["nome"], "genitore": r["genitore_id"]}
+                          for r in oggetti.elenco(connessione)]
 
     return base.pagine.TemplateResponse(richiesta, "officina.html", {
         **base.comune(richiesta, "officina"),
@@ -68,6 +70,7 @@ def pagina_officina(richiesta: Request, scatto: int | None = None, da: str = "")
             "quanti": quanti,
             "luoghi": luoghi_piatti,
             "persone": tutte_le_persone,
+            "oggetti": oggetti_piatti,
         }),
     })
 
@@ -391,6 +394,48 @@ def api_luogo(scatto_id: int = Form(...), posto_id: int = Form(...),
     risposta = _le_tre(scatto_id)
     risposta["tolti"] = tolti
     return risposta
+
+
+def _oggetti_qui(connessione, scatto_id: int) -> dict:
+    return {"fatto": True, "oggetti": oggetti.nello_scatto(connessione, scatto_id)}
+
+
+@strada.post("/api/oggetto")
+def api_oggetto(scatto_id: int = Form(...), oggetto_id: int = Form(...),
+                stato: str = Form("metti")):
+    with accesso.aperto().scrittura() as connessione:
+        if scatti.per_id(connessione, scatto_id) is None:
+            raise ErroreOfficina("Questo scatto non c'è più.")
+        if stato == "togli":
+            oggetti.non_c_e(connessione, scatto_id, oggetto_id)
+        else:
+            oggetti.c_e(connessione, scatto_id, oggetto_id)
+        return _oggetti_qui(connessione, scatto_id)
+
+
+@strada.post("/api/oggetto-trovato")
+def api_oggetto_trovato(trovato_id: int = Form(...), stato: str = Form(...)):
+    with accesso.aperto().scrittura() as connessione:
+        voce = oggetti.trovato(connessione, trovato_id)
+        if voce is None:
+            raise ErroreOfficina("Questo oggetto trovato non c'è più.")
+        if stato == "figlio_si" and voce["figlio_id"]:
+            oggetti.scegli_figlio(connessione, trovato_id, voce["figlio_id"])
+        elif stato == "figlio_no":
+            oggetti.scegli_figlio(connessione, trovato_id, None)
+        else:
+            oggetti.decidi(connessione, trovato_id, stato)
+        return _oggetti_qui(connessione, voce["scatto_id"])
+
+
+@strada.post("/api/oggetto-trovato-figlio")
+def api_oggetto_trovato_figlio(trovato_id: int = Form(...), figlio_id: int = Form(...)):
+    with accesso.aperto().scrittura() as connessione:
+        voce = oggetti.trovato(connessione, trovato_id)
+        if voce is None:
+            raise ErroreOfficina("Questo oggetto trovato non c'è più.")
+        oggetti.scegli_figlio(connessione, trovato_id, figlio_id)
+        return _oggetti_qui(connessione, voce["scatto_id"])
 
 
 @strada.post("/api/non-so-dove")

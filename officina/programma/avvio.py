@@ -297,6 +297,21 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         except Exception as guasto:
             registro.errore("programma.corpi_non_riprovati", **registro.dove_si_e_rotto(guasto))
 
+    def _trasloca_una_volta(self) -> None:
+        if getattr(self, "_trasloco_provato", False) or self.servitore is not None:
+            return
+        self._trasloco_provato = True
+        from officina.programma import trasloco
+
+        try:
+            trasloco.sposta_se_serve(la_versione_vecchia_risponde)
+        except Exception as guasto:
+            registro.errore("trasloco.guasto", **registro.dove_si_e_rotto(guasto))
+            try:
+                trasloco.sposta_se_serve(la_versione_vecchia_risponde)
+            except Exception as ancora:
+                registro.errore("trasloco.guasto_ancora", **registro.dove_si_e_rotto(ancora))
+
     def _usa_l_archivio_della_versione_1(self) -> bool:
         dati = carta.cartella_dati()
         return dati is not None and dati == carta.cartella_della_versione_1().resolve()
@@ -326,6 +341,7 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
             from officina.schermo import collega
 
             return "schermo-entra" if collega.fisso_abbinato() else "schermo-cerca"
+        self._trasloca_una_volta()
         if carta.cartella_dati() is None:
             return "scelto" if self.scelto is not None else "archivio"
         if not carta.cartella_dati().is_dir():

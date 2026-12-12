@@ -24,6 +24,7 @@
                 <button type="button" role="tab" data-parte="0" aria-selected="true"><i class="et-punto" id="punto-0"></i>Tipologia <kbd data-tasto-di="etichetta.parte_cose">Q</kbd></button>
                 <button type="button" role="tab" data-parte="1" aria-selected="false"><i class="et-punto" id="punto-1"></i>Persone <kbd data-tasto-di="etichetta.parte_persone">W</kbd></button>
                 <button type="button" role="tab" data-parte="2" aria-selected="false"><i class="et-punto" id="punto-2"></i>Luogo <kbd data-tasto-di="etichetta.parte_luoghi">E</kbd></button>
+                <button type="button" role="tab" data-parte="3" aria-selected="false">Oggetti <kbd data-tasto-di="etichetta.parte_oggetti">R</kbd></button>
             </div>
             <div class="et-cerca">
                 <input id="cerca" class="campo" type="text" autocomplete="off" spellcheck="false"
@@ -39,6 +40,10 @@
             <div class="et-vuoto" id="luoghi-vuoti" hidden>
                 <p class="tenue piccolo">Nessun luogo, ancora. Crealo qui, oppure in Luoghi trasforma un albero che hai già.</p>
                 <button class="tasto-comando piccolo" type="button" id="luogo-in-cima">Nuovo luogo</button>
+            </div>
+            <div class="et-vuoto" id="oggetti-vuoti" hidden>
+                <p class="tenue piccolo">Nessun oggetto da cercare, ancora. Scrivili in Oggetti e parti del corpo: telefono, bici, chitarra…</p>
+                <a class="tasto-comando piccolo" href="/intelligenza/parti#pdc-oggetti">Scrivi gli oggetti</a>
             </div>
             <div class="et-angolo">
             </div>
@@ -116,6 +121,10 @@
             <div class="et-parte" data-parte="2">
                 <button type="button" class="et-parte-nome" data-parte="2"><i class="et-punto" id="punto-r2"></i>Luogo</button>
                 <div class="et-pillole aperte" id="pillole-luogo"></div>
+            </div>
+            <div class="et-parte" data-parte="3">
+                <button type="button" class="et-parte-nome" data-parte="3">Oggetti</button>
+                <div class="et-pillole aperte" id="pillole-oggetti"></div>
             </div>
             <p class="minuscolo tenue et-manca" id="manca"></p>
         </div>

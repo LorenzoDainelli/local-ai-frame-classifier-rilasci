@@ -14,6 +14,12 @@ def cliente(archivio_pieno):
 
 
 def test_il_banco_prove_raccoglie_gare_velocita_sfida_e_misura(cliente):
+    from officina.archivio import accesso
+
+    gara_motori = accesso.aperto().dove.modelli / "gara-motori"
+    senza = cliente.get("/banco-prove", headers={"accept": "text/html"}).text
+    assert 'href="/gara-motori"' not in senza
+    gara_motori.mkdir(parents=True, exist_ok=True)
     pagina = cliente.get("/banco-prove", headers={"accept": "text/html"})
     assert pagina.status_code == 200
     testo = pagina.text

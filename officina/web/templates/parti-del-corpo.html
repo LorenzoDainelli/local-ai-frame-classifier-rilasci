@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_icone.html" import icona %}
 {% from "_spiega.html" import spiega %}
-{% block titolo %}Parti del corpo — Local AI Frame Classifier{% endblock %}
+{% block titolo %}Oggetti e parti del corpo — Local AI Frame Classifier{% endblock %}
 
 {% block corpo %}
 <div class="corpo">
@@ -9,17 +9,79 @@
 <div class="pagina ia">
     <header class="ia-testa">
         <p><a class="tasto-comando nudo piccolo pdc-indietro" href="/intelligenza">{{ icona('indietro', 14) }} Intelligenza artificiale</a></p>
-        <h1 class="titolo-pagina">Parti del corpo</h1>
-        <p class="sottotitolo">Scrivi tu le parti da cercare. Il programma le cerca nelle foto e nei video e le dà alla persona giusta.</p>
+        <h1 class="titolo-pagina">Oggetti e parti del corpo</h1>
+        <p class="sottotitolo">Scrivi tu cosa cercare. Il programma lo cerca nelle foto e nei video: gli oggetti ovunque, le parti del corpo sulle persone.</p>
         {% if manca_il_modello %}<p><span class="bollino attenzione">{{ manca_il_modello }}</span></p>{% endif %}
     </header>
 
     <div class="pdc-pagina">
+    <section class="carta pdc-carta" id="pdc-oggetti">
+        <div class="pdc-carta-t">
+            <span class="ia-icona">{{ icona('bersaglio', 20) }}</span>
+            <div class="pdc-carta-dice">
+                <h2>Oggetti</h2>
+                {% if oggetti %}<p class="piccolo tenue numeri">Foto e video ancora da guardare: {{ oggetti_mancano|numero }}</p>{% endif %}
+            </div>
+            <span class="bollino numeri" title="Oggetti con la parola in inglese">{{ oggetti_cercati }} su {{ oggetti_al_massimo }} cercati</span>
+        </div>
+        {% if not oggetti %}
+        <p class="pdc-vuoto piccolo tenue">Nessun oggetto ancora. Aggiungi il primo qui sotto, per esempio «Telefono» con la parola «phone».</p>
+        {% else %}
+        <div class="ogg-griglia pdc-testata piccolo tenue" aria-hidden="true">
+            <span>Nome</span><span>Parola in inglese</span><span>Trovato in</span>
+        </div>
+        <ul class="pdc-elenco">
+            {% for oggetto in oggetti %}
+            <li class="ogg-griglia" data-oggetto="{{ oggetto.id }}">
+                <form method="post" action="/intelligenza/oggetti/{{ oggetto.id }}" class="pdc-dentro" data-riga>
+                    <span class="ogg-nome" style="--livello: {{ oggetto.livello }}">{% if oggetto.livello %}<span class="ogg-ramo" aria-hidden="true">└</span>{% endif %}
+                        <input class="campo" name="nome" value="{{ oggetto.nome }}" maxlength="40" autocomplete="off" aria-label="Nome in italiano" required></span>
+                    <input class="campo" name="parola" value="{{ oggetto.parola or '' }}" maxlength="60" autocomplete="off" aria-label="Parola in inglese" {% if oggetto.livello %}placeholder="dai tuoi esempi"{% else %}required{% endif %} data-parola>
+                    <span class="pdc-trovate">
+                        {% if oggetto.trovati or oggetto.esempi %}<a class="tasto-comando nudo piccolo" href="/?oggetto={{ oggetto.id }}" title="Vedi in Galleria">{{ icona('occhio', 14) }} {{ (oggetto.trovati + oggetto.esempi)|numero }}</a>{% if oggetto.da_ripassare %} <a class="tasto-comando nudo piccolo" href="/intelligenza/oggetti/{{ oggetto.id }}/ripassa" title="Rispondi sì o no alle foto trovate dall'IA">Ripassa {{ oggetto.da_ripassare|numero }}</a>{% endif %}
+                        {% else %}<span class="piccolo tenue">nessuna foto</span>{% endif %}
+                    </span>
+                    <span class="pdc-tasti">
+                        <button class="tasto-comando principale piccolo" type="submit" data-salva hidden>Salva</button>
+                        <button class="tasto-comando piccolo" type="button" data-prova data-url="/intelligenza/oggetti/prova">Prova</button>
+                        {% if oggetto.livello < oggetti_profondita %}<button class="tasto-comando piccolo" type="button" data-figlio="{{ oggetto.id }}" title="Aggiungi un figlio sotto «{{ oggetto.nome }}»">{{ icona('piu', 14) }} Figlio</button>{% endif %}
+                    </span>
+                </form>
+                <form method="post" action="/intelligenza/oggetti/{{ oggetto.id }}/togli" class="pdc-dentro">
+                    <button class="tasto-comando nudo piccolo pdc-togli" type="submit" title="Togli «{{ oggetto.nome }}» e i suoi figli" aria-label="Togli «{{ oggetto.nome }}» e i suoi figli">{{ icona('cestino', 16) }}</button>
+                </form>
+            </li>
+            {% endfor %}
+        </ul>
+        <p class="piccolo tenue">Un figlio senza parola in inglese (per esempio «iPhone 7» sotto «Telefono») il programma lo impara dagli esempi che gli dai tu.{% call spiega("Come funziona") %}
+            <p>Il programma cerca «Telefono» in tutte le foto. Quando ne trova uno, guarda se assomiglia agli esempi di «iPhone 7» o di «iPhone 13» e ti propone il figlio.</p>
+            <p>Tu confermi o correggi. Più esempi dai, più è preciso.</p>
+            <p>Un figlio può avere anche la sua parola in inglese: allora viene cercato anche da solo.</p>
+            <p>Cercando un oggetto trovi anche tutti i suoi figli.</p>
+        {% endcall %}</p>
+        {% endif %}
+        <form method="post" action="/intelligenza/oggetti" class="ogg-nuovo" id="ogg-nuovo">
+            <label class="pdc-campo"><span class="piccolo tenue">Nome in italiano</span>
+                <input class="campo" name="nome" maxlength="40" autocomplete="off" placeholder="telefono" required></label>
+            <label class="pdc-campo"><span class="piccolo tenue">Parola in inglese</span>
+                <input class="campo" name="parola" maxlength="60" autocomplete="off" placeholder="phone" data-parola></label>
+            <label class="pdc-campo"><span class="piccolo tenue">Sotto a</span>
+                <select class="campo" name="genitore" data-genitore>
+                    <option value="">Nessuno: è un oggetto principale</option>
+                    {% for oggetto in oggetti %}{% if oggetto.livello < oggetti_profondita %}<option value="{{ oggetto.id }}">{{ '· ' * oggetto.livello }}{{ oggetto.nome }}</option>{% endif %}{% endfor %}
+                </select></label>
+            <span class="pdc-tasti">
+                <button class="tasto-comando piccolo" type="button" data-prova data-url="/intelligenza/oggetti/prova">Prova prima</button>
+                <button class="tasto-comando principale" type="submit">{{ icona('piu', 14) }} Aggiungi</button>
+            </span>
+        </form>
+    </section>
+
     <section class="carta pdc-carta">
         <div class="pdc-carta-t">
             <span class="ia-icona">{{ icona('persona', 20) }}</span>
             <div class="pdc-carta-dice">
-                <h2>Il tuo elenco</h2>
+                <h2>Parti del corpo</h2>
                 {% if elenco %}<p class="piccolo tenue numeri">Foto e video con persone: {{ con_persone|numero }} · Ancora da guardare: {{ mancano|numero }}</p>{% endif %}
             </div>
             <span class="bollino numeri">{{ elenco|length }} su {{ al_massimo }}</span>
@@ -191,9 +253,18 @@
             if (conNodo.length || senzaNodo.length) {
                 if (!conNodo.length) detto.textContent = "Nessuna foto ha ancora questo nodo: etichettane qualcuna e riprova.";
                 else detto.textContent = "Foto con il nodo (bordo pieno): trovata in " + viste(conNodo) + " su " + conNodo.length + ". Foto senza il nodo (bordo tratteggiato): trovata in " + viste(senzaNodo) + " su " + senzaNodo.length + ", e qui dovrebbe essere zero.";
-            } else if (!voci.length) detto.textContent = "Non ci sono ancora foto con persone trovate: prima fai cercare i corpi.";
+            } else if (!voci.length) detto.textContent = "Non ci sono ancora foto guardate dall'intelligenza artificiale.";
             else if (!trovate) detto.textContent = "In queste " + voci.length + " foto «" + parola + "» non è stata trovata. Prova un'altra parola.";
             else detto.textContent = "Trovata " + trovate + " volte in " + voci.length + " foto. I riquadri sono dove l'ha vista.";
+        }
+
+        const nuovo = document.getElementById("ogg-nuovo");
+        for (const tasto of document.querySelectorAll("[data-figlio]")) {
+            tasto.addEventListener("click", function () {
+                nuovo.querySelector("[data-genitore]").value = tasto.dataset.figlio;
+                nuovo.scrollIntoView({behavior: "smooth", block: "center"});
+                nuovo.querySelector("[name=nome]").focus({preventScroll: true});
+            });
         }
 
         for (const riga of document.querySelectorAll("[data-riga]")) {
@@ -205,7 +276,9 @@
 
         for (const tasto of document.querySelectorAll("[data-prova]")) {
             tasto.addEventListener("click", async function () {
-                const campo = tasto.closest("form").querySelector("[data-parola]");
+                const modulo = tasto.closest("form");
+                const campo = modulo.querySelector("[data-parola]");
+                const indirizzo = tasto.dataset.url || "/intelligenza/parti/prova";
                 const parola = campo.value.trim();
                 if (!parola) { campo.focus(); return; }
                 carta.hidden = false;
@@ -220,9 +293,9 @@
                 try {
                     const dati = new FormData();
                     dati.append("parola", parola);
-                    const nodo = tasto.closest("form").querySelector("[name=nodo]");
+                    const nodo = modulo.querySelector("[name=nodo]");
                     if (nodo && nodo.value) dati.append("nodo", nodo.value);
-                    const risposta = await fetch("/intelligenza/parti/prova", {
+                    const risposta = await fetch(indirizzo, {
                         method: "POST", body: dati, headers: {"Accept": "application/json"}});
                     const esito = await risposta.json();
                     if (!risposta.ok) detto.textContent = esito.messaggio || "La prova non è riuscita.";

@@ -11,8 +11,8 @@ from officina.volti import gruppi as volti_gruppi
 from officina.modello import posti
 from officina.modello import sagome as sagome_fatte
 from officina.modello import etichette as magazzino
-from officina.modello import (file_media, fotocamere, indizi_persone, nodi, nomi, parti, persone,
-                              scatti)
+from officina.modello import (file_media, fotocamere, indizi_persone, nodi, nomi, oggetti, parti,
+                              persone, scatti)
 from officina.archivio.database import tutti
 from officina.ritocco import elenco as elenco_ritocchi, tagli
 from officina.errori import ErroreOfficina
@@ -114,6 +114,7 @@ def stato_dello_scatto(connessione: sqlite3.Connection, bottega, scatto_id: int,
         "perche_nessun_volto": persone.perche_nessun_volto(connessione, scatto_id),
         "parti": _parti_in_ordine(connessione, bottega, scatto_id, gia, letto),
         "luoghi": luoghi_dello_scatto,
+        "oggetti": oggetti.nello_scatto(connessione, scatto_id),
         "proposta_luogo": (None if luoghi_dello_scatto
                            else posti.proposta(connessione, scatto_id, bottega)),
         "tre": posti.stato_delle_tre(connessione, scatto_id),

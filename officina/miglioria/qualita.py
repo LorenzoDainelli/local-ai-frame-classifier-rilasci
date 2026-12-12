@@ -13,11 +13,13 @@ from officina.importazione.metadati import NOME_SCHERMATA
 BASSA = "bassa"
 MEDIA = "media"
 ALTA = "alta"
-VOTI = (BASSA, MEDIA, ALTA)
-NOMI_DEI_VOTI = {BASSA: "Bassa", MEDIA: "Media", ALTA: "Alta"}
+MASSIMA = "massima"
+VOTI = (BASSA, MEDIA, ALTA, MASSIMA)
+NOMI_DEI_VOTI = {BASSA: "Bassa", MEDIA: "Media", ALTA: "Alta", MASSIMA: "Massima"}
 
-LATO_MEDIA = 1080
-LATO_ALTA = 2160
+LATO_MEDIA = 720
+LATO_ALTA = 1080
+LATO_MASSIMA = 2160
 
 IPHONE = "iphone"
 SNAPCHAT = "snapchat"
@@ -31,6 +33,8 @@ NOMI_DELLE_FONTI = {IPHONE: "iPhone", SNAPCHAT: "Snapchat", WHATSAPP: "WhatsApp"
 
 SOLO_FOTO = "foto"
 SOLO_VIDEO = "video"
+SOLO_LIVE = "live"
+TIPI = (SOLO_FOTO, SOLO_VIDEO, SOLO_LIVE)
 
 _WHATSAPP = re.compile(r"^(IMG|VID|PTT|AUD|STK)-\d{8}-WA\d+", re.IGNORECASE)
 _INSTAGRAM = re.compile(r"^\d{6,}_\d{6,}_\d{6,}_[no]\.", re.IGNORECASE)
@@ -46,7 +50,9 @@ def voto(larghezza: int | None, altezza: int | None) -> str | None:
         return BASSA
     if lato < LATO_ALTA:
         return MEDIA
-    return ALTA
+    if lato < LATO_MASSIMA:
+        return ALTA
+    return MASSIMA
 
 
 def fonte(percorso: str | None, formato: str | None = None,
@@ -74,11 +80,15 @@ class Voce:
     fonte: str
     voto: str
     lato: int
-    video: bool
+    genere: str
+
+    @property
+    def video(self) -> bool:
+        return self.genere == SOLO_VIDEO
 
 
 _TUTTI = (
-    "SELECT f.id AS file_id, f.scatto_id, f.genere, f.formato, f.larghezza, "
+    "SELECT f.id AS file_id, f.scatto_id, s.genere, f.formato, f.larghezza, "
     "f.altezza, f.identificatore_ios, f.sembra_schermata, "
     "(SELECT p.percorso FROM percorsi p WHERE p.file_id = f.id "
     " ORDER BY p.presente DESC, p.id LIMIT 1) AS percorso, "
@@ -186,16 +196,12 @@ def _leggi_tutte(connessione: sqlite3.Connection, gruppo: str) -> tuple[Voce, ..
             scatto_id=scatto_id, file_id=file_id,
             fonte=fonte(percorso, formato, identificatore_ios, bool(sembra_schermata)),
             voto=suo, lato=min(int(larghezza), int(altezza)),
-            video=genere == "video"))
+            genere=genere if genere in TIPI else SOLO_FOTO))
     return tuple(fuori)
 
 
 def _del_tipo(voce: Voce, tipo: str | None) -> bool:
-    if tipo == SOLO_FOTO:
-        return not voce.video
-    if tipo == SOLO_VIDEO:
-        return voce.video
-    return True
+    return tipo not in TIPI or voce.genere == tipo
 
 
 def tabella(voci: tuple[Voce, ...] | list[Voce], tipo: str | None = None) -> dict:

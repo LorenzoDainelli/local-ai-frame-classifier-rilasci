@@ -628,7 +628,7 @@ def comando_copie(argomenti) -> int:
         return 0
 
     elenco = copie.elenco(dove)
-    print(f"\n  {len(elenco)} copie (se ne tengono {copie.QUANTE_SE_NE_TENGONO}, regola 42)\n")
+    print(f"\n  {len(elenco)} copie (se ne tengono al massimo {copie.QUANTE_SE_NE_TENGONO}, regola 42)\n")
     for copia in elenco:
         print(f"  {copia.quando:<28} {copia.motivo:<24} {copia.byte / 1e6:6.1f} MB  {copia.nome}")
     print()

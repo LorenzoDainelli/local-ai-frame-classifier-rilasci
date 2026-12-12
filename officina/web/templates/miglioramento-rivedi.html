@@ -180,15 +180,17 @@
         <button class="tasto-comando principale" type="button" data-decidi="approva" data-tasto-a
                 {% if not scelta.ci_sono %}disabled{% endif %}>{{ icona('spunta', 15) }} Approva <kbd data-tasto-di="rivedi.approva">A</kbd></button>
         <button class="tasto-comando" type="button" data-decidi="rifiuta">{{ icona('x', 15) }} Rifiuta <kbd data-tasto-di="rivedi.rifiuta">R</kbd></button>
-        {% if scelta.quante > 1 %}
-        <button class="tasto-comando nudo" type="button" data-decidi="dopo">Dopo <kbd data-tasto-di="rivedi.dopo">&rarr;</kbd></button>
-        {% endif %}
+        <button class="tasto-comando nudo" type="button" data-decidi="prima"{% if scelta.quante < 2 %} hidden{% endif %}><kbd data-tasto-di="rivedi.prima">&larr;</kbd> Prima</button>
+        <button class="tasto-comando nudo" type="button" data-decidi="dopo"{% if scelta.quante < 2 %} hidden{% endif %}>Dopo <kbd data-tasto-di="rivedi.dopo">&rarr;</kbd></button>
         {% if scelta.ritoccato %}
         <span class="minuscolo tenue spinge" data-ritoccato>è ritoccato: se approvi, il pixelato si rifà subito sopra la versione migliorata</span>
         {% elif scelta.dall_archivio %}
         <span class="minuscolo tenue spinge" data-nell-archivio>se approvi, la migliorata va nell'Archivio sicuro e l'originale resta custodito lì, in <span class="nome-di-file">{{ scelta.va_in }}</span></span>
         {% else %}
         <span class="minuscolo tenue spinge">se approvi, l'originale va in <span class="nome-di-file">{{ scelta.va_in }}</span></span>
+        {% endif %}
+        {% if scelta.live %}
+        <span class="minuscolo tenue" data-live>è una Live: foto e video si approvano o si rifiutano insieme</span>
         {% endif %}
     </div>
 

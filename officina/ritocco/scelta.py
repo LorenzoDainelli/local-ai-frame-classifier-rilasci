@@ -110,6 +110,16 @@ def piene_per_misura(scelte: dict, larghezza: int, altezza: int) -> dict:
     return piene
 
 
+def piani_insieme(piene: dict, quanti: int, tratti_per: dict | None) -> list:
+    from officina.ritocco import segui
+
+    if tratti_per is None:
+        return segui.passaggi(piene, quanti)
+    return segui.passaggi_dei_tratti(
+        {chi: [segui.Tratto(*tratto) for tratto in tratti] for chi, tratti in tratti_per.items()
+         if chi in piene}, piene)
+
+
 class Sceglitore:
 
     def __init__(self, cartella: Path):
@@ -207,26 +217,26 @@ class Sceglitore:
             self._chi_segue = segui.Seguitore(self.cartella)
         self._chi_segue.accendi(sulla_scheda)
         fatti = self._chi_segue.segui(pronto, piene, list(tratti), al_fotogramma,
-                                      fermati or segui._mai)
+                                      fermati or segui._mai, chiave)
         return {"fatti": fatti, "dove": self._chi_segue.dove(), "quanti": pronto.quanti,
                 "larghezza": pronto.larghezza, "altezza": pronto.altezza}
 
     def segui_insieme(self, chiave: str, percorso: Path, scelte_per: dict, sulla_scheda: bool,
                       al_fotogramma, al_passo=None, fermati=None, al_conto=None,
-                      salvati=None) -> dict:
+                      salvati=None, tratti_per=None) -> dict:
         from officina.ritocco import segui
 
         pronto = self.prepara(chiave, percorso, al_passo, fermati, salvati)
         piene = {chi: piene_per_misura(scelte, pronto.larghezza, pronto.altezza)
                  for chi, scelte in scelte_per.items()}
-        piani = segui.passaggi(piene, pronto.quanti)
+        piani = piani_insieme(piene, pronto.quanti, tratti_per)
         if self._modello is not None:
             self._spegni_solo_l_immagine()
         if self._chi_segue is None:
             self._chi_segue = segui.Seguitore(self.cartella)
         self._chi_segue.accendi(sulla_scheda)
         fatti = self._chi_segue.segui_insieme(pronto, piene, piani, al_fotogramma,
-                                              fermati or segui._mai, al_conto)
+                                              fermati or segui._mai, al_conto, chiave)
         return {"fatti": fatti, "dove": self._chi_segue.dove(), "quanti": pronto.quanti,
                 "passaggi": len(piani), "larghezza": pronto.larghezza,
                 "altezza": pronto.altezza}

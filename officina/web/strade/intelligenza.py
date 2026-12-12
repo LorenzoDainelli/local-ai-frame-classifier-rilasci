@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sqlite3
 import threading
 import time
 
@@ -173,6 +174,7 @@ def _guarda_i_corpi(passata) -> None:
         passi.fai("aiuti", lambda: _guarda_gli_aiuti_delle_persone(passata), fermata)
         passi.fai("parti", lambda: _cerca_le_parti(passata), fermata)
         passi.fai("imparate", lambda: _cerca_le_parti_imparate(passata), fermata)
+        passi.fai("oggetti", lambda: _cerca_gli_oggetti(passata), fermata)
         passi.fai("chi_e", lambda: cerca_chi_e(
             passata.archivio, comune.lavoro_corpi, fermato=fermata,
             segna=lambda numeri: _metti_corpi("chi_e", numeri)), fermata)
@@ -189,6 +191,7 @@ PASSI_DEI_CORPI = {
     "aiuti": "Aiuti delle persone",
     "parti": "Parti del corpo",
     "imparate": "Parti imparate",
+    "oggetti": "Oggetti",
     "chi_e": "Chi è",
     "stanze": "Stanze",
 }
@@ -234,6 +237,11 @@ def _stime_dei_corpi(passata) -> dict[str, int]:
         if not parti_del_corpo.cosa_manca(modelli):
             prova("parti", lambda: elenco_delle_parti.quanti_mancano(connessione))
         prova("imparate", lambda: imparate.quanti_mancano(connessione))
+        from officina.corpi import oggetti as oggetti_lavoro
+        from officina.modello import oggetti as elenco_degli_oggetti
+
+        if not oggetti_lavoro.cosa_manca(modelli):
+            prova("oggetti", lambda: elenco_degli_oggetti.quanti_mancano(connessione))
         if not costruzione.cosa_manca(modelli):
             prova("stanze", lambda: len(costruzione.da_fare(connessione)))
     return stime
@@ -348,6 +356,38 @@ def _cerca_le_parti(passata_corpi) -> None:
             "fatti": fatti,
             "totale": avanzamento.totale,
             "corpi": avanzamento.parti,
+            "quanto_manca": misura.quanto_manca(),
+        })
+
+    try:
+        passata.esegui(al_passo=al_passo)
+    except ErroreOfficina as errore:
+        comune.lavoro_corpi.di(errore.messaggio.split("\n")[0])
+        return
+    comune.lavoro_corpi.di(passata.avanzamento.a_parole())
+
+
+def _cerca_gli_oggetti(passata_corpi) -> None:
+    from officina.corpi import oggetti
+    from officina.parole.motore import Avanzamento as Misuratore
+
+    if oggetti.cosa_manca(passata_corpi.archivio.dove.modelli):
+        return
+    passata = oggetti.Passata(passata_corpi.archivio, fermato=lambda: passata_corpi.fermata)
+    if not passata.quanti_mancano():
+        return
+    partito = time.monotonic()
+
+    def al_passo(avanzamento) -> None:
+        fatti = avanzamento.fatti + avanzamento.saltati
+        misura = Misuratore(totale=avanzamento.totale)
+        misura.letti = fatti
+        if fatti >= 3:
+            misura.ms_per_scatto = (time.monotonic() - partito) * 1000 / fatti
+        _metti_corpi("oggetti", {
+            "fatti": fatti,
+            "totale": avanzamento.totale,
+            "corpi": avanzamento.trovati,
             "quanto_manca": misura.quanto_manca(),
         })
 
@@ -569,6 +609,14 @@ def quanti_mancano_ia(archivio) -> dict:
         except Exception:
             pass
         try:
+            from officina.corpi import oggetti as oggetti_lavoro
+            from officina.modello import oggetti as elenco_degli_oggetti
+
+            if not oggetti_lavoro.cosa_manca(archivio.dove.modelli):
+                corpi_mancano += elenco_degli_oggetti.quanti_mancano(connessione)
+        except (ErroreOfficina, sqlite3.Error) as guasto:
+            registro.avviso("oggetti.non_contati", motivo=registro.tipo_di(guasto))
+        try:
             from officina.stanza import costruzione
 
             if costruzione.ci_sono(archivio.dove.modelli):
@@ -783,10 +831,13 @@ def _stato_delle_imparate(connessione) -> list[dict]:
 @strada.get("/intelligenza/parti", response_class=HTMLResponse)
 def pagina_delle_parti(richiesta: Request):
     from officina.corpi import parti as lavoro
-    from officina.modello import parti
+    from officina.modello import oggetti, parti
 
     archivio = accesso.aperto()
     with archivio.lettura() as connessione:
+        elenco_oggetti = oggetti.elenco(connessione)
+        oggetti_mancano = oggetti.quanti_mancano(connessione) if elenco_oggetti else 0
+        oggetti_cercati = sum(1 for voce in elenco_oggetti if voce["parola"])
         elenco = parti.elenco(connessione)
         mancano = parti.quanti_mancano(connessione) if elenco else 0
         imparate = _stato_delle_imparate(connessione) if elenco else []
@@ -808,7 +859,32 @@ def pagina_delle_parti(richiesta: Request):
         "imparate_minimo_foto": _minimo_delle_foto(),
         "manca_il_modello": lavoro.cosa_manca(archivio.dove.modelli),
         "al_massimo": parti.QUANTE_AL_MASSIMO,
+        "oggetti": elenco_oggetti, "oggetti_mancano": oggetti_mancano,
+        "oggetti_cercati": oggetti_cercati,
+        "oggetti_al_massimo": oggetti.CERCATI_AL_MASSIMO,
+        "oggetti_profondita": oggetti.PROFONDITA_MASSIMA,
         "al_lavoro": comune.lavoro_ia.sta_lavorando or comune.lavoro_corpi.sta_lavorando,
+    })
+
+
+@strada.get("/intelligenza/oggetti/{oggetto_id}/ripassa", response_class=HTMLResponse)
+def pagina_ripassa_oggetto(richiesta: Request, oggetto_id: int):
+    from officina.modello import oggetti
+
+    with accesso.aperto().lettura() as connessione:
+        oggetto = oggetti.uno_solo(connessione, oggetto_id)
+        if oggetto is None or not oggetto["parola"]:
+            return RedirectResponse("/intelligenza/parti#pdc-oggetti", status_code=303)
+        voci = oggetti.da_ripassare(connessione, oggetto_id)
+        tutti_gli_oggetti = {voce["id"]: voce for voce in oggetti.elenco(connessione)}
+        figli = [tutti_gli_oggetti[i] for i in oggetti.discendenti(connessione, oggetto_id)
+                 if i != oggetto_id and i in tutti_gli_oggetti]
+        quanti = tutti_gli_oggetti[oggetto_id]["da_ripassare"] if oggetto_id in tutti_gli_oggetti else 0
+        livello_base = tutti_gli_oggetti[oggetto_id]["livello"] if oggetto_id in tutti_gli_oggetti else 0
+    return base.pagine.TemplateResponse(richiesta, "oggetti-ripassa.html", {
+        **base.comune(richiesta, "intelligenza"),
+        "oggetto": oggetto, "voci": voci, "figli": figli, "quanti": quanti,
+        "per_volta": oggetti.RIPASSATI_PER_VOLTA, "livello_base": livello_base,
     })
 
 
@@ -845,6 +921,59 @@ def prova_una_parola(parola: str = Form(""), nodo: str = Form("")):
     finally:
         _una_prova_alla_volta.release()
     return JSONResponse({"foto": foto})
+
+
+def _oggetti_o_errore(fai) -> RedirectResponse:
+    from officina.modello import oggetti
+
+    with accesso.aperto().scrittura() as connessione:
+        fai(oggetti, connessione)
+    return RedirectResponse("/intelligenza/parti#pdc-oggetti", status_code=303)
+
+
+@strada.post("/intelligenza/oggetti")
+def aggiungi_un_oggetto(nome: str = Form(""), parola: str = Form(""),
+                        genitore: str = Form("")):
+    fuori = _oggetti_o_errore(lambda oggetti, connessione: oggetti.aggiungi(
+        connessione, nome, parola, int(genitore) if genitore.isdecimal() else None))
+    registro.evento("oggetti.aggiunto")
+    return fuori
+
+
+@strada.post("/intelligenza/oggetti/prova")
+def prova_un_oggetto(parola: str = Form("")):
+    from officina.corpi import oggetti as lavoro
+
+    archivio = accesso.aperto()
+    manca = lavoro.cosa_manca(archivio.dove.modelli)
+    if manca:
+        raise ErroreOfficina(manca)
+    if comune.lavoro_ia.sta_lavorando or comune.lavoro_corpi.sta_lavorando:
+        raise ErroreOfficina("L'intelligenza artificiale sta lavorando: la prova si può "
+                             "fare quando ha finito o quando la fermi.")
+    if not _una_prova_alla_volta.acquire(blocking=False):
+        raise ErroreOfficina("Sto già facendo una prova: aspetta che finisca.")
+    try:
+        foto = lavoro.prova(archivio, parola)
+    finally:
+        _una_prova_alla_volta.release()
+    return JSONResponse({"foto": foto})
+
+
+@strada.post("/intelligenza/oggetti/{oggetto_id}")
+def cambia_un_oggetto(oggetto_id: int, nome: str = Form(""), parola: str = Form("")):
+    fuori = _oggetti_o_errore(lambda oggetti, connessione: oggetti.cambia(
+        connessione, oggetto_id, nome, parola))
+    registro.evento("oggetti.cambiato")
+    return fuori
+
+
+@strada.post("/intelligenza/oggetti/{oggetto_id}/togli")
+def togli_un_oggetto(oggetto_id: int):
+    fuori = _oggetti_o_errore(lambda oggetti, connessione: oggetti.togli(
+        connessione, oggetto_id))
+    registro.evento("oggetti.tolto")
+    return fuori
 
 
 @strada.post("/intelligenza/parti/{parte_id}")

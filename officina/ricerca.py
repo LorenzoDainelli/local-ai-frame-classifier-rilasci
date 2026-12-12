@@ -11,7 +11,7 @@ from officina import istruzioni
 from officina.archivio.database import tutti
 from officina.descrittori import vettori
 from officina import lingua
-from officina.modello import fotocamere, nodi, parti, persone, posti, scatti
+from officina.modello import fotocamere, nodi, oggetti, parti, persone, posti, scatti
 from officina.modello import impronte as magazzino
 
 SOGLIA = 0.055
@@ -225,6 +225,8 @@ def _cosa_riconosco(connessione: sqlite3.Connection,
                               Capito("persona", voce["nome"], voce["id"])))
     for voce in parti.elenco(connessione):
         candidati.append((voce["nome"].casefold(), Capito("parte", voce["nome"], voce["id"])))
+    for voce in oggetti.elenco(connessione):
+        candidati.append((voce["nome"].casefold(), Capito("oggetto", voce["nome"], voce["id"])))
     for riga in posti.attivi(connessione):
         if riga["nome"]:
             candidati.append((riga["nome"].casefold(),
@@ -294,6 +296,9 @@ def _dalle_tue_etichette(connessione: sqlite3.Connection, capiti: list[Capito],
             qualcosa = True
         elif capito.genere == "parte":
             filtro.parti.append(capito.numero)
+            qualcosa = True
+        elif capito.genere == "oggetto":
+            filtro.oggetti.append(capito.numero)
             qualcosa = True
         elif capito.genere == "quando" and capito.testo.isdecimal():
             filtro.dal = f"{capito.testo}-01-01"

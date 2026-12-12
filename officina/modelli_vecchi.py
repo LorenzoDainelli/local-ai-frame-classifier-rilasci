@@ -14,9 +14,10 @@ NITIDO = "seedvr2_ema_7b_sharp_fp16.safetensors"
 APPOGGIO_3B = scaricamento.PESI + ".3b"
 GARA_PELLE = "gara-pelle"
 GARA_120 = "gara-120"
-DATI = "dati"
-WIDER = "wider"
+GARA_MOTORI = "gara-motori"
+PROVA_VELOCE = "prova-veloce"
 MEZZI = "mezzi"
+CACHE = ".cache"
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,24 @@ def _con_segno(posto: Path) -> tuple[Path, Path]:
     return posto, posto.with_name(posto.name + CONTROLLATO)
 
 
+def _scaricamenti_a_meta(modelli: Path) -> tuple[Path, ...]:
+    radice = modelli / "miglioria"
+    try:
+        motori = sorted(p for p in radice.iterdir()
+                        if p.is_dir() and not p.name.endswith(".nuova"))
+    except OSError:
+        return ()
+    return tuple(motore / scaricamento.PESI / CACHE for motore in motori
+                 if _pronto(modelli, motore.name))
+
+
+def _pronto(modelli: Path, nome: str) -> bool:
+    try:
+        return scaricamento.e_in_casa(modelli, nome)
+    except OSError:
+        return False
+
+
 def elenco(cartella_modelli: Path, cartella_miniature: Path) -> tuple[Vecchio, ...]:
     modelli = Path(cartella_modelli)
     seedvr2 = scaricamento.dove(modelli)
@@ -57,21 +76,49 @@ def elenco(cartella_modelli: Path, cartella_miniature: Path) -> tuple[Vecchio, .
                 _con_segno(pesi / NITIDO), modelli),
         Vecchio("gara_pelle", "Gara della pelle", "la gara non c'è più",
                 (modelli / GARA_PELLE,), modelli),
-        Vecchio("volti_wider", "Foto pubbliche della prova dei volti",
-                "la prova dei volti non c'è più",
-                (modelli / GARA_120 / DATI / WIDER,), modelli),
+        Vecchio("gimmvfi", "GIMM-VFI", "i 120 FPS aspettano il sistema nuovo",
+                (scaricamento.dove(modelli, "gimmvfi"),), modelli),
+        Vecchio("ldfvfi", "LDF-VFI", "i 120 FPS aspettano il sistema nuovo",
+                (scaricamento.dove(modelli, "ldfvfi"),), modelli),
+        Vecchio("gara_120", "Gara dei 120 FPS", "non serve più",
+                (modelli / GARA_120,), modelli),
+        Vecchio("gara_motori", "Gara dei motori", "è finita: ha vinto Kandinsky",
+                (modelli / GARA_MOTORI,), modelli),
+        Vecchio("prova_veloce", "Prova del miglioramento più veloce",
+                "è finita: quello che hai acceso resta acceso",
+                (modelli / PROVA_VELOCE,), modelli),
+        Vecchio("a_meta", "Scaricamenti rimasti a metà",
+                "il modello è già pronto: questi pezzi non servono",
+                _scaricamenti_a_meta(modelli), modelli),
         Vecchio("mezzi", "Foto a metà di LucidFlux", "LucidFlux non c'è più",
                 (Path(cartella_miniature) / MEZZI,), Path(cartella_miniature)),
     )
 
 
+def _collegato(posto: Path) -> bool:
+    incrocio = getattr(os.path, "isjunction", None)
+    return posto.is_symlink() or bool(incrocio and incrocio(posto))
+
+
 def _dentro(posto: Path, base: Path) -> bool:
+    radice_scritta = Path(os.path.abspath(base))
     try:
-        vero = Path(os.path.realpath(posto))
-        radice = Path(os.path.realpath(base))
-    except OSError:
+        relativo = Path(os.path.abspath(posto)).relative_to(radice_scritta)
+    except ValueError:
         return False
-    return vero != radice and radice in vero.parents and vero == Path(os.path.abspath(posto))
+    if not relativo.parts:
+        return False
+    passo = radice_scritta
+    for parte in relativo.parts:
+        passo = passo / parte
+        if _collegato(passo):
+            return False
+    try:
+        vero = os.path.normcase(os.path.realpath(posto))
+        radice = os.path.normcase(os.path.realpath(base))
+        return vero != radice and os.path.commonpath([vero, radice]) == radice
+    except (OSError, ValueError):
+        return False
 
 
 def _peso(posto: Path) -> int:
