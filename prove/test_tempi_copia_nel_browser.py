@@ -3,9 +3,10 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from playwright import sync_api
 
 from prove.test_tempi_delle_pagine import cliente
+
+sync_api = pytest.importorskip("playwright.sync_api")
 
 __all__ = ["cliente"]
 CASA = "http://localhost:8765"
