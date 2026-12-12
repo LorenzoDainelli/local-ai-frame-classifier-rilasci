@@ -391,7 +391,7 @@ def _voce_del_diario(voce: dict, riga) -> dict:
         "larghezza_dopo": _numero(fatto.get("larghezza")),
         "altezza_dopo": _numero(fatto.get("altezza")),
         "motori": "+".join(nomi) or None,
-        "secondi": round(time.monotonic() - voce["partito"], 1),
+        "secondi": round(time.perf_counter() - voce["partito"], 1),
         "secondi_motore": _numero(fatto.get("secondi")),
         "carica_modello": _numero(fatto.get("carica")),
         **{f"fase_{chiave}": _numero(valore) for chiave, valore in fasi.items()},
@@ -597,7 +597,7 @@ class Miglioratore:
             file = file_media.per_id(connessione, riga["file_id"])
             dove = attesa.cartella(connessione, originale, self.archivio.dove.radice)
         partito = time.monotonic()
-        self._voce = {"partito": partito, "a_freddo": not self._accesa.accesa}
+        self._voce = {"partito": time.perf_counter(), "a_freddo": not self._accesa.accesa}
         if file is not None:
             self._voce.update(genere=file["genere"], larghezza_prima=file["larghezza"],
                               altezza_prima=file["altezza"])

@@ -14,27 +14,44 @@ function torna(tasto, parola) {
     setTimeout(() => { tasto.textContent = parola; }, 2500);
 }
 
+async function prendiITempi() {
+    const pezzi = [(await chiedi("/api/tempi")).testo];
+    try { pezzi.push((await chiedi("/__schermo/tempi")).testo); } catch (e) { pezzi.push("Collegamento col portatile: non usato da qui."); }
+    testo.textContent = pezzi.join("\n\n");
+    return testo.textContent;
+}
+
+function seleziona() {
+    testo.closest("details").open = true;
+    const scelta = document.createRange();
+    scelta.selectNodeContents(testo);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(scelta);
+    copia.textContent = "Selezionato: premi Ctrl+C";
+}
+
 copia?.addEventListener("click", async () => {
+    const pronto = prendiITempi();
+    pronto.catch(() => {});
     try {
-        const pezzi = [(await chiedi("/api/tempi")).testo];
-        try { pezzi.push((await chiedi("/__schermo/tempi")).testo); } catch (e) { pezzi.push("Collegamento col portatile: non usato da qui."); }
-        testo.textContent = pezzi.join("\n\n");
-    } catch (e) {
-        copia.textContent = e.message;
-        torna(copia, "Copia i tempi");
-        return;
-    }
-    try {
-        await navigator.clipboard.writeText(testo.textContent);
+        if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) throw new Error("niente appunti");
+        await navigator.clipboard.write([new ClipboardItem({ "text/plain": pronto.then((t) => new Blob([t], { type: "text/plain" })) })]);
         copia.textContent = "Copiato";
     } catch (e) {
-        testo.closest("details").open = true;
-        const scelta = document.createRange();
-        scelta.selectNodeContents(testo);
-        const sel = window.getSelection();
-        sel.removeAllRanges();
-        sel.addRange(scelta);
-        copia.textContent = "Selezionato: premi Ctrl+C";
+        try {
+            await pronto;
+        } catch (e2) {
+            copia.textContent = e2.message;
+            torna(copia, "Copia i tempi");
+            return;
+        }
+        try {
+            await navigator.clipboard.writeText(testo.textContent);
+            copia.textContent = "Copiato";
+        } catch (e3) {
+            seleziona();
+        }
     }
     torna(copia, "Copia i tempi");
 });
