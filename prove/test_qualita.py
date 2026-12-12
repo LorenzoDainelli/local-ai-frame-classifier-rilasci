@@ -115,6 +115,51 @@ def test_il_conto_torna_con_la_galleria_e_chi_manca_si_misura(cliente, archivio_
     assert "Controlla gli scatti" in cliente.get("/miglioramento").text
 
 
+def test_col_gruppo_scelto_il_conto_guarda_solo_il_gruppo(cliente, archivio_pieno):
+    from officina.importazione import gruppi
+
+    with archivio_pieno.scrittura() as connessione:
+        cartella = connessione.execute(
+            "INSERT INTO cartelle_sorgente (percorso, aggiunta_il) VALUES ('altrove', '2026')"
+        ).lastrowid
+        un_file = connessione.execute(
+            "SELECT f.id FROM file_media f WHERE f.ruolo = 'principale' ORDER BY f.id LIMIT 1"
+        ).fetchone()["id"]
+        connessione.execute("UPDATE percorsi SET cartella_id = ? WHERE file_id = ?",
+                            (cartella, un_file))
+        gruppo = gruppi.trova_o_crea(connessione, "uno")
+        gruppi.assegna(connessione, cartella, gruppo)
+        gruppi.ricorda_ultimo(connessione, gruppo)
+        nel_gruppo = connessione.execute(
+            "SELECT count(*) FROM scatti s WHERE s.fuori_archivio = 0"
+            + gruppi.clausola(connessione, "miglioramento")).fetchone()[0]
+        in_galleria = connessione.execute(
+            "SELECT count(*) FROM scatti WHERE fuori_archivio = 0").fetchone()[0]
+    assert 0 < nel_gruppo < in_galleria
+
+    dati = cliente.get("/api/miglioramento/qualita").json()
+    assert dati["galleria"] == nel_gruppo
+    assert dati["tabella"]["totale"] + dati["senza_misura"] == nel_gruppo
+    assert dati["senza_misura"] == 0
+
+
+def test_i_messi_da_parte_restano_fuori_come_in_galleria(cliente, archivio_pieno):
+    with archivio_pieno.scrittura() as connessione:
+        da_parte = connessione.execute(
+            "SELECT scatto_id FROM file_media WHERE ruolo = 'principale' ORDER BY id LIMIT 1"
+        ).fetchone()["scatto_id"]
+        connessione.execute("UPDATE scatti SET evidenziato = 1 WHERE id = ?", (da_parte,))
+        in_galleria = connessione.execute(
+            "SELECT count(*) FROM scatti WHERE fuori_archivio = 0 AND evidenziato = 0"
+        ).fetchone()[0]
+
+    with archivio_pieno.lettura() as connessione:
+        assert all(v.scatto_id != da_parte for v in qualita.tutte(connessione))
+    dati = cliente.get("/api/miglioramento/qualita").json()
+    assert dati["galleria"] == in_galleria
+    assert dati["tabella"]["totale"] + dati["senza_misura"] == in_galleria
+
+
 def test_cambiare_filtro_non_rilegge_tutto_l_archivio(archivio_pieno, monkeypatch):
     from officina.web import server
 

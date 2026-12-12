@@ -94,14 +94,14 @@ _TUTTI = (
     " ORDER BY p.presente DESC, p.id LIMIT 1) AS percorso, "
     "m.larghezza_dopo, m.altezza_dopo "
     "FROM file_media f "
-    "JOIN scatti s ON s.id = f.scatto_id AND s.fuori_archivio = 0 "
+    "JOIN scatti s ON s.id = f.scatto_id AND s.fuori_archivio = 0 AND s.evidenziato = 0 "
     "LEFT JOIN migliorie m ON m.file_id = f.id AND m.stato = 'approvata' "
     "WHERE f.ruolo = 'principale'{gruppo} "
     "ORDER BY f.scatto_id DESC")
 
 _SENZA_MISURA = (
     "SELECT f.id, f.scatto_id, f.genere FROM file_media f "
-    "JOIN scatti s ON s.id = f.scatto_id AND s.fuori_archivio = 0 "
+    "JOIN scatti s ON s.id = f.scatto_id AND s.fuori_archivio = 0 AND s.evidenziato = 0 "
     "WHERE f.ruolo = 'principale' AND (coalesce(f.larghezza, 0) = 0 "
     "OR coalesce(f.altezza, 0) = 0)")
 
@@ -109,8 +109,10 @@ _provati: set[tuple[str, int]] = set()
 
 
 def quanti_nella_galleria(connessione: sqlite3.Connection) -> int:
+    gruppo = gruppi.clausola(connessione, "miglioramento")
     return connessione.execute(
-        "SELECT count(*) FROM scatti WHERE fuori_archivio = 0").fetchone()[0]
+        "SELECT count(*) FROM scatti s WHERE s.fuori_archivio = 0 "
+        "AND s.evidenziato = 0" + gruppo).fetchone()[0]
 
 
 def _misura(percorso: Path, genere: str) -> tuple[int | None, int | None]:
