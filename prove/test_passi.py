@@ -100,6 +100,7 @@ def test_corpi_dice_tutto_fatto_solo_alla_fine_di_tutti_i_passi(monkeypatch):
 
     for nome in ("_rifai_i_punti", "_fai_le_figure", "_fai_le_superfici",
                  "_guarda_gli_aiuti_delle_persone", "_cerca_le_parti_imparate",
+                 "_riconosci_i_figli",
                  "_cerca_gli_oggetti", "_fai_le_stanze"):
         monkeypatch.setattr(ia, nome, lambda passata: None)
     monkeypatch.setattr(ia, "_cerca_le_parti", parti)
