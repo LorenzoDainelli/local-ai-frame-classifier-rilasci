@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import threading
 import time
@@ -15,6 +16,7 @@ from officina.errori import ErroreOfficina
 from officina.importazione import impronta
 from officina.miglioria import (attesa, catena, centoventi, coda, da_guardare, fedelta,
                                 fluido, motori, ordine, pezzi, previsione, scambio, video)
+from officina.miglioria import diario
 from officina.miglioria import dietro as dietro_mod
 from officina.modello import file_media
 from officina.sicuro.dall_archivio import CHIUSO, CHIUSO_ADESSO, DIVERSA, PERSA, SI_APRE
@@ -359,6 +361,46 @@ def _versione_di_seedvr2() -> str:
     return versione_di_adesso()
 
 
+def _numero(valore):
+    if isinstance(valore, bool) or not isinstance(valore, (int, float)):
+        return None
+    return valore
+
+
+def _voce_del_diario(voce: dict, riga) -> dict:
+    esito = voce.get("esito") if isinstance(voce.get("esito"), dict) else {}
+    fatto = esito.get("fatto") if isinstance(esito.get("fatto"), dict) else {}
+    fasi = fatto.get("fasi") if isinstance(fatto.get("fasi"), dict) else {}
+    if riga is None:
+        stato = "tolta"
+    elif riga["stato"] == coda.IN_LAVORO:
+        stato = "dietro"
+    else:
+        stato = riga["stato"]
+    if voce.get("esito", {}) is None:
+        stato = "fermata"
+    nomi = [str(m.get("nome")) for m in fatto.get("motori") or [] if isinstance(m, dict)]
+    dati = {
+        "ora": time.strftime("%d/%m %H:%M"),
+        "cosa": voce.get("genere") or "-",
+        "esito": stato,
+        "guasto": (riga["guasto"] if riga is not None else None) or esito.get("guasto"),
+        "tipo": esito.get("tipo") or None,
+        "larghezza_prima": _numero(voce.get("larghezza_prima")),
+        "altezza_prima": _numero(voce.get("altezza_prima")),
+        "larghezza_dopo": _numero(fatto.get("larghezza")),
+        "altezza_dopo": _numero(fatto.get("altezza")),
+        "motori": "+".join(nomi) or None,
+        "secondi": round(time.monotonic() - voce["partito"], 1),
+        "secondi_motore": _numero(fatto.get("secondi")),
+        "carica_modello": _numero(fatto.get("carica")),
+        **{f"fase_{chiave}": _numero(valore) for chiave, valore in fasi.items()},
+        "a_freddo": bool(voce.get("a_freddo")),
+        "dall_archivio": bool(voce.get("dall_archivio")),
+    }
+    return {chiave: valore for chiave, valore in dati.items() if valore is not None}
+
+
 class Miglioratore:
 
     def __init__(self, archivio, lancia: Callable[..., dict] | None = None,
@@ -381,6 +423,7 @@ class Miglioratore:
         self._ordine = ordine.Ordine()
         self._dietro = dietro_mod.Dietro()
         self._volti_della_fedelta = None
+        self._voce: dict = {}
 
     @property
     def sta_lavorando(self) -> bool:
@@ -415,6 +458,9 @@ class Miglioratore:
             except OSError:
                 pass
 
+    def motori_in_uso(self) -> dict:
+        return self._scelti()
+
     def _scelti(self) -> dict:
         if self.motori_scelti is not None:
             return dict(self.motori_scelti)
@@ -441,7 +487,9 @@ class Miglioratore:
                         break
                     coda.segna(connessione, riga["id"], coda.IN_LAVORO, guasto=None)
                 self._ordine.ultimo = self._modello_di(riga, self._scelti())
+                self._voce = {}
                 self._uno(riga)
+                self._annota(riga["id"])
                 fatti += 1
                 senza_memoria = self._conta_la_memoria(riga["id"], senza_memoria)
         finally:
@@ -453,6 +501,18 @@ class Miglioratore:
             self.adesso = {}
             registro.evento("miglioria.giro", fatti=fatti,
                             fermato=self._fermati.is_set())
+
+    def _annota(self, miglioria_id: int) -> None:
+        voce, self._voce = self._voce, {}
+        if "partito" not in voce:
+            return
+        try:
+            with self.archivio.lettura() as connessione:
+                riga = coda.per_id(connessione, miglioria_id)
+            diario.annota(self.archivio.dove.radice, _voce_del_diario(voce, riga))
+        except (OSError, ValueError, TypeError, KeyError, sqlite3.Error,
+                ErroreOfficina) as guasto:
+            registro.avviso("miglioria.diario", **registro.dove_si_e_rotto(guasto))
 
     @staticmethod
     def _modello_di(riga, scelti: dict) -> str:
@@ -537,6 +597,10 @@ class Miglioratore:
             file = file_media.per_id(connessione, riga["file_id"])
             dove = attesa.cartella(connessione, originale, self.archivio.dove.radice)
         partito = time.monotonic()
+        self._voce = {"partito": partito, "a_freddo": not self._accesa.accesa}
+        if file is not None:
+            self._voce.update(genere=file["genere"], larghezza_prima=file["larghezza"],
+                              altezza_prima=file["altezza"])
         self.adesso = {"id": miglioria_id, "nome": originale.name,
                        "fatti": 0, "totale": 0, "partito_il": time.time(),
                        "disco": self._disco}
@@ -554,6 +618,7 @@ class Miglioratore:
             return
         if piu is not None:
             self.adesso["dall_archivio"] = True
+        self._voce["dall_archivio"] = piu is not None
 
         attesa.prepara(dove)
         genere = file["genere"]
@@ -578,6 +643,7 @@ class Miglioratore:
         self._prevedi(partito, file, lavoro)
 
         esito = self._una_versione(lavoro, parziale, al_passo)
+        self._voce["esito"] = esito
         if esito is None:
             self._rimetti_in_coda(miglioria_id)
             return

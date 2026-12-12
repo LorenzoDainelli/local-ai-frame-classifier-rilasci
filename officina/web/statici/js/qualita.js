@@ -10,7 +10,12 @@ const FONTI = [
 const VOTI = [["bassa", "Bassa"], ["media", "Media"], ["alta", "Alta"], ["massima", "Massima"]];
 const SOGLIA_CALDA = 100;
 
+const SPUNTA = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">'
+    + '<path d="M6 12.5l4 4 8-9" pathLength="1"/></svg>';
+
 const scelta = { fonti: new Set(), voti: new Set(), tipo: "" };
+let selezionati = new Set();
+let visibili = [];
 let ultimaTabella = null;
 let giro = 0;
 
@@ -157,12 +162,49 @@ function disegnaTabella(tabella) {
     }));
 }
 
+function scriviLaScelta() {
+    const tutti = visibili.length > 0 && visibili.every((id) => selezionati.has(id));
+    const tastoTutti = trova("data-tutti");
+    tastoTutti.disabled = visibili.length === 0;
+    tastoTutti.textContent = tutti ? "Deseleziona tutti" : "Seleziona tutti";
+    const metti = trova("data-metti");
+    metti.disabled = selezionati.size === 0;
+    metti.textContent = selezionati.size
+        ? `Metti in coda i selezionati (${numeroAParole(selezionati.size)})`
+        : "Metti in coda i selezionati";
+    trova("data-griglia").querySelectorAll(".qa-scheda").forEach((scheda) => {
+        const dentro = selezionati.has(Number(scheda.dataset.scatto));
+        scheda.classList.toggle("scelta-attiva", dentro);
+        scheda.querySelector(".qa-spunta").setAttribute("aria-pressed", String(dentro));
+    });
+}
+
+function cambiaUno(scatto) {
+    if (selezionati.has(scatto)) selezionati.delete(scatto);
+    else selezionati.add(scatto);
+    scriviLaScelta();
+}
+
 function disegnaGriglia(voci) {
     const griglia = trova("data-griglia");
+    visibili = [...new Set(voci.map((voce) => voce.scatto))];
+    const presenti = new Set(visibili);
+    selezionati = new Set([...selezionati].filter((id) => presenti.has(id)));
     griglia.replaceChildren(...voci.map((voce) => {
         const scheda = document.createElement("a");
         scheda.className = "qa-scheda";
         scheda.href = `/scatto/${voce.scatto}`;
+        scheda.dataset.scatto = String(voce.scatto);
+        const spunta = document.createElement("button");
+        spunta.type = "button";
+        spunta.className = "qa-spunta";
+        spunta.setAttribute("aria-label", "seleziona");
+        spunta.innerHTML = SPUNTA;
+        spunta.addEventListener("click", (evento) => {
+            evento.preventDefault();
+            evento.stopPropagation();
+            cambiaUno(voce.scatto);
+        });
         const immagine = document.createElement("img");
         immagine.src = `/miniatura/${voce.file}`;
         immagine.alt = "";
@@ -175,7 +217,7 @@ function disegnaGriglia(voci) {
         const segno = document.createElement("i");
         segno.className = `qa-pallino qa-${voce.voto}`;
         voto.append(segno, `${voce.nome_voto} · ${voce.lato}p`);
-        scheda.append(immagine, fonte, voto);
+        scheda.append(immagine, fonte, voto, spunta);
         if (voce.video) {
             const video = document.createElement("span");
             video.className = "qa-video";
@@ -184,6 +226,7 @@ function disegnaGriglia(voci) {
         }
         return scheda;
     }));
+    scriviLaScelta();
 }
 
 async function aggiorna() {
@@ -214,9 +257,7 @@ async function aggiorna() {
     const quanti = risposta.quanti;
     trova("data-quanti").textContent = quanti === 1
         ? "1 file con questi filtri"
-        : `${numeroAParole(quanti)} file con questi filtri`
-            + (quanti > risposta.voci.length ? `, qui ne vedi ${numeroAParole(risposta.voci.length)}` : "");
-    trova("data-metti").disabled = quanti === 0;
+        : `${numeroAParole(quanti)} file con questi filtri`;
     if (!giaMostrate) {
         giaMostrate = true;
         window.movimenti?.barreDellaQualita?.(riquadro);
@@ -224,6 +265,35 @@ async function aggiorna() {
 }
 
 let giaMostrate = false;
+let rinfreschi = 0;
+
+async function rinfrescaLaCoda() {
+    let nuova;
+    try {
+        const risposta = await fetch("/miglioramento", { cache: "no-store" });
+        if (!risposta.ok) throw new Error(String(risposta.status));
+        nuova = new DOMParser().parseFromString(await risposta.text(), "text/html");
+    } catch (errore) {
+        location.reload();
+        return;
+    }
+    const vecchia = document.querySelector(".pagina-miglioramento");
+    const fresca = nuova.querySelector(".pagina-miglioramento");
+    const posto = fresca?.querySelector("#qualita");
+    const datiNuovi = nuova.getElementById("dati-miglioramento");
+    const datiVecchi = document.getElementById("dati-miglioramento");
+    if (!vecchia || !posto || !datiNuovi || !datiVecchi) {
+        location.reload();
+        return;
+    }
+    const adottata = document.adoptNode(fresca);
+    adottata.querySelector("#qualita").replaceWith(riquadro);
+    vecchia.replaceWith(adottata);
+    datiVecchi.textContent = datiNuovi.textContent;
+    document.dispatchEvent(new CustomEvent("miglioramento-rinfrescato"));
+    rinfreschi += 1;
+    await import(`./miglioramento.js?rinfresco=${rinfreschi}`);
+}
 
 if (riquadro) {
     trova("data-proponi").addEventListener("click", controlla);
@@ -239,6 +309,11 @@ if (riquadro) {
             aggiorna();
         });
     });
+    trova("data-tutti").addEventListener("click", () => {
+        const tutti = visibili.length > 0 && visibili.every((id) => selezionati.has(id));
+        selezionati = tutti ? new Set() : new Set(visibili);
+        scriviLaScelta();
+    });
     trova("data-metti").addEventListener("click", async (evento) => {
         const tasto = evento.currentTarget;
         tasto.disabled = true;
@@ -246,12 +321,15 @@ if (riquadro) {
         try {
             const esito = await conLeDomande("/api/miglioramento/qualita/metti", {
                 fonti: [...scelta.fonti], voti: [...scelta.voti], tipo: scelta.tipo,
+                scatti: [...selezionati],
             });
             detto.textContent = esito.detto;
+            selezionati = new Set();
+            if (esito.messi) await rinfrescaLaCoda();
         } catch (errore) {
             detto.textContent = errore.message;
         } finally {
-            tasto.disabled = false;
+            scriviLaScelta();
         }
     });
     aggiorna();

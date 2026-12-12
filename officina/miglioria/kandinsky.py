@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+import time
 from pathlib import Path
 
 from PIL import Image
@@ -77,6 +78,7 @@ class Kandinsky:
             raise MancaKandinsky("Kandinsky non è ancora stato scaricato.")
         self.casa = kandinsky_pesi.dove(Path(cartella_modelli))
         self._tubo = None
+        self.caricato_in = 0.0
 
     def _importa(self):
         motivo = kandinsky_pesi.motivo_del_codice_diverso(self.casa)
@@ -107,10 +109,12 @@ class Kandinsky:
 
         if not torch.cuda.is_available():
             raise MancaKandinsky("Kandinsky ha bisogno della scheda video.")
+        partito = time.monotonic()
         quantization = self._importa()
         pesi = self.casa / kandinsky_pesi.PESI
         self._tubo = quantization.load_quantized_pipeline(
             str(pesi), pesi / kandinsky_pesi.TRASFORMATORE, "cuda")
+        self.caricato_in = round(time.monotonic() - partito, 1)
         return self._tubo
 
     def foto(self, immagine: Image.Image, larghezza: int, altezza: int) -> Image.Image:

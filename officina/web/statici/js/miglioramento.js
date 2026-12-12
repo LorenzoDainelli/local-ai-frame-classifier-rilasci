@@ -10,6 +10,8 @@ const dati = leggiDatiIncorporati("dati-miglioramento")
 const fatto = document.getElementById("fatto-miglioramento");
 const numeri = document.getElementById("numeri-miglioramento");
 const righe = document.getElementById("righe-miglioramento");
+let vivo = true;
+document.addEventListener("miglioramento-rinfrescato", () => { vivo = false; }, { once: true });
 
 function cambiati(prima, adesso) {
     return CONTI_CHE_CONTANO.some((chiave) => (prima || {})[chiave] !== (adesso || {})[chiave]);
@@ -32,6 +34,7 @@ function aParole(adesso) {
 }
 
 async function comeVa() {
+    if (!vivo) return;
     let stato;
     try {
         stato = await chiedi("/api/miglioramento");
@@ -39,6 +42,7 @@ async function comeVa() {
         setTimeout(comeVa, OGNI_QUANTO * 3);
         return;
     }
+    if (!vivo) return;
     const ram = JSON.stringify((stato.adesso || {}).ram || null);
     if (stato.sta_lavorando !== dati.sta_lavorando || cambiati(dati.conti, stato.conti)
         || ram !== JSON.stringify(dati.ram || null)) {
@@ -81,6 +85,10 @@ const scaricaModelli = document.querySelector('[data-mg-modelli][data-scarica="1
 if (scaricaModelli) {
     let ultimo = "";
     const orologio = setInterval(async () => {
+        if (!vivo) {
+            clearInterval(orologio);
+            return;
+        }
         if (document.hidden) return;
         let dati;
         try { dati = await (await fetch("/api/miglioramento/modelli")).json(); } catch (errore) { return; }
@@ -126,5 +134,33 @@ if (ricomincia) {
             });
         }
         location.reload();
+    });
+}
+
+const tecnici = document.querySelector("[data-mg-tecnici]");
+if (tecnici) {
+    const tasto = tecnici.querySelector("[data-mg-copia]");
+    const testo = tecnici.querySelector("[data-mg-resoconto]");
+    const prendi = async () => {
+        testo.textContent = (await chiedi("/api/miglioramento/resoconto")).testo || "";
+        return testo.textContent;
+    };
+    tecnici.addEventListener("toggle", () => { if (tecnici.open) prendi().catch(() => {}); });
+    tasto.addEventListener("click", async () => {
+        const pronto = prendi().then((t) => new Blob([t], { type: "text/plain" }));
+        try {
+            await navigator.clipboard.write([new ClipboardItem({ "text/plain": pronto })]);
+            tasto.textContent = "Copiato";
+        } catch (e) {
+            try { await pronto; } catch (e2) { testo.textContent = e2.message; }
+            tecnici.open = true;
+            const scelta = document.createRange();
+            scelta.selectNodeContents(testo);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(scelta);
+            tasto.textContent = "Selezionato: premi Ctrl+C";
+        }
+        setTimeout(() => { tasto.textContent = "Copia i dettagli tecnici"; }, 2500);
     });
 }

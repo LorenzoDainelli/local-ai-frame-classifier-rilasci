@@ -185,3 +185,72 @@ def test_cambiare_filtro_non_rilegge_tutto_l_archivio(archivio_pieno, monkeypatc
         dopo = cliente.get("/api/miglioramento/qualita").json()
         assert len(letture) > una_volta
         assert dopo["tabella"]["totale"] == primo["tabella"]["totale"] - 1
+
+
+def test_la_griglia_mostra_tutti_i_file_trovati(cliente, monkeypatch):
+    fonte = next(iter(qualita.NOMI_DELLE_FONTI))
+    tante = [qualita.Voce(scatto_id=n, file_id=n, fonte=fonte, voto=qualita.BASSA,
+                          lato=480, genere="foto") for n in range(1, 88)]
+    monkeypatch.setattr(qualita, "tutte", lambda connessione: tante)
+    dati = cliente.get("/api/miglioramento/qualita").json()
+    assert dati["quanti"] == 87
+    assert [v["file"] for v in dati["voci"]] == list(range(1, 88))
+
+
+def test_in_coda_vanno_solo_gli_scatti_selezionati(cliente, archivio_pieno):
+    from officina.miglioria import coda
+
+    dati = cliente.get("/api/miglioramento/qualita").json()
+    scatti = list(dict.fromkeys(v["scatto"] for v in dati["voci"]))
+    assert len(scatti) >= 3
+    nessuno = cliente.post("/api/miglioramento/qualita/metti", json={"scatti": []})
+    assert nessuno.status_code >= 400
+    scelti = scatti[:2]
+    esito = cliente.post("/api/miglioramento/qualita/metti",
+                         json={"scatti": scelti + [10**9], "senza_l_archivio": True}).json()
+    assert esito["messi"] >= 1
+    with archivio_pieno.lettura() as connessione:
+        in_coda = {r["scatto_id"] for r in connessione.execute(
+            "SELECT DISTINCT scatto_id FROM migliorie WHERE stato = ?", (coda.IN_CODA,))}
+    assert in_coda and in_coda <= set(scelti)
+
+
+def test_la_griglia_ha_la_scelta_come_la_galleria(cliente):
+    pagina = cliente.get("/miglioramento").text
+    assert "data-tutti" in pagina and "Seleziona tutti" in pagina
+    assert "Metti in coda i selezionati" in pagina
+    assert "Metti in coda questi" not in pagina
+
+
+def test_dopo_metti_in_coda_la_coda_compare_senza_ricaricare(cliente, archivio_pieno, monkeypatch):
+    sync_api = pytest.importorskip("playwright.sync_api")
+    from officina.miglioria import preparazione
+    from prove.test_ritocca_nel_browser import _apri
+
+    monkeypatch.setattr(preparazione, "e_pronto", lambda *argomenti: True)
+
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente)
+        pagina.goto("http://prova/miglioramento")
+        pagina.wait_for_selector(".qa-scheda")
+        assert pagina.locator('form[action$="/togli"]').count() == 0
+        pagina.evaluate("window.restoNellaPagina = true")
+        schede = pagina.locator(".qa-scheda")
+        for i in range(2):
+            schede.nth(i).hover()
+            schede.nth(i).locator(".qa-spunta").click()
+        assert pagina.locator(".qa-scheda.scelta-attiva").count() == 2
+        assert "(2)" in pagina.locator("[data-metti]").inner_text()
+        pagina.locator("[data-metti]").click()
+        pagina.wait_for_selector('form[action$="/togli"]', state="attached")
+        assert pagina.evaluate("window.restoNellaPagina") is True
+        assert pagina.locator("#qualita").count() == 1
+        assert pagina.locator(".qa-scheda.scelta-attiva").count() == 0
+        assert "in coda" in pagina.locator("#qualita [data-detto]").inner_text()
+        pagina.locator("[data-tutti]").click()
+        assert pagina.locator("[data-tutti]").inner_text() == "Deseleziona tutti"
+        assert pagina.locator(".qa-scheda.scelta-attiva").count() == pagina.locator(".qa-scheda").count()
+        pagina.locator("[data-tutti]").click()
+        assert pagina.locator(".qa-scheda.scelta-attiva").count() == 0
+        assert not errori, errori
+        browser.close()

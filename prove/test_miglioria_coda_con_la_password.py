@@ -221,12 +221,14 @@ def test_anche_la_qualita_chiede_l_archivio(solo_nell_archivio):
     pronta = solo_nell_archivio
     pronta.situazione.forzata = CHIUSO
     cliente = _cliente()
-    risposta = cliente.post("/api/miglioramento/qualita/metti", json={}).json()
+    with pronta.archivio.lettura() as connessione:
+        tutti = [r[0] for r in connessione.execute("SELECT id FROM scatti")]
+    risposta = cliente.post("/api/miglioramento/qualita/metti", json={"scatti": tutti}).json()
     assert risposta["messi"] == 0
     assert risposta["archivio"] == {"come": CHIUSO, "scatti": 2, "altri": 1}
     assert _in_coda(pronta) == []
     risposta = cliente.post("/api/miglioramento/qualita/metti",
-                            json={"senza_l_archivio": True}).json()
+                            json={"senza_l_archivio": True, "scatti": tutti}).json()
     assert "archivio" not in risposta and risposta["messi"] == 1
     assert _in_coda(pronta) == ["sole.jpg"]
 

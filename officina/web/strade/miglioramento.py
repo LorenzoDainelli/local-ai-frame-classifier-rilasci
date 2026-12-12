@@ -280,6 +280,22 @@ def api_miglioramento():
     return stato
 
 
+def _resoconto() -> dict:
+    from officina.miglioria import preparazione, resoconto
+
+    archivio = accesso.aperto()
+    miglioratore = miglioramento_web.il_miglioratore(archivio)
+    return {"testo": resoconto.testo(archivio, miglioratore.lavoro.come_va(),
+                                     miglioratore.motori_in_uso(),
+                                     preparazione.e_pronto(archivio.dove.modelli))}
+
+
+@strada.get("/api/miglioramento/resoconto")
+async def api_miglioramento_resoconto():
+    return JSONResponse(await consegna.subito(_resoconto),
+                        headers={"Cache-Control": "no-store"})
+
+
 @strada.post("/api/miglioramento/metti")
 async def api_miglioramento_metti(richiesta: Request):
 
@@ -353,8 +369,7 @@ def _qualita_scelte(dati) -> tuple[list[str], list[str], str | None]:
 
 
 @strada.get("/api/miglioramento/qualita")
-def api_miglioramento_qualita(fonti: str = "", voti: str = "", tipo: str = "",
-                              quante: int = 60):
+def api_miglioramento_qualita(fonti: str = "", voti: str = "", tipo: str = ""):
     from officina.miglioria import qualita
 
     archivio = accesso.aperto()
@@ -375,7 +390,7 @@ def api_miglioramento_qualita(fonti: str = "", voti: str = "", tipo: str = "",
                   "nome_fonte": qualita.NOMI_DELLE_FONTI[v.fonte],
                   "voto": v.voto, "nome_voto": qualita.NOMI_DEI_VOTI[v.voto],
                   "lato": v.lato, "video": v.video}
-                 for v in trovate[:max(0, min(quante, 300))]],
+                 for v in trovate],
     }
 
 
@@ -462,11 +477,18 @@ def _metti_in_coda_per_qualita(dati: dict) -> dict:
     from officina.miglioria import coda as miglioria_coda, qualita
 
     fonti, voti, tipo = _qualita_scelte(dati)
+    try:
+        scelti = {int(x) for x in dati.get("scatti") or []}
+    except (TypeError, ValueError):
+        scelti = set()
+    if not scelti:
+        raise ErroreOfficina("Non hai selezionato niente.")
     with accesso.aperto().lettura() as connessione:
-        numeri = [v.scatto_id for v in qualita.filtra(
+        trovati = [v.scatto_id for v in qualita.filtra(
             qualita.tutte(connessione), fonti, voti, tipo)]
+    numeri = list(dict.fromkeys(n for n in trovati if n in scelti))
     if not numeri:
-        raise ErroreOfficina("Con questi filtri non c'è niente da mettere in coda.")
+        raise ErroreOfficina("Nessuno degli scatti scelti passa più questi filtri.")
     with accesso.aperto().scrittura() as connessione:
         esito = miglioria_coda.metti(connessione, numeri, _ritoccati(dati),
                                      chiedi_l_archivio=_chiedi_l_archivio(dati),

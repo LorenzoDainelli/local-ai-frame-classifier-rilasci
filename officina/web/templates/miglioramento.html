@@ -315,6 +315,13 @@
     </section>
     {% endif %}
 
+    <details class="carta mg-tecnici" data-mg-tecnici>
+        <summary>Dettagli tecnici</summary>
+        <p class="piccolo attenuato">Tempi di ogni fase, guasti e ultimi file lavorati. Solo numeri e pezzi del programma: niente nomi di foto, di persone o di cartelle.</p>
+        <p><button class="tasto-comando" type="button" data-mg-copia>Copia i dettagli tecnici</button></p>
+        <pre class="mg-resoconto minuscolo" data-mg-resoconto></pre>
+    </details>
+
     {% set velo = not pronto or modelli_mg.scarica %}
     {% if velo %}
     <div class="mg-velato" data-mg-modelli data-scarica="{{ 1 if modelli_mg.scarica else 0 }}">

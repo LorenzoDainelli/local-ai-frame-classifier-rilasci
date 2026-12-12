@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import itertools
+import sys
 import threading
 import time
 from pathlib import Path
@@ -96,6 +97,9 @@ def _un_passaggio(lavoro: dict, nome: str, immagine, larghezza: int, altezza: in
         dove["secondi"] = round(durata, 1)
         if getattr(motore, "dove_stanno", None):
             dove["dove_stanno"] = dict(motore.dove_stanno)
+        caricato = getattr(motori.vero(motore), "caricato_in", None)
+        if isinstance(caricato, (int, float)):
+            dove["carica"] = caricato
         if dove is not misura_del_motore:
             misura_del_motore["dopo"] = dove
         _riposa(freno, durata)
@@ -147,9 +151,12 @@ def _libera_la_scheda() -> None:
 
 
 def foto(lavoro: dict, al_passo=None, freno=None) -> dict:
+    partito = time.monotonic()
+    _azzera_il_picco()
     originale = _originale(lavoro)
     uscita = Path(lavoro["uscita"])
     aperta = metadati.apri(originale, profonda=True)
+    fasi = {"apri": round(time.monotonic() - partito, 1)}
     larghezza, altezza = aperta.immagine.size
     quale = tetto(lavoro)
     if misura.e_gia_grande(larghezza, altezza, quale):
@@ -176,11 +183,14 @@ def foto(lavoro: dict, al_passo=None, freno=None) -> dict:
     if len(usati) == 1:
         usati[0] = {"nome": usati[0]["nome"], "versione": usati[0]["versione"]}
 
+    inizio = time.monotonic()
     grande, alta, rifinita = _rifinisci(lavoro, aperta, grande, alta)
+    fasi["volti"] = round(time.monotonic() - inizio, 1)
     if rifinita:
         usati.append({"nome": finitura.NOME, "versione": finitura.VERSIONE})
     _passo(al_passo, passi - 1, passi)
 
+    inizio = time.monotonic()
     sedici = None
     if alta is not None:
         sedici = profonda.Profonda(alta, aperta.profonda.bit, aperta.profonda.colore,
@@ -189,9 +199,43 @@ def foto(lavoro: dict, al_passo=None, freno=None) -> dict:
                    metadati.formato_di(originale), aperta.alfa, sedici)
     heif_scatole.rimetti(originale, uscita)
     _date(originale, uscita, lavoro)
+    fasi["salva"] = round(time.monotonic() - inizio, 1)
+    fasi["totale"] = round(time.monotonic() - partito, 1)
+    picco = _picco_della_scheda()
+    if picco is not None:
+        fasi["picco_scheda_mb"] = picco
     _passo(al_passo, passi, passi)
     return {"larghezza": nuova_larghezza, "altezza": nuova_altezza,
-            "motori": usati, **misura_del_motore}
+            "motori": usati, **misura_del_motore, "fasi": fasi}
+
+
+def _la_scheda():
+    torch = sys.modules.get("torch")
+    try:
+        if torch is not None and torch.cuda.is_available():
+            return torch
+    except (RuntimeError, AttributeError):
+        return None
+    return None
+
+
+def _azzera_il_picco() -> None:
+    torch = _la_scheda()
+    if torch is not None:
+        try:
+            torch.cuda.reset_peak_memory_stats()
+        except (RuntimeError, AttributeError):
+            pass
+
+
+def _picco_della_scheda() -> int | None:
+    torch = _la_scheda()
+    if torch is None:
+        return None
+    try:
+        return int(torch.cuda.max_memory_allocated() // (1 << 20))
+    except (RuntimeError, AttributeError):
+        return None
 
 
 def _facce_di(lavoro: dict, immagine) -> list:

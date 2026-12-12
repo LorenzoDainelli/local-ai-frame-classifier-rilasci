@@ -84,7 +84,23 @@
 .qa-scheda img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .qa-scheda .qa-fonte, .qa-scheda .qa-voto, .qa-scheda .qa-video { position: absolute; font-size: var(--testo-minimo); padding: 1px 7px; border-radius: var(--raggio-pillola); background: var(--velo); color: var(--ink); display: inline-flex; gap: 5px; align-items: center; }
 .qa-scheda .qa-fonte { left: 6px; top: 6px; }
-.qa-scheda .qa-video { right: 6px; top: 6px; }
+.qa-scheda .qa-video { right: 6px; bottom: 6px; }
+.qa-scheda .qa-spunta {
+    position: absolute; top: 6px; right: 6px; z-index: 2;
+    width: 24px; height: 24px; padding: 0; border-radius: 50%;
+    border: 1.5px solid color-mix(in srgb, var(--ink) 85%, transparent);
+    background: color-mix(in srgb, var(--fondo) 35%, transparent);
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; cursor: pointer;
+    transition: opacity var(--gesto) var(--uscita), background var(--gesto) var(--uscita);
+}
+.qa-scheda:hover .qa-spunta, .qa-scheda .qa-spunta:focus-visible, .qa-scheda.scelta-attiva .qa-spunta { opacity: 1; }
+.qa-scheda.scelta-attiva .qa-spunta { background: var(--accento); border-color: var(--accento); }
+.qa-scheda .qa-spunta svg path { fill: none; stroke: var(--su-accento); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.qa-scheda.scelta-attiva .qa-spunta svg path { stroke-dashoffset: 0; transition: stroke-dashoffset 260ms var(--uscita) 60ms; }
+.qa-scheda.scelta-attiva { box-shadow: 0 0 0 2px var(--accento); }
+.qa-scheda.scelta-attiva img { transform: scale(.9); border-radius: 8px; transition: transform var(--gesto) var(--uscita); }
+.qa-comandi { display: inline-flex; gap: var(--s2); flex-wrap: wrap; }
 .qa-scheda .qa-voto { left: 6px; bottom: 6px; }
 .qa-cella:focus-visible, .qa-scheda:focus-visible { outline: 2px solid var(--accento); outline-offset: 2px; }
 
@@ -396,3 +412,7 @@
 .mg-mosaico img { display: block; width: 100%; height: 56px; object-fit: cover; border-radius: 7px; background: var(--pozzo); }
 .mg-b .mg-col .righe-coda li .rt-azioni { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px; }
 .mg-b .mg-col .righe-coda li .rt-azioni form { margin: 0; }
+
+.mg-tecnici summary { cursor: pointer; font-weight: 600; }
+.mg-resoconto { white-space: pre-wrap; max-height: 320px; overflow: auto; padding: 8px; border-radius: 6px; background: color-mix(in srgb, currentColor 6%, transparent); }
+.mg-resoconto:empty { display: none; }
