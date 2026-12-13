@@ -76,6 +76,7 @@ class Kandinsky:
     nome = NOME
     versione = f"imagesr2-q8-{kandinsky_pesi.COMMIT[:7]}-giro{GIRO}"
     resta_acceso = True
+    sovrapposto = SOVRAPPOSTO
 
     def __init__(self, cartella_modelli: str | None = None, **_opzioni) -> None:
         if not cartella_modelli or not kandinsky_pesi.e_in_casa(Path(cartella_modelli)):
@@ -130,13 +131,13 @@ class Kandinsky:
         sorgente = immagine.convert("RGB")
         volte = fattore(sorgente.width, sorgente.height, larghezza, altezza)
         with torch.inference_mode():
-            uscita = tubo(sorgente, upscale_factor=volte, tile_size=PEZZO, overlap=SOVRAPPOSTO,
+            uscita = tubo(sorgente, upscale_factor=volte, tile_size=PEZZO, overlap=self.sovrapposto,
                           output_type="np").images[0]
         quadro = (np.clip(uscita, 0.0, 1.0) * 255.0).round().astype(np.uint8)
         grande = Image.fromarray(quadro)
         if grande.size != (larghezza, altezza):
             grande = grande.resize((larghezza, altezza), Image.Resampling.LANCZOS)
-        self.cuciture = cuciture.misura(sorgente, grande, volte, PEZZO, SOVRAPPOSTO)
+        self.cuciture = cuciture.misura(sorgente, grande, volte, PEZZO, self.sovrapposto)
         return grande
 
     def video(self, quadri, larghezza: int, altezza: int):

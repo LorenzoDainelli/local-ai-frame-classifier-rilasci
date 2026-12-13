@@ -136,9 +136,16 @@ def _quante_fatte(voto: dict) -> int:
 
 class GaraMotori:
 
+    DOMANDE = DOMANDE
+    CARTELLA = CARTELLA
+    TITOLO = "Gara dei motori"
+
+    def concorrenti(self, domanda: str) -> list[str]:
+        return concorrenti(domanda)
+
     def __init__(self, archivio, cartella: Path | None = None):
         self.archivio = archivio
-        self.cartella = Path(cartella or Path(archivio.dove.modelli) / CARTELLA)
+        self.cartella = Path(cartella or Path(archivio.dove.modelli) / self.CARTELLA)
         self._serratura = threading.RLock()
 
     def _stato(self) -> dict:
@@ -161,9 +168,9 @@ class GaraMotori:
             shutil.rmtree(self.cartella, ignore_errors=True)
 
     def _fatte_di(self, uno: dict) -> dict:
-        return {domanda: [nome for nome in concorrenti(domanda)
+        return {domanda: [nome for nome in self.concorrenti(domanda)
                           if self._file_della(uno, domanda, nome).is_file()]
-                for domanda in DOMANDE}
+                for domanda in self.DOMANDE}
 
     def _da_votare(self, uno: dict, domanda: str, nomi: list[str]) -> list[str]:
         if domanda != VOLTO:
@@ -194,7 +201,7 @@ class GaraMotori:
                 "nell_archivio": bool(uno.get("nell_archivio")),
                 "con_riferimenti": any(p.get("riferimenti") for p in uno.get("persone") or []),
                 "fatte": {domanda: len(nomi) for domanda, nomi in fatte.items()},
-                "da_fare": {domanda: len(concorrenti(domanda)) for domanda in DOMANDE},
+                "da_fare": {domanda: len(self.concorrenti(domanda)) for domanda in self.DOMANDE},
                 "senza_volto": gs.leggi_json(self.cartella_di(uno) / gs.RIQUADRO, [0]) is None,
                 "non_riusciti": sorted(guasti)}
 
@@ -215,7 +222,7 @@ class GaraMotori:
         pronte = []
         for uno in self._stato()["foto"]:
             fatte = self._fatte_di(uno)
-            for domanda in DOMANDE:
+            for domanda in self.DOMANDE:
                 nomi = self._da_votare(uno, domanda, fatte[domanda])
                 if len(nomi) >= 2:
                     pronte.append((uno, domanda, nomi))
@@ -279,7 +286,7 @@ class GaraMotori:
                            **risposta_di(voto["voti"].get(chiave)),
                            "riquadro": (self._riquadro(int(foto_id)) if domanda == VOLTO
                                         else None)})
-        elenco.sort(key=lambda d: (d["foto_id"], DOMANDE.index(d["domanda"])))
+        elenco.sort(key=lambda d: (d["foto_id"], self.DOMANDE.index(d["domanda"])))
         return elenco
 
     def segna(self, foto_id: int, domanda: str, lettera: str, livello: str | None) -> dict:
@@ -331,7 +338,7 @@ class GaraMotori:
     def immagine(self, foto_id: int, domanda: str, lettera: str,
                  tutta: bool = False) -> Path | None:
         uno = self._una(foto_id)
-        if uno is None or domanda not in DOMANDE:
+        if uno is None or domanda not in self.DOMANDE:
             return None
         intera = domanda == INTERA or tutta
         if lettera == "originale":
@@ -371,9 +378,9 @@ class GaraMotori:
         votate = _quante_fatte(voto)
         finita = bool(voto["lettere"]) and votate == len(voto["lettere"])
         return {"finita": finita, "votate": votate, "domande": len(voto["lettere"]),
-                "classifiche": ({domanda: self._classifica(voto, domanda) for domanda in DOMANDE}
+                "classifiche": ({domanda: self._classifica(voto, domanda) for domanda in self.DOMANDE}
                                 if finita else None),
-                "sorprese": ({domanda: self._sorprese(voto, domanda) for domanda in DOMANDE}
+                "sorprese": ({domanda: self._sorprese(voto, domanda) for domanda in self.DOMANDE}
                              if finita else None)}
 
     @staticmethod
@@ -388,7 +395,7 @@ class GaraMotori:
     def _classifica(self, voto: dict, domanda: str) -> list[dict]:
         righe = {nome: {"nome": nome, "punti": 0, "migliore": 0, "buona": 0, "decente": 0,
                         "niente": 0, "domande": 0}
-                 for nome in [ORIGINALE, *concorrenti(domanda)]}
+                 for nome in [ORIGINALE, *self.concorrenti(domanda)]}
         for lettere, livelli in self._risposte(voto, domanda):
             for lettera, uniti in lettere.items():
                 for nome in uniti.split(UNITI):
@@ -440,7 +447,7 @@ class GaraMotori:
 
     def resoconto(self) -> str:
         versione, nome = self._programma()
-        righe = ["Gara dei motori · dettagli tecnici",
+        righe = [f"{self.TITOLO} · dettagli tecnici",
                  ("(niente nomi di foto, di persone o di cartelle: "
                   "solo numeri e pezzi del programma)"),
                  "Versione: " + (f"{rs.versione(versione[0])} · {rs.parola(versione[1])}"
@@ -463,7 +470,7 @@ class GaraMotori:
         if not conto["finita"]:
             return []
         righe = []
-        for domanda in DOMANDE:
+        for domanda in self.DOMANDE:
             sorprese = conto["sorprese"][domanda]
             righe.append(f"Classifica {domanda}: nessuna decente {sorprese['nessuna_decente']}"
                          f" · originale meglio di tutte {sorprese['originale_meglio']}")

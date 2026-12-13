@@ -27,6 +27,7 @@ from officina.web.strade import (albero, aspetto, banco_prove, base, benvenuto, 
                                  senza_data, sincronia, sistemare, stato, taglio, telefono,
                                  tempo, gara120, gara_motori, prova_veloce,
                                  stampa)
+from officina.web.strade import confronto_pezzi
 from officina.web.strade import sagome as sagome_strade
 
 app = FastAPI(title="Local AI Frame Classifier", version=VERSIONE, openapi_url=None,
@@ -272,7 +273,7 @@ ZONE = (importazione, galleria, scatto, etichetta, sistemare, doppioni, albero, 
         intelligenza, generale, senza_data, telefono, miglioramento, sincronia, benvenuto, in3d,
         tempo, copia_esterna, ritocco, ritocco_video, ritocco_pagina, gara120,
         prova_veloce, stampa, gara_motori, chiavi, taglio,
-        sagome_strade, banco_prove)
+        sagome_strade, banco_prove, confronto_pezzi)
 
 app.include_router(entrate)
 for zona in ZONE:

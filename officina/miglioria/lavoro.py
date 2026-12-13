@@ -515,6 +515,7 @@ class Miglioratore:
         self._salta = set()
         self._disco = False
         try:
+            self._confronti()
             while not self._fermati.is_set():
                 with self.archivio.scrittura() as connessione:
                     riga = self._prossima(connessione)
@@ -538,6 +539,45 @@ class Miglioratore:
             self.fase = {}
             registro.evento("miglioria.giro", fatti=fatti,
                             fermato=self._fermati.is_set())
+
+    def _confronti(self) -> None:
+        from officina.miglioria import confronto_pezzi
+
+        confronto = confronto_pezzi.ConfrontoPezzi(self.archivio)
+        coppie = confronto.da_fare()
+        if not coppie:
+            return
+        if self._scelti().get("foto") != motori.KANDINSKY:
+            for uno, modo in coppie:
+                confronto.guasto(uno, modo, "non_kandinsky")
+            return
+        for posto, (uno, modo) in enumerate(coppie, start=1):
+            if self._fermati.is_set():
+                return
+            originale = confronto.originale_di(uno)
+            self.adesso = {"nome": f"confronto pezzi {posto} di {len(coppie)}",
+                           "fatti": 0, "totale": 0, "partito_il": time.time()}
+            self.lavoro.di(f"confronto pezzi {posto} di {len(coppie)}")
+            if not originale.is_file():
+                confronto.guasto(uno, modo, "originale_assente")
+                continue
+            parziale = confronto.parziale_di(uno, modo)
+            parziale.parent.mkdir(parents=True, exist_ok=True)
+            lavoro = self._il_lavoro("immagine", originale, 0,
+                                     {"sovrapposto": confronto_pezzi.MODI[modo]})
+            self._segna_la_fase("confronto_pezzi")
+            esito = self._una_versione(lavoro, parziale, self._al_passo)
+            if esito is None:
+                return
+            if "guasto" in esito:
+                confronto.guasto(uno, modo, esito["guasto"])
+                continue
+            try:
+                confronto.salva(uno, modo, parziale, esito.get("fatto") or {})
+            except (OSError, ValueError) as guasto:
+                parziale.unlink(missing_ok=True)
+                confronto.guasto(uno, modo, type(guasto).__name__)
+        self.adesso = {}
 
     def _annota(self, miglioria_id: int) -> None:
         voce, self._voce = self._voce, {}

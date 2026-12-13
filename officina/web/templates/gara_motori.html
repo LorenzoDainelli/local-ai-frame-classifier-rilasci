@@ -1,13 +1,26 @@
 {% extends "base.html" %}
 {% from "_icone.html" import icona %}
 {% from "_spiega.html" import spiega %}
-{% block titolo %}Gara dei motori — Local AI Frame Classifier{% endblock %}
+{% block titolo %}{{ "Confronto pezzi" if confronto else "Gara dei motori" }} — Local AI Frame Classifier{% endblock %}
 
 {% block corpo %}
 <div class="corpo">
 <main class="zona-principale">
 <div class="pagina gm-pagina">
     <header>
+{% if confronto %}
+        <h1 class="titolo-pagina">Confronto pezzi</h1>
+        <p class="sottotitolo">Kandinsky migliora ogni foto a pezzi. Qui la stessa foto si fa in tre modi, con i pezzi sovrapposti un quarto, metà o tre quarti, e scegli tu quale viene meglio.{% call spiega("Perché tre modi") %}
+            <p>Ogni pezzo decide da solo quanto dettaglio aggiungere. Dove due pezzi vicini decidono diversamente può comparire una linea, come la «mezza montagna».</p>
+            <p>Più i pezzi si sovrappongono, più il passaggio tra uno e l'altro è dolce. Ma ci vuole più tempo: circa 85 secondi a foto con un quarto, 150 con metà, 8 minuti con tre quarti. E con troppa sovrapposizione il dettaglio potrebbe ammorbidirsi: è quello che vogliamo vedere.</p>
+            <p>Le foto si aggiungono dalla Galleria: scegli gli scatti, poi «Metti nel confronto dei pezzi». Poi premi «Avvia il confronto»: lo fa il Miglioramento, prima della sua coda.</p>
+        {% endcall %}</p>
+        <p class="sottotitolo">Il voto è alla cieca.{% call spiega("Come funziona il voto") %}
+            <p>Le tre versioni hanno solo una lettera, A, B, C: quando hai votato tutto, al posto delle lettere compaiono i modi.</p>
+            <p>A ogni versione, e anche all'originale, puoi dare Migliore (3 punti), Buona (2) o Decente (1). Poi premi «Ho finito questa».</p>
+            <p>Clicca una versione per vederla intera. Un clic sulla foto la porta al 100% in quel punto, un altro clic la rimette intera. Con le frecce ← e → passi alle altre lettere restando nello stesso punto: è il modo migliore per cercare la linea.</p>
+        {% endcall %}</p>
+{% else %}
         <h1 class="titolo-pagina">Gara dei motori</h1>
         <p class="sottotitolo">La gara è finita e ha vinto Kandinsky, senza ritocco dei volti: ora è l'unico motore delle foto. Qui puoi riguardare le versioni e i voti; la gara non si rifà più.{% call spiega("Quali erano i 15 modi") %}
             <p>5 ingranditori (SeedVR2 7B, SeedVR2 3B, ibrido 7B+3B sui volti, LucidFlux, Kandinsky) per 3 modi di sistemare i volti (FaceMe, CodeFormer, niente).</p>
@@ -18,11 +31,13 @@
             <p>A ogni versione, e anche all'originale, puoi dare Migliore (3 punti), Buona (2) o Decente (1); quelle senza segno prendono 0. Se nessuna va bene non segni niente. Poi premi «Ho finito questa».</p>
             <p>Clicca una versione per vederla intera, adattata allo schermo. Un clic sulla foto la porta al 100% in quel punto, un altro clic la rimette intera. Con le frecce ← e → passi alle altre lettere restando nello stesso punto.</p>
         {% endcall %}</p>
+{% endif %}
         <p><a class="tasto-comando piccolo" href="/miglioramento">{{ icona('su', 14) }} Torna al miglioramento</a></p>
     </header>
 
     <section class="gm-comandi">
-        <button class="tasto-comando" id="gm-svuota" type="button">Svuota</button>
+{% if confronto %}        <button class="tasto-comando primario" id="gm-avvia" type="button">Avvia il confronto</button>
+{% endif %}        <button class="tasto-comando" id="gm-svuota" type="button">Svuota</button>
         <button class="tasto-comando" id="gm-copia" type="button">Copia i dettagli tecnici</button>
         <span class="gm-sicuro" id="gm-sicuro" hidden>
             <span>Cancello tutte le foto, le versioni fatte e i voti?</span>
@@ -68,7 +83,7 @@
         <h2>Classifiche</h2>
         <div class="gm-colonne">
             <div><h3>Foto intera</h3><p class="gm-nota" id="gm-sorprese-intera"></p><ol id="gm-classifica-intera"></ol></div>
-            <div><h3>Volto</h3><p class="gm-nota" id="gm-sorprese-volto"></p><ol id="gm-classifica-volto"></ol></div>
+{% if not confronto %}            <div><h3>Volto</h3><p class="gm-nota" id="gm-sorprese-volto"></p><ol id="gm-classifica-volto"></ol></div>{% endif %}
         </div>
     </section>
 
@@ -138,7 +153,9 @@
 
 <script type="module">
 const $ = (id) => document.getElementById(id);
-const BASI = { "7b": "SeedVR2 7B", "3b": "SeedVR2 3B", ibrido: "Ibrido 7B+3B", lucidflux: "LucidFlux", kandinsky: "Kandinsky" };
+const CONFRONTO = {{ "true" if confronto else "false" }};
+const BASE = CONFRONTO ? "/api/confronto-pezzi" : "/api/gara-motori";
+const BASI = CONFRONTO ? { quarto: "Un quarto", meta: "Metà", tre_quarti: "Tre quarti" } : { "7b": "SeedVR2 7B", "3b": "SeedVR2 3B", ibrido: "Ibrido 7B+3B", lucidflux: "LucidFlux", kandinsky: "Kandinsky" };
 const VOLTI = { niente: "volti: niente", faceme: "volti: FaceMe", codeformer: "volti: CodeFormer" };
 const LIVELLI = { migliore: "Migliore", buona: "Buona", decente: "Decente" };
 const TASTI = { "1": "migliore", "2": "buona", "3": "decente" };
@@ -149,7 +166,7 @@ let qui = null;
 let conto = null;
 let guarda = null;
 let sopra = null;
-const SCARTI = "gara-motori-scarti";
+const SCARTI = CONFRONTO ? "confronto-pezzi-scarti" : "gara-motori-scarti";
 const scarti = leggiGliScarti();
 const anteprime = new Map();
 
@@ -195,11 +212,12 @@ function tessera(uno) {
     if (!img) {
         img = document.createElement("img");
         img.loading = "lazy";
-        img.src = `/api/gara-motori/${uno.id}/intera/originale.jpg`;
+        img.src = `${BASE}/${uno.id}/intera/originale.jpg`;
         img.alt = uno.nome;
         anteprime.set(uno.id, img);
     }
     div.append(img, rigaDi(uno.nome));
+    if (CONFRONTO) return tesseraDelConfronto(div, uno);
     div.append(rigaDi(`${uno.larghezza}×${uno.altezza}` + (uno.arrivo ? ` → ${uno.arrivo[0]}×${uno.arrivo[1]}` : "")));
     if (uno.arrivo) {
         const fatte = uno.fatte || {};
@@ -212,6 +230,21 @@ function tessera(uno) {
     if (uno.senza_volto) avvisi.push("nessun volto trovato: solo la domanda sulla foto intera");
     if ((uno.non_riusciti || []).length) avvisi.push(`non riusciti: ${uno.non_riusciti.map((n) => nomeBello(n)).join(", ")}`);
     for (const avviso of avvisi) div.append(rigaDi(avviso, "gm-avviso"));
+    return div;
+}
+
+function tesseraDelConfronto(div, uno) {
+    div.append(rigaDi(`${uno.larghezza}×${uno.altezza}`));
+    div.append(rigaDi(`versioni fatte: ${(uno.fatte || {}).intera || 0} di ${(uno.da_fare || {}).intera || 0}`));
+    if ((uno.non_riusciti || []).length) div.append(rigaDi(`non riusciti: ${uno.non_riusciti.map((n) => BASI[n] || n).join(", ")}`, "gm-avviso"));
+    const togli = document.createElement("button");
+    togli.type = "button";
+    togli.className = "tasto-comando piccolo";
+    togli.textContent = "Togli";
+    togli.addEventListener("click", async () => {
+        try { stato = await chiedi(`${BASE}/${uno.id}/togli`, { method: "POST" }); dico(""); disegna(); await prendiLeDomande(); } catch (e) { dico(e.message); }
+    });
+    div.append(togli);
     return div;
 }
 
@@ -230,14 +263,14 @@ function disegna() {
 
 let firmaDelResoconto = null;
 async function prendiIlResoconto() {
-    const nuovo = (await chiedi("/api/gara-motori/resoconto")).testo || "";
+    const nuovo = (await chiedi(`${BASE}/resoconto`)).testo || "";
     if ($("gm-resoconto").textContent !== nuovo) $("gm-resoconto").textContent = nuovo;
     firmaDelResoconto = JSON.stringify(stato);
 }
 async function aggiorna() {
     if (document.hidden) return;
     try {
-        stato = await chiedi("/api/gara-motori");
+        stato = await chiedi(BASE);
         if (JSON.stringify(stato) !== firmaDisegnata) disegna(); else controllaIlVoto();
     } catch (e) { firmaDisegnata = null; dico(e.message); }
     if (!$("gm-resoconto").closest("details").open || JSON.stringify(stato) === firmaDelResoconto) return;
@@ -265,8 +298,8 @@ async function copia() {
 
 async function prendiLeDomande() {
     try {
-        domande = (await chiedi("/api/gara-motori/domande")).domande || [];
-        conto = await chiedi("/api/gara-motori/conto");
+        domande = (await chiedi(`${BASE}/domande`)).domande || [];
+        conto = await chiedi(`${BASE}/conto`);
     } catch (e) { dico(e.message); return; }
     if (!domande.some((d) => chiaveDi(d) === qui)) {
         const prima = domande.find((d) => !d.fatta) || domande[0];
@@ -354,7 +387,7 @@ function domandaQui() { return domande.find((d) => chiaveDi(d) === qui) || null;
 
 function indirizzo(d, lettera, tutta = false) {
     const intera = tutta && d.domanda === "volto" ? "?tutta=1" : "";
-    return `/api/gara-motori/${d.foto_id}/${d.domanda}/${lettera}.jpg${intera}`;
+    return `${BASE}/${d.foto_id}/${d.domanda}/${lettera}.jpg${intera}`;
 }
 
 function disegnaIlVoto() {
@@ -450,7 +483,7 @@ function disegnaLeClassifiche() {
     const finita = !!(conto && conto.finita && conto.classifiche);
     $("gm-classifiche").hidden = !finita;
     if (!finita) return;
-    for (const domanda of ["intera", "volto"]) {
+    for (const domanda of CONFRONTO ? ["intera"] : ["intera", "volto"]) {
         const sorprese = (conto.sorprese || {})[domanda] || {};
         $(`gm-sorprese-${domanda}`).textContent = `nessuna decente: ${sorprese.nessuna_decente || 0} volte · originale meglio di tutte: ${sorprese.originale_meglio || 0} volte`;
         $(`gm-classifica-${domanda}`).replaceChildren(...(conto.classifiche[domanda] || []).map((riga) => {
@@ -470,7 +503,7 @@ function vai(passo) {
 }
 
 async function manda(d, dove, corpo) {
-    const risposta = await chiedi(`/api/gara-motori/${d.foto_id}/${dove}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ domanda: d.domanda, ...corpo }) });
+    const risposta = await chiedi(`${BASE}/${d.foto_id}/${dove}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ domanda: d.domanda, ...corpo }) });
     d.livelli = risposta.livelli || {};
     d.fatta = !!risposta.fatta;
     dico("");
@@ -703,9 +736,12 @@ document.addEventListener("keydown", (e) => {
 $("gm-svuota").addEventListener("click", () => { $("gm-sicuro").hidden = false; });
 $("gm-svuota-no").addEventListener("click", () => { $("gm-sicuro").hidden = true; });
 $("gm-copia").addEventListener("click", copia);
+if (CONFRONTO) $("gm-avvia").addEventListener("click", async () => {
+    try { stato = await chiedi(`${BASE}/avvia`, { method: "POST" }); dico("Il confronto è partito: lo fa il Miglioramento, prima della sua coda."); disegna(); } catch (e) { dico(e.message); }
+});
 $("gm-svuota-si").addEventListener("click", async () => {
     $("gm-sicuro").hidden = true;
-    try { stato = await chiedi("/api/gara-motori/svuota", { method: "POST" }); dico(""); disegna(); await prendiLeDomande(); } catch (e) { dico(e.message); }
+    try { stato = await chiedi(`${BASE}/svuota`, { method: "POST" }); dico(""); disegna(); await prendiLeDomande(); } catch (e) { dico(e.message); }
 });
 $("gm-resoconto").closest("details").addEventListener("toggle", aggiorna);
 document.addEventListener("visibilitychange", aggiorna);

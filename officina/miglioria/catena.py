@@ -71,6 +71,18 @@ def precarica(motore, lavoro: dict) -> None:
         pass
 
 
+def sovrapponi(motore, lavoro: dict) -> None:
+    vero = motori.vero(motore)
+    if not hasattr(vero, "sovrapposto"):
+        return
+    from officina.miglioria import kandinsky
+
+    voluto = lavoro.get("sovrapposto")
+    vero.sovrapposto = (float(voluto) if isinstance(voluto, (int, float))
+                        and not isinstance(voluto, bool) and 0.0 <= voluto < 1.0
+                        else kandinsky.SOVRAPPOSTO)
+
+
 def tetto(lavoro: dict) -> str:
     return misura.tetto_vero(lavoro.get("misura"))
 
@@ -105,6 +117,7 @@ def _un_passaggio(lavoro: dict, nome: str, immagine, larghezza: int, altezza: in
     sedici = None
     try:
         precarica(motore, lavoro)
+        sovrapponi(motore, lavoro)
         fase(racconta, "motore", **scheda_ora())
         partito = time.monotonic()
         a_sedici = getattr(motore, "foto_profonda", None) if alta is not None else None
