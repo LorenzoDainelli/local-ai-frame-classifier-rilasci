@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import queue
-import sys
 import threading
 
 from officina.miglioria import stanza
@@ -82,7 +81,7 @@ def main() -> int:
     from officina.miglioria import motori
 
     manda = stanza.manda_su(stanza._canale())
-    smistatore = Smistatore(sys.stdin)
+    smistatore = Smistatore(stanza.entrata_tutta_mia())
     motori.tieni_accesi()
     try:
         while True:

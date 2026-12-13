@@ -406,7 +406,7 @@ def _nella_stanza(monkeypatch, righe, codici, buoni=lambda: True):
     spenti: list = []
     monkeypatch.setattr(stanza, "_canale", lambda: None)
     monkeypatch.setattr(stanza, "manda_su", lambda canale: mandati.append)
-    monkeypatch.setattr("sys.stdin", righe)
+    monkeypatch.setattr(stanza, "entrata_tutta_mia", lambda: righe)
     codici = iter(codici)
 
     def un_lavoro(lavoro_, manda, entrata):
@@ -468,3 +468,38 @@ def test_l_accesa_conta_solo_dopo_un_fatto(tmp_path, monkeypatch):
         assert esito == {"fatto": {"a": 1}} and stanza_.accesa and stanza_.caricati == 2
     finally:
         stanza_.spegni()
+
+
+def test_la_stanza_in_ascolto_non_blocca_gli_altri_programmi():
+    import queue
+    import subprocess
+    import sys
+    import threading
+    from pathlib import Path
+
+    radice = str(Path(__file__).resolve().parent.parent)
+    codice = (
+        "import os, subprocess, sys, time\n"
+        f"sys.path.insert(0, {radice!r})\n"
+        "from officina.miglioria import stanza, stanza_accesa\n"
+        "smistatore = stanza_accesa.Smistatore(stanza.entrata_tutta_mia())\n"
+        "time.sleep(1)\n"
+        "subprocess.run([sys.executable, '-c', 'pass'], check=True)\n"
+        "os.write(1, b'libero\\n')\n"
+        "lavoro, filo = smistatore.prossimo()\n"
+        "os.write(1, (lavoro['nome'] + '\\n').encode())\n"
+        "os._exit(0)\n")
+    figlio = subprocess.Popen([sys.executable, "-c", codice], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, text=True)
+    righe: queue.Queue = queue.Queue()
+    threading.Thread(target=lambda: [righe.put(riga) for riga in figlio.stdout],
+                     daemon=True).start()
+    try:
+        assert righe.get(timeout=60).strip() == "libero"
+        figlio.stdin.write('{"lavoro": {"nome": "uno"}}\n')
+        figlio.stdin.flush()
+        assert righe.get(timeout=60).strip() == "uno"
+        assert figlio.wait(timeout=60) == 0
+    finally:
+        if figlio.poll() is None:
+            figlio.kill()

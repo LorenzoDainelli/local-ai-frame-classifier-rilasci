@@ -65,13 +65,14 @@ def _dall_archivio(lavoro: dict, manda, entrata=None) -> dict:
 
 def main() -> int:
     manda = manda_su(_canale())
+    entrata = entrata_tutta_mia()
 
     try:
-        lavoro = json.loads(sys.stdin.readline() or "{}")
+        lavoro = json.loads(entrata.readline() or "{}")
     except ValueError:
         manda({"guasto": "lavoro_illeggibile"})
         return 2
-    return un_lavoro(lavoro, manda, sys.stdin)
+    return un_lavoro(lavoro, manda, entrata)
 
 
 def manda_su(canale):

@@ -633,7 +633,8 @@ def _stanza_che_scoppia(monkeypatch, errore):
     monkeypatch.setattr(catena, "esegui", esegui)
     monkeypatch.setattr(rete, "chiudi", lambda: None)
     mandati = []
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"percorsi": []})))
+    entrata = io.StringIO(json.dumps({"percorsi": []}))
+    monkeypatch.setattr(stanza, "entrata_tutta_mia", lambda: entrata)
     vero = io.StringIO.write
 
     class Canale(io.StringIO):
