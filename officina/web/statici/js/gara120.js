@@ -1,3 +1,4 @@
+import { copiaNegliAppunti, seleziona } from "/statici/js/appunti.js";
 import { scriviAvanzamento } from "/statici/js/avanzamento.js";
 import { chiedi, leggiDatiIncorporati, manda } from "/statici/js/comune.js";
 import { quale, usaZona } from "/statici/js/tasti.js";
@@ -235,15 +236,10 @@ if (pagina) {
     qui("g1-cancella-no").addEventListener("click", () => { qui("g1-sicuro").hidden = true; });
     qui("g1-copia").addEventListener("click", async () => {
         const testo = qui("g1-passi");
-        try {
-            await navigator.clipboard.writeText(testo.textContent);
+        if (await copiaNegliAppunti(testo.textContent)) {
             qui("g1-copia").textContent = "Copiato";
-        } catch (guasto) {
-            const scelta = document.createRange();
-            scelta.selectNodeContents(testo);
-            const sel = window.getSelection();
-            sel.removeAllRanges();
-            sel.addRange(scelta);
+        } else {
+            seleziona(testo);
             qui("g1-copia").textContent = "Selezionato: premi Ctrl+C";
         }
     });

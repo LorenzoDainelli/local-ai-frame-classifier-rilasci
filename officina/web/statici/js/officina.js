@@ -720,6 +720,12 @@ function disegnaSagoma(id) {
         sagomaDi,
         proposti: proposteAParole(),
         quandoEtichetta: (figlio) => metti(figlio, 0),
+        quandoSposta: async ({ a }) => {
+            if (!st.pezzo) return;
+            const scattoId = st.pezzo.scatto.id;
+            await vaiA(scattoId, 0, true);
+            if (st.pezzo && st.pezzo.scatto.id === scattoId) disegnaSagoma(a);
+        },
         quandoCambia: (sagome) => {
             if (!st.pezzo) return;
             st.pezzo.sagome = sagome;
@@ -850,7 +856,7 @@ function disegnaLeTre() {
     $("pillole-persone").innerHTML =
         conferm.map((chi) => `<button type="button" class="et-pillola et-mio" data-gente="${chi.persona_id}" data-come="togli" title="Clic per togliere">${scampa(chi.nome)}${chi.volto ? "" : ' <span class="via">· senza volto</span>'}</button>${chi.volto ? "" : sceltaDelVolto(chi)}`).join("") +
         dalVolto.map((chi) => (chi.corpo ? pillolaDalCorpo(chi) : `<button type="button" class="et-pillola et-ia" data-gente="${chi.persona_id}" data-come="metti" title="${chi.perche ? `${scampa(chi.perche)}: clic per confermare` : "Il volto somiglia: clic per confermare"}">${chi.volto ? `<img class="faccina" src="/volto/${chi.volto}?lato=44" alt="">` : ""}${scampa(chi.nome)}?${chi.perche ? ` <span class="via">· ${scampa(chi.perche)}</span>` : ""}</button>`)).join("") +
-        `<button type="button" class="et-pillola et-scappa${tre.nessuna_persona ? " et-mio" : ""}" data-nessuna="1" title="Nessuna persona${tra("etichetta.nessuna_persona")}">Nessuna persona</button>` +
+        (conferm.length ? "" : `<button type="button" class="et-pillola et-scappa${tre.nessuna_persona ? " et-mio" : ""}" data-nessuna="1" title="Nessuna persona${tra("etichetta.nessuna_persona")}">Nessuna persona</button>`) +
         (primaDalCorpo() ? '<span class="et-tasti-corpo"><span><kbd>Invio</kbd> conferma</span><span><kbd>Canc</kbd> scarta</span></span>' : "");
     disegnaSagome();
     const luoghiQui = st.pezzo.luoghi || [];
@@ -859,7 +865,7 @@ function disegnaLeTre() {
     $("pillole-luogo").innerHTML =
         luoghiQui.map((voce) => `<button type="button" class="et-pillola et-mio" data-pmio="${voce.posto_id}" data-di="2" title="${scampa(voce.percorso)}: clic per togliere">${via(voce)}${scampa(voce.nome)}</button>`).join("") +
         (altro ? `<button type="button" class="et-pillola et-ia" data-pia="${altro.posto_id}" data-di="2" title="Proposta: ${scampa(altro.perche || "")}">${via(altro)}${scampa(altro.nome)}? <span class="via">· ${scampa(altro.perche || "")}</span></button>` : "") +
-        `<button type="button" class="et-pillola et-scappa${tre.non_so ? " et-mio" : ""}" data-nonso="1" title="Non so dove${tra("etichetta.non_so_dove")}">Non so dove</button>`;
+        (luoghiQui.length ? "" : `<button type="button" class="et-pillola et-scappa${tre.non_so ? " et-mio" : ""}" data-nonso="1" title="Non so dove${tra("etichetta.non_so_dove")}">Non so dove</button>`);
     $("pillole-oggetti").innerHTML = pilloleOggetti();
     const manca = PARTI.filter((_, j) => !f[j]);
     $("manca").textContent = manca.length ? `Manca: ${manca.join(", ")}` : "Scatto finito";
@@ -889,7 +895,7 @@ function disegnaGente() {
             (chi.volto ? `<img class="faccina" src="/volto/${chi.volto}?lato=44" alt="">` : '<span class="faccina vuota"></span>') +
             `<span>${scampa(chi.nome)}</span><small>${scampa(nota)}</small></button>`;
     }).join("") +
-        `<button type="button" class="et-chi et-scappa${tre.nessuna_persona ? " et-mio" : ""}" data-nessuna="1"><span class="faccina vuota"></span><span>Nessuna persona</span>${nomeDi("etichetta.nessuna_persona") ? `<small>${scampa(nomeDi("etichetta.nessuna_persona"))}</small>` : ""}</button>` +
+        (mieId.size ? "" : `<button type="button" class="et-chi et-scappa${tre.nessuna_persona ? " et-mio" : ""}" data-nessuna="1"><span class="faccina vuota"></span><span>Nessuna persona</span>${nomeDi("etichetta.nessuna_persona") ? `<small>${scampa(nomeDi("etichetta.nessuna_persona"))}</small>` : ""}</button>`) +
         (elenco.length ? "" : `<p class="minuscolo tenue">${scritto ? "Nessuna persona con questo nome." : "Non hai ancora persone con un nome."} Le persone nascono in Persone, dando un nome ai volti.</p>`);
 }
 
@@ -943,6 +949,12 @@ async function scappatoia(quale) {
     const scattoId = questoScatto();
     const tre = st.pezzo.tre || {};
     const acceso = quale === "persone" ? !tre.nessuna_persona : !tre.non_so;
+    const ceGia = quale === "persone" ? personeDelloScatto().conferm.length : (st.pezzo.luoghi || []).length;
+    if (acceso && ceGia) {
+        segnala(quale === "persone" ? "c'è già una persona: per «Nessuna persona» togli prima le persone"
+            : "c'è già un luogo: per «Non so dove» togli prima il luogo");
+        return;
+    }
     if (quale === "persone" && acceso) {
         st.pezzo.persone = (st.pezzo.persone || []).filter((x) => x.volto).map((x) => ({ ...x, confermata: false }));
     }
@@ -2051,3 +2063,6 @@ if (dati.partenza) {
 }
 [400, 1200, 3000].forEach((dopo) => setTimeout(controllaLAlbero, dopo));
 document.addEventListener("visibilitychange", () => { if (!document.hidden) controllaLAlbero(); });
+window.addEventListener("pagehide", () => {
+    try { navigator.sendBeacon("/api/sagome/lascia-la-scheda"); } catch (errore) {  }
+});

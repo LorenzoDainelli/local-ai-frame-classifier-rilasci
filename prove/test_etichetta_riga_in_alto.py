@@ -191,3 +191,32 @@ def test_accanto_a_senza_volto_si_sceglie_la_faccia(navigatore, cliente, archivi
         assert [e for e in errori if "/volto/" not in e and "Failed to load resource" not in e] == []
     finally:
         pagina.close()
+
+
+def test_nessuna_persona_e_non_so_dove_spariscono_se_ce_ne_e_una(navigatore, archivio_pieno):
+    from officina.archivio.database import tutti
+    from officina.importazione import gruppi
+    from officina.modello import persone, posti
+    from officina.web.server import app
+
+    with archivio_pieno.scrittura() as connessione:
+        gruppi.trova_o_crea(connessione, "Gruppo di prova")
+        chi = persone.crea(connessione, "Qualcuno")
+        dove = posti.crea(connessione, "Da qualche parte")
+        for riga in tutti(connessione, "SELECT id FROM scatti"):
+            persone.metti_a_mano(connessione, riga["id"], chi)
+            posti.metti(connessione, riga["id"], dove)
+    cliente = TestClient(app, client=("127.0.0.1", 51000))
+    pagina, errori = _apri(navigatore, cliente, {"width": 1280, "height": 720})
+    try:
+        pagina.wait_for_selector(f"#pillole-persone [data-gente='{chi}']")
+        pagina.wait_for_selector(f"#pillole-luogo [data-pmio='{dove}']")
+        assert not pagina.query_selector("#pillole-persone [data-nessuna]")
+        assert not pagina.query_selector("#pillole-luogo [data-nonso]")
+        pagina.click(f"#pillole-persone [data-gente='{chi}']")
+        pagina.wait_for_selector("#pillole-persone [data-nessuna]")
+        pagina.click(f"#pillole-luogo [data-pmio='{dove}']")
+        pagina.wait_for_selector("#pillole-luogo [data-nonso]")
+        assert errori == []
+    finally:
+        pagina.close()

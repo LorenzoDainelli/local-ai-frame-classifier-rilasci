@@ -70,6 +70,13 @@ class _Tensore(numpy.ndarray):
     def numpy(self):
         return numpy.asarray(self)
 
+    @property
+    def device(self):
+        return "cpu"
+
+    def to(self, *_):
+        return self
+
 
 def _torcia_finta() -> types.ModuleType:
     finta = types.ModuleType("torch")
@@ -95,8 +102,12 @@ class _ModelloFinto:
 
     def add_new_masks(self, inference_state, frame_idx, obj_ids, masks):
         self.aggiunte.append((frame_idx, list(obj_ids), tuple(masks.shape)))
-        inference_state["oggetti"] = list(obj_ids)
-        inference_state["scelte"] = numpy.asarray(masks)
+        if "scelte" not in inference_state:
+            inference_state["oggetti"] = list(obj_ids)
+            inference_state["scelte"] = numpy.asarray(masks)
+
+    def _get_orig_video_res_output(self, stato, maschere_basse):
+        return maschere_basse, maschere_basse
 
     def propagate_in_video_preflight(self, inference_state, run_mem_encoder):
         assert run_mem_encoder
@@ -114,7 +125,7 @@ class _ModelloFinto:
                 piena = numpy.where(stato["scelte"], 5.0, -5.0)[:, None].view(_Tensore)
                 punteggi = numpy.array([[-4.0 if oggetto == self.sparisce else 4.0]
                                         for oggetto in stato["oggetti"]]).view(_Tensore)
-                yield indice, list(stato["oggetti"]), None, piena, punteggi
+                yield indice, list(stato["oggetti"]), piena, piena, punteggi
 
         return giro()
 

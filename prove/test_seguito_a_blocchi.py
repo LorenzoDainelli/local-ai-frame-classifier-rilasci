@@ -36,7 +36,7 @@ def test_corretto_il_21_si_rifa_solo_dal_22_e_le_buone_restano():
     ancore = {1: _manuale(1), **{f: _buona(f) for f in range(2, 21)}, 21: _manuale(21, NUOVA)}
     fatte = {0: _seguita(0, 1), **{f: _seguita(f, 1) for f in range(22, 300)}}
     fatto = segui.piano(ancore, fatte, 300, dove=21)
-    assert fatto.tratti == (segui.Tratto(21, 22, 121),)
+    assert fatto.tratti == (segui.Tratto(21, 22, 121, (1, 9, 15)),)
     assert fatto.da_scrivere == frozenset(range(22, 122))
     assert set(fatto.da_togliere) == {5000 + f for f in range(22, 300)}
     assert fatto.mancano == 278 - 100 and fatto.prossimo == 122
@@ -62,7 +62,7 @@ def test_una_non_buona_si_rifa_all_indietro_dalla_sagoma_dopo():
              **{f: _seguita(f, 30) for f in range(31, 40)}}
     fatte[15] = _seguita(15, 1, controllata=1, buona=0)
     fatto = segui.piano(ancore, fatte, 40, dove=15)
-    assert fatto.tratti == (segui.Tratto(30, 15, 15),)
+    assert fatto.tratti == (segui.Tratto(30, 15, 15, (1,)),)
     assert fatto.da_togliere == (5015,)
 
 
@@ -200,3 +200,48 @@ def test_la_pagina_segue_a_blocchi_grandi_come_il_fisso():
     testo = (Path(__file__).resolve().parents[1] / "officina" / "web" / "statici" / "js" / "sagoma.js").read_text(encoding="utf-8")
     trovato = re.search(r"^const BLOCCO_DEL_SEGUITO = (\d+);$", testo, re.MULTILINE)
     assert trovato and int(trovato.group(1)) == segui.BLOCCO
+
+
+def test_le_guide_sono_prima_le_correzioni_tue_poi_le_buone_ben_distanziate():
+    ancore = {1: _manuale(1), **{f: _buona(f) for f in range(2, 21)}, 21: _manuale(21),
+              40: _manuale(40)}
+    assert segui.scegli_guide(ancore, 21) == (1, 15, 40)
+    assert segui.scegli_guide({5: _manuale(5)}, 5) == ()
+    vicine = {f: _buona(f) for f in range(10, 14)}
+    assert segui.scegli_guide({**vicine, 20: _manuale(20)}, 20) == (13,)
+
+
+def test_le_guide_non_usano_i_non_c_e():
+    ancore = {1: _manuale(1), 30: {"id": None, "assente": True, "manuale": True,
+                                   "maschera": b""}, 60: _manuale(60)}
+    assert segui.scegli_guide(ancore, 60) == (1,)
+
+
+def test_senza_puntini_toglie_le_stelline_e_chiude_i_buchini(monkeypatch):
+    import numpy
+
+    from prove.test_sagome_insieme import _Tensore
+
+    monkeypatch.setitem(sys.modules, "torch", _torcia_finta())
+    bassa = numpy.full((1, 1, 32, 32), -5.0, dtype=numpy.float32)
+    bassa[0, 0, 4:20, 4:20] = 5.0
+    bassa[0, 0, 10, 10] = -5.0
+    bassa[0, 0, 28, 28] = 5.0
+    bassa[0, 0, 2:4, 26:28] = 5.0
+    pulita = numpy.asarray(segui.senza_puntini(bassa.view(_Tensore)))
+    sopra = pulita[0, 0] > 0
+    assert sopra[4:20, 4:20].all()
+    assert not sopra[28, 28] and not sopra[2:4, 26:28].any()
+    assert sopra.sum() == 16 * 16
+
+
+def test_senza_puntini_lascia_stare_un_oggetto_piccolo_da_solo(monkeypatch):
+    import numpy
+
+    from prove.test_sagome_insieme import _Tensore
+
+    monkeypatch.setitem(sys.modules, "torch", _torcia_finta())
+    bassa = numpy.full((1, 1, 32, 32), -5.0, dtype=numpy.float32)
+    bassa[0, 0, 5:7, 5:7] = 5.0
+    pulita = numpy.asarray(segui.senza_puntini(bassa.view(_Tensore)))
+    assert (pulita[0, 0] > 0).sum() == 4

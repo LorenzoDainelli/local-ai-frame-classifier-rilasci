@@ -143,12 +143,26 @@ def _gia_c_e(connessione, nome: str, parola: str | None, genitore_id: int | None
         if riga["id"] == tranne:
             continue
         comuni = set(parole_di(parola)) & set(parole_di(riga["parola"]))
+        if comuni and riga["id"] in _sopra(connessione, genitore_id):
+            raise OggettoSbagliato(
+                f"La parola inglese «{min(comuni)}» è già di «{riga['nome']}», che sta sopra: "
+                "lascia vuota la parola. Quando trova un «"
+                f"{riga['nome']}», quale figlio sia lo impara dai tuoi esempi.")
         if comuni:
             raise OggettoSbagliato(
-                f"La parola inglese «{min(comuni)}» c'è già in un altro oggetto.")
+                f"La parola inglese «{min(comuni)}» c'è già in «{riga['nome']}».")
         if (riga["genitore_id"] == genitore_id
                 and riga["nome"].casefold() == nome.casefold()):
             raise OggettoSbagliato("Questo nome c'è già in questo punto dell'albero.")
+
+
+def _sopra(connessione, oggetto_id: int | None) -> set[int]:
+    sopra: set[int] = set()
+    while oggetto_id is not None and oggetto_id not in sopra:
+        sopra.add(oggetto_id)
+        riga = uno(connessione, "SELECT genitore_id FROM oggetti WHERE id = ?", oggetto_id)
+        oggetto_id = riga["genitore_id"] if riga else None
+    return sopra
 
 
 def _conta(connessione, sql: str) -> int:

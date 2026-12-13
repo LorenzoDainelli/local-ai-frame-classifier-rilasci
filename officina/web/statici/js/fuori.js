@@ -1,3 +1,4 @@
+import { copiaNegliAppunti, seleziona } from "./appunti.js";
 import { mandaModulo, quandoSiFerma } from "./comune.js";
 import { sfoglia } from "./esplora.js";
 
@@ -178,15 +179,10 @@ const copiaMisure = document.getElementById("fu-misure-copia");
 if (copiaMisure) {
     copiaMisure.addEventListener("click", async () => {
         const testo = document.getElementById("fu-misure-testo");
-        try {
-            await navigator.clipboard.writeText(testo.textContent);
+        if (await copiaNegliAppunti(testo.textContent)) {
             copiaMisure.textContent = "Copiato";
-        } catch (guasto) {
-            const scelta = document.createRange();
-            scelta.selectNodeContents(testo);
-            const sel = window.getSelection();
-            sel.removeAllRanges();
-            sel.addRange(scelta);
+        } else {
+            seleziona(testo);
             copiaMisure.textContent = "Selezionato: premi Ctrl+C";
         }
     });

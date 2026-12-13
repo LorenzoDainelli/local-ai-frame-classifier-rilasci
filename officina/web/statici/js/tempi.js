@@ -1,3 +1,4 @@
+import { copiaNegliAppunti, seleziona } from "./appunti.js";
 const testo = document.getElementById("tempi-testo");
 const copia = document.getElementById("tempi-copia");
 const azzera = document.getElementById("tempi-azzera");
@@ -21,37 +22,20 @@ async function prendiITempi() {
     return testo.textContent;
 }
 
-function seleziona() {
-    testo.closest("details").open = true;
-    const scelta = document.createRange();
-    scelta.selectNodeContents(testo);
-    const sel = window.getSelection();
-    sel.removeAllRanges();
-    sel.addRange(scelta);
-    copia.textContent = "Selezionato: premi Ctrl+C";
-}
-
 copia?.addEventListener("click", async () => {
-    const pronto = prendiITempi();
-    pronto.catch(() => {});
+    let tutto;
     try {
-        if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) throw new Error("niente appunti");
-        await navigator.clipboard.write([new ClipboardItem({ "text/plain": pronto.then((t) => new Blob([t], { type: "text/plain" })) })]);
-        copia.textContent = "Copiato";
+        tutto = await prendiITempi();
     } catch (e) {
-        try {
-            await pronto;
-        } catch (e2) {
-            copia.textContent = e2.message;
-            torna(copia, "Copia i tempi");
-            return;
-        }
-        try {
-            await navigator.clipboard.writeText(testo.textContent);
-            copia.textContent = "Copiato";
-        } catch (e3) {
-            seleziona();
-        }
+        copia.textContent = e.message;
+        torna(copia, "Copia i tempi");
+        return;
+    }
+    if (await copiaNegliAppunti(tutto)) {
+        copia.textContent = "Copiato";
+    } else {
+        seleziona(testo);
+        copia.textContent = "Selezionato: premi Ctrl+C";
     }
     torna(copia, "Copia i tempi");
 });

@@ -415,3 +415,15 @@ def test_spostare_azzera_le_proposte_ma_non_perde_i_tuoi_esempi(archivio):
             oggetti.sposta(connessione, sette, bici)
         assert oggetti.uno_solo(connessione, sette)["genitore_id"] == telefono
         assert oggetti.trovato(connessione, seconda)["figlio_id"] == sette
+
+
+def test_la_parola_del_genitore_nel_figlio_dice_di_lasciarla_vuota(archivio_pieno):
+    from officina.modello import oggetti
+    with archivio_pieno.scrittura() as connessione:
+        telefono = oggetti.aggiungi(connessione, "Telefono", "phone", None)
+        with pytest.raises(oggetti.OggettoSbagliato, match="lascia vuota"):
+            oggetti.aggiungi(connessione, "iPhone 13", "phone", telefono)
+        figlio = oggetti.aggiungi(connessione, "iPhone 13", None, telefono)
+        assert figlio
+        with pytest.raises(oggetti.OggettoSbagliato, match="c'è già in «Telefono»"):
+            oggetti.aggiungi(connessione, "Cellulare", "phone", None)

@@ -2337,6 +2337,26 @@ def _versione_111(connessione: sqlite3.Connection) -> None:
     indici_dei_legami(connessione)
 
 
+
+def _versione_112(connessione: sqlite3.Connection) -> None:
+    connessione.execute(
+        """
+        CREATE TABLE sagome_assenti (
+            id          INTEGER PRIMARY KEY,
+            scatto_id   INTEGER NOT NULL REFERENCES scatti(id) ON DELETE CASCADE,
+            file_id     INTEGER NOT NULL REFERENCES file_media(id) ON DELETE CASCADE,
+            fotogramma  INTEGER NOT NULL,
+            nodo_id     INTEGER REFERENCES nodi(id) ON DELETE CASCADE,
+            oggetto_id  INTEGER REFERENCES oggetti(id) ON DELETE CASCADE,
+            chiave      INTEGER GENERATED ALWAYS AS (coalesce(nodo_id, -oggetto_id)) VIRTUAL,
+            segnata_il  TEXT NOT NULL,
+            CHECK ((nodo_id IS NULL) <> (oggetto_id IS NULL)),
+            UNIQUE (file_id, chiave, fotogramma)
+        )
+        """)
+    indici_dei_legami(connessione)
+
+
 MIGRAZIONI: list[Migrazione] = [
     Migrazione(1, "schema iniziale: file, scatti, percorsi, nodi, etichette", _versione_1),
     Migrazione(2, "i dispositivi autorizzati sulla rete di casa", _versione_2),
@@ -2541,6 +2561,7 @@ MIGRAZIONI: list[Migrazione] = [
     Migrazione(110, "gli oggetti trovati si ricordano com'erano, per riconoscere i figli",
                _versione_110),
     Migrazione(111, "le sagome si possono disegnare anche sugli oggetti", _versione_111),
+    Migrazione(112, "nelle sagome dei video si segna dove la cosa non c'è", _versione_112),
 ]
 
 

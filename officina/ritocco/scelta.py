@@ -103,6 +103,9 @@ def in_png(dati: bytes) -> tuple[bytes, dict] | None:
 def piene_per_misura(scelte: dict, larghezza: int, altezza: int) -> dict:
     piene = {}
     for indice, dati in scelte.items():
+        if not dati:
+            piene[int(indice)] = None
+            continue
         pezzo = maschere.apri(dati)
         if pezzo is None:
             raise ValueError
@@ -116,7 +119,8 @@ def piani_insieme(piene: dict, quanti: int, tratti_per: dict | None) -> list:
     if tratti_per is None:
         return segui.passaggi(piene, quanti)
     return segui.passaggi_dei_tratti(
-        {chi: [segui.Tratto(*tratto) for tratto in tratti] for chi, tratti in tratti_per.items()
+        {chi: [segui.Tratto(*tratto[:3], tuple(tratto[3]) if len(tratto) > 3 else ())
+               for tratto in tratti] for chi, tratti in tratti_per.items()
          if chi in piene}, piene)
 
 
@@ -204,13 +208,7 @@ class Sceglitore:
         from officina.ritocco import segui
 
         pronto = self.prepara(chiave, percorso, al_passo, fermati, salvati)
-        piene = {}
-        for indice, dati in scelte.items():
-            pezzo = maschere.apri(dati)
-            if pezzo is None:
-                raise ValueError
-            pezzo = maschere.per_misura(pezzo, pronto.larghezza, pronto.altezza)
-            piene[int(indice)] = maschere.intera(pezzo)
+        piene = piene_per_misura(scelte, pronto.larghezza, pronto.altezza)
         if self._modello is not None:
             self._spegni_solo_l_immagine()
         if self._chi_segue is None:

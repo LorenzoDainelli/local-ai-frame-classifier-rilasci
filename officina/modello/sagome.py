@@ -107,6 +107,7 @@ def salva(connessione, *, scatto_id: int, file_id: int, nodo_id: int, maschera: 
     persa = None
     if come in FATTE_DALL_UTENTE:
         persa = _parte_persa(connessione, scatto_id, fotogramma, nodo_id, (x, y, w, h))
+        togli_assente(connessione, file_id, fotogramma, nodo_id)
     ora = adesso()
     gia = uno(connessione,
               "SELECT id, creata_il FROM sagome WHERE file_id = ? AND fotogramma = ? "
@@ -128,6 +129,34 @@ def salva(connessione, *, scatto_id: int, file_id: int, nodo_id: int, maschera: 
         "creata_il, cambiata_il) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (scatto_id, file_id, fotogramma, istante_ms, nodo, oggetto, maschera, x, y, w, h, area,
          come, sicurezza, int(da_controllare), origine_id, persa, ora, ora)).lastrowid)
+
+
+def segna_assente(connessione, *, scatto_id: int, file_id: int, nodo_id: int,
+                  fotogramma: int) -> None:
+    if fotogramma < 0:
+        raise SagomaSbagliata("«Non c'è» si segna solo sui fotogrammi di un video.")
+    _controlla(connessione, scatto_id, file_id, nodo_id)
+    connessione.execute("DELETE FROM sagome WHERE file_id = ? AND fotogramma = ? AND chiave = ?",
+                        (file_id, fotogramma, int(nodo_id)))
+    nodo, oggetto = colonne(nodo_id)
+    connessione.execute(
+        "INSERT INTO sagome_assenti (scatto_id, file_id, fotogramma, nodo_id, oggetto_id, "
+        "segnata_il) VALUES (?,?,?,?,?,?) ON CONFLICT (file_id, chiave, fotogramma) "
+        "DO UPDATE SET segnata_il = excluded.segnata_il",
+        (scatto_id, file_id, fotogramma, nodo, oggetto, adesso()))
+
+
+def togli_assente(connessione, file_id: int, fotogramma: int, nodo_id: int) -> bool:
+    return connessione.execute(
+        "DELETE FROM sagome_assenti WHERE file_id = ? AND fotogramma = ? AND chiave = ?",
+        (file_id, fotogramma, int(nodo_id))).rowcount > 0
+
+
+def assenti(connessione, file_id: int, nodo_id: int) -> dict[int, dict]:
+    return {riga["fotogramma"]: dict(riga) for riga in tutti(
+        connessione,
+        "SELECT scatto_id, fotogramma, segnata_il FROM sagome_assenti "
+        "WHERE file_id = ? AND chiave = ? ORDER BY fotogramma", file_id, int(nodo_id))}
 
 
 def per_id(connessione, sagoma_id: int) -> dict | None:

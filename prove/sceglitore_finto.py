@@ -114,6 +114,8 @@ class Finto:
         pronto = self.prepara(chiave, percorso, al_passo, fermati, salvati)
         with open(self.cartella / SEGUITI, "a", encoding="utf-8") as scritto:
             scritto.write(json.dumps({"tratti": [[t.da, t.inizio, t.fine] for t in tratti],
+                                      "vuoti": sorted(int(f) for f, dati in scelte.items()
+                                                      if not dati),
                                       "dove": self._dove(), "pid": os.getpid(),
                                       "percorso": str(percorso), "quanti": pronto.quanti})
                           + "\n")

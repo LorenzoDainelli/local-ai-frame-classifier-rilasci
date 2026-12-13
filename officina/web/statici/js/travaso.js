@@ -1,3 +1,4 @@
+import { copiaNegliAppunti, seleziona } from "./appunti.js";
 import { chiedi } from "./comune.js";
 
 const pannello = document.getElementById("travaso-vivo");
@@ -74,15 +75,10 @@ const copiaDettagli = document.getElementById("dettagli-travaso-copia");
 if (copiaDettagli) {
     copiaDettagli.addEventListener("click", async () => {
         const testo = document.getElementById("dettagli-travaso-testo");
-        try {
-            await navigator.clipboard.writeText(testo.textContent);
+        if (await copiaNegliAppunti(testo.textContent)) {
             copiaDettagli.textContent = "Copiato";
-        } catch (guasto) {
-            const scelta = document.createRange();
-            scelta.selectNodeContents(testo);
-            const sel = window.getSelection();
-            sel.removeAllRanges();
-            sel.addRange(scelta);
+        } else {
+            seleziona(testo);
             copiaDettagli.textContent = "Selezionato: premi Ctrl+C";
         }
     });

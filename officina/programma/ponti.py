@@ -122,6 +122,15 @@ class PontePrincipale:
     def rifiuta_aggiornamento(self) -> dict:
         return self._programma.fai(self._programma.rifiuta_aggiornamento)
 
+    def copia_negli_appunti(self, testo: str) -> dict:
+        from officina.programma import appunti
+
+        try:
+            appunti.copia(testo)
+        except (appunti.AppuntiOccupati, ValueError, OSError):
+            return {"copiato": False}
+        return {"copiato": True}
+
     def salva_apri(self, nome: str) -> dict:
         return self._programma.fai(lambda: self._programma.salvataggi.apri(nome),
                                    solo_lettura=True)

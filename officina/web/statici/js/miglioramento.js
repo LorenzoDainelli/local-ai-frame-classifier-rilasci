@@ -1,3 +1,4 @@
+import { copiaNegliAppunti, seleziona } from "./appunti.js";
 import { chiedi, leggiDatiIncorporati, numeroAParole } from "./comune.js";
 import { chiediSeSi } from "./finestrina.js";
 
@@ -147,18 +148,13 @@ if (tecnici) {
     };
     tecnici.addEventListener("toggle", () => { if (tecnici.open) prendi().catch(() => {}); });
     tasto.addEventListener("click", async () => {
-        const pronto = prendi().then((t) => new Blob([t], { type: "text/plain" }));
-        try {
-            await navigator.clipboard.write([new ClipboardItem({ "text/plain": pronto })]);
+        let tutto = null;
+        try { tutto = await prendi(); } catch (e) { testo.textContent = e.message; }
+        if (tutto !== null && await copiaNegliAppunti(tutto)) {
             tasto.textContent = "Copiato";
-        } catch (e) {
-            try { await pronto; } catch (e2) { testo.textContent = e2.message; }
+        } else {
+            seleziona(testo);
             tecnici.open = true;
-            const scelta = document.createRange();
-            scelta.selectNodeContents(testo);
-            const sel = window.getSelection();
-            sel.removeAllRanges();
-            sel.addRange(scelta);
             tasto.textContent = "Selezionato: premi Ctrl+C";
         }
         setTimeout(() => { tasto.textContent = "Copia i dettagli tecnici"; }, 2500);

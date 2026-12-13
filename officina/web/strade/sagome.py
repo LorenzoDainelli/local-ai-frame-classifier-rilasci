@@ -9,10 +9,10 @@ from fastapi.responses import Response
 from officina.archivio import accesso
 from officina.errori import ErroreOfficina
 from officina.immagini import consegna
-from officina.modello import file_media, frasi
+from officina.modello import file_media, frasi, sposta_sagome
 from officina.modello import sagome as magazzino
 from officina.parole import a_parole
-from officina.ritocco import maschere, scelta, strumento
+from officina.ritocco import maschere, scelta, strumento, tagli
 from officina.web import fotogrammi_in_ram, seguire, seguire_sagome
 from officina.web import ritocco as ritocco_web
 from officina.web.strade import ritocco as ritocco_strade
@@ -31,6 +31,9 @@ CAMBIATA = ("Questa sagoma è appena cambiata perché l'IA la sta seguendo di nu
             "guardala e vota ancora.")
 VISTA = ("fotogramma", "x", "y", "w", "h", "area")
 NODI_INSIEME = 64
+DOVE_PER_VOLTA = 40
+ANCORA_SEGUE = ("Sto ancora seguendo questa sagoma nel video: aspetta che finisca o fermala, "
+                "poi spostala.")
 NESSUNA_DA_SEGUIRE = ("Nessuno dei nodi scelti ha ancora una sagoma su un fotogramma: "
                       "disegnala per almeno un nodo, poi premi Segui.")
 
@@ -229,7 +232,35 @@ def striscia(connessione, file_id: int, nodo_id: int) -> list[dict]:
 def _nel_video(file_id: int, nodo_id: int) -> dict:
     with accesso.aperto().lettura() as connessione:
         righe = striscia(connessione, file_id, nodo_id)
-    return {"seguita": seguire_sagome.seguitore.stato(file_id, nodo_id), "fotogrammi": righe}
+        vuoti = sorted(magazzino.assenti(connessione, file_id, nodo_id))
+    return {"seguita": seguire_sagome.seguitore.stato(file_id, nodo_id), "fotogrammi": righe,
+            "assenti": vuoti}
+
+
+def _assente(dati: dict, segna: bool) -> dict:
+    scatto_id = _intero(dati.get("scatto_id"), minimo=1)
+    file_id = _intero(dati.get("file_id"), minimo=1)
+    nodo_id = _chiave(dati.get("nodo_id"))
+    fotogramma = _intero(dati.get("fotogramma"), minimo=0)
+    da_seguire = dati.get("segui", True)
+    if da_seguire is not True and da_seguire is not False:
+        raise ValueError
+    cartella, percorso, chiave, preparato = _video_pronto(file_id)
+    if fotogramma >= preparato["quanti"]:
+        raise ErroreOfficina(FUORI, codice="sagoma_fuori_dal_video")
+    with accesso.aperto().scrittura() as connessione:
+        if segna:
+            magazzino.segna_assente(connessione, scatto_id=scatto_id, file_id=file_id,
+                                    nodo_id=nodo_id, fotogramma=fotogramma)
+            seguire_sagome.seguitore.togli_oltre_il_vuoto(connessione, file_id, nodo_id,
+                                                          fotogramma)
+        else:
+            magazzino.togli_assente(connessione, file_id, fotogramma, nodo_id)
+    fuori = _nel_video(file_id, nodo_id)
+    if da_seguire:
+        fuori["seguita"] = seguire_sagome.seguitore.parti(file_id, nodo_id, cartella, percorso,
+                                                          chiave, preparato, fotogramma)
+    return fuori
 
 
 def leggi_dove_e_tutto(dati: dict) -> tuple[int, bool]:
@@ -258,7 +289,8 @@ def leggi_i_nodi(valori) -> tuple:
 def _insieme(file_id: int, nodi: tuple) -> dict:
     with accesso.aperto().lettura() as connessione:
         per_nodo = {str(nodo): {"seguita": seguire_sagome.seguitore.stato(file_id, nodo),
-                                "fotogrammi": striscia(connessione, file_id, nodo)}
+                                "fotogrammi": striscia(connessione, file_id, nodo),
+                                "assenti": sorted(magazzino.assenti(connessione, file_id, nodo))}
                     for nodo in nodi}
     return {"insieme": seguire_sagome.seguitore.stato_insieme(file_id, nodi), "nodi": per_nodo}
 
@@ -303,6 +335,29 @@ def _togli(sagoma_id: int) -> dict:
             raise ErroreOfficina(NON_C_E, codice="sagoma_non_c_e")
         magazzino.togli(connessione, sagoma_id)
         return {"tolta": True, "sagome": elenco(connessione, riga["scatto_id"])}
+
+
+def _sposta(scatto_id: int, da: int, a: int) -> dict:
+    with accesso.aperto().lettura() as connessione:
+        file_ids = [riga["file_id"] for riga in connessione.execute(
+            "SELECT DISTINCT file_id FROM sagome WHERE scatto_id = ? AND chiave = ?",
+            (scatto_id, da))]
+    if any(seguire_sagome.seguitore.sta_seguendo(file_id, da) for file_id in file_ids):
+        raise ErroreOfficina(ANCORA_SEGUE, codice="sagoma_ancora_seguita")
+    with accesso.aperto().scrittura() as connessione:
+        quante = sposta_sagome.sposta(connessione, scatto_id, da, a)
+        if da > 0 or a > 0:
+            tagli.segna_rivisto(connessione, scatto_id)
+        return {"spostate": quante, "sagome": elenco(connessione, scatto_id)}
+
+
+def _dove_spostare(scatto_id: int, da: int, cerca: str) -> dict:
+    testo = cerca.strip().casefold()
+    with accesso.aperto().lettura() as connessione:
+        voci = sposta_sagome.dove(connessione)
+    fuori = [voce for voce in voci if voce["id"] != da
+             and (not testo or testo in voce["nome"].casefold() or testo in voce["via"].casefold())]
+    return {"voci": fuori[:DOVE_PER_VOLTA]}
 
 
 def _vista(dati: dict) -> dict | None:
@@ -350,6 +405,24 @@ async def api_salva(richiesta: Request):
     try:
         return await consegna.subito(_salva, dati)
     except (ValueError, TypeError, KeyError, binascii.Error, OSError):
+        raise ErroreOfficina(NON_SI_CAPISCE, codice="sagoma_non_si_capisce") from None
+
+
+@strada.post("/api/sagome/assente")
+async def api_assente(richiesta: Request):
+    dati = await _corpo(richiesta)
+    try:
+        return await consegna.subito(_assente, dati, True)
+    except (ValueError, TypeError, KeyError):
+        raise ErroreOfficina(NON_SI_CAPISCE, codice="sagoma_non_si_capisce") from None
+
+
+@strada.post("/api/sagome/assente/togli")
+async def api_togli_assente(richiesta: Request):
+    dati = await _corpo(richiesta)
+    try:
+        return await consegna.subito(_assente, dati, False)
+    except (ValueError, TypeError, KeyError):
         raise ErroreOfficina(NON_SI_CAPISCE, codice="sagoma_non_si_capisce") from None
 
 
@@ -455,6 +528,32 @@ async def api_maschera(sagoma_id: int):
 @strada.post("/api/sagome/{sagoma_id}/togli")
 async def api_togli(sagoma_id: int):
     return await consegna.subito(_togli, sagoma_id)
+
+
+def _lascia_la_scheda() -> dict:
+    if seguire_sagome.seguitore.sta_girando():
+        return {"lasciata": False}
+    return {"lasciata": ritocco_web.al_clic.lascia_se_fermo()}
+
+
+@strada.post("/api/sagome/lascia-la-scheda")
+async def api_lascia_la_scheda():
+    return await consegna.subito(_lascia_la_scheda)
+
+
+@strada.post("/api/sagome/scatto/{scatto_id}/sposta")
+async def api_sposta(scatto_id: int, richiesta: Request):
+    dati = await _corpo(richiesta)
+    try:
+        da, a = _chiave(dati.get("da")), _chiave(dati.get("a"))
+    except ValueError:
+        raise ErroreOfficina(NON_SI_CAPISCE, codice="sagoma_non_si_capisce") from None
+    return await consegna.subito(_sposta, scatto_id, da, a)
+
+
+@strada.get("/api/sagome/scatto/{scatto_id}/dove-spostare")
+async def api_dove_spostare(scatto_id: int, da: int = 0, cerca: str = ""):
+    return await consegna.subito(_dove_spostare, scatto_id, da, cerca[:100])
 
 
 @strada.post("/api/sagome/{sagoma_id}/buona")

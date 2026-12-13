@@ -39,6 +39,11 @@ class TurnoDellaScheda:
         with self._cambiato:
             return self._chi is None and not self._in_attesa
 
+    @property
+    def qualcuno_aspetta(self) -> bool:
+        with self._cambiato:
+            return bool(self._in_attesa)
+
     def prendi(self, lavoro: Lavoro, nome: str) -> bool:
         with self._cambiato:
             self._rinunce.discard(nome)

@@ -94,6 +94,7 @@ COMANDI: tuple[Comando, ...] = (
     _c("sagome.pennello", "Strumento pennello", "B"),
     _c("sagome.gomma", "Strumento gomma", "E"),
     _c("sagome.contorno", "Strumento contorno", "L"),
+    _c("sagome.non_ce", "Qui non c'è: la sagoma sparisce e l'IA lo impara", "X"),
     _c("sagome.controllo", "Accende e spegne il controllo veloce", "V"),
     _c("sagome.buona", "Nel controllo veloce: buona", "S"),
     _c("sagome.non_buona", "Nel controllo veloce: non buona", "N"),

@@ -72,3 +72,41 @@ def test_senza_appunti_il_testo_resta_selezionato(cliente):
             assert pagina.evaluate("String(window.getSelection())") == testo
         finally:
             browser.close()
+
+
+PONTE_FINTO = """
+window.copiati = [];
+window.pywebview = {};
+setTimeout(() => {
+    const copia = async (t) => { window.copiati.push(t); return { copiato: true }; };
+    window.pywebview.api = new Proxy({}, { get: (_, nome) => nome === "copia_negli_appunti" ? copia : async () => ({}) });
+    window.dispatchEvent(new Event("pywebviewready"));
+}, 300);
+Object.defineProperty(navigator, "clipboard", { value: undefined });
+"""
+
+
+def test_nella_finestra_del_programma_copia_il_programma(cliente):
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, permessi=False)
+        try:
+            pagina.add_init_script(PONTE_FINTO)
+            stato, testo = _premi(pagina)
+            assert not errori, errori
+            assert stato == "Copiato"
+            assert pagina.evaluate("window.copiati") == [testo]
+        finally:
+            browser.close()
+
+
+def test_se_il_programma_non_riesce_resta_selezionato(cliente):
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, permessi=False)
+        try:
+            pagina.add_init_script(PONTE_FINTO.replace("copiato: true", "copiato: false"))
+            stato, testo = _premi(pagina)
+            assert not errori, errori
+            assert stato == "Selezionato: premi Ctrl+C"
+            assert pagina.evaluate("String(window.getSelection())") == testo
+        finally:
+            browser.close()

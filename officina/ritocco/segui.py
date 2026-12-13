@@ -12,6 +12,9 @@ from officina.ritocco import maschere
 TENUTI = 32
 BLOCCO = 100
 RIPRESE = 4
+GUIDE = 3
+DISTANZA_GUIDE = 6
+PUNTINI = 16
 OGGETTO = 1
 SOGLIA = 0.0
 SCHEDA = "scheda"
@@ -24,6 +27,7 @@ class Tratto:
     da: int
     inizio: int
     fine: int
+    guide: tuple[int, ...] = ()
 
 
 def regioni(scelte: Iterable[int], quanti: int) -> list[Tratto]:
@@ -115,9 +119,22 @@ def _da_dove(riga: dict, indice: int, per_id: dict, ancore: dict, manuali: list[
     return None, False
 
 
+def scegli_guide(ancore: dict[int, dict], da: int, quante: int = GUIDE) -> tuple[int, ...]:
+    candidate = [f for f, riga in ancore.items()
+                 if f != da and not riga.get("assente") and riga.get("maschera") != b""]
+    ordine = sorted(candidate, key=lambda f: (not ancore[f].get("manuale"), abs(f - da), f))
+    prese: list[int] = []
+    for f in ordine:
+        if len(prese) == quante:
+            break
+        if all(abs(f - altra) >= DISTANZA_GUIDE for altra in (da, *prese)):
+            prese.append(f)
+    return tuple(sorted(prese))
+
+
 def piano(ancore: dict[int, dict], fatte: dict[int, dict], quanti: int, dove: int = 0,
           blocco: int | None = BLOCCO) -> Piano:
-    fissi = sorted(f for f in ancore if 0 <= f < quanti)
+    fissi = sorted(f for f in ancore if 0 <= f < quanti and not ancore[f].get("assente"))
     if not fissi:
         return Piano((), frozenset(), (), 0, None)
     per_id = {ancore[f]["id"]: f for f in fissi}
@@ -159,7 +176,7 @@ def piano(ancore: dict[int, dict], fatte: dict[int, dict], quanti: int, dove: in
         else:
             presa = [f for f in quali if f <= max(vicine)]
         scelti.update(presa)
-        presi.append(Tratto(da, min(presa), max(presa)))
+        presi.append(Tratto(da, min(presa), max(presa), scegli_guide(ancore, da)))
     rimasti = sorted(f for quali in gruppi.values() for f in quali if f not in scelti)
     avanti = [f for f in rimasti if f >= dove]
     prossimo = avanti[0] if avanti else (rimasti[-1] if rimasti else None)
@@ -176,8 +193,15 @@ def _si_toccano(una, altra) -> bool:
 
 
 def passaggi(scelte_per: dict, quanti: int) -> list[Passaggio]:
-    return passaggi_dei_tratti({chi: regioni(scelte, quanti)
-                                for chi, scelte in scelte_per.items()}, scelte_per)
+    return passaggi_dei_tratti(
+        {chi: regioni([f for f, maschera in scelte.items() if maschera is not None], quanti)
+         for chi, scelte in scelte_per.items()}, scelte_per)
+
+
+def vuoti_nel_tratto(scelte: dict, da: int, inizio: int, fine: int) -> list[int]:
+    basso, alto = min(da, inizio), max(da, fine)
+    return sorted(int(f) for f, maschera in scelte.items()
+                  if maschera is None and basso <= int(f) <= alto and int(f) != da)
 
 
 def passaggi_dei_tratti(tratti_per: dict, scelte_per: dict) -> list[Passaggio]:
@@ -270,8 +294,13 @@ class Seguitore:
                 al_fotogramma(int(indice), da, maschera_qui, sicurezza)
                 return 1
 
+            vuoti = [(OGGETTO, f) for f in vuoti_nel_tratto(scelte, tratto.da, tratto.inizio,
+                                                             tratto.fine)]
+            guide = [(OGGETTO, f, scelte[f]) for f in tratto.guide
+                     if scelte.get(f) is not None]
             fatti += self._propaga(filmato, chiave, tratto.da, [(OGGETTO, scelte[tratto.da])],
-                                   tratto.inizio, tratto.fine, emetti, fermati)
+                                   tratto.inizio, tratto.fine, emetti, fermati, vuoti=vuoti,
+                                   guide=guide)
         return fatti
 
     def segui_insieme(self, filmato, scelte_per: dict, piani: list[Passaggio],
@@ -305,13 +334,20 @@ class Seguitore:
                     al_conto(conto[0], attesi)
                 return scritti
 
+            vuoti = [(oggetto, f) for oggetto, quale in oggetti.items()
+                     for f in vuoti_nel_tratto(scelte_per[quale], piano.da, piano.inizio,
+                                               piano.fine)]
+            guide = [(oggetto, f, scelte_per[quale][f]) for oggetto, quale in oggetti.items()
+                     for f in piano.tratti[quale].guide
+                     if scelte_per[quale].get(f) is not None]
             fatti += self._propaga(
                 filmato, chiave, piano.da,
                 [(oggetto, scelte_per[quale][piano.da]) for oggetto, quale in oggetti.items()],
-                piano.inizio, piano.fine, emetti, fermati, chi)
+                piano.inizio, piano.fine, emetti, fermati, chi, vuoti, guide)
         return fatti
 
-    def _nuovo_stato(self, filmato, da: int, scelte: list, dispositivo) -> dict:
+    def _nuovo_stato(self, filmato, da: int, scelte: list, dispositivo,
+                     vuoti: list | None = None, guide: list | None = None) -> dict:
         import numpy
         import torch
 
@@ -327,15 +363,33 @@ class Seguitore:
             [numpy.asarray(maschera, dtype=bool) for _, maschera in scelte]))
         modello.add_new_masks(inference_state=stato, frame_idx=da,
                               obj_ids=[oggetto for oggetto, _ in scelte], masks=maschere_qui)
+        per_fotogramma: dict[int, list[int]] = {}
+        for oggetto, fotogramma in vuoti or ():
+            if int(fotogramma) != da:
+                per_fotogramma.setdefault(int(fotogramma), []).append(int(oggetto))
+        forma = tuple(maschere_qui.shape[1:])
+        for fotogramma, oggetti in sorted(per_fotogramma.items()):
+            modello.add_new_masks(inference_state=stato, frame_idx=fotogramma, obj_ids=oggetti,
+                                  masks=torch.zeros((len(oggetti), *forma), dtype=torch.bool))
+        guide_per: dict[int, list] = {}
+        for oggetto, fotogramma, maschera in guide or ():
+            if int(fotogramma) != da and int(fotogramma) not in per_fotogramma:
+                guide_per.setdefault(int(fotogramma), []).append((int(oggetto), maschera))
+        for fotogramma, pezzi in sorted(guide_per.items()):
+            modello.add_new_masks(
+                inference_state=stato, frame_idx=fotogramma, obj_ids=[o for o, _ in pezzi],
+                masks=torch.from_numpy(numpy.stack(
+                    [numpy.asarray(m, dtype=bool) for _, m in pezzi])))
         return {"stato": stato, "avanti": None, "indietro": None}
 
     def _propaga(self, filmato, chiave: str | None, da: int, scelte: list, inizio: int,
-                 fine: int, emetti, fermati, chi: list | None = None) -> int:
+                 fine: int, emetti, fermati, chi: list | None = None,
+                 vuoti: list | None = None, guide: list | None = None) -> int:
         import torch
 
         modello = self._modello
         dispositivo = torch.device(self._dispositivo)
-        impronta = _impronta(chiave, filmato, da, scelte, chi)
+        impronta = _impronta(chiave, filmato, da, scelte, chi, vuoti, guide)
         ripresa = self._riprese.pop(impronta, None) if impronta is not None else None
         fatti = 0
         intera = False
@@ -351,7 +405,7 @@ class Seguitore:
                 elif ripresa is not None and fatto is None:
                     partenza = da
                 else:
-                    ripresa = self._nuovo_stato(filmato, da, scelte, dispositivo)
+                    ripresa = self._nuovo_stato(filmato, da, scelte, dispositivo, vuoti, guide)
                     partenza = da
                 quanti = partenza - inizio if indietro else fine - partenza
                 stato = ripresa["stato"]
@@ -360,7 +414,7 @@ class Seguitore:
                     stato, start_frame_idx=partenza, max_frame_num_to_track=quanti,
                     reverse=indietro, tqdm_disable=True)
                 try:
-                    for indice, visti, _, piena, punteggi in giro:
+                    for indice, visti, bassa, _, punteggi in giro:
                         indice = int(indice)
                         if indice == da and (indietro or not inizio <= da <= fine):
                             continue
@@ -368,6 +422,8 @@ class Seguitore:
                             self._ricorda(impronta, ripresa)
                             return fatti
                         if inizio <= indice <= fine:
+                            piena = modello._get_orig_video_res_output(
+                                stato, senza_puntini(bassa))[1]
                             fatti += emetti(indice, visti, piena, punteggi)
                         if indice != da:
                             ripresa[verso] = indice
@@ -391,19 +447,45 @@ def _da_scrivere(piano) -> int:
     return piano.fine - piano.inizio + 1
 
 
-def _impronta(chiave: str | None, filmato, da: int, scelte: list, chi: list | None):
+def _impronta(chiave: str | None, filmato, da: int, scelte: list, chi: list | None,
+              vuoti: list | None = None, guide: list | None = None):
     import numpy
 
     if chiave is None:
         return None
     somma = hashlib.sha256()
     somma.update(repr((chiave, int(filmato.quanti), int(filmato.larghezza),
-                       int(filmato.altezza), int(da), chi)).encode("utf-8"))
-    for oggetto, maschera in scelte:
+                       int(filmato.altezza), int(da), chi,
+                       sorted((int(o), int(f)) for o, f in vuoti or ()))).encode("utf-8"))
+    for oggetto, fotogramma, maschera in [(o, da, m) for o, m in scelte] + list(guide or ()):
         pezzo = numpy.ascontiguousarray(numpy.asarray(maschera, dtype=bool))
-        somma.update(repr((int(oggetto), pezzo.shape)).encode("utf-8"))
+        somma.update(repr((int(oggetto), int(fotogramma), pezzo.shape)).encode("utf-8"))
         somma.update(numpy.packbits(pezzo).tobytes())
     return somma.hexdigest()
+
+
+def _isole(chi, area: int):
+    import cv2
+    import numpy
+
+    quanti, etichette, misure, _ = cv2.connectedComponentsWithStats(
+        chi.astype(numpy.uint8), connectivity=8)
+    piccole = numpy.zeros(quanti, dtype=bool)
+    piccole[1:] = misure[1:, cv2.CC_STAT_AREA] <= area
+    return piccole[etichette]
+
+
+def senza_puntini(bassa, area: int = PUNTINI):
+    import torch
+
+    valori = bassa.float().cpu().numpy()
+    for posto in range(valori.shape[0]):
+        piano = valori[posto, 0]
+        piano[_isole(piano <= 0, area)] = 0.1
+        sopra = piano > 0
+        limite = min(area, int(sopra.sum()) // 2)
+        piano[_isole(sopra, limite)] = -0.1
+    return torch.from_numpy(valori).to(bassa.device, bassa.dtype)
 
 
 def _leggi(piena, punteggi, filmato, posto: int = 0) -> tuple[bytes, float]:

@@ -19,6 +19,7 @@ from officina.web import in_disparte, lavori
 A = "ritocco"
 FABBRICA = "officina.ritocco.scelta:Sceglitore"
 SI_LIBERA_DOPO = 600.0
+CEDE_SE_ASPETTANO = 120.0
 OGNI_QUANTO = 0.5
 PER_PARTIRE = 300.0
 PER_RISPONDERE = 900.0
@@ -189,7 +190,8 @@ def _segui(sceglitore, numero, chiave, percorso, scelte, tratti, salvati, sulla_
         if fatti % OGNI_QUANTI == 0:
             notizia(("passo", numero, {"preparati": fatti, "attesi": attesi}))
 
-    pezzi = [segui.Tratto(*tratto) for tratto in tratti]
+    pezzi = [segui.Tratto(*tratto[:3], tuple(tratto[3]) if len(tratto) > 3 else ())
+             for tratto in tratti]
     with _la_foto(percorso) as video:
         dati = _solo_sulla_scheda(
             sceglitore, lambda scheda: sceglitore.segui(chiave, video, scelte, pezzi, scheda,
@@ -399,7 +401,7 @@ class AlClic:
 
     def segui(self, cartella: Path, chiave: str, percorso: Path, scelte: dict, tratti: list,
               al_passo=None, scheda: bool | None = None, sfondo=None) -> dict:
-        pezzi = [(tratto.da, tratto.inizio, tratto.fine) for tratto in tratti]
+        pezzi = [(tratto.da, tratto.inizio, tratto.fine, list(tratto.guide)) for tratto in tratti]
         return self._chiedi(cartella, "segui", chiave, _da_mandare(percorso), dict(scelte),
                             pezzi, _i_salvati(chiave), al_passo=al_passo, scheda=scheda,
                             sfondo=sfondo)
@@ -409,7 +411,7 @@ class AlClic:
                       tratti_per: dict | None = None) -> dict:
         mandate = {chi: dict(scelte) for chi, scelte in scelte_per.items()}
         pezzi = None if tratti_per is None else {
-            chi: [(tratto.da, tratto.inizio, tratto.fine) for tratto in tratti]
+            chi: [(tratto.da, tratto.inizio, tratto.fine, list(tratto.guide)) for tratto in tratti]
             for chi, tratti in tratti_per.items()}
         return self._chiedi(cartella, "segui_insieme", chiave, _da_mandare(percorso), mandate,
                             pezzi, _i_salvati(chiave), al_passo=al_passo, scheda=scheda,
@@ -444,6 +446,18 @@ class AlClic:
             self.ferma()
         with self._lucchetto:
             self._spegni_tutto()
+
+    def lascia_se_fermo(self) -> bool:
+        if self._in_sfondo or self._seguendo or not self._lucchetto.acquire(blocking=False):
+            return False
+        try:
+            if not self.acceso:
+                return False
+            registro.evento("ritocco.scheda_lasciata")
+            self._spegni_tutto()
+            return True
+        finally:
+            self._lucchetto.release()
 
     def ha_ceduto(self) -> bool:
         ceduto, self._ceduto = self._ceduto, False
@@ -647,7 +661,10 @@ class AlClic:
                 if not self.acceso:
                     self._spento()
                     return
-                if time.monotonic() - self._ultimo > SI_LIBERA_DOPO:
+                fermo = time.monotonic() - self._ultimo
+                if fermo > SI_LIBERA_DOPO or (
+                        fermo > CEDE_SE_ASPETTANO and lavori.turno.qualcuno_aspetta
+                        and not self._seguendo and not self._in_sfondo):
                     registro.evento("ritocco.scheda_liberata")
                     self._spegni_tutto()
                     return

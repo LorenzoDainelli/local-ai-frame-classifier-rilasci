@@ -112,6 +112,13 @@ def _di_un_gruppo(chi) -> bool:
     return chi is not None and isinstance(chi[1], tuple)
 
 
+def _da_mandare(scelte: dict, progetto) -> dict:
+    maschere = {f: b"" for f, riga in scelte.items() if riga.get("assente")}
+    servono = {f for tratto in progetto.tratti for f in (tratto.da, *tratto.guide)}
+    maschere.update({f: scelte[f]["maschera"] for f in servono})
+    return maschere
+
+
 def scrivi_insieme(connessione, file_id: int, scelte_per: dict, istanti: list, inizio: int,
                    arrivati, voti_per: dict[int, dict] | None = None,
                    solo_per: dict | None = None,
@@ -214,6 +221,16 @@ class SeguitoreDelleSagome:
         return (_di_un_gruppo(self._chi) and not _di_un_gruppo(chi)
                 and self._chi[0] == chi[0] and chi[1] in self._chi[1])
 
+    def sta_girando(self) -> bool:
+        with self._lucchetto:
+            return self._gira
+
+    def sta_seguendo(self, file_id: int, nodo_id: int) -> bool:
+        with self._lucchetto:
+            stato = (self._stati.get((file_id, nodo_id)) or {}).get("stato")
+            return stato in (IN_CODA, IN_LAVORO) or self._chi == (file_id, nodo_id) or (
+                self._nel_gruppo((file_id, nodo_id)) and self._gira)
+
     def aspetta(self, entro: float = 30.0) -> bool:
         return self.lavoro.aspetta_che_finisca(entro)
 
@@ -277,6 +294,12 @@ class SeguitoreDelleSagome:
         scelte = con_le_buone(connessione, file_id, nodo,
                               scelte_dell_utente(connessione, file_id, nodo))
         scelte = {f: v for f, v in scelte.items() if 0 <= f < quanti}
+        for fotogramma, riga in sagome.assenti(connessione, file_id, nodo).items():
+            if 0 <= fotogramma < quanti and fotogramma not in scelte:
+                scelte[fotogramma] = {"id": None, "fotogramma": fotogramma, "assente": True,
+                                      "manuale": True, "maschera": b"",
+                                      "cambiata_il": riga["segnata_il"],
+                                      "scatto_id": riga["scatto_id"]}
         fatte = {**self._assenti.get((file_id, nodo), {}),
                  **seguite_da_rivedere(connessione, file_id, nodo)}
         return scelte, segui.piano(scelte, fatte, quanti, dove, blocco)
@@ -298,6 +321,19 @@ class SeguitoreDelleSagome:
         connessione.execute(
             "DELETE FROM sagome WHERE origine_id = ? AND come = ? "
             "AND NOT (controllata = 1 AND buona = 1)", (int(sagoma_id), sagome.SEGUITA))
+
+    def togli_oltre_il_vuoto(self, connessione, file_id: int, nodo_id: int,
+                             fotogramma: int) -> None:
+        self._ricorda_i_voti(connessione, file_id, nodo_id)
+        connessione.execute(
+            "DELETE FROM sagome WHERE file_id = ? AND chiave = ? AND come = ? "
+            "AND NOT (controllata = 1 AND buona = 1) AND id IN ("
+            "SELECT figlia.id FROM sagome AS figlia JOIN sagome AS madre "
+            "ON madre.id = figlia.origine_id WHERE figlia.file_id = ? AND figlia.chiave = ? "
+            "AND ((madre.fotogramma < ? AND figlia.fotogramma > ?) "
+            "OR (madre.fotogramma > ? AND figlia.fotogramma < ?)))",
+            (file_id, int(nodo_id), sagome.SEGUITA, file_id, int(nodo_id),
+             fotogramma, fotogramma, fotogramma, fotogramma))
 
     def _dopo_il_giro(self, file_id: int, nodo: int, resta: segui.Piano, fermato: bool) -> None:
         with self._lucchetto:
@@ -357,8 +393,7 @@ class SeguitoreDelleSagome:
                     gruppo_ora["fatti"] = int(dati.get("seguiti") or 0)
                     gruppo_ora["quanti"] = int(dati["da_seguire"])
 
-        maschere = {nodo: {da: scelte[da]["maschera"]
-                           for da in {tratto.da for tratto in progetto.tratti}}
+        maschere = {nodo: _da_mandare(scelte, progetto)
                     for nodo, (scelte, progetto) in attivi.items()}
         tratti_per = {nodo: list(progetto.tratti) for nodo, (_, progetto) in attivi.items()}
         partito = time.monotonic()
@@ -433,7 +468,7 @@ class SeguitoreDelleSagome:
                     stato["fatti"] = stato.get("fatti", 0) + sum(
                         1 for indice, *_ in arrivati if int(indice) in progetto.da_scrivere)
 
-        maschere = {da: scelte[da]["maschera"] for da in {tratto.da for tratto in progetto.tratti}}
+        maschere = _da_mandare(scelte, progetto)
         tratti = list(progetto.tratti)
         partito = time.monotonic()
         try:

@@ -13,6 +13,7 @@ NOME = "kandinsky"
 FATTORI = (1, 2, 4)
 PEZZO = 1024
 SOVRAPPOSTO = 0.25
+GIRO = 2
 LIBRERIE = ("diffusers", kandinsky_pesi.PACCHETTO)
 
 
@@ -73,7 +74,7 @@ def fuori_posto(codice: Path) -> list[str]:
 class Kandinsky:
 
     nome = NOME
-    versione = f"imagesr2-q8-{kandinsky_pesi.COMMIT[:7]}"
+    versione = f"imagesr2-q8-{kandinsky_pesi.COMMIT[:7]}-giro{GIRO}"
     resta_acceso = True
 
     def __init__(self, cartella_modelli: str | None = None, **_opzioni) -> None:

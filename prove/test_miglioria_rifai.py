@@ -699,3 +699,12 @@ def test_la_pagina_elenca_quelle_rimaste_vecchie(cliente, importato):
     assert "<li>grande.jpg: perché no</li>" in testo
     assert miglioramento_web.la_coda(importato)["non_rifatte"] == [
         "piccola.jpg: perché sì", "grande.jpg: perché no"]
+
+
+def test_le_foto_del_giro_di_prima_di_kandinsky_si_rifanno():
+    from officina.miglioria import kandinsky_pesi
+    from officina.miglioria.kandinsky import Kandinsky
+
+    prima = json.dumps([{"nome": Kandinsky.nome,
+                         "versione": f"imagesr2-q8-{kandinsky_pesi.COMMIT[:7]}"}])
+    assert rifai._di_prima(prima, NUOVA) is True
