@@ -382,7 +382,7 @@ def test_un_nodo_si_puo_creare_anche_senza_il_mouse(cliente):
         "la mappa non ha più la lettera per fare un nodo"
     assert "creaUnNodoDentro(stato.scelto || 0)" in dentro, \
         "la N non fa più il nodo dentro quello scelto"
-    assert '["albero.nuovo", LUOGHI ? "nuovo luogo" : "nuovo nodo"]' in dentro, \
+    assert '["albero.nuovo", LUOGHI ? "nuovo luogo" : OGGETTI ? "nuovo oggetto" : "nuovo nodo"]' in dentro, \
         "la N non è più scritta fra i suggerimenti, e un tasto che non si "\
         "sa che c'è non esiste (regola 23)"
 

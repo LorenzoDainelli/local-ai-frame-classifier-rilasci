@@ -121,5 +121,5 @@ def test_nessuno_scampa_piu_due_volte_per_la_finestrina():
 
 def test_le_finestrine_con_html_lo_dichiarano():
     testo = (JS / "albero.js").read_text(encoding="utf-8")
-    assert testo.count("sotto: htmlFidato(") == 2
+    assert testo.count("sotto: htmlFidato(") == 3
     assert "sotto: (sotto" not in testo

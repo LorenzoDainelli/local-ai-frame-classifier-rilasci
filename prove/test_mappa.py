@@ -428,7 +428,7 @@ def _sorgente(pezzo: str) -> str:
 def test_spegnere_la_pillola_accesa_lascia_vedere_tutte_e_due_le_mappe():
     js = _sorgente("js/mappa_persone.js")
 
-    assert 'mostra(accesa === quale && quale !== "luoghi" ? null : quale)' in js
+    assert 'mostra(accesa === quale && !["luoghi", "oggetti"].includes(quale) ? null : quale)' in js
 
     assert 'const seCose = quale === "cose" || quale === null' in js
     assert 'const sePersone = quale === "persone" || quale === null' in js
