@@ -30,6 +30,7 @@ class StanzaAccesa:
         self._processo: subprocess.Popen | None = None
         self.file = 0
         self.caricati = 0
+        self.al_dentro: Callable[[dict], None] | None = None
 
     @property
     def accesa(self) -> bool:
@@ -41,7 +42,8 @@ class StanzaAccesa:
 
         if not resta_accesa(lavoro):
             self.spegni()
-            return lavori.lancia_la_stanza(lavoro, al_passo, ricorda)
+            return lavori.lancia_la_stanza(lavoro, al_passo, ricorda,
+                                           al_dentro=self.al_dentro)
         if not self.accesa:
             self._dimentica()
             self._processo = lavori.apri_la_stanza(self.modulo)
@@ -54,7 +56,7 @@ class StanzaAccesa:
             if lavoro.get("dall_archivio"):
                 allo_sportello = lavori._sportello(processo)
             esito, rotto, accesa = lavori.ascolta_la_stanza(processo, allo_sportello,
-                                                            al_passo)
+                                                            al_passo, al_dentro=self.al_dentro)
         except (OSError, ValueError):
             accesa = None
         finally:

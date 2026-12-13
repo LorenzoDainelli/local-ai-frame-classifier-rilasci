@@ -20,6 +20,13 @@ def _funzioni():
 
     utente = ctypes.WinDLL("user32", use_last_error=True)
     nucleo = ctypes.WinDLL("kernel32", use_last_error=True)
+    utente.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR,
+                                       wintypes.DWORD, ctypes.c_int, ctypes.c_int,
+                                       ctypes.c_int, ctypes.c_int, wintypes.HWND,
+                                       wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID]
+    utente.CreateWindowExW.restype = wintypes.HWND
+    utente.DestroyWindow.argtypes = [wintypes.HWND]
+    utente.DestroyWindow.restype = wintypes.BOOL
     utente.OpenClipboard.argtypes = [wintypes.HWND]
     utente.OpenClipboard.restype = wintypes.BOOL
     utente.EmptyClipboard.restype = wintypes.BOOL
@@ -43,8 +50,18 @@ def copia(testo: str) -> None:
         raise AppuntiOccupati
     ctypes, utente, nucleo = _funzioni()
     dati = (testo + "\0").encode("utf-16-le")
+    finestra = utente.CreateWindowExW(0, "STATIC", None, 0, 0, 0, 0, 0, None, None, None, None)
+    if not finestra:
+        raise AppuntiOccupati
+    try:
+        _metti(ctypes, utente, nucleo, finestra, dati)
+    finally:
+        utente.DestroyWindow(finestra)
+
+
+def _metti(ctypes, utente, nucleo, finestra, dati: bytes) -> None:
     for _ in range(TENTATIVI):
-        if utente.OpenClipboard(None):
+        if utente.OpenClipboard(finestra):
             break
         time.sleep(ATTESA)
     else:

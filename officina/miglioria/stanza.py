@@ -71,6 +71,7 @@ def manda_su(canale):
 
 
 def un_lavoro(lavoro: dict, manda, entrata) -> int:
+    manda({"dentro": {"fase": "comincio"}})
     for percorso in lavoro.get("percorsi", []):
         if Path(percorso).is_dir() and percorso not in sys.path:
             sys.path.append(percorso)
@@ -89,7 +90,10 @@ def un_lavoro(lavoro: dict, manda, entrata) -> int:
     def al_passo(fatti: int, totale: int) -> None:
         manda({"fatti": int(fatti), "totale": int(totale or 0)})
 
+    manda({"dentro": {"fase": "librerie_pronte"}})
     try:
+        if lavoro.get("dall_archivio"):
+            manda({"dentro": {"fase": "dall_archivio"}})
         lavoro = _dall_archivio(lavoro, manda, entrata)
         with attento(lavoro.get("originale")):
             esito = catena.esegui(lavoro, al_passo, freno, manda)

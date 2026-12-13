@@ -395,6 +395,12 @@ def _voce_del_diario(voce: dict, riga) -> dict:
         "secondi_motore": _numero(fatto.get("secondi")),
         "carica_modello": _numero(fatto.get("carica")),
         **{f"fase_{chiave}": _numero(valore) for chiave, valore in fasi.items()},
+        "scheda_libera_mb": _numero(voce.get("scheda_libera_mb")),
+        "scheda_totale_mb": _numero(voce.get("scheda_totale_mb")),
+        "scheda_nostra_mb": _numero(voce.get("scheda_nostra_mb")),
+        "ultima_fase": voce.get("ultima_fase") if isinstance(voce.get("ultima_fase"), str)
+        else None,
+        "secondi_in_fase": _numero(voce.get("secondi_in_fase")),
         "a_freddo": bool(voce.get("a_freddo")),
         "dall_archivio": bool(voce.get("dall_archivio")),
     }
@@ -409,7 +415,9 @@ class Miglioratore:
 
         self.archivio = archivio
         self._accesa = accesa.StanzaAccesa()
+        self._accesa.al_dentro = self._al_dentro
         self._lancia = lancia or self._accesa.lancia
+        self.fase: dict = {}
         self.motori_scelti = motori_scelti
         self.lavoro = Lavoro("miglioramento", scheda=True, avvisa=True)
         self._fermati = threading.Event()
@@ -467,8 +475,31 @@ class Miglioratore:
         return {"foto": motore_delle_foto(self.archivio.dove.modelli),
                 "video": motori.SEEDVR2, "volti": None}
 
+    def _segna_la_fase(self, nome: str, **numeri) -> None:
+        self.fase = {"nome": nome, "dal": time.perf_counter(),
+                     "numeri": {chiave: valore for chiave, valore in numeri.items()
+                                if isinstance(valore, (int, float))
+                                and not isinstance(valore, bool)}}
+
+    def _al_dentro(self, dentro: dict) -> None:
+        numeri = {chiave: valore for chiave, valore in dentro.items() if chiave != "fase"}
+        self._segna_la_fase(str(dentro.get("fase") or ""), **numeri)
+        if dentro.get("fase") == "motore":
+            for chiave in ("scheda_libera_mb", "scheda_totale_mb", "scheda_nostra_mb"):
+                valore = numeri.get(chiave)
+                if isinstance(valore, int):
+                    self._voce[chiave] = valore
+
+    def come_sta(self) -> dict:
+        fase = dict(self.fase)
+        if fase:
+            fase["secondi"] = round(time.perf_counter() - fase.pop("dal"), 1)
+        return fase
+
     def _gira(self) -> None:
+        self._segna_la_fase("ripara")
         riparato = scambio.ripara(self.archivio)
+        self._segna_la_fase("rimetto_gli_originali")
         self._rifai_con_la_nuova()
         with self.archivio.lettura() as connessione:
             tenute = {riga["id"] for riga in coda.in_stato(connessione, coda.DA_RIVEDERE)}
@@ -493,12 +524,14 @@ class Miglioratore:
                 fatti += 1
                 senza_memoria = self._conta_la_memoria(riga["id"], senza_memoria)
         finally:
+            self._segna_la_fase("spengo")
             self._accesa.spegni()
             self._spegni_i_volti_della_fedelta()
             if self._dietro.quanti:
                 self.lavoro.di("finisco dietro i file già fatti sulla scheda")
             self._dietro.aspetta()
             self.adesso = {}
+            self.fase = {}
             registro.evento("miglioria.giro", fatti=fatti,
                             fermato=self._fermati.is_set())
 
@@ -563,10 +596,24 @@ class Miglioratore:
         self._rifai_in_grande()
         if not preparazione.e_pronto(self.archivio.dove.modelli):
             return
-        esito = rifai.tutto(self.archivio)
+        def al_via(quanti: int) -> None:
+            self.lavoro.di(f"prima di cominciare rimetto gli originali di {quanti} file fatti "
+                           "con la versione vecchia del motore, per rifarli: succede una "
+                           "volta sola e non usa la scheda video")
+
+        def al_passo(fatte: int, quante: int) -> None:
+            self.lavoro.a_che_punto(fatte, quante, "pezzi")
+
+        inizio = time.monotonic()
+        esito = rifai.tutto(self.archivio, al_via=al_via, al_passo=al_passo)
+        self.lavoro.senza_numeri()
+        if esito.rimesse or esito.saltate:
+            registro.evento("miglioria.rifacimento_finito", rimesse=esito.rimesse,
+                            saltate=len(esito.saltate),
+                            secondi=round(time.monotonic() - inizio, 1))
         if esito.rimesse:
             self.lavoro.di(f"rimetto in coda {esito.rimesse} file fatti con la versione "
-                           "vecchia di SeedVR2, per rifarli con quella nuova")
+                           "vecchia del motore, per rifarli con quella nuova")
         if esito.saltate:
             quanti = len(esito.saltate)
             self.lavoro.di(f"{quanti} file fatti con la versione vecchia restano come sono: "
@@ -605,6 +652,7 @@ class Miglioratore:
                        "fatti": 0, "totale": 0, "partito_il": time.time(),
                        "disco": self._disco}
         self.lavoro.di(f"lavoro «{originale.name}»")
+        self._segna_la_fase("prendo_l_originale")
 
         if file is None:
             self._fallita(miglioria_id, "originale_assente")
@@ -620,6 +668,7 @@ class Miglioratore:
             self.adesso["dall_archivio"] = True
         self._voce["dall_archivio"] = piu is not None
 
+        self._segna_la_fase("preparo")
         attesa.prepara(dove)
         genere = file["genere"]
         if genere == "video":
@@ -642,7 +691,11 @@ class Miglioratore:
         al_passo = self._al_passo
         self._prevedi(partito, file, lavoro)
 
+        self._segna_la_fase("apro_la_stanza" if not self._accesa.accesa else "mando_alla_stanza")
         esito = self._una_versione(lavoro, parziale, al_passo)
+        ultima = self.come_sta()
+        self._voce.update(ultima_fase=ultima.get("nome"), secondi_in_fase=ultima.get("secondi"))
+        self._segna_la_fase("dopo_il_motore")
         self._voce["esito"] = esito
         if esito is None:
             self._rimetti_in_coda(miglioria_id)

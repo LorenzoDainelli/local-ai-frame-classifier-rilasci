@@ -93,6 +93,7 @@ class _ModelloFinto:
 
     def __init__(self, sparisce: int | None = None):
         self.aggiunte: list = []
+        self.riagganci: list = []
         self.giri: list = []
         self.sparisce = sparisce
 
@@ -100,11 +101,27 @@ class _ModelloFinto:
         return {"quanti": num_frames, "output_dict": {"non_cond_frame_outputs": {}},
                 "output_dict_per_obj": {}}
 
-    def add_new_masks(self, inference_state, frame_idx, obj_ids, masks):
-        self.aggiunte.append((frame_idx, list(obj_ids), tuple(masks.shape)))
+    def add_new_masks(self, inference_state, frame_idx, obj_ids, masks, reconditioning=False):
         if "scelte" not in inference_state:
+            assert not reconditioning
+            self.aggiunte.append((frame_idx, list(obj_ids), tuple(masks.shape)))
             inference_state["oggetti"] = list(obj_ids)
             inference_state["scelte"] = numpy.asarray(masks)
+            inference_state["tracciati"] = {frame_idx}
+            return
+        if frame_idx not in inference_state["tracciati"]:
+            raise RuntimeError(f"No existing output found for frame {frame_idx}")
+        if not reconditioning:
+            assert not set(obj_ids) & set(inference_state["oggetti"])
+            self.aggiunte.append((frame_idx, list(obj_ids), tuple(masks.shape)))
+            inference_state["oggetti"] += list(obj_ids)
+            inference_state["scelte"] = numpy.concatenate(
+                [inference_state["scelte"], numpy.asarray(masks)])
+            return
+        assert set(obj_ids) <= set(inference_state["oggetti"])
+        self.riagganci.append((frame_idx, list(obj_ids), bool(numpy.asarray(masks).any())))
+        for oggetto, maschera in zip(obj_ids, numpy.asarray(masks)):
+            inference_state["scelte"][inference_state["oggetti"].index(oggetto)] = maschera
 
     def _get_orig_video_res_output(self, stato, maschere_basse):
         return maschere_basse, maschere_basse
@@ -122,6 +139,7 @@ class _ModelloFinto:
                 indice = start_frame_idx + passo * quanto
                 if not 0 <= indice < stato["quanti"]:
                     return
+                stato["tracciati"].add(indice)
                 piena = numpy.where(stato["scelte"], 5.0, -5.0)[:, None].view(_Tensore)
                 punteggi = numpy.array([[-4.0 if oggetto == self.sparisce else 4.0]
                                         for oggetto in stato["oggetti"]]).view(_Tensore)

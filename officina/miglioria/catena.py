@@ -60,7 +60,7 @@ def _date(originale, uscita: Path, lavoro: dict) -> None:
 def esegui(lavoro: dict, al_passo: Callable[[int, int], None] | None = None,
            freno=None, racconta: Callable[[dict], None] | None = None) -> dict:
     if lavoro["genere"] == "immagine":
-        return foto(lavoro, al_passo, freno)
+        return foto(lavoro, al_passo, freno, racconta)
     return filmato(lavoro, al_passo, freno, racconta)
 
 
@@ -79,12 +79,33 @@ def _passaggi(nome: str, larghezza: int, altezza: int, quale: str) -> list:
     return [(nome, misura.di_arrivo(larghezza, altezza, tetto=quale))]
 
 
+def fase(racconta, nome: str, **numeri) -> None:
+    if racconta is not None:
+        racconta({"dentro": {"fase": nome, **numeri}})
+
+
+def scheda_ora() -> dict:
+    torch = _la_scheda()
+    if torch is None:
+        return {}
+    try:
+        libera, totale = torch.cuda.mem_get_info()
+        tenuta = torch.cuda.memory_reserved()
+    except (RuntimeError, AttributeError):
+        return {}
+    return {"scheda_libera_mb": int(libera // (1 << 20)),
+            "scheda_totale_mb": int(totale // (1 << 20)),
+            "scheda_nostra_mb": int(tenuta // (1 << 20))}
+
+
 def _un_passaggio(lavoro: dict, nome: str, immagine, larghezza: int, altezza: int,
-                  freno, misura_del_motore: dict, acceso=None, alta=None):
+                  freno, misura_del_motore: dict, acceso=None, alta=None, racconta=None):
+    fase(racconta, "apro_il_motore")
     motore = acceso or motori.apri(motori.FOTO, nome, **lavoro.get("opzioni", {}))
     sedici = None
     try:
         precarica(motore, lavoro)
+        fase(racconta, "motore", **scheda_ora())
         partito = time.monotonic()
         a_sedici = getattr(motore, "foto_profonda", None) if alta is not None else None
         if a_sedici is not None:
@@ -93,6 +114,7 @@ def _un_passaggio(lavoro: dict, nome: str, immagine, larghezza: int, altezza: in
         else:
             grande = motore.foto(immagine, larghezza, altezza)
         durata = time.monotonic() - partito
+        fase(racconta, "motore_finito", **scheda_ora())
         dove = misura_del_motore if not misura_del_motore else {}
         dove["secondi"] = round(durata, 1)
         if getattr(motore, "dove_stanno", None):
@@ -123,10 +145,10 @@ def _un_passaggio(lavoro: dict, nome: str, immagine, larghezza: int, altezza: in
 
 
 def _con_ripiego(lavoro: dict, nome: str, immagine, larghezza: int, altezza: int,
-                 freno, misura_del_motore: dict, alta=None):
+                 freno, misura_del_motore: dict, alta=None, racconta=None):
     try:
         return _un_passaggio(lavoro, nome, immagine, larghezza, altezza, freno,
-                             misura_del_motore, alta=alta)
+                             misura_del_motore, alta=alta, racconta=racconta)
     except Exception as errore:
         if nome != motori.KANDINSKY:
             raise
@@ -138,7 +160,7 @@ def _con_ripiego(lavoro: dict, nome: str, immagine, larghezza: int, altezza: int
     _libera_la_scheda()
     misura_del_motore.clear()
     return _un_passaggio(lavoro, motori.SEEDVR2, immagine, larghezza, altezza, freno,
-                         misura_del_motore, alta=alta)
+                         misura_del_motore, alta=alta, racconta=racconta)
 
 
 def _libera_la_scheda() -> None:
@@ -153,9 +175,10 @@ def _libera_la_scheda() -> None:
         torch.cuda.empty_cache()
 
 
-def foto(lavoro: dict, al_passo=None, freno=None) -> dict:
+def foto(lavoro: dict, al_passo=None, freno=None, racconta=None) -> dict:
     partito = time.monotonic()
     _azzera_il_picco()
+    fase(racconta, "apro_la_foto")
     originale = _originale(lavoro)
     uscita = Path(lavoro["uscita"])
     aperta = metadati.apri(originale, profonda=True)
@@ -177,16 +200,18 @@ def foto(lavoro: dict, al_passo=None, freno=None) -> dict:
         if alta is not None:
             grande, usato, alta = _con_ripiego(lavoro, nome, grande, fino_larghezza,
                                                fino_altezza, freno, misura_del_motore,
-                                               alta=alta)
+                                               alta=alta, racconta=racconta)
         else:
             grande, usato = _con_ripiego(lavoro, nome, grande, fino_larghezza,
-                                         fino_altezza, freno, misura_del_motore)
+                                         fino_altezza, freno, misura_del_motore,
+                                         racconta=racconta)
         usati.append(usato)
         _passo(al_passo, numero, passi)
     if len(usati) == 1:
         usati[0] = {"nome": usati[0]["nome"], "versione": usati[0]["versione"]}
     fasi.update(misura_del_motore.pop("cuciture", None) or {})
 
+    fase(racconta, "rifinisco")
     inizio = time.monotonic()
     grande, alta, rifinita = _rifinisci(lavoro, aperta, grande, alta)
     fasi["volti"] = round(time.monotonic() - inizio, 1)
@@ -194,6 +219,7 @@ def foto(lavoro: dict, al_passo=None, freno=None) -> dict:
         usati.append({"nome": finitura.NOME, "versione": finitura.VERSIONE})
     _passo(al_passo, passi - 1, passi)
 
+    fase(racconta, "salvo")
     inizio = time.monotonic()
     sedici = None
     if alta is not None:

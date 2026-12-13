@@ -55,21 +55,19 @@ def test_sam_riceve_una_maschera_vuota_dove_non_c_e(tmp_path, monkeypatch):
     finta.bool = bool
     monkeypatch.setitem(sys.modules, "torch", finta)
 
-    class Modello(_ModelloFinto):
-        def add_new_masks(self, inference_state, frame_idx, obj_ids, masks):
-            if self.aggiunte:
-                self.aggiunte.append((frame_idx, list(obj_ids), bool(numpy.asarray(masks).any())))
-                return
-            super().add_new_masks(inference_state, frame_idx, obj_ids, masks)
-
-    modello = Modello()
+    modello = _ModelloFinto()
     scelte = {1: _piena(2), 6: None, 40: None}
-    arrivati: list[int] = []
+    arrivati: list = []
     _seguitore(tmp_path, modello).segui(
         _film(), scelte, [segui.Tratto(1, 2, 20)],
-        lambda indice, *_: arrivati.append(indice), chiave="v")
-    assert modello.aggiunte[1:] == [(6, [1], False)]
-    assert arrivati == list(range(2, 21))
+        lambda indice, da, maschera, sicurezza: arrivati.append((indice, bool(maschera))),
+        chiave="v")
+    assert len(modello.aggiunte) == 1
+    assert modello.riagganci == [(6, [1], False)]
+    assert modello.giri == [(1, 5, False), (7, 13, False)]
+    assert [indice for indice, _ in arrivati] == [2, 3, 4, 5, *range(7, 21)]
+    assert all(c_e for indice, c_e in arrivati if indice < 6)
+    assert not any(c_e for indice, c_e in arrivati if indice > 6)
 
 
 def test_il_non_c_e_si_segna_toglie_la_sagoma_e_si_toglie(pronto):
@@ -144,3 +142,35 @@ def test_dalla_pagina_il_non_c_e_si_segna_e_sam_lo_riceve(apri, pronto, sam3):
 def _aspetta_seguita(cliente, dati) -> bool:
     return _aspetta(lambda: _nel_video(cliente, dati)["seguita"]["stato"]
                     == seguire_sagome.SEGUITA)
+
+
+def test_con_le_guide_sam_ripercorre_le_buone_e_si_riaggancia(tmp_path, monkeypatch):
+    _con_la_torcia(monkeypatch)
+    modello = _ModelloFinto()
+    scelte = {1: _piena(2), 9: _piena(3), 15: _piena(4), 21: _piena(5)}
+    arrivati: list[int] = []
+    chi = _seguitore(tmp_path, modello)
+    chi.segui(_film(), scelte, [segui.Tratto(21, 22, 40, (1, 9, 15))],
+              lambda indice, *_: arrivati.append(indice), chiave="v")
+    assert [a[0] for a in modello.aggiunte] == [1]
+    assert [r[0] for r in modello.riagganci] == [9, 15, 21]
+    assert arrivati == list(range(22, 41))
+
+
+def test_all_indietro_con_le_guide_parte_dalla_piu_lontana_dopo(tmp_path, monkeypatch):
+    _con_la_torcia(monkeypatch)
+    modello = _ModelloFinto()
+    scelte = {30: _piena(2), 40: _piena(3), 70: _piena(4)}
+    arrivati: list[int] = []
+    _seguitore(tmp_path, modello).segui(
+        _film(), scelte, [segui.Tratto(30, 20, 29, (40, 70))],
+        lambda indice, *_: arrivati.append(indice), chiave="v")
+    assert [a[0] for a in modello.aggiunte] == [70]
+    assert [r[0] for r in modello.riagganci] == [40, 30]
+    assert arrivati == list(range(29, 19, -1))
+
+
+def _con_la_torcia(monkeypatch) -> None:
+    finta = _torcia_finta()
+    finta.zeros = lambda forma, dtype=None: numpy.zeros(forma, dtype=bool)
+    monkeypatch.setitem(sys.modules, "torch", finta)

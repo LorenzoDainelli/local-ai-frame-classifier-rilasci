@@ -27,7 +27,7 @@ const MARGINE_DI_PARTENZA = 50;
 const ALTRI_PIENI = "40";
 const ALTRI_BORDI = "B3";
 const FIGURE_TENUTE = 240;
-const GUARDATO_MS = 250;
+const GUARDATO_MS = 100;
 
 const json = (corpo) => ({
     method: "POST", body: JSON.stringify(corpo), headers: { "Content-Type": "application/json" },

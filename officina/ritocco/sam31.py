@@ -203,6 +203,7 @@ def costruisci():
         iou_prediction_use_sigmoid=False, forward_backbone_per_frame_for_eval=True,
         offload_output_to_cpu_for_eval=False, trim_past_non_cond_mem_for_eval=False,
         max_cond_frames_in_attn=4, is_dynamic_model=True,
+        add_all_frames_to_correct_as_cond=True,
         sam_mask_decoder_extra_args={"dynamic_multimask_via_stability": True,
                                      "dynamic_multimask_stability_delta": 0.05,
                                      "dynamic_multimask_stability_thresh": 0.98},

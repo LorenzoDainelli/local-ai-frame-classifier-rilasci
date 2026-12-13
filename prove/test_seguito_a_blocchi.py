@@ -62,7 +62,7 @@ def test_una_non_buona_si_rifa_all_indietro_dalla_sagoma_dopo():
              **{f: _seguita(f, 30) for f in range(31, 40)}}
     fatte[15] = _seguita(15, 1, controllata=1, buona=0)
     fatto = segui.piano(ancore, fatte, 40, dove=15)
-    assert fatto.tratti == (segui.Tratto(30, 15, 15, (1,)),)
+    assert fatto.tratti == (segui.Tratto(30, 15, 15),)
     assert fatto.da_togliere == (5015,)
 
 
@@ -205,16 +205,25 @@ def test_la_pagina_segue_a_blocchi_grandi_come_il_fisso():
 def test_le_guide_sono_prima_le_correzioni_tue_poi_le_buone_ben_distanziate():
     ancore = {1: _manuale(1), **{f: _buona(f) for f in range(2, 21)}, 21: _manuale(21),
               40: _manuale(40)}
-    assert segui.scegli_guide(ancore, 21) == (1, 15, 40)
-    assert segui.scegli_guide({5: _manuale(5)}, 5) == ()
+    assert segui.scegli_guide(ancore, 21, False) == (1, 9, 15)
+    assert segui.scegli_guide(ancore, 21, True) == (40,)
+    assert segui.scegli_guide({5: _manuale(5)}, 5, False) == ()
     vicine = {f: _buona(f) for f in range(10, 14)}
-    assert segui.scegli_guide({**vicine, 20: _manuale(20)}, 20) == (13,)
+    assert segui.scegli_guide({**vicine, 20: _manuale(20)}, 20, False) == (13,)
 
 
 def test_le_guide_non_usano_i_non_c_e():
-    ancore = {1: _manuale(1), 30: {"id": None, "assente": True, "manuale": True,
-                                   "maschera": b""}, 60: _manuale(60)}
-    assert segui.scegli_guide(ancore, 60) == (1,)
+    ancore = {20: _manuale(20), 30: {"id": None, "assente": True, "manuale": True,
+                                     "maschera": b""}, 60: _manuale(60)}
+    assert segui.scegli_guide(ancore, 60, False) == (20,)
+
+
+def test_le_guide_stanno_solo_dietro_e_entro_mezzo_blocco():
+    ancore = {f: _manuale(f) for f in (100, 140, 151, 170, 200)}
+    assert segui.scegli_guide(ancore, 150, False) == (100, 140)
+    assert segui.scegli_guide(ancore, 150, True) == (170, 200)
+    assert segui.scegli_guide(ancore, 149, False) == (100, 140)
+    assert segui.scegli_guide({**ancore, 99: _manuale(99)}, 150, False) == (100, 140)
 
 
 def test_senza_puntini_toglie_le_stelline_e_chiude_i_buchini(monkeypatch):

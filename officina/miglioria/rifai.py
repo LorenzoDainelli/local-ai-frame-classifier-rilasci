@@ -242,9 +242,11 @@ def _sul_disco(riga) -> int:
         return 0
 
 
-def _rifai(archivio, righe) -> Esito:
+def _rifai(archivio, righe, al_passo=None) -> Esito:
     esito = Esito()
-    for riga in righe:
+    for fatte, riga in enumerate(righe):
+        if al_passo is not None:
+            al_passo(fatte, len(righe))
         with archivio.lettura() as connessione:
             adesso_e = coda.per_id(connessione, riga["id"])
             if adesso_e is None or adesso_e["stato"] != riga["stato"]:
@@ -284,12 +286,14 @@ def _rifai(archivio, righe) -> Esito:
     return esito
 
 
-def tutto(archivio, versione: str | None = None) -> Esito:
+def tutto(archivio, versione: str | None = None, al_via=None, al_passo=None) -> Esito:
     versione = versione or versione_di_adesso()
     dal = _comincia(archivio, versione)
     with archivio.lettura() as connessione:
         righe = da_rifare(connessione, versione, dal)
-    esito = _rifai(archivio, righe)
+    if righe and al_via is not None:
+        al_via(len(righe))
+    esito = _rifai(archivio, righe, al_passo)
     with archivio.scrittura() as connessione:
         scrivi_impostazione(connessione, SALTATE, esito.saltate)
     if esito.rimesse or esito.saltate:

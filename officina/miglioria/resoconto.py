@@ -5,7 +5,8 @@ from officina.miglioria import coda, diario
 from officina.miglioria import gara_motori_resoconto as rs
 
 RIUSCITE = (coda.DA_RIVEDERE, coda.IN_SCAMBIO, coda.APPROVATA, coda.RIFIUTATA, "dietro")
-MEDIE = ("secondi", "secondi_motore", "carica_modello", "fase_apri", "fase_volti",
+MEDIE = ("secondi", "secondi_motore", "carica_modello", "scheda_libera_mb", "fase_apri",
+         "fase_volti",
          "fase_salva", "fase_picco_scheda_mb", "fase_salto_confini", "fase_salto_dentro",
          "fase_ferme_pct", "fase_dettaglio_aggiunto")
 
@@ -44,7 +45,19 @@ def medie(voci: list[dict], genere: str) -> str | None:
     return " · ".join(pezzi)
 
 
-def testo(archivio, stato: dict, scelti: dict, pronto: bool) -> str:
+def fase_a_parole(fase: dict | None) -> str:
+    if not fase:
+        return "Adesso: niente"
+    pezzi = [f"Adesso: {rs.parola(fase.get('nome'))} da {rs.parola(fase.get('secondi'))} s"]
+    numeri = fase.get("numeri") or {}
+    for chiave in sorted(numeri):
+        if _numero(numeri[chiave]):
+            pezzi.append(f"{rs.parola(chiave)} {numeri[chiave]:g}")
+    return " · ".join(pezzi)
+
+
+def testo(archivio, stato: dict, scelti: dict, pronto: bool, fase: dict | None = None,
+          turno: dict | None = None) -> str:
     versione, nome = _programma()
     righe = ["Miglioramento · dettagli tecnici",
              ("(niente nomi di foto, di persone o di cartelle: "
@@ -58,7 +71,11 @@ def testo(archivio, stato: dict, scelti: dict, pronto: bool) -> str:
              f"Modelli pronti: {rs.parola(pronto)}",
              (f"Al lavoro: {rs.parola(bool(stato.get('sta_lavorando')))}"
               f" · fatti {rs.parola(stato.get('fatti'))} di {rs.parola(stato.get('totale'))}"
-              f" · guasto del lavoro {rs.parola(bool(stato.get('guasto')))}")]
+              f" · guasto del lavoro {rs.parola(bool(stato.get('guasto')))}"),
+             fase_a_parole(fase)]
+    if turno is not None:
+        righe.append(f"Scheda tenuta da: {rs.parola(turno.get('chi') or 'nessuno')}"
+                     f" · qualcuno aspetta {rs.parola(bool(turno.get('in_attesa')))}")
     with archivio.lettura() as connessione:
         conti = coda.conteggi(connessione)
         guasti = tutti(connessione,

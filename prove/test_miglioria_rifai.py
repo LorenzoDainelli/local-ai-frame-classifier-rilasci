@@ -537,8 +537,11 @@ def test_il_giro_rifa_da_solo_con_la_versione_nuova(importato, monkeypatch):
     rifatta = _di(importato, riga["id"])
     assert rifatta["stato"] == coda.DA_RIVEDERE
     assert json.loads(rifatta["motori"]) == [{"nome": "seedvr2", "versione": NUOVA}]
-    assert ("rimetto in coda 2 file fatti con la versione vecchia di SeedVR2, per rifarli "
-            "con quella nuova") in miglioratore.lavoro.righe
+    righe = list(miglioratore.lavoro.righe)
+    assert ("rimetto in coda 2 file fatti con la versione vecchia del motore, per rifarli "
+            "con quella nuova") in righe
+    assert righe[0].startswith("prima di cominciare rimetto gli originali di 2 file")
+    assert "scaricati" not in miglioratore.lavoro.numeri
 
 
 def test_il_giro_senza_seedvr2_pronto_non_rifa(importato, monkeypatch):
@@ -708,3 +711,19 @@ def test_le_foto_del_giro_di_prima_di_kandinsky_si_rifanno():
     prima = json.dumps([{"nome": Kandinsky.nome,
                          "versione": f"imagesr2-q8-{kandinsky_pesi.COMMIT[:7]}"}])
     assert rifai._di_prima(prima, NUOVA) is True
+
+
+def test_il_rifacimento_dice_quante_sono_e_a_che_punto(importato):
+    _approvata(importato)
+    via: list = []
+    passi: list = []
+    esito = rifai.tutto(importato, NUOVA, al_via=via.append,
+                        al_passo=lambda fatte, quante: passi.append((fatte, quante)))
+    assert esito.rimesse == 1
+    assert via == [1] and passi == [(0, 1)]
+
+
+def test_senza_niente_da_rifare_non_dice_niente(importato):
+    via: list = []
+    rifai.tutto(importato, NUOVA, al_via=via.append)
+    assert via == []

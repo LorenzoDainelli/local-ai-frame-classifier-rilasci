@@ -287,7 +287,17 @@ def _resoconto() -> dict:
     miglioratore = miglioramento_web.il_miglioratore(archivio)
     return {"testo": resoconto.testo(archivio, miglioratore.lavoro.come_va(),
                                      miglioratore.motori_in_uso(),
-                                     preparazione.e_pronto(archivio.dove.modelli))}
+                                     preparazione.e_pronto(archivio.dove.modelli),
+                                     fase=miglioratore.come_sta(),
+                                     turno=_chi_tiene_la_scheda())}
+
+
+def _chi_tiene_la_scheda() -> dict:
+    from officina.web import lavori
+
+    chi = lavori.turno.chi
+    return {"chi": getattr(chi, "cosa", None) if chi is not None else None,
+            "in_attesa": lavori.turno.qualcuno_aspetta}
 
 
 @strada.get("/api/miglioramento/resoconto")
