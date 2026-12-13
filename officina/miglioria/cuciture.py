@@ -12,6 +12,7 @@ BLOCCO = 64
 FERMO = 1.15
 SFOCATO = 2.0
 ALTO = 0.9
+FILA = 4
 
 
 def posizioni(lunghezza: int, pezzo: int, passo: int) -> list[int]:
@@ -86,6 +87,95 @@ def _ferme(dopo: np.ndarray, prima: np.ndarray, blocco: int) -> float | None:
     return round(100.0 * float(ferme.sum()) / float(vivi.sum()), 1)
 
 
+def _guadagni_a_celle(dopo: np.ndarray, prima: np.ndarray, cella: int) -> np.ndarray:
+    alto, largo = dopo.shape
+    righe, colonne = alto // cella, largo // cella
+    taglia = (slice(0, righe * cella), slice(0, colonne * cella))
+    d = dopo[taglia].reshape(righe, cella, colonne, cella).mean(axis=(1, 3))
+    p = prima[taglia].reshape(righe, cella, colonne, cella).mean(axis=(1, 3))
+    guadagni = np.log((d + PIATTO) / (p + PIATTO))
+    guadagni[(p < PIATTO) & (d < PIATTO)] = np.nan
+    return guadagni
+
+
+def _fila_piu_forte(salti: np.ndarray) -> tuple[float, int, int, int] | None:
+    lungo, quante = salti.shape
+    if lungo < FILA or quante == 0:
+        return None
+    migliore = None
+    for linea in range(quante):
+        colonna = salti[:, linea]
+        for inizio in range(lungo - FILA + 1):
+            pezzo = colonna[inizio:inizio + FILA]
+            validi = pezzo[~np.isnan(pezzo)]
+            if validi.size < FILA - 1:
+                continue
+            media = float(validi.mean())
+            if migliore is None or abs(media) > abs(migliore[0]):
+                migliore = (media, linea, inizio, 0)
+    if migliore is None:
+        return None
+    media, linea, inizio, _ = migliore
+    colonna = salti[:, linea]
+    da, a = inizio, inizio + FILA
+    while da > 0 and not np.isnan(colonna[da - 1]) and colonna[da - 1] * media > media * media / 2:
+        da -= 1
+    while a < lungo and not np.isnan(colonna[a]) and colonna[a] * media > media * media / 2:
+        a += 1
+    return media, linea, da, a
+
+
+def _linea(dopo: np.ndarray, prima: np.ndarray, cella: int,
+           confini_x: list[float], confini_y: list[float]) -> dict:
+    guadagni = _guadagni_a_celle(dopo, prima, cella)
+    alto, largo = dopo.shape
+    candidati = []
+    verticali = _fila_piu_forte(guadagni[:, :-1] - guadagni[:, 1:])
+    if verticali is not None:
+        candidati.append(("verticale", verticali, largo, alto, confini_x))
+    orizzontali = _fila_piu_forte((guadagni[:-1, :] - guadagni[1:, :]).T)
+    if orizzontali is not None:
+        candidati.append(("orizzontale", orizzontali, alto, largo, confini_y))
+    if not candidati:
+        return {}
+    verso, (media, linea, da, a), traverso, lungo, confini = max(
+        candidati, key=lambda voce: abs(voce[1][0]))
+    dove = (linea + 1) * cella
+    fuori = {
+        "linea_salto": round(math.exp(abs(media)), 2),
+        "linea_verticale": 1 if verso == "verticale" else 0,
+        "linea_dove_pct": round(100.0 * dove / traverso, 1),
+        "linea_da_pct": round(100.0 * da * cella / lungo, 1),
+        "linea_a_pct": round(100.0 * a * cella / lungo, 1),
+        "linea_meglio_dopo": 0 if media > 0 else 1,
+    }
+    if confini:
+        fuori["linea_dal_confine_px"] = round(min(abs(dove - c) for c in confini))
+    return fuori
+
+
+def _pezzi(dopo: np.ndarray, prima: np.ndarray, sinistre: list[int], cime: list[int],
+           piccolo: int, scala_x: float, scala_y: float) -> dict:
+    quarto = piccolo / 4.0
+    guadagni = []
+    for riga, cima in enumerate(cime):
+        for colonna, sinistra in enumerate(sinistre):
+            y0, y1 = round((cima + quarto) * scala_y), round((cima + 3 * quarto) * scala_y)
+            x0, x1 = round((sinistra + quarto) * scala_x), round((sinistra + 3 * quarto) * scala_x)
+            guadagno = _guadagno(dopo[y0:y1, x0:x1], prima[y0:y1, x0:x1])
+            if guadagno is not None:
+                guadagni.append((guadagno, riga, colonna))
+    if len(guadagni) < 2:
+        return {}
+    meno, piu = min(guadagni), max(guadagni)
+    return {
+        "pezzo_meno": round(math.exp(meno[0]), 2),
+        "pezzo_piu": round(math.exp(piu[0]), 2),
+        "pezzo_meno_riga": meno[1] + 1,
+        "pezzo_meno_colonna": meno[2] + 1,
+    }
+
+
 def misura(prima: Image.Image, dopo: Image.Image, volte: int, pezzo: int,
            sovrapposto: float) -> dict:
     largo, alto = dopo.size
@@ -111,6 +201,9 @@ def misura(prima: Image.Image, dopo: Image.Image, volte: int, pezzo: int,
     in_mezzo = (_salti(d, p, centri(sinistre, scala_x), striscia, True)
                 + _salti(d, p, centri(cime, scala_y), striscia, False))
     fuori = {
+        **_pezzi(d, p, sinistre, cime, piccolo, scala_x, scala_y),
+        **_linea(d, p, striscia, [c for c, _ in confini(sinistre, scala_x)],
+                 [c for c, _ in confini(cime, scala_y)]),
         "pezzi": len(sinistre) * len(cime),
         "salto_confini": _alto(ai_confini),
         "salto_dentro": _alto(in_mezzo),

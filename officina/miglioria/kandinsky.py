@@ -13,7 +13,7 @@ NOME = "kandinsky"
 FATTORI = (1, 2, 4)
 PEZZO = 1024
 SOVRAPPOSTO = 0.25
-GIRO = 2
+GIRO = 3
 LIBRERIE = ("diffusers", kandinsky_pesi.PACCHETTO)
 
 

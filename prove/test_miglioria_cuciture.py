@@ -37,6 +37,27 @@ def test_un_pezzo_migliorato_e_il_vicino_no_si_vede_ai_confini():
     misura = cuciture.misura(piccola, Image.fromarray(dopo), 2, 1024, 0.25)
     assert misura["pezzi"] == 9
     assert misura["salto_confini"] > 3 * misura["salto_dentro"]
+    assert misura["linea_verticale"] == 1
+    assert abs(misura["linea_dove_pct"] - 100.0 * confine / dopo.shape[1]) < 5
+    assert misura["linea_meglio_dopo"] == 0
+    assert misura["linea_da_pct"] < 10 and misura["linea_a_pct"] > 90
+    assert misura["linea_salto"] > 1.5
+    assert misura["pezzo_meno_colonna"] >= 2 and misura["pezzo_piu"] > 1.5 * misura["pezzo_meno"]
+
+
+def test_mezza_montagna_lontana_dai_confini_si_trova():
+    piccola, nitida, morbida = _coppia()
+    dopo = np.asarray(nitida).copy()
+    riga = 1100
+    dopo[riga:, :1300] = np.asarray(morbida)[riga:, :1300]
+    misura = cuciture.misura(piccola, Image.fromarray(dopo), 2, 1024, 0.25)
+    assert misura["linea_salto"] > 1.5
+    if misura["linea_verticale"]:
+        assert abs(misura["linea_dove_pct"] - 100.0 * 1300 / dopo.shape[1]) < 5
+        assert misura["linea_da_pct"] > 35
+    else:
+        assert abs(misura["linea_dove_pct"] - 100.0 * riga / dopo.shape[0]) < 5
+        assert misura["linea_a_pct"] < 65
 
 
 def test_migliorata_tutta_uguale_non_ha_salti():
@@ -45,6 +66,7 @@ def test_migliorata_tutta_uguale_non_ha_salti():
     assert misura["salto_confini"] < 1.3 and misura["salto_dentro"] < 1.3
     assert misura["dettaglio_aggiunto"] > 1.5
     assert misura["ferme_pct"] < 5
+    assert misura["linea_salto"] < 1.3
 
 
 def test_rimasta_sfocata_si_conta():
