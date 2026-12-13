@@ -9,7 +9,7 @@ from pathlib import Path
 
 RADICE = Path(__file__).resolve().parent.parent
 ATTESA = 90.0
-PASSI = ("importa", "processo", "piattaforma")
+PASSI = ("importa", "torcia", "processo", "piattaforma")
 
 FIGLIO = r"""
 import os, sys, threading, time
@@ -27,6 +27,9 @@ if passo == "importa":
     from officina.miglioria import catena
     from officina.sicuro.dall_archivio import attento
     torcia.Freno(100)
+elif passo == "torcia":
+    import torch
+    torch.zeros(1)
 elif passo == "processo":
     import subprocess
     subprocess.run([sys.executable, "-c", "pass"], check=True)
