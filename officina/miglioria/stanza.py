@@ -14,6 +14,21 @@ def _canale():
     return uscita
 
 
+def entrata_tutta_mia():
+    propria = os.dup(0)
+    nulla = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(nulla, 0)
+    os.close(nulla)
+    if os.name == "nt":
+        import ctypes
+        import msvcrt
+
+        ctypes.windll.kernel32.SetStdHandle(ctypes.c_uint32(0xFFFFFFF6),
+                                            ctypes.c_void_p(msvcrt.get_osfhandle(0)))
+    sys.stdin = os.fdopen(0, "r", encoding="utf-8", closefd=False)
+    return os.fdopen(propria, "r", encoding="utf-8")
+
+
 def lontano(manda, entrata=None):
     from officina.sicuro import sportello, tubo
 

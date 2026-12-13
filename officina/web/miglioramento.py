@@ -72,13 +72,17 @@ def ferma_di_la() -> None:
 
 
 def racconta_di_la() -> dict | None:
-    return None if _miglioratore is None else dict(_miglioratore.adesso)
+    if _miglioratore is None:
+        return None
+    return {"adesso": dict(_miglioratore.adesso), "fase": _miglioratore.come_sta()}
 
 
-def applica_di_qua(adesso: dict) -> None:
+def applica_di_qua(racconto: dict) -> None:
     from officina.archivio import accesso
 
-    il_miglioratore(accesso.aperto()).adesso = dict(adesso)
+    miglioratore = il_miglioratore(accesso.aperto())
+    miglioratore.adesso = dict(racconto.get("adesso") or {})
+    miglioratore.fase_di_la = dict(racconto.get("fase") or {})
 
 
 def ascolta_di_la(*comando) -> None:

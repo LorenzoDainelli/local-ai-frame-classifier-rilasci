@@ -418,6 +418,7 @@ class Miglioratore:
         self._accesa.al_dentro = self._al_dentro
         self._lancia = lancia or self._accesa.lancia
         self.fase: dict = {}
+        self.fase_di_la: dict = {}
         self.motori_scelti = motori_scelti
         self.lavoro = Lavoro("miglioramento", scheda=True, avvisa=True)
         self._fermati = threading.Event()
@@ -494,7 +495,10 @@ class Miglioratore:
         fase = dict(self.fase)
         if fase:
             fase["secondi"] = round(time.perf_counter() - fase.pop("dal"), 1)
-        return fase
+            return fase
+        if self.lavoro.riflesso is not None:
+            return dict(self.fase_di_la)
+        return {}
 
     def _gira(self) -> None:
         self._segna_la_fase("ripara")

@@ -47,3 +47,33 @@ def test_il_miglioratore_segna_la_fase_che_arriva_dal_motore(tmp_path):
     assert sta["nome"] == "motore" and sta["secondi"] >= 0
     assert sta["numeri"] == {"scheda_libera_mb": 900, "scheda_totale_mb": 12288}
     assert chi._voce == {"scheda_libera_mb": 900, "scheda_totale_mb": 12288}
+
+
+def test_la_fase_del_processo_a_parte_arriva_alla_pagina(monkeypatch, tmp_path):
+    from officina.archivio import accesso
+    from officina.miglioria import lavoro
+    from officina.web import miglioramento
+
+    di_la = lavoro.Miglioratore.__new__(lavoro.Miglioratore)
+    di_la.fase = {}
+    di_la._voce = {}
+    di_la.adesso = {"file": 3}
+    di_la._al_dentro({"fase": "motore", "scheda_libera_mb": 512})
+    monkeypatch.setattr(miglioramento, "_miglioratore", di_la)
+    racconto = miglioramento.racconta_di_la()
+
+    di_qua = lavoro.Miglioratore.__new__(lavoro.Miglioratore)
+    di_qua.fase = {}
+    di_qua.fase_di_la = {}
+    di_qua.adesso = {}
+    di_qua.lavoro = lavoro.Lavoro("miglioramento", scheda=True)
+    di_qua.lavoro.rifletti({"sta_lavorando": True})
+    monkeypatch.setattr(miglioramento, "il_miglioratore", lambda archivio: di_qua)
+    monkeypatch.setattr(accesso, "aperto", lambda: None)
+    miglioramento.applica_di_qua(racconto)
+
+    assert di_qua.adesso == {"file": 3}
+    sta = di_qua.come_sta()
+    assert sta["nome"] == "motore" and sta["numeri"] == {"scheda_libera_mb": 512}
+    di_qua.lavoro.smetti_di_riflettere()
+    assert di_qua.come_sta() == {}
