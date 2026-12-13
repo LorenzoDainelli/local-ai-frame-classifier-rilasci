@@ -1,5 +1,6 @@
 {% from "_icone.html" import icona %}
 {% import "_mappa_luoghi.html" as mappa_luoghi %}
+{% import "_mappa_oggetti.html" as mappa_oggetti %}
 <div class="mappa">
 
     <div class="mappa-testa">
@@ -9,6 +10,7 @@
             <button id="scheda-cose" type="button" role="tab" aria-selected="true">{{ icona('albero', 14) }} Cose</button>
             <button id="scheda-persone" type="button" role="tab" aria-selected="false">{{ icona('persona', 14) }} Persone</button>
             <button id="scheda-luoghi" type="button" role="tab" aria-selected="false">{{ icona('luoghi', 14) }} Luoghi</button>
+            <button id="scheda-oggetti" type="button" role="tab" aria-selected="false">{{ icona('cubo', 14) }} Oggetti</button>
         </span>
         <div class="campo-cerca" id="cerca-nella-mappa">
             <span class="segno">{{ icona('cerca', 15) }}</span>
@@ -17,6 +19,7 @@
         </div>
         <span class="solo-cose" style="flex:1"></span>
         {{ mappa_luoghi.testa("luoghi-") }}
+        {{ mappa_oggetti.testa("oggetti-") }}
 
         <button class="tasto-comando nudo piccolo solo-cose" id="mostra-archiviati" type="button">mostra archiviati</button>
         <button class="tasto-comando nudo piccolo solo-cose" id="rimetti-a-fuoco" type="button">{{ icona('bersaglio', 14) }} Rimetti a fuoco</button>
@@ -76,6 +79,7 @@
     </div>
 
 {{ mappa_luoghi.corpo("luoghi-", dati_luoghi) }}
+{{ mappa_oggetti.corpo("oggetti-", dati_oggetti) }}
 
 </div>
 

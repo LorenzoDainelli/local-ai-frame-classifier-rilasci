@@ -359,3 +359,59 @@ def test_nel_video_conta_solo_se_c_e_in_un_quinto_dei_fotogrammi_o_lo_dici_tu(ar
         foto = _scatto(connessione)
         oggetti.c_e(connessione, foto, telefono)
         assert set(oggetti.scatti_con(connessione, telefono)) == {video, foto}
+
+
+def test_spostare_un_oggetto_controlla_l_albero(archivio):
+    with archivio.scrittura() as connessione:
+        telefono = oggetti.aggiungi(connessione, "Telefono", "phone")
+        sette = oggetti.aggiungi(connessione, "iPhone 7", None, telefono)
+        rosso = oggetti.aggiungi(connessione, "Rosso", None, sette)
+        bici = oggetti.aggiungi(connessione, "Bici", "bicycle")
+        with pytest.raises(oggetti.OggettoSbagliato):
+            oggetti.sposta(connessione, telefono, rosso)
+        with pytest.raises(oggetti.OggettoSbagliato):
+            oggetti.sposta(connessione, sette, None)
+        assert not oggetti.sposta(connessione, sette, telefono)
+        oggetti.aggiungi(connessione, "Rosso", None, bici)
+        with pytest.raises(oggetti.OggettoSbagliato):
+            oggetti.sposta(connessione, rosso, bici)
+        assert oggetti.sposta(connessione, telefono, bici)
+        assert oggetti.uno_solo(connessione, telefono)["genitore_id"] == bici
+        assert oggetti.sposta(connessione, telefono, None)
+        assert oggetti.uno_solo(connessione, telefono)["genitore_id"] is None
+
+
+def test_spostare_non_supera_la_profondita(archivio):
+    with archivio.scrittura() as connessione:
+        catena = [oggetti.aggiungi(connessione, "Livello 0", "thing")]
+        for livello in range(1, oggetti.PROFONDITA_MASSIMA + 1):
+            catena.append(oggetti.aggiungi(connessione, f"Livello {livello}", None, catena[-1]))
+        altro = oggetti.aggiungi(connessione, "Altro", "other")
+        figlio = oggetti.aggiungi(connessione, "Figlio", None, altro)
+        with pytest.raises(oggetti.OggettoSbagliato):
+            oggetti.sposta(connessione, altro, catena[-2])
+        with pytest.raises(oggetti.OggettoSbagliato):
+            oggetti.sposta(connessione, figlio, catena[-1])
+        assert oggetti.sposta(connessione, figlio, catena[-2])
+
+
+def test_spostare_azzera_le_proposte_ma_non_perde_i_tuoi_esempi(archivio):
+    with archivio.scrittura() as connessione:
+        scatto = _scatto(connessione)
+        telefono = oggetti.aggiungi(connessione, "Telefono", "phone")
+        sette = oggetti.aggiungi(connessione, "iPhone 7", None, telefono)
+        tredici = oggetti.aggiungi(connessione, "iPhone 13", None, telefono)
+        bici = oggetti.aggiungi(connessione, "Bici", "bicycle")
+        oggetti.salva(connessione, scatto, None, telefono,
+                      [(0, (0.1, 0.1, 0.2, 0.2), 0.9, None),
+                       (0, (0.6, 0.6, 0.2, 0.2), 0.9, None)], "sam3", "1")
+        prima, seconda = (v["id"] for v in oggetti.di_scatto(connessione, scatto))
+        oggetti.proponi_figlio(connessione, prima, tredici, 0.8)
+        oggetti.scegli_figlio(connessione, seconda, sette)
+        assert oggetti.sposta(connessione, tredici, bici)
+        voce = oggetti.trovato(connessione, prima)
+        assert (voce["figlio_id"], voce["figlio_come"]) == (None, None)
+        with pytest.raises(oggetti.OggettoSbagliato):
+            oggetti.sposta(connessione, sette, bici)
+        assert oggetti.uno_solo(connessione, sette)["genitore_id"] == telefono
+        assert oggetti.trovato(connessione, seconda)["figlio_id"] == sette

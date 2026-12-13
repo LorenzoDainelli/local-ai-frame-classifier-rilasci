@@ -119,6 +119,17 @@ def test_si_rifa_solo_quello_fatto_da_un_altro_seedvr2(motori, di_prima):
     assert rifai._di_prima(motori, NUOVA) is di_prima
 
 
+def test_si_rifa_anche_quello_fatto_da_un_altro_kandinsky():
+    from officina.miglioria.kandinsky import Kandinsky
+
+    adesso_e = json.dumps([{"nome": Kandinsky.nome, "versione": Kandinsky.versione},
+                           {"nome": "pelle", "versione": "1"}])
+    vecchio = json.dumps([{"nome": Kandinsky.nome, "versione": Kandinsky.versione + "-vecchia"}])
+    assert rifai._di_prima(adesso_e, NUOVA) is False
+    assert rifai._di_prima(vecchio, NUOVA) is True
+    assert rifai._di_prima(json.dumps([{"nome": Kandinsky.nome}]), NUOVA) is True
+
+
 def test_una_da_rivedere_vecchia_perde_la_copia_e_torna_in_coda(importato, monkeypatch):
     riga = _da_rivedere(importato)
     copia = Path(riga["in_revisione"])
@@ -269,25 +280,95 @@ def _ritoccata(archivio, riga) -> None:
             (riga["file_id"],))
 
 
-@pytest.mark.parametrize(("come", "perche"), [
-    ("ritocco", rifai.RITOCCATO),
-    ("sfida", rifai.IN_SFIDA),
-])
-def test_quelle_che_restano_si_saltano_e_si_dicono(importato, come, perche, monkeypatch):
+def test_una_rifiutata_con_un_ritocco_sull_originale_si_rifa_e_il_ritocco_resta(importato):
     riga = _rifiutata(importato)
-    if come == "ritocco":
-        _ritoccata(importato, riga)
-    else:
-        _in_sfida(importato, riga)
+    _ritoccata(importato, riga)
     with importato.lettura() as connessione:
-        assert rifai.ci_sono(connessione, NUOVA) is False
-        assert rifai.perche_resta(connessione, _di(importato, riga["id"])) == perche
-    eventi = _eventi(monkeypatch)
+        assert rifai.ci_sono(connessione, NUOVA) is True
+    esito = rifai.tutto(importato, NUOVA)
+    assert (esito.rimesse, esito.saltate) == (1, [])
+    _pulita(_di(importato, riga["id"]))
+    with importato.lettura() as connessione:
+        assert uno(connessione, "SELECT 1 FROM ritoccate WHERE file_id = ?", riga["file_id"])
+
+
+def test_una_della_sfida_si_rifa_e_la_sfida_si_chiude(importato):
+    from officina.miglioria import sfida
+
+    riga = _rifiutata(importato)
+    _in_sfida(importato, riga)
+    with importato.lettura() as connessione:
+        assert sfida.aspettano(connessione) == {riga["id"]}
+    esito = rifai.tutto(importato, NUOVA)
+    assert (esito.rimesse, esito.saltate) == (1, [])
+    _pulita(_di(importato, riga["id"]))
+    with importato.lettura() as connessione:
+        assert sfida.chiusa(connessione)["principale"] == sfida.KANDINSKY
+        assert sfida.aspettano(connessione) == set()
+        assert uno(connessione, "SELECT count(*) AS q FROM sfide")["q"] == 1
+        assert leggi_impostazione(connessione, "miglioria_foto") is None
+
+
+def test_un_approvata_ritoccata_toglie_il_ritocco_rifa_e_lo_rimette(importato, monkeypatch):
+    from officina.ritocco import copia as ritocco_copia
+
+    riga = _approvata(importato)
+    _ritoccata(importato, riga)
+    fatti = []
+
+    def torna(archivio, file_id):
+        fatti.append(("torna", file_id))
+        with archivio.scrittura() as connessione:
+            connessione.execute("DELETE FROM ritoccate WHERE file_id = ?", (file_id,))
+
+    def rifatto(archivio, file_id):
+        fatti.append(("rifai", file_id, _di(archivio, riga["id"])["stato"]))
+
+    monkeypatch.setattr(ritocco_copia, "torna", torna)
+    monkeypatch.setattr(ritocco_copia, "rifai", rifatto)
+    esito = rifai.tutto(importato, NUOVA)
+    assert (esito.rimesse, esito.saltate) == (1, [])
+    assert fatti == [("torna", riga["file_id"]), ("rifai", riga["file_id"], coda.IN_CODA)]
+
+
+def test_se_il_ritocco_non_si_rimette_lo_dice(importato, monkeypatch):
+    from officina.ritocco import copia as ritocco_copia
+
+    riga = _approvata(importato)
+    _ritoccata(importato, riga)
+
+    def torna(archivio, file_id):
+        with archivio.scrittura() as connessione:
+            connessione.execute("DELETE FROM ritoccate WHERE file_id = ?", (file_id,))
+
+    def rotto(archivio, file_id):
+        raise ritocco_copia.RitoccoFermato("no")
+
+    monkeypatch.setattr(ritocco_copia, "torna", torna)
+    monkeypatch.setattr(ritocco_copia, "rifai", rotto)
+    esito = rifai.tutto(importato, NUOVA)
+    assert esito.rimesse == 1
+    assert esito.saltate == [
+        f"{Path(riga['percorso_originale']).name}: {rifai.RITOCCO_DA_RIMETTERE} no"]
+
+
+def test_se_il_ritocco_non_si_toglie_non_si_tocca_niente(importato, monkeypatch):
+    from officina.ritocco import copia as ritocco_copia
+
+    riga = _approvata(importato)
+    _ritoccata(importato, riga)
+
+    def rotto(archivio, file_id):
+        raise ritocco_copia.RitoccoFermato("fermo")
+
+    rifatti = []
+    monkeypatch.setattr(ritocco_copia, "torna", rotto)
+    monkeypatch.setattr(ritocco_copia, "rifai", lambda a, f: rifatti.append(f))
     esito = rifai.tutto(importato, NUOVA)
     assert esito.rimesse == 0
-    assert esito.saltate == [f"{Path(riga['percorso_originale']).name}: {perche}"]
-    assert _di(importato, riga["id"])["stato"] == coda.RIFIUTATA
-    assert eventi[-1] == ("miglioria.rifatte_con_la_nuova", {"rimesse": 0, "saltate": 1})
+    assert esito.saltate == [f"{Path(riga['percorso_originale']).name}: fermo"]
+    assert _di(importato, riga["id"])["stato"] == coda.APPROVATA
+    assert rifatti == []
 
 
 def test_ci_sono_basta_una_da_rifare(importato):
@@ -407,13 +488,14 @@ def test_una_data_vuota_si_riscrive(importato):
 
 
 def test_l_elenco_delle_saltate_si_rifa_a_ogni_giro(importato):
-    riga = _rifiutata(importato)
-    _ritoccata(importato, riga)
+    riga = _approvata(importato)
+    migliorata = Path(riga["percorso_migliorata"])
+    giusta = migliorata.read_bytes()
+    migliorata.write_bytes(b"cambiata")
     rifai.tutto(importato, NUOVA)
     with importato.lettura() as connessione:
         assert len(rifai.saltate(connessione)) == 1
-    with importato.scrittura() as connessione:
-        connessione.execute("DELETE FROM ritoccate WHERE file_id = ?", (riga["file_id"],))
+    migliorata.write_bytes(giusta)
     rifai.tutto(importato, NUOVA)
     with importato.lettura() as connessione:
         assert rifai.saltate(connessione) == []
@@ -455,10 +537,8 @@ def test_il_giro_rifa_da_solo_con_la_versione_nuova(importato, monkeypatch):
     rifatta = _di(importato, riga["id"])
     assert rifatta["stato"] == coda.DA_RIVEDERE
     assert json.loads(rifatta["motori"]) == [{"nome": "seedvr2", "versione": NUOVA}]
-    assert ("rimetto in coda 1 file fatti con la versione vecchia di SeedVR2, per rifarli "
+    assert ("rimetto in coda 2 file fatti con la versione vecchia di SeedVR2, per rifarli "
             "con quella nuova") in miglioratore.lavoro.righe
-    assert ("1 file fatti con la versione vecchia restano come sono: l'elenco è nella "
-            "pagina") in miglioratore.lavoro.righe
 
 
 def test_il_giro_senza_seedvr2_pronto_non_rifa(importato, monkeypatch):

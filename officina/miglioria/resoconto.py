@@ -6,7 +6,8 @@ from officina.miglioria import gara_motori_resoconto as rs
 
 RIUSCITE = (coda.DA_RIVEDERE, coda.IN_SCAMBIO, coda.APPROVATA, coda.RIFIUTATA, "dietro")
 MEDIE = ("secondi", "secondi_motore", "carica_modello", "fase_apri", "fase_volti",
-         "fase_salva", "fase_picco_scheda_mb")
+         "fase_salva", "fase_picco_scheda_mb", "fase_salto_confini", "fase_salto_dentro",
+         "fase_ferme_pct", "fase_dettaglio_aggiunto")
 
 
 def _programma() -> tuple[object, object]:

@@ -98,20 +98,13 @@ def test_le_fallite_perche_gia_fhd_tornano_solo_se_sotto_la_misura(importato):
     assert _di(importato, altra["id"])["stato"] == coda.FALLITA
 
 
-@pytest.mark.parametrize(("come", "perche"), [
-    ("ritocco", rifai.RITOCCATO),
-    ("sfida", rifai.IN_SFIDA),
-])
-def test_ritoccate_e_in_sfida_restano_e_si_elencano(importato, come, perche):
+@pytest.mark.parametrize("come", ["ritocco", "sfida"])
+def test_ritoccate_e_in_sfida_si_rifanno_anche_loro(importato, come):
     riga = _di_prima(importato, _rifiutata(importato, NUOVA))
     (_ritoccata if come == "ritocco" else _in_sfida)(importato, riga)
     esito = _arriva_la_beta(importato)
-    assert esito.rimesse == 0
-    assert esito.saltate == [f"{Path(riga['percorso_originale']).name}: {perche}"]
-    assert _di(importato, riga["id"])["stato"] == coda.RIFIUTATA
-    with importato.lettura() as connessione:
-        detto = rifai.in_grande_a_parole(connessione)
-    assert detto["saltate"] == esito.saltate and detto["rimesse"] == 0
+    assert (esito.rimesse, esito.saltate) == (1, [])
+    assert _di(importato, riga["id"])["stato"] == coda.IN_CODA
 
 
 def test_in_fhd_non_si_rifa_niente(importato):

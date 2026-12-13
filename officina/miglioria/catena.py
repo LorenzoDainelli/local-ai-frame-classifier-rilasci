@@ -100,6 +100,9 @@ def _un_passaggio(lavoro: dict, nome: str, immagine, larghezza: int, altezza: in
         caricato = getattr(motori.vero(motore), "caricato_in", None)
         if isinstance(caricato, (int, float)):
             dove["carica"] = caricato
+        cucito = getattr(motori.vero(motore), "cuciture", None)
+        if isinstance(cucito, dict):
+            dove["cuciture"] = dict(cucito)
         if dove is not misura_del_motore:
             misura_del_motore["dopo"] = dove
         _riposa(freno, durata)
@@ -182,6 +185,7 @@ def foto(lavoro: dict, al_passo=None, freno=None) -> dict:
         _passo(al_passo, numero, passi)
     if len(usati) == 1:
         usati[0] = {"nome": usati[0]["nome"], "versione": usati[0]["versione"]}
+    fasi.update(misura_del_motore.pop("cuciture", None) or {})
 
     inizio = time.monotonic()
     grande, alta, rifinita = _rifinisci(lavoro, aperta, grande, alta)

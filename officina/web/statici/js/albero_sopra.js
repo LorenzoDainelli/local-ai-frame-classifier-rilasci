@@ -31,6 +31,7 @@ async function riempi(dove) {
 
         await import("/statici/js/albero.js");
         await import("/statici/js/albero.js?genere=luoghi&prefisso=luoghi-");
+        await import("/statici/js/albero.js?genere=oggetti&prefisso=oggetti-");
 
         await import("/statici/js/mappa_persone.js");
         const chiudi = $("chiudi-albero");
@@ -50,7 +51,8 @@ async function riempi(dove) {
     }
 }
 
-const SCHEDE = { "ovunque.albero_cose": "cose", "ovunque.albero_persone": "persone", "ovunque.albero_luoghi": "luoghi" };
+const SCHEDE = { "ovunque.albero_cose": "cose", "ovunque.albero_persone": "persone",
+    "ovunque.albero_luoghi": "luoghi", "ovunque.albero_oggetti": "oggetti" };
 
 export async function apri_albero(scheda = "cose") {
     const dove = velo();
@@ -114,5 +116,5 @@ document.addEventListener("click", (evento) => {
 const richiesta = new URLSearchParams(window.location.search);
 if (richiesta.get("albero") === "1") {
     const scheda = richiesta.get("scheda");
-    apri_albero(scheda === "persone" || scheda === "luoghi" ? scheda : "cose");
+    apri_albero(["persone", "luoghi", "oggetti"].includes(scheda) ? scheda : "cose");
 }

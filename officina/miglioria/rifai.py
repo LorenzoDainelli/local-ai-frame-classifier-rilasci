@@ -44,8 +44,7 @@ DALL_ARCHIVIO = {
     "al_posto_della_copia_c_e_altro": ("nell'Archivio sicuro, al posto della migliorata, "
                                        "c'è un altro file: non lo tocco"),
 }
-RITOCCATO = "è stato ritoccato: non lo tocco"
-IN_SFIDA = "fa parte della sfida alla cieca: non lo tocco"
+RITOCCO_DA_RIMETTERE = "il ritocco non si è potuto rimettere da solo: riaprilo e salvalo."
 _IN_GRANDE = threading.Lock()
 _A_CENTOVENTI = threading.Lock()
 
@@ -64,14 +63,21 @@ def versione_di_adesso() -> str:
     return SeedVR2.versione
 
 
+def _versioni(versione: str) -> dict[str, str]:
+    from officina.miglioria.kandinsky import Kandinsky
+
+    return {"seedvr2": versione, Kandinsky.nome: Kandinsky.versione}
+
+
 def _di_prima(motori, versione: str) -> bool:
     try:
         lista = json.loads(motori)
     except (TypeError, ValueError):
         return False
+    versioni = _versioni(versione)
     return isinstance(lista, list) and any(
-        isinstance(motore, dict) and motore.get("nome") == "seedvr2"
-        and motore.get("versione") != versione for motore in lista)
+        isinstance(motore, dict) and motore.get("nome") in versioni
+        and motore.get("versione") != versioni[motore.get("nome")] for motore in lista)
 
 
 def da_rifare(connessione: sqlite3.Connection, versione: str,
@@ -85,10 +91,31 @@ def da_rifare(connessione: sqlite3.Connection, versione: str,
 
 
 def perche_resta(connessione: sqlite3.Connection, riga) -> str | None:
-    if uno(connessione, "SELECT 1 FROM ritoccate WHERE file_id = ?", riga["file_id"]):
-        return RITOCCATO
-    if uno(connessione, "SELECT 1 FROM sfide WHERE miglioria_id = ?", riga["id"]):
-        return IN_SFIDA
+    return None
+
+
+def _ritoccata_sopra(connessione: sqlite3.Connection, riga) -> bool:
+    return riga["stato"] == coda.APPROVATA and uno(
+        connessione, "SELECT 1 FROM ritoccate WHERE file_id = ?", riga["file_id"]) is not None
+
+
+def _chiudi_la_sfida(archivio, riga) -> None:
+    from officina.miglioria import sfida
+
+    with archivio.scrittura() as connessione:
+        if sfida.per_miglioria(connessione, riga["id"]) is None:
+            return
+        via = sfida.chiudi_per_kandinsky(connessione)
+    sfida.butta(via)
+
+
+def _rimetti_il_ritocco(archivio, file_id: int) -> str | None:
+    from officina.ritocco import copia as ritocco_copia
+
+    try:
+        ritocco_copia.rifai(archivio, file_id)
+    except ErroreOfficina as errore:
+        return f"{RITOCCO_DA_RIMETTERE} {errore}"
     return None
 
 
@@ -223,17 +250,37 @@ def _rifai(archivio, righe) -> Esito:
             if adesso_e is None or adesso_e["stato"] != riga["stato"]:
                 continue
             perche = perche_resta(connessione, adesso_e)
+            sopra = _ritoccata_sopra(connessione, adesso_e)
         prima = _sul_disco(adesso_e)
+        nome = Path(riga["percorso_originale"]).name
+        tolto = False
+        if perche is None and sopra:
+            from officina.ritocco import copia as ritocco_copia
+
+            try:
+                ritocco_copia.torna(archivio, adesso_e["file_id"])
+                tolto = True
+            except (ErroreOfficina, OSError) as errore:
+                perche = str(errore) or "il ritocco non si è potuto togliere"
+            with archivio.lettura() as connessione:
+                adesso_e = coda.per_id(connessione, riga["id"])
+            if adesso_e is None:
+                continue
         if perche is None:
+            _chiudi_la_sfida(archivio, adesso_e)
             try:
                 perche = _una(archivio, adesso_e)
             except (scambio.ScambioFermato, OSError) as errore:
                 perche = str(errore) or "non si è potuto spostare"
+        if tolto:
+            rimesso = _rimetti_il_ritocco(archivio, adesso_e["file_id"])
+            if rimesso:
+                esito.saltate.append(f"{nome}: {rimesso}")
         if perche is None:
             esito.byte += prima
             esito.rimesse += 1
         elif perche:
-            esito.saltate.append(f"{Path(riga['percorso_originale']).name}: {perche}")
+            esito.saltate.append(f"{nome}: {perche}")
     return esito
 
 

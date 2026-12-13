@@ -270,3 +270,121 @@ def test_si_segue_a_blocchi_e_il_resto_parte_da_solo(apri, pronto, monkeypatch):
         assert pagina.locator("#sg-segui").text_content() == "Segui di nuovo"
         assert errori == []
         browser.close()
+
+
+def _apri_le_sagome(pagina, pronto):
+    pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
+    pagina.locator('#pallino-sagome').click()
+    pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
+    pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
+    pagina.wait_for_function("() => document.getElementById('sg-quadro').dataset.mostrato !== undefined")
+    return int(pagina.locator("#sg-quadro").get_attribute("data-mostrato"))
+
+
+def _aspetta_fatto(pagina):
+    pagina.wait_for_function(
+        "() => document.querySelector('#sg-stato').textContent.startsWith('Fatto')")
+
+
+def test_shift_clic_fa_un_pezzo_staccato_e_cambiando_fotogramma_si_salva_da_sola(apri, pronto):  # noqa: F811
+    cliente = apri()
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, *SCHERMI[0])
+        partenza = _apri_le_sagome(pagina, pronto)
+        pagina.mouse.click(*_punto(pagina, 0.15, 0.3))
+        _aspetta_fatto(pagina)
+        pagina.evaluate("() => { document.querySelector('#sg-stato').textContent = ''; }")
+        pagina.keyboard.down("Shift")
+        pagina.mouse.click(*_punto(pagina, 0.85, 0.3))
+        pagina.keyboard.up("Shift")
+        _aspetta_fatto(pagina)
+        pagina.keyboard.press("b")
+        x0, y0 = _punto(pagina, 0.5, 0.85)
+        pagina.mouse.move(x0, y0)
+        pagina.mouse.down()
+        pagina.mouse.move(x0 + 20, y0 + 5, steps=5)
+        pagina.mouse.up()
+        assert not _righe(pronto)
+        pagina.keyboard.press("ArrowRight")
+        pagina.wait_for_function(
+            f"() => document.getElementById('sg-quadro').dataset.mostrato === '{partenza + 1}'")
+        pagina.wait_for_selector(".sg-fg.utente")
+        assert pagina.locator(".sg-fg.utente").count() == 1
+        assert not errori, errori
+        browser.close()
+    with pronto["archivio"].lettura() as connessione:
+        riga = dict(uno(connessione, "SELECT fotogramma, x, y, w, h, come FROM sagome WHERE come != ?",
+                        sagome.SEGUITA))
+    assert riga["fotogramma"] == partenza
+    assert riga["come"] == "misto"
+    assert riga["x"] < 0.25
+    assert riga["x"] + riga["w"] > 0.75
+    assert riga["y"] + riga["h"] > 0.8
+
+
+def test_salva_subito_dopo_il_clic_aspetta_sam(apri, pronto):  # noqa: F811
+    cliente = apri()
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, *SCHERMI[0])
+        _apri_le_sagome(pagina, pronto)
+        pagina.mouse.click(*_punto(pagina, 0.3, 0.4))
+        pagina.keyboard.press("Enter")
+        pagina.wait_for_selector(".sg-fg.utente")
+        assert "vuota" not in pagina.locator("#sg-stato").text_content()
+        assert not errori, errori
+        browser.close()
+    fatte = [r for r in _righe(pronto) if r["come"] != sagome.SEGUITA]
+    assert [r["come"] for r in fatte] == ["clic"]
+
+
+def test_chiudendo_la_sagoma_si_salva_da_sola(apri, pronto):  # noqa: F811
+    cliente = apri()
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, *SCHERMI[0])
+        _apri_le_sagome(pagina, pronto)
+        pagina.mouse.click(*_punto(pagina, 0.3, 0.4))
+        pagina.keyboard.press("Escape")
+        pagina.wait_for_selector(".sg-velo", state="detached")
+        assert not errori, errori
+        browser.close()
+    fatte = [r for r in _righe(pronto) if r["come"] != sagome.SEGUITA]
+    assert [r["come"] for r in fatte] == ["clic"]
+
+
+def _controllate(pronto) -> dict[int, tuple[int, int]]:
+    with pronto["archivio"].lettura() as connessione:
+        return {r["fotogramma"]: (r["controllata"], r["buona"]) for r in tutti(
+            connessione, "SELECT fotogramma, controllata, buona FROM sagome WHERE come = ?",
+            sagome.SEGUITA)}
+
+
+def test_andando_avanti_senza_toccare_quella_guardata_diventa_buona(apri, pronto):  # noqa: F811
+    cliente = apri()
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, *SCHERMI[0])
+        _apri_le_sagome(pagina, pronto)
+        quanti = pagina.locator(".sg-fg").count()
+        pagina.mouse.click(*_punto(pagina, 0.3, 0.4))
+        _aspetta_fatto(pagina)
+        pagina.keyboard.press("Enter")
+        pagina.wait_for_function(
+            f"() => document.querySelectorAll('.sg-fg.sicura').length === {quanti - 1}",
+            timeout=30000)
+        pagina.locator(".sg-fg.sicura").first.click()
+        pagina.wait_for_function("() => document.getElementById('sg-quadro').dataset.mostrato === '1'")
+        pagina.wait_for_timeout(400)
+        pagina.keyboard.press("ArrowRight")
+        pagina.wait_for_function("() => document.getElementById('sg-quadro').dataset.mostrato === '2'")
+        pagina.keyboard.press("ArrowRight")
+        pagina.wait_for_function("() => document.getElementById('sg-quadro').dataset.mostrato === '3'")
+        pagina.wait_for_timeout(400)
+        pagina.mouse.click(*_punto(pagina, 0.6, 0.6))
+        pagina.keyboard.press("ArrowLeft")
+        pagina.wait_for_function("() => document.getElementById('sg-quadro').dataset.mostrato === '2'")
+        pagina.wait_for_function("() => document.querySelectorAll('.sg-fg.utente').length === 2")
+        assert not errori, errori
+        browser.close()
+    controllate = _controllate(pronto)
+    assert controllate[1] == (1, 1)
+    assert controllate[2][0] == 0
+    assert 3 not in controllate

@@ -278,23 +278,15 @@ def test_la_fallita_gia_grande_torna_davvero_in_coda(importato):
     assert _di(importato, riga["id"])["stato"] == coda.IN_CODA
 
 
-def test_ritoccati_restano_e_si_elencano(importato, monkeypatch):
-    visti = _rifai_finto(monkeypatch)
+def test_un_ritoccato_che_non_si_puo_togliere_resta_e_si_elenca(importato, monkeypatch):
+    _rifai_finto(monkeypatch)
     _con_la_gara(importato)
     riga = _video(importato, coda.APPROVATA, finita_il=PRIMA)
     _ritoccata(importato, riga)
-    assert rifai.a_centoventi(importato) is None
-    assert visti == []
-    chiamate: list = []
-    vero = rifai.perche_resta
-
-    def la_prima_volta_no(connessione, r):
-        chiamate.append(r["id"])
-        return None if len(chiamate) == 1 else vero(connessione, r)
-
-    monkeypatch.setattr(rifai, "perche_resta", la_prima_volta_no)
     esito = rifai.a_centoventi(importato)
-    assert esito.saltate == [f"breve.MOV: {rifai.RITOCCATO}"]
+    assert esito.rimesse == 0
+    assert len(esito.saltate) == 1 and esito.saltate[0].startswith("breve.MOV: ")
+    assert _di(importato, riga["id"])["stato"] == coda.APPROVATA
     with importato.lettura() as connessione:
         assert rifai.a_centoventi_a_parole(connessione)["saltate"] == esito.saltate
 

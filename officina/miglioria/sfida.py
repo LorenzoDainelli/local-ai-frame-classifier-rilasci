@@ -17,7 +17,8 @@ VOTI = ("A", "B", "pari", "nessuna")
 CHIUSA = "sfida_chiusa"
 SALTO = "sfida_ultimo_salto"
 PAUSA_DOPO = 3
-NOMI = {motori.SEEDVR2: "SeedVR2", motori.LUCIDFLUX: "LucidFlux"}
+KANDINSKY = "kandinsky"
+NOMI = {motori.SEEDVR2: "SeedVR2", motori.LUCIDFLUX: "LucidFlux", KANDINSKY: "Kandinsky"}
 
 
 class VotoRifiutato(ErroreOfficina):
@@ -127,6 +128,8 @@ def da_votare(connessione: sqlite3.Connection) -> list[sqlite3.Row]:
 
 
 def aspettano(connessione: sqlite3.Connection) -> set[int]:
+    if chiusa(connessione) is not None:
+        return set()
     return {riga["miglioria_id"] for riga in tutti(
         connessione, "SELECT miglioria_id FROM sfide WHERE voto IS NULL OR voto = 'pari'")}
 
@@ -238,6 +241,18 @@ def chiudi(connessione: sqlite3.Connection, principale: str) -> list[Path]:
              "conti": numeri, "chiusa_il": adesso()}
     scrivi_impostazione(connessione, CHIUSA, esito)
     scrivi_impostazione(connessione, "miglioria_foto", principale)
+    return via
+
+
+def chiudi_per_kandinsky(connessione: sqlite3.Connection) -> list[Path]:
+    via: list[Path] = []
+    for riga in tutti(connessione, "SELECT * FROM sfide WHERE voto IS NULL OR voto = 'pari'"):
+        via += [Path(riga[f"percorso_{m}"] or "") for m in SFIDANTI]
+    if chiusa(connessione) is None:
+        numeri = conti(connessione)
+        scrivi_impostazione(connessione, CHIUSA, {
+            "principale": KANDINSKY, "vincitore": vincitore(numeri), "conti": numeri,
+            "chiusa_il": adesso()})
     return via
 
 

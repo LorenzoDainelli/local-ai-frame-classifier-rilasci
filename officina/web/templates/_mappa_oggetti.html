@@ -1,0 +1,37 @@
+{% from "_icone.html" import icona %}
+
+{% macro testa(p) %}
+<div class="campo-cerca solo-oggetti">
+    <span class="segno">{{ icona('cerca', 15) }}</span>
+    <input id="{{ p }}cerca-mappa" type="text" autocomplete="off" spellcheck="false"
+           placeholder="Cerca un oggetto" aria-label="Cerca un oggetto">
+</div>
+<span class="solo-oggetti" style="flex:1"></span>
+<button class="tasto-comando nudo piccolo solo-oggetti" id="{{ p }}rimetti-a-fuoco" type="button">{{ icona('bersaglio', 14) }} Rimetti a fuoco</button>
+<button class="tasto-comando piccolo solo-oggetti" id="{{ p }}nuovo-nodo" type="button">{{ icona('piu', 14) }} Nuovo oggetto <kbd data-tasto-di="albero.nuovo">N</kbd></button>
+{% endmacro %}
+
+{% macro corpo(p, dati) %}
+<div class="mappa-corpo" id="{{ p }}mappa-oggetti" hidden>
+    <div class="tela" id="{{ p }}albero-tela">
+        <div class="mondo" id="{{ p }}albero-mondo">
+            <svg class="fili" id="{{ p }}fili"></svg>
+        </div>
+
+        <div class="leggenda-salute minuscolo">
+            <span class="bollino attenzione">senza esempi</span>
+            <span class="bollino">impara dai tuoi esempi</span>
+            <span class="bollino bene">cercato con le parole inglesi</span>
+        </div>
+
+        <div class="suggerimenti minuscolo" id="{{ p }}suggerimenti"></div>
+    </div>
+
+    <aside class="pannello-nodo" id="{{ p }}pannello">
+        <p class="tenue minuscolo" style="text-align:center;padding:var(--s8) 0">
+            Nessun oggetto scelto.<br>Clicca un oggetto per vedere com'è.
+        </p>
+    </aside>
+</div>
+<script id="{{ p }}dati-albero" type="application/json">{{ dati|safe }}</script>
+{% endmacro %}

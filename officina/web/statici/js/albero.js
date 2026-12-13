@@ -22,11 +22,16 @@ async function scrivi(indirizzo, dati) {
 const parametri = new URL(import.meta.url).searchParams;
 const P = parametri.get("prefisso") || "";
 const LUOGHI = parametri.get("genere") === "luoghi";
+const OGGETTI = parametri.get("genere") === "oggetti";
+const ALTRO = LUOGHI || OGGETTI;
 const SOPRA = parametri.get("sopra") !== "0";
-const API = LUOGHI ? "/api/luoghi" : "/api/albero";
+const API = LUOGHI ? "/api/luoghi" : OGGETTI ? "/api/oggetti" : "/api/albero";
 const PAROLE = LUOGHI
     ? { uno: "luogo", molti: "luoghi", cima: "luogo di primo livello", nuovo: "Nuovo luogo",
         cerca: "Cerca un luogo", nessuno: "Nessun luogo scelto.<br>Clicca un luogo per vedere com'è." }
+    : OGGETTI
+    ? { uno: "oggetto", molti: "oggetti", cima: "oggetto di primo livello", nuovo: "Nuovo oggetto",
+        cerca: "Cerca un oggetto", nessuno: "Nessun oggetto scelto.<br>Clicca un oggetto per vedere com'è." }
     : { uno: "nodo", molti: "nodi", cima: "categoria di primo livello", nuovo: "Nuovo nodo",
         cerca: "Cerca un nodo nella mappa", nessuno: "Nessun nodo scelto.<br>Clicca un nodo per vedere come sta." };
 
@@ -39,6 +44,8 @@ const fascia = (esempi) => esempi < 10 ? 0 : esempi < 30 ? 1 : esempi < 80 ? 2 :
 
 const SALUTE = LUOGHI
     ? { nutrire: "senza coordinate", crescita: "coordinate del luogo che lo contiene", salute: "ha le sue coordinate" }
+    : OGGETTI
+    ? { nutrire: "senza esempi: dagli qualche esempio", crescita: "impara dai tuoi esempi", salute: "cercato con le parole inglesi" }
     : { nutrire: "da nutrire", crescita: "in crescita", salute: "in salute" };
 const SPAZIO_FRA_COLONNE = 62;  // il respiro fra una generazione e la dopo:
 const RIGA = 20;          // quanto respirano due fratelli
@@ -175,7 +182,7 @@ function larghezza(n) {
 }
 
 function segnoDellIdea(n) {
-    if (LUOGHI) return "";
+    if (ALTRO) return "";
     const pezzi = [];
     if (n.idea) pezzi.push("· idea");
     if (n.volte) pezzi.push(`= ${n.volte}`);
@@ -400,7 +407,7 @@ function disegnaTutto() {
         elemento.innerHTML =
             (figli ? `<span class="interruttore-ramo" data-ramo="${n.id}">` +
                      `${stato.chiusi[n.id] ? "+" : "−"}</span>` : "") +
-            `<span class="salute corsia-${n.corsia || "nessuna"}" title="${SALUTE[n.corsia] || (LUOGHI ? "senza coordinate" : "non ancora misurato")}"></span>` +
+            `<span class="salute corsia-${n.corsia || "nessuna"}" title="${SALUTE[n.corsia] || (LUOGHI ? "senza coordinate" : OGGETTI ? "" : "non ancora misurato")}"></span>` +
             `<span class="nome">${scampa(n.nome)}</span>` +
             (segnoDellIdea(n) ? `<span class="idea">${scampa(segnoDellIdea(n))}</span>` : "") +
             `<span class="conto numeri">${n.esempi}</span>` +
@@ -631,7 +638,7 @@ function chiediConferma(chi, bersaglio, x, y) {
     let destinazione = "";
     let nota = "";
     if (bersaglio.tipo === "quadratino" && bersaglio.id === 0) {
-        destinazione = `<b>${scampa(chi.nome)}</b> diventa ${LUOGHI ? "un" : "una"} ${PAROLE.cima}.`;
+        destinazione = `<b>${scampa(chi.nome)}</b> diventa ${ALTRO ? "un" : "una"} ${PAROLE.cima}.`;
         const padre = chi.genitore ? nodo(chi.genitore) : null;
         if (padre) nota = `Esce da <b>${scampa(padre.nome)}</b> e non ha più nessun genitore.`;
     } else if (bersaglio.tipo === "quadratino") {
@@ -645,7 +652,7 @@ function chiediConferma(chi, bersaglio, x, y) {
             `<b>${padre ? scampa(padre.nome) : "la radice"}</b> e ` +
             `<b>${scampa(figlio.nome)}</b>.`;
         nota = `Solo <b>${scampa(figlio.nome)}</b> scende sotto di lui: gli altri ` +
-            `figli restano dove sono${LUOGHI ? "" : " (regola 211)"}.`;
+            `figli restano dove sono${ALTRO ? "" : " (regola 211)"}.`;
     }
 
     const scatola = document.createElement("div");
@@ -659,6 +666,9 @@ function chiediConferma(chi, bersaglio, x, y) {
         (LUOGHI
             ? `<p class="minuscolo tenue">Gli scatti restano nel loro luogo: ` +
               `cambia solo dentro quale luogo sta.</p>`
+            : OGGETTI
+            ? `<p class="minuscolo tenue">Le foto dove è stato trovato restano: ` +
+              `cambia solo dove l'oggetto è appeso.</p>`
             : `<p class="minuscolo tenue">Le foto già etichettate non si toccano: ` +
               `cambia solo dove il nodo è appeso (regola 220).</p>`) +
         `<div class="in-fila" style="gap:var(--s2)">` +
@@ -774,6 +784,7 @@ async function rifaiUno() {
 
 async function apriPannello(id, dalNodo = false) {
     if (LUOGHI) return apriPannelloDelLuogo(id, dalNodo);
+    if (OGGETTI) return apriPannelloDellOggetto(id, dalNodo);
     const pannello = $("pannello");
     const nodoCliccato = dalNodo && mv() ? $("albero-mondo").querySelector(`.nodo[data-nodo="${id}"]`) : null;
     const partenza = nodoCliccato ? nodoCliccato.getBoundingClientRect() : null;
@@ -1204,6 +1215,106 @@ async function azioneSulLuogo(quale, dati) {
     }
 }
 
+function chiediParoleInglesi(nome, valore, conPadre) {
+    return chiediUnNome({
+        titolo: `Parole inglesi per «${nome}»`,
+        sotto: conPadre
+            ? "Facoltative: se le scrivi, il programma lo cerca anche da solo con queste parole. "
+              + "Se le lasci vuote, lo impara dai tuoi esempi fra quelli trovati come il suo padre."
+            : "Le parole che il programma usa per cercarlo nelle foto, separate da virgola: "
+              + "per esempio «phone, smartphone, cellphone».",
+        valore, segnaposto: "phone, smartphone", tasto: "Salva", vuoto: conPadre,
+    });
+}
+
+async function apriPannelloDellOggetto(id, dalNodo = false) {
+    const pannello = $("pannello");
+    const cliccato = dalNodo && mv() ? $("albero-mondo").querySelector(`.nodo[data-nodo="${id}"]`) : null;
+    const partenza = cliccato ? cliccato.getBoundingClientRect() : null;
+    pannello.innerHTML = '<p class="tenue minuscolo" style="padding:var(--s5)">Guardo…</p>';
+    let dati;
+    try {
+        dati = await chiedi(`${API}/oggetto/${id}`);
+    } catch (errore) {
+        pannello.innerHTML = `<p class="tenue minuscolo" style="padding:var(--s5)">${
+            scampa(errore.message)}</p>`;
+        return;
+    }
+    const come = dati.parole.length
+        ? scampa(dati.parole.join(", "))
+        : dati.cercato_come ? `nessuna: si impara dai tuoi esempi fra i «${scampa(dati.cercato_come)}» trovati`
+        : "nessuna";
+    pannello.innerHTML =
+        `<p class="pn-cammino minuscolo tenue">Tutti gli oggetti${dati.percorso ? ` › ${scampa(dati.percorso)}` : ""} ›</p>` +
+        `<h2>${scampa(dati.nome)}</h2>` +
+        `<span class="bollino ${dati.corsia === "salute" ? "bene" : dati.corsia === "nutrire" ? "attenzione" : ""}">${
+            SALUTE[dati.corsia] || ""}</span>` +
+        `<div class="conti">` +
+        riga("Parole inglesi", come) +
+        riga("Trovato negli scatti", dati.trovati) +
+        riga("Da ripassare", dati.da_ripassare || "niente") +
+        (dati.con_padre ? riga("Tuoi esempi", dati.esempi || "nessuno") : "") +
+        riga("Oggetti dentro di lui", dati.figli_sotto || "nessuno") +
+        riga("Aiuta i nodi", dati.nodi.length ? dati.nodi.map((n) => scampa(n.nome)).join(", ") : "nessuno") +
+        `</div>` +
+        `<div class="azioni-nodo">` +
+        `<button class="tasto-comando piccolo" data-fa="rinomina">Rinomina</button>` +
+        `<button class="tasto-comando piccolo" data-fa="parole">${dati.parole.length ? "Cambia le parole inglesi" : "Scrivi le parole inglesi"}</button>` +
+        `<button class="tasto-comando piccolo" data-fa="sposta">Sposta${tastoScritto("albero.sposta")}</button>` +
+        `<button class="tasto-comando piccolo nudo pericolo" data-fa="cestina">Togli</button>` +
+        `</div>` +
+        `<a class="tasto-comando pn-etichetta" href="/intelligenza/parti#pdc-oggetti">Collega i nodi e ripassa</a>` +
+        `<a class="tasto-comando principale pn-etichetta" href="/?oggetto=${dati.oggetto_id}">Guarda gli scatti con «${scampa(dati.nome)}»</a>`;
+    pannello.querySelectorAll("[data-fa]").forEach((bottone) => {
+        bottone.addEventListener("click", () => azioneSullOggetto(bottone.dataset.fa, dati));
+    });
+    animaDalNodo(pannello, partenza);
+}
+
+async function azioneSullOggetto(quale, dati) {
+    const id = dati.oggetto_id;
+    if (quale === "rinomina") {
+        const nuovo = await chiediUnNome({
+            titolo: `Nuovo nome per «${dati.nome}»`,
+            sotto: "Le foto dove è stato trovato restano: cambia solo il nome.",
+            valore: dati.nome, tasto: "Rinomina",
+        });
+        if (!nuovo || nuovo === dati.nome) return;
+        try {
+            await scrivi(`${API}/rinomina`, { nodo_id: id, nome: nuovo.trim() });
+            await ricarica(); disegna(); apriPannello(id);
+            avvisa("Rinominato");
+        } catch (errore) { avvisa(errore.message); }
+    } else if (quale === "parole") {
+        const scritte = await chiediParoleInglesi(dati.nome, dati.parole.join(", "), dati.con_padre);
+        if (scritte === null) return;
+        try {
+            const esito = await scrivi(`${API}/parole`, { nodo_id: id, parola: scritte });
+            await ricarica(); disegna(); apriPannello(id);
+            avvisa(esito.da_rifare ? "Parole salvate: la ricerca si rifà nella fila dell'IA" : "Parole salvate");
+        } catch (errore) { avvisa(errore.message); }
+    } else if (quale === "sposta") {
+        cominciaSpostamentoAParole(id);
+    } else if (quale === "cestina") {
+        const sotto = dati.figli_sotto || 0;
+        const si = await chiediSeSi({
+            titolo: `Togli «${dati.nome}»?`,
+            sotto: htmlFidato((sotto
+                ? `Con lui vanno via anche i <b>${Number(sotto)}</b> ${sotto === 1 ? "oggetto" : "oggetti"} dentro. `
+                : "") + "Vanno via anche dove è stato trovato e le sagome disegnate su di lui. "
+                + "Gli scatti restano."),
+            tasto: "Togli", annulla: "Lascia stare", pericolo: true,
+        });
+        if (!si) return;
+        try {
+            await scrivi(`${API}/cestina`, { nodo_id: id });
+            await ricarica(); disegna();
+            stato.scelto = null; svuotaPannello();
+            avvisa("Tolto");
+        } catch (errore) { avvisa(errore.message); }
+    }
+}
+
 let modoRicerca = "cerca";      // cerca | sposta | unisci
 let inMovimento = null;
 
@@ -1410,9 +1521,11 @@ async function creaUnNodoDentro(id) {
     const padre = id ? nodo(id) : null;
     const nome = await chiediUnNome({
         titolo: padre ? `${PAROLE.nuovo} dentro «${padre.nome}»`
-            : (LUOGHI ? "Nuovo luogo di primo livello" : "Nuova categoria di primo livello"),
+            : (LUOGHI ? "Nuovo luogo di primo livello"
+                : OGGETTI ? "Nuovo oggetto di primo livello" : "Nuova categoria di primo livello"),
         sotto: padre ? "Lo trovi subito nella mappa, sotto il suo genitore." : "Sta in cima alla mappa, senza genitore.",
-        segnaposto: padre ? `Nome del ${PAROLE.uno}` : (LUOGHI ? "Nome del luogo" : "Nome della categoria"),
+        segnaposto: padre ? `Nome del${OGGETTI ? "l'" : " "}${PAROLE.uno}`
+            : (LUOGHI ? "Nome del luogo" : OGGETTI ? "Nome dell'oggetto, in italiano" : "Nome della categoria"),
         controlla: (scritto) => {
             const fratelli = stato.nodi.filter((n) => n.genitore === (padre ? id : null));
             return fratelli.some((n) => n.nome.localeCompare(scritto, "it", { sensitivity: "base" }) === 0)
@@ -1420,12 +1533,18 @@ async function creaUnNodoDentro(id) {
         },
     });
     if (!nome) return;
+    let parola = "";
+    if (OGGETTI) {
+        const scritta = await chiediParoleInglesi(nome.trim(), "", Boolean(padre));
+        if (scritta === null) return;
+        parola = scritta;
+    }
     try {
         const quadro = quadratini.find((q) => q.id === (padre ? id : 0));
         const dalPiu = quadro ? { x: quadro.x, y: quadro.y, w: 22, h: 22 } : null;
-        const creato = await scrivi(LUOGHI ? `${API}/crea` : "/api/nodi",
-                                    { nome: nome.trim(), genitore_id: padre ? id : "" });
-        if (!LUOGHI) document.dispatchEvent(new CustomEvent("nodo-creato", {
+        const creato = await scrivi(ALTRO ? `${API}/crea` : "/api/nodi",
+                                    { nome: nome.trim(), genitore_id: padre ? id : "", parola });
+        if (!ALTRO) document.dispatchEvent(new CustomEvent("nodo-creato", {
             detail: { nodo_id: creato.nodo_id, nome: creato.nome,
                       percorso: (creato.percorso || "").split(" › ").slice(0, -1).join(" › ") },
         }));
@@ -1488,7 +1607,7 @@ document.addEventListener("keydown", (evento) => {
 });
 
 async function ricarica() {
-    const dati = await chiedi(LUOGHI ? `${API}/albero` : "/api/albero");
+    const dati = await chiedi(ALTRO ? `${API}/albero` : "/api/albero");
     stato.nodi = dati.nodi;
     stato.senzaEtichetta = dati.senza_etichetta;
 }
@@ -1496,7 +1615,7 @@ async function ricarica() {
 function segnalaRiaddestramento() {
     const vecchio = $("riaddestra");
     if (vecchio) vecchio.remove();
-    if (!stato.daRiaddestrare || LUOGHI) return;
+    if (!stato.daRiaddestrare || ALTRO) return;
     const bottone = document.createElement("button");
     bottone.className = "riaddestra";
     bottone.id = P + "riaddestra";
@@ -1522,7 +1641,7 @@ function scriviSuggerimenti() {
         ? "sul <b>quadratino</b> = figlio &nbsp;·&nbsp; sul <b>filo</b> = si incastra in mezzo " +
           "&nbsp;·&nbsp; nel vuoto = annulla"
         : ["clic = scegli", "✥ = prendi",
-            ...[["albero.nuovo", LUOGHI ? "nuovo luogo" : "nuovo nodo"], ["albero.sposta", "sposta a parole"],
+            ...[["albero.nuovo", LUOGHI ? "nuovo luogo" : OGGETTI ? "nuovo oggetto" : "nuovo nodo"], ["albero.sposta", "sposta a parole"],
                 ["albero.annulla", "annulla"]]
                 .filter(([id]) => nomeDi(id))
                 .map(([id, cosa]) => `<b>${scampaTasto(nomeDi(id))}</b> = ${cosa}`),

@@ -6,7 +6,7 @@ const COLORE = (nome = "--sagoma") => tono(nome) + "6B";
 const BORDO = (nome = "--sagoma") => tono(nome) + "F2";
 const TINTE = ["--sagoma", "--sagoma-2", "--sagoma-3", "--sagoma-4", "--sagoma-5", "--sagoma-6"];
 const STRUMENTI = [
-    ["clic", "Clic", "sagome.clic", "Clic sinistro sulla cosa: SAM fa la sagoma. Altri clic la allargano; clic destro (o Alt+clic) toglie un pezzo"],
+    ["clic", "Clic", "sagome.clic", "Clic sinistro sulla cosa: SAM fa la sagoma. Altri clic la allargano; Shift+clic fa un pezzo staccato; clic destro (o Alt+clic) toglie un pezzo"],
     ["pennello", "Pennello", "sagome.pennello", "Disegna a mano: aggiunge alla sagoma. Alt mentre disegni per togliere"],
     ["gomma", "Gomma", "sagome.gomma", "Toglie dalla sagoma quello che ci passi sopra"],
     ["contorno", "Contorno", "sagome.contorno", "Gira intorno alla cosa: si riempie quando lasci. Alt mentre giri per togliere"],
@@ -26,6 +26,7 @@ const MARGINE_DI_PARTENZA = 50;
 const ALTRI_PIENI = "40";
 const ALTRI_BORDI = "B3";
 const FIGURE_TENUTE = 240;
+const GUARDATO_MS = 250;
 
 const json = (corpo) => ({
     method: "POST", body: JSON.stringify(corpo), headers: { "Content-Type": "application/json" },
@@ -156,9 +157,9 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
                     </div>
                     ${video ? `<div class="sg-video" id="sg-video" hidden>
                         <div class="sg-video-riga">
-                            <button type="button" data-sg="prima" title="Fotogramma prima${tra("sagome.prima")}">◀</button>
+                            <button type="button" data-sg="prima" title="Fotogramma prima${tra("sagome.prima")}. Se l'hai guardato senza toccarlo, quello fatto dall'IA che lasci diventa Buona">◀</button>
                             <span class="sg-qui" id="sg-qui"></span>
-                            <button type="button" data-sg="dopo" title="Fotogramma dopo${tra("sagome.dopo")}">▶</button>
+                            <button type="button" data-sg="dopo" title="Fotogramma dopo${tra("sagome.dopo")}. Se l'hai guardato senza toccarlo, quello fatto dall'IA che lasci diventa Buona">▶</button>
                             <span class="sg-seguita tenue" id="sg-seguita"></span>
                             <span class="sg-spazio"></span>
                             <button type="button" data-sg="buona" id="sg-buona" title="Qui l'IA l'ha seguita bene: vale come esempio">Buona</button>
@@ -197,7 +198,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         multi: null,
     };
     const vc = { acceso: false, pronti: new Map(), votati: new Map(), daButtare: [], mostrato: -1,
-        caricaMs: CARICA_MS_DI_PARTENZA, passoMs: PASSO_MS_DI_PARTENZA, ultimoPasso: 0, verso: 1 };
+        mostratoDa: 0, caricaMs: CARICA_MS_DI_PARTENZA, passoMs: PASSO_MS_DI_PARTENZA, ultimoPasso: 0, verso: 1 };
     const parole = new Map();
     const pr = { segni: [], trascina: null, no: null, proposti: [...proposti], caricando: 0 };
     if (pannello) {
@@ -218,7 +219,11 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         stato.classList.toggle("male", !!male);
     };
 
-    function chiudi() {
+    async function chiudi() {
+        if (!s.vivo) return;
+        if (s.cambiata) {
+            try { await salvaDaSolo(); } catch { return; }
+        }
         if (!s.vivo) return;
         s.vivo = false;
         clearTimeout(s.giro);
@@ -242,13 +247,14 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         g.imageSmoothingEnabled = false;
         if (q.base) g.drawImage(q.base.img, q.base.x, q.base.y, q.base.w, q.base.h);
         if (q.sam) g.drawImage(q.sam.img, q.sam.x, q.sam.y, q.sam.w, q.sam.h);
+        q.gesti.forEach((gesto) => { if (gesto.tipo === "pezzo" && gesto.sam) g.drawImage(gesto.sam.img, gesto.sam.x, gesto.sam.y, gesto.sam.w, gesto.sam.h); });
         const tutti = q.inCorso ? [...q.gesti, q.inCorso] : q.gesti;
         tutti.forEach((gesto) => disegnaGesto(g, gesto, larga, alta));
         return c;
     }
 
     function disegnaGesto(g, gesto, larga, alta) {
-        if (gesto.tipo === "punto") return;
+        if (gesto.tipo === "punto" || gesto.tipo === "pezzo") return;
         g.save();
         g.globalCompositeOperation = gesto.togli ? "destination-out" : "source-over";
         g.fillStyle = g.strokeStyle = tono("--su-foto");
@@ -356,7 +362,14 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
                 Math.min(1, Math.max(0, (evento.clientY - r.top) / r.height))];
     }
 
-    async function chiediASam() {
+    function chiediASam() {
+        const lavoro = samDavvero();
+        s.samInCorso = lavoro;
+        lavoro.finally(() => { if (s.samInCorso === lavoro) s.samInCorso = null; });
+        return lavoro;
+    }
+
+    async function samDavvero() {
         const numero = ++s.chiedendo;
         if (!s.punti.length) { s.sam = null; ridisegna(); return; }
         scrivi("SAM sta guardando…");
@@ -376,7 +389,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
                 const ky = alta / dati.altezza;
                 s.sam = { img, x: dati.x * kx, y: dati.y * ky, w: dati.larga * kx, h: dati.alta * ky };
                 s.samUsato = true;
-                scrivi(dati.dove === "processore" ? "Fatto (col processore: la scheda era occupata)." : "Fatto. Correggi con altri clic, col pennello o col contorno.");
+                scrivi(dati.dove === "processore" ? "Fatto (col processore: la scheda era occupata)." : "Fatto. Correggi con altri clic, col pennello o col contorno; Shift+clic per un altro pezzo staccato.");
             }
             s.cambiata = true;
             ridisegna();
@@ -443,11 +456,19 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     vista.addEventListener("pointerdown", (evento) => {
         if (!s.griglia || ![0, 2, 5].includes(evento.button) || !siDisegnaQui()) return;
         evento.preventDefault();
+        if (s.salvando) { scrivi("Salvo la sagoma di prima, un attimo…"); return; }
         const [x, y] = dove(evento);
         const togli = evento.altKey || evento.button === 2 || evento.button === 5;
         if (s.strumento === "clic") {
+            if (evento.shiftKey && !togli && s.punti.length) {
+                s.gesti.push({ tipo: "pezzo", punti: s.punti, sam: s.sam });
+                s.punti = [];
+                s.sam = null;
+                s.chiedendo += 1;
+            }
             s.punti.push({ x, y, dentro: !togli });
             s.gesti.push({ tipo: "punto" });
+            s.cambiata = true;
             (s.video ? Promise.resolve() : guarda()).then(chiediASam, (errore) => {
                 s.punti.pop();
                 s.gesti.pop();
@@ -489,9 +510,21 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     function annulla() {
         const ultimo = s.gesti.pop();
         if (!ultimo) return;
+        if (ultimo.tipo === "pezzo") {
+            s.punti = ultimo.punti;
+            s.sam = ultimo.sam;
+            s.chiedendo += 1;
+        }
         if (ultimo.tipo === "punto") {
             s.punti.pop();
-            chiediASam();
+            if (s.punti.length || !s.gesti.some((gesto) => gesto.tipo === "pezzo")) chiediASam();
+            else {
+                const pezzo = [...s.gesti].reverse().find((gesto) => gesto.tipo === "pezzo");
+                s.gesti.splice(s.gesti.lastIndexOf(pezzo), 1);
+                s.punti = pezzo.punti;
+                s.sam = pezzo.sam;
+                s.chiedendo += 1;
+            }
         }
         s.cambiata = true;
         ridisegna();
@@ -509,8 +542,8 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     }
 
     function come(q = s) {
-        const daSam = !!q.sam || (q.base && q.base.come !== "mano");
-        const aMano = q.gesti.some((gesto) => gesto.tipo !== "punto") || (q.base && q.base.come !== "clic");
+        const daSam = !!q.sam || q.gesti.some((gesto) => gesto.tipo === "pezzo" && gesto.sam) || (q.base && q.base.come !== "mano");
+        const aMano = q.gesti.some((gesto) => gesto.tipo !== "punto" && gesto.tipo !== "pezzo") || (q.base && q.base.come !== "clic");
         if (daSam && aMano) return "misto";
         return daSam ? "clic" : "mano";
     }
@@ -549,8 +582,42 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         return { x: x0, y: y0, larga: w, alta: h, png: pezzo.toDataURL("image/png").split(",")[1] };
     }
 
+    async function aspettaSam() {
+        while (s.samInCorso) {
+            scrivi("Aspetto SAM, poi salvo…");
+            await s.samInCorso.catch(() => null);
+        }
+    }
+
+    async function salvaDaSolo() {
+        if (!s.cambiata || !s.griglia || !siDisegnaQui() || insiemeInCorso()) return;
+        await aspettaSam();
+        if (!s.vivo) return;
+        const pezzo = ritaglio();
+        s.cambiata = false;
+        if (!pezzo) return;
+        const [larghezza, altezza] = s.griglia;
+        try {
+            const dati = await chiedi("/api/sagome/salva", json({
+                scatto_id: scatto, file_id: foto, nodo_id: nodo, come: come(),
+                larghezza, altezza, ...pezzo, ...(s.video ? { fotogramma: s.fotogramma } : {}),
+                ...(insieme() ? { segui: false } : {}),
+            }));
+            if (quandoCambia) quandoCambia(dati.sagome);
+            if (dati.seguita) s.seguita = dati.seguita;
+            if (s.vivo) scrivi(`Salvata da sola la sagoma di ${nome}.`);
+            if (s.video && s.vivo) await aggiorna();
+        } catch (errore) {
+            s.cambiata = true;
+            if (s.vivo) scrivi(`Non sono riuscito a salvarla da solo: ${errore.message}`, true);
+            throw errore;
+        }
+    }
+
     async function salva() {
         if (!siDisegnaQui()) return;
+        await aspettaSam();
+        if (!s.vivo) return;
         const pezzo = ritaglio();
         if (!pezzo) { scrivi("La sagoma è vuota: clicca sulla cosa o disegnala, poi salva.", true); return; }
         const [larghezza, altezza] = s.griglia;
@@ -561,6 +628,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
                 larghezza, altezza, ...pezzo, ...(s.video ? { fotogramma: s.fotogramma } : {}),
                 ...(insieme() ? { segui: false } : {}),
             }));
+            s.cambiata = false;
             if (quandoCambia) quandoCambia(dati.sagome);
             if (!s.video && pannello) { rileggiLaFoto("Salvata."); return; }
             if (!s.video) { chiudi(); return; }
@@ -577,6 +645,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     async function togliLaSagoma() {
         const quale = s.video ? rigaQui() : sagoma;
         if (!quale) return;
+        s.cambiata = false;
         try {
             const dati = await chiedi(`/api/sagome/${quale.id}/togli`, { method: "POST" });
             if (quandoCambia) quandoCambia(dati.sagome);
@@ -600,8 +669,8 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         else if (b.dataset.sg === "pulisci") pulisci();
         else if (b.dataset.sg === "salva") salva();
         else if (b.dataset.sg === "togli") togliLaSagoma();
-        else if (b.dataset.sg === "prima") vaiA(s.fotogramma - 1);
-        else if (b.dataset.sg === "dopo") vaiA(s.fotogramma + 1);
+        else if (b.dataset.sg === "prima") passa(-1);
+        else if (b.dataset.sg === "dopo") passa(1);
         else if (b.dataset.sg === "buona") segnaBuona(true);
         else if (b.dataset.sg === "non-buona") segnaBuona(false);
         else if (b.dataset.sg === "segui") seguiDiNuovo();
@@ -626,7 +695,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         const verso = tastoDi(evento, "sagome.dopo") ? 1 : tastoDi(evento, "sagome.prima") ? -1 : 0;
         if (s.video && verso) {
             evento.preventDefault();
-            vaiA(s.fotogramma + verso);
+            passa(verso);
             return;
         }
         const pennello = tastoDi(evento, "sagome.pennello_piu") ? 4 : tastoDi(evento, "sagome.pennello_meno") ? -4 : 0;
@@ -754,10 +823,27 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         }
     }
 
+    function passa(verso) {
+        buonaDaSola();
+        vaiA(s.fotogramma + verso);
+    }
+
+    function buonaDaSola() {
+        if (vc.acceso || s.cambiata || s.salvando || s.gesti.length || s.punti.length || s.inCorso) return;
+        const riga = rigaQui();
+        if (!riga || riga.come !== "seguita" || riga.controllata || vc.votati.has(riga.id)) return;
+        if (vc.mostrato !== s.fotogramma || performance.now() - vc.mostratoDa < GUARDATO_MS) return;
+        votaQui(riga, true);
+    }
+
     function segnaBuona(buona) {
         if (vc.acceso) { votaVeloce(buona); return; }
         const riga = rigaQui();
         if (!riga || riga.come !== "seguita") return;
+        votaQui(riga, buona);
+    }
+
+    function votaQui(riga, buona) {
         const prima = { buona: riga.buona, controllata: riga.controllata, da_controllare: riga.da_controllare };
         const voto = { buona, fotogramma: riga.fotogramma };
         vc.votati.set(riga.id, voto);
@@ -830,6 +916,19 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
 
     function vaiA(f) {
         if (!s.video) return;
+        if (!s.cambiata && !s.salvando) { vaiSubito(f); return; }
+        dopoIlSalvataggio(() => vaiSubito(f));
+    }
+
+    function dopoIlSalvataggio(poi) {
+        const prima = s.salvando || Promise.resolve();
+        const lavoro = prima.then(() => salvaDaSolo()).then(() => { if (s.vivo) poi(); }, () => null);
+        s.salvando = lavoro;
+        lavoro.finally(() => { if (s.salvando === lavoro) s.salvando = null; });
+        return lavoro;
+    }
+
+    function vaiSubito(f) {
         const nuovo = Math.max(0, Math.min(s.video.quanti - 1, f));
         s.fotogramma = nuovo;
         s.punti = [];
@@ -980,6 +1079,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     }
 
     function segnaMostrato(f) {
+        if (vc.mostrato !== f) vc.mostratoDa = performance.now();
         vc.mostrato = f;
         $("sg-quadro").dataset.mostrato = String(f);
     }
@@ -1233,12 +1333,11 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     function cliccaSuiNodi(b) {
         if (b.dataset.sg === "piu") { apriINodi(); return true; }
         if (b.dataset.sg === "scegli-nodo") { scegliNodo(Number(b.dataset.sgNodo)); return true; }
-        if (b.dataset.sg === "attiva-nodo") { scambia(Number(b.dataset.sgNodo)); if (pannello) mostraIlModo(); return true; }
+        if (b.dataset.sg === "attiva-nodo") { scambia(Number(b.dataset.sgNodo)).then(() => { if (pannello) mostraIlModo(); }); return true; }
         if (b.dataset.sg === "modo") {
             const id = Number(b.dataset.sgNodo);
             MODI_RICORDATI.set(id, b.dataset.modo);
-            scambia(id);
-            mostraIlModo();
+            scambia(id).then(mostraIlModo);
             return true;
         }
         return false;
@@ -1255,7 +1354,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         } else {
             s.multi.colori.set(id, coloreLibero());
             s.multi.scelti = [...scelti, id];
-            scambia(id);
+            await scambia(id);
         }
         disegnaINodi();
         await aggiorna();
@@ -1265,7 +1364,13 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     }
 
     function scambia(id, lascia = false) {
-        if (!s.multi || id === nodo || !s.multi.scelti.includes(id)) return;
+        if (!s.multi || id === nodo || !s.multi.scelti.includes(id)) return Promise.resolve();
+        if (!lascia && (s.cambiata || s.salvando)) return dopoIlSalvataggio(() => scambiaSubito(id, lascia));
+        scambiaSubito(id, lascia);
+        return Promise.resolve();
+    }
+
+    function scambiaSubito(id, lascia) {
         if (!lascia) {
             s.multi.stati.set(nodo, { punti: s.punti, gesti: s.gesti, sam: s.sam, base: s.base, samUsato: s.samUsato, manoUsata: s.manoUsata, fotogramma: s.fotogramma });
         }
@@ -1385,6 +1490,8 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     async function seguiInsieme(tutto = false) {
         const scelti = s.multi.scelti.filter(haSagoma);
         if (!scelti.length) return;
+        await aspettaSam();
+        if (!s.vivo) return;
         const [larghezza, altezza] = s.griglia;
         try {
             for (const id of scelti) {
@@ -1400,6 +1507,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
                 if (quandoCambia) quandoCambia(salvata.sagome);
                 if (id !== nodo) s.multi.stati.delete(id);
             }
+            s.cambiata = false;
             const dati = await chiedi(`/api/sagome/insieme/${foto}/segui`, json({ nodi: scelti, dove: s.fotogramma, tutto }));
             if (!s.vivo) return;
             s.multi.insieme = dati.insieme;

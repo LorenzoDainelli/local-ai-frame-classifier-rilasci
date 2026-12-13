@@ -7,10 +7,12 @@ from pathlib import Path
 from PIL import Image
 
 from officina.errori import ErroreOfficina
-from officina.miglioria import kandinsky_pesi, scaricamento
+from officina.miglioria import cuciture, kandinsky_pesi, scaricamento
 
 NOME = "kandinsky"
 FATTORI = (1, 2, 4)
+PEZZO = 1024
+SOVRAPPOSTO = 0.25
 LIBRERIE = ("diffusers", kandinsky_pesi.PACCHETTO)
 
 
@@ -80,6 +82,7 @@ class Kandinsky:
         self.casa = kandinsky_pesi.dove(Path(cartella_modelli))
         self._tubo = None
         self.caricato_in = 0.0
+        self.cuciture: dict | None = None
 
     def _importa(self):
         motivo = kandinsky_pesi.motivo_del_codice_diverso(self.casa)
@@ -126,11 +129,13 @@ class Kandinsky:
         sorgente = immagine.convert("RGB")
         volte = fattore(sorgente.width, sorgente.height, larghezza, altezza)
         with torch.inference_mode():
-            uscita = tubo(sorgente, upscale_factor=volte, output_type="np").images[0]
+            uscita = tubo(sorgente, upscale_factor=volte, tile_size=PEZZO, overlap=SOVRAPPOSTO,
+                          output_type="np").images[0]
         quadro = (np.clip(uscita, 0.0, 1.0) * 255.0).round().astype(np.uint8)
         grande = Image.fromarray(quadro)
         if grande.size != (larghezza, altezza):
             grande = grande.resize((larghezza, altezza), Image.Resampling.LANCZOS)
+        self.cuciture = cuciture.misura(sorgente, grande, volte, PEZZO, SOVRAPPOSTO)
         return grande
 
     def video(self, quadri, larghezza: int, altezza: int):

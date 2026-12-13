@@ -19,7 +19,7 @@ strada = APIRouter()
 @strada.get("/albero")
 def albero(da: str = "", scheda: str = ""):
     dove = "/" if da == "foto" else "/officina"
-    coda = f"&scheda={scheda}" if scheda in ("persone", "luoghi") else ""
+    coda = f"&scheda={scheda}" if scheda in ("persone", "luoghi", "oggetti") else ""
     return RedirectResponse(f"{dove}?albero=1{coda}", status_code=303)
 
 
@@ -29,6 +29,7 @@ def albero_schermata(richiesta: Request):
         forma = forma_dell_albero(connessione, con_archiviati=True)
         senza = etichette.quanti_senza_etichetta(connessione)
         luoghi_forma = luoghi.forma_dei_luoghi(connessione)
+        oggetti_forma = forma_degli_oggetti(connessione)
         chi = []
         for voce in persone.elenco(connessione):
             copertina = persone.copertina(connessione, voce["id"])
@@ -40,6 +41,7 @@ def albero_schermata(richiesta: Request):
         "senza_etichetta": senza,
         "persone": chi,
         "dati_luoghi": vista.json_per_la_pagina({"nodi": luoghi_forma}),
+        "dati_oggetti": vista.json_per_la_pagina({"nodi": oggetti_forma}),
         "dati": vista.json_per_la_pagina({"nodi": forma,
                                          "senza_etichetta": senza}),
     })
@@ -319,3 +321,153 @@ def api_volte(nodo_id: int, volte: str = Form("")):
         frasi.metti_le_volte(connessione, nodo_id, volte)
         genitore = nodi.per_id(connessione, nodo_id)["genitore_id"]
         return frasi.del_nodo(connessione, genitore)
+
+
+def _corsia_dell_oggetto(voce: dict) -> str:
+    if voce["parola"]:
+        return "salute"
+    return "crescita" if voce["esempi"] else "nutrire"
+
+
+def forma_degli_oggetti(connessione) -> list[dict]:
+    from officina.modello import oggetti
+
+    return sorted(
+        ({"id": voce["id"], "genitore": voce["genitore_id"], "nome": voce["nome"],
+          "esempi": voce["trovati"], "corsia": _corsia_dell_oggetto(voce),
+          "archiviato": False, "da_solo": False}
+         for voce in oggetti.elenco(connessione)),
+        key=lambda voce: voce["id"])
+
+
+def _oggetto_vivo(connessione, oggetto_id: int) -> dict:
+    from officina.modello import oggetti
+
+    voce = oggetti.uno_solo(connessione, oggetto_id)
+    if voce is None:
+        raise ErroreOfficina("Questo oggetto non c'è più.")
+    return voce
+
+
+def _percorso_dell_oggetto(connessione, oggetto_id: int) -> str:
+    from officina.modello import oggetti
+
+    catena = [oggetto_id, *oggetti.antenati(connessione, oggetto_id)]
+    return " › ".join(oggetti.uno_solo(connessione, x)["nome"] for x in reversed(catena))
+
+
+def _crea_oggetto(connessione, nome: str, parola: str, padre: int | None) -> dict:
+    from officina.modello import oggetti
+
+    nuovo = oggetti.aggiungi(connessione, nome, parola, padre)
+    return {"nodo_id": nuovo, "nome": oggetti.uno_solo(connessione, nuovo)["nome"],
+            "percorso": _percorso_dell_oggetto(connessione, nuovo)}
+
+
+@strada.get("/api/oggetti/albero")
+def api_albero_degli_oggetti():
+    with accesso.aperto().lettura() as connessione:
+        return {"nodi": forma_degli_oggetti(connessione)}
+
+
+@strada.get("/api/oggetti/oggetto/{oggetto_id}")
+def api_oggetto(oggetto_id: int):
+    from officina.modello import oggetti
+
+    with accesso.aperto().lettura() as connessione:
+        _oggetto_vivo(connessione, oggetto_id)
+        voce = next(v for v in oggetti.elenco(connessione) if v["id"] == oggetto_id)
+        cercato = oggetti.cercato_da(connessione, oggetto_id)
+        percorso = _percorso_dell_oggetto(connessione, oggetto_id)
+        return {"oggetto_id": oggetto_id, "nome": voce["nome"],
+                "parole": oggetti.parole_di(voce["parola"]),
+                "percorso": percorso.rsplit(" › ", 1)[0] if " › " in percorso else "",
+                "con_padre": voce["genitore_id"] is not None,
+                "corsia": _corsia_dell_oggetto(voce),
+                "trovati": voce["trovati"], "da_ripassare": voce["da_ripassare"],
+                "esempi": voce["esempi"], "guardati": voce["guardati"],
+                "figli_sotto": len(oggetti.discendenti(connessione, oggetto_id)) - 1,
+                "cercato_come": (oggetti.uno_solo(connessione, cercato)["nome"]
+                                 if cercato not in (None, oggetto_id) else None),
+                "nodi": voce["nodi"]}
+
+
+@strada.post("/api/oggetti/crea")
+def api_crea_oggetto(nome: str = Form(...), genitore_id: str = Form(""), parola: str = Form("")):
+    padre = int(genitore_id) if genitore_id.strip().isdecimal() else None
+    with accesso.aperto().scrittura() as connessione:
+        return _crea_oggetto(connessione, nome, parola, padre)
+
+
+@strada.post("/api/oggetti/rinomina")
+def api_rinomina_oggetto(nodo_id: int = Form(...), nome: str = Form(...)):
+    from officina.modello import oggetti
+
+    with accesso.aperto().scrittura() as connessione:
+        prima = _oggetto_vivo(connessione, nodo_id)
+        oggetti.cambia(connessione, nodo_id, nome, prima["parola"])
+        return {"nodo_id": nodo_id, "nome": oggetti.uno_solo(connessione, nodo_id)["nome"],
+                "percorso": _percorso_dell_oggetto(connessione, nodo_id)}
+
+
+@strada.post("/api/oggetti/parole")
+def api_parole_dell_oggetto(nodo_id: int = Form(...), parola: str = Form("")):
+    from officina.modello import oggetti
+
+    with accesso.aperto().scrittura() as connessione:
+        prima = _oggetto_vivo(connessione, nodo_id)
+        da_rifare = oggetti.cambia(connessione, nodo_id, prima["nome"], parola)
+        return {"nodo_id": nodo_id, "da_rifare": da_rifare,
+                "parole": oggetti.parole_di(oggetti.uno_solo(connessione, nodo_id)["parola"])}
+
+
+@strada.post("/api/oggetti/sposta")
+def api_sposta_oggetto(nodo_id: int = Form(...), come: str = Form("figlio"),
+                       destinazione: str = Form(""), con_figli: str = Form("1")):
+    from officina.modello import oggetti
+
+    dove = int(destinazione) if destinazione.strip().isdecimal() else None
+    with accesso.aperto().scrittura() as connessione:
+        prima = _oggetto_vivo(connessione, nodo_id)
+        if con_figli in ("0", "", "no"):
+            for figlio in tutti(connessione, "SELECT id FROM oggetti WHERE genitore_id = ?",
+                                nodo_id):
+                oggetti.sposta(connessione, figlio["id"], prima["genitore_id"])
+        if come == "radice":
+            oggetti.sposta(connessione, nodo_id, None)
+        elif come == "in_mezzo":
+            if dove is None:
+                raise ErroreOfficina("Manca l'oggetto sotto cui incastrarlo.")
+            sotto = _oggetto_vivo(connessione, dove)
+            oggetti.sposta(connessione, nodo_id, sotto["genitore_id"])
+            oggetti.sposta(connessione, dove, nodo_id)
+        else:
+            if dove is not None:
+                _oggetto_vivo(connessione, dove)
+            oggetti.sposta(connessione, nodo_id, dove)
+    return {"fatto": True}
+
+
+@strada.post("/api/oggetti/rimetti")
+def api_rimetti_oggetti(coppie: str = Form(...)):
+    from officina.modello import oggetti
+
+    try:
+        elenco = base.coppie_da_rimettere(coppie)
+    except (TypeError, ValueError, KeyError, AttributeError) as errore:
+        raise ErroreOfficina("Non ho capito cosa rimettere a posto.") from errore
+    with accesso.aperto().scrittura() as connessione:
+        for nodo_id, padre in elenco:
+            oggetti.sposta(connessione, nodo_id, padre)
+    return {"fatto": True, "quanti": len(elenco)}
+
+
+@strada.post("/api/oggetti/cestina")
+def api_togli_oggetto(nodo_id: int = Form(...)):
+    from officina.modello import oggetti
+
+    with accesso.aperto().scrittura() as connessione:
+        _oggetto_vivo(connessione, nodo_id)
+        quanti = len(oggetti.discendenti(connessione, nodo_id))
+        oggetti.togli(connessione, nodo_id)
+    return {"fatto": True, "quanti": quanti}

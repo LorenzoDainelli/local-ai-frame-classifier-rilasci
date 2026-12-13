@@ -4,8 +4,9 @@ import { albero_e_aperto, chiudi_albero } from "/statici/js/albero_sopra.js";
 
 const $ = (nome) => document.getElementById(nome);
 
-const SCHEDE = ["cose", "persone", "luoghi"];
-const PER_TASTO = { "ovunque.albero_cose": "cose", "ovunque.albero_persone": "persone", "ovunque.albero_luoghi": "luoghi" };
+const SCHEDE = ["cose", "persone", "luoghi", "oggetti"];
+const PER_TASTO = { "ovunque.albero_cose": "cose", "ovunque.albero_persone": "persone",
+    "ovunque.albero_luoghi": "luoghi", "ovunque.albero_oggetti": "oggetti" };
 
 let accesa = "cose";
 
@@ -15,14 +16,17 @@ export function mostra(quale) {
     const cose = $("mappa-cose");
     const chi = $("mappa-persone");
     const dove = $("luoghi-mappa-luoghi");
+    const cosa = $("oggetti-mappa-oggetti");
     if (!cose || !chi) return;
 
     const seCose = quale === "cose" || quale === null;
     const sePersone = quale === "persone" || quale === null;
     const seLuoghi = quale === "luoghi";
+    const seOggetti = quale === "oggetti";
     cose.hidden = !seCose;
     chi.hidden = !sePersone;
     if (dove) dove.hidden = !seLuoghi;
+    if (cosa) cosa.hidden = !seOggetti;
 
     const velo = $("velo-albero") || document;
     const mappa = velo.querySelector(".mappa");
@@ -41,15 +45,18 @@ export function mostra(quale) {
     velo.querySelectorAll(".mappa-testa .solo-luoghi").forEach((tasto) => {
         tasto.hidden = !seLuoghi;
     });
+    velo.querySelectorAll(".mappa-testa .solo-oggetti").forEach((tasto) => {
+        tasto.hidden = !seOggetti;
+    });
 
-    if (seCose || seLuoghi) {
+    if (seCose || seLuoghi || seOggetti) {
 
         document.dispatchEvent(new CustomEvent("albero-aperto"));
     }
 }
 
 function premuta(quale) {
-    mostra(accesa === quale && quale !== "luoghi" ? null : quale);
+    mostra(accesa === quale && !["luoghi", "oggetti"].includes(quale) ? null : quale);
 }
 
 SCHEDE.forEach((nome) => {

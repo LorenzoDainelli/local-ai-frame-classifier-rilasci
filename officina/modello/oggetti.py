@@ -207,6 +207,58 @@ def dimentica(connessione, oggetto_id: int) -> None:
     connessione.execute("DELETE FROM oggetti_guardati WHERE oggetto_id = ?", (oggetto_id,))
 
 
+def _altezza(connessione, oggetto_id: int) -> int:
+    riga = uno(connessione,
+               "WITH RECURSIVE ramo(id, livello) AS (SELECT id, 0 FROM oggetti WHERE id = ? "
+               "UNION ALL SELECT o.id, r.livello + 1 FROM oggetti o JOIN ramo r "
+               f"ON o.genitore_id = r.id WHERE r.livello < {PROFONDITA_MASSIMA + 1}) "
+               "SELECT max(livello) AS q FROM ramo", oggetto_id)
+    return int(riga["q"] or 0)
+
+
+def sposta(connessione, oggetto_id: int, genitore_id: int | None) -> bool:
+    prima = uno_solo(connessione, oggetto_id)
+    if prima is None:
+        raise OggettoSbagliato("Questo oggetto non c'è più nell'elenco.")
+    if genitore_id == prima["genitore_id"]:
+        return False
+    ramo = discendenti(connessione, oggetto_id)
+    if genitore_id is not None:
+        if uno_solo(connessione, genitore_id) is None:
+            raise OggettoSbagliato("L'oggetto padre non c'è più.")
+        if genitore_id in ramo:
+            raise OggettoSbagliato("Un oggetto non può stare dentro un suo figlio.")
+    elif prima["parola"] is None:
+        raise OggettoSbagliato(
+            "In cima all'albero un oggetto deve avere la parola inglese da cercare: "
+            "scrivila prima di spostarlo.")
+    if _livello(connessione, genitore_id) + _altezza(connessione, oggetto_id) > PROFONDITA_MASSIMA:
+        raise OggettoSbagliato(
+            f"L'albero diventerebbe troppo profondo: al massimo {PROFONDITA_MASSIMA + 1} livelli.")
+    _gia_c_e(connessione, prima["nome"], None, genitore_id, oggetto_id)
+    validi = set(ramo)
+    if genitore_id is not None:
+        validi.update([genitore_id, *antenati(connessione, genitore_id)])
+    fuori_posto = [riga for riga in tutti(
+        connessione,
+        "SELECT id, oggetto_id, figlio_come FROM oggetti_trovati WHERE figlio_id IN ("
+        + ",".join("?" * len(ramo)) + ")", *ramo) if riga["oggetto_id"] not in validi]
+    tuoi = sum(1 for riga in fuori_posto if riga["figlio_come"] == "tuo")
+    if tuoi:
+        raise OggettoSbagliato(
+            f"Hai indicato tu «{prima['nome']}» (o un suo figlio) in {tuoi} "
+            f"{'oggetto trovato' if tuoi == 1 else 'oggetti trovati'} sotto il padre di adesso: "
+            "spostandolo lì gli esempi non varrebbero più. Toglili prima, o lascialo dov'è.")
+    ora = adesso()
+    for riga in fuori_posto:
+        connessione.execute(
+            "UPDATE oggetti_trovati SET figlio_id = NULL, figlio_sicurezza = NULL, "
+            "figlio_come = NULL, cambiato_il = ? WHERE id = ?", (ora, riga["id"]))
+    connessione.execute("UPDATE oggetti SET genitore_id = ?, cambiato_il = ? WHERE id = ?",
+                        (genitore_id, ora, oggetto_id))
+    return True
+
+
 def togli(connessione, oggetto_id: int) -> bool:
     return connessione.execute(
         "DELETE FROM oggetti WHERE id = ?", (oggetto_id,)).rowcount > 0

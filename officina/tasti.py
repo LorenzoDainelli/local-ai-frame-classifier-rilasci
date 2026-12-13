@@ -50,6 +50,7 @@ COMANDI: tuple[Comando, ...] = (
     _c("ovunque.albero_cose", "Apre l'albero sulle cose", "A"),
     _c("ovunque.albero_persone", "Apre l'albero sulle persone", "P"),
     _c("ovunque.albero_luoghi", "Apre l'albero sui luoghi", "L"),
+    _c("ovunque.albero_oggetti", "Apre l'albero sugli oggetti", "O"),
 
     _c("galleria.anteprima", "Ingrandisce senza perdere il posto", "Space"),
     _c("galleria.tutti", "Seleziona tutti quelli caricati", "Ctrl+A"),

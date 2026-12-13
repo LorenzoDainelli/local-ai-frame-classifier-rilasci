@@ -128,7 +128,8 @@ function mostra(opzioni) {
         const conferma = () => {
             if (!campo) { chiudi(true); return; }
             const nome = campo.value.trim();
-            const problema = !nome ? "Scrivi un nome." : (opzioni.controlla ? opzioni.controlla(nome) : "");
+            const problema = !nome && !opzioni.vuoto ? "Scrivi un nome."
+                : (nome && opzioni.controlla ? opzioni.controlla(nome) : "");
             if (problema) {
                 errore.textContent = problema;
                 errore.hidden = false;
@@ -156,8 +157,8 @@ function mostra(opzioni) {
 }
 
 export function chiediUnNome({ titolo, sotto = "", valore = "", segnaposto = "Nome",
-                               tasto = "Crea", annulla = "Annulla", controlla = null }) {
-    return mostra({ titolo, sotto, campo: true, valore, segnaposto, tasto, annulla, controlla });
+                               tasto = "Crea", annulla = "Annulla", controlla = null, vuoto = false }) {
+    return mostra({ titolo, sotto, campo: true, valore, segnaposto, tasto, annulla, controlla, vuoto });
 }
 
 export function chiediSeSi({ titolo, sotto = "", tasto = "Conferma", annulla = "Annulla",

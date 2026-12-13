@@ -119,7 +119,9 @@ def test_piu_nodi_si_disegnano_e_si_seguono_tutti_insieme(apri, pronto, sam3, la
         assert pagina.locator(f'[data-sg-stato="{secondo}"]').text_content() == "disegnata"
         assert pagina.locator(f'[data-sg-stato="{primo}"]').text_content() == "disegnata"
         with pronto["archivio"].lettura() as connessione:
-            assert uno(connessione, "SELECT count(*) AS q FROM sagome")["q"] == 0
+            salvate = [dict(r) for r in tutti(connessione, "SELECT nodo_id, come FROM sagome")]
+        assert [r["nodo_id"] for r in salvate] == [primo]
+        assert salvate[0]["come"] != sagome.SEGUITA
 
         pagina.locator("#sg-segui").click()
         pagina.wait_for_function(
