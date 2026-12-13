@@ -399,9 +399,9 @@ class Seguitore:
         punti[da] = [(int(oggetto), maschera) for oggetto, maschera in scelte]
         ordine = sorted(punti, reverse=indietro)
         dentro: set[int] = set()
-        for prima, fotogramma in zip([None, *ordine], ordine):
-            if prima is not None:
-                self._cammina(stato, prima, fotogramma, indietro)
+        for posto, fotogramma in enumerate(ordine):
+            if posto:
+                self._cammina(stato, ordine[posto - 1], fotogramma, indietro)
             self._metti(stato, fotogramma, punti[fotogramma], dentro)
         return {"stato": stato, "avanti": None, "indietro": None, "vuoti_messi": set()}
 
