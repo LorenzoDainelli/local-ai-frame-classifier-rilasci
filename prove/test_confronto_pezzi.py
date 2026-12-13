@@ -203,6 +203,8 @@ def test_le_strade_del_confronto(archivio, monkeypatch):
     assert cliente.post("/api/confronto-pezzi/avvia").status_code == 200
     assert avviati == [archivio]
     assert cliente.get("/api/confronto-pezzi").json()["foto"][0]["da_fare"] == {"intera": 3}
+    assert cliente.get("/api/confronto-pezzi/domande").json() == {"domande": []}
+    assert cliente.get("/api/confronto-pezzi/conto").json()["finita"] is False
     assert cliente.get("/api/confronto-pezzi/1/intera/originale.jpg").status_code == 200
     assert cliente.get("/api/confronto-pezzi/1/volto/originale.jpg").status_code == 404
     assert cliente.post("/api/confronto-pezzi/1/segna",
