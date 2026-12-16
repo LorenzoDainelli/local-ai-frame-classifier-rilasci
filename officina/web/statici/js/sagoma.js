@@ -89,7 +89,8 @@ const ZOOM_MASSIMO = 8;
 const PUNTI_MASSIMI = 40e6;
 
 export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, video = false, istante = 0, nodi = [],
-    pannello = false, sagomaDi = null, quandoEtichetta = null, quandoSposta = null, proposti = [] }) {
+    pannello = false, sagomaDi = null, quandoEtichetta = null, quandoSposta = null, proposti = [],
+    live = null, quandoLive = null }) {
     const velo = document.createElement("div");
     velo.className = `et-finestrina sg-velo${pannello ? " sg-pannello" : ""}`;
     velo.tabIndex = -1;
@@ -146,6 +147,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
                     ? `<span class="tenue">Sagome e parole ·</span> <b id="sg-nome">${scampa(nome)}</b>`
                     : `<span class="tenue">Sagoma di</span> <b id="sg-nome">${scampa(nome)}</b> <span class="tenue sg-facoltativa">· facoltativa: aiuta l'IA a capire dov'è</span>`}</div>
                 ${video && nodi.length > 1 && !pannello ? `<button type="button" class="et-pillola et-sg-tasto sg-piu" data-sg="piu" id="sg-piu" aria-expanded="false" title="Scegli più nodi e falli seguire tutti insieme nel video">◌ <span>più nodi</span></button>` : ""}
+                ${live && quandoLive ? `<button type="button" class="et-pillola et-sg-tasto" data-sg="live" title="${live === "foto" ? "Controlla come l'IA segue la sagoma nel movimento della Live" : "Torna a disegnare sulla foto ferma"}">${live === "foto" ? "Movimento della Live" : "Foto della Live"}</button>` : ""}
                 <button type="button" class="sg-chiudi" data-sg="chiudi" title="Chiudi senza salvare (Esc)">×</button>
             </div>
             ${video && nodi.length > 1 && !pannello ? `<div class="sg-nodi" id="sg-nodi" role="group" aria-label="Nodi da seguire insieme" hidden></div>` : ""}
@@ -669,6 +671,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         if (cliccaSuiNodi(b)) return;
         if (b.dataset.strumento) scegliStrumento(b.dataset.strumento);
         else if (b.dataset.sg === "chiudi") chiudi();
+        else if (b.dataset.sg === "live") chiudi().then(() => { if (!s.vivo) quandoLive(); });
         else if (b.dataset.sg === "annulla") annulla();
         else if (b.dataset.sg === "pulisci") pulisci();
         else if (b.dataset.sg === "salva") salva();
@@ -2107,7 +2110,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         s.griglia = [Math.max(1, Math.round(larga * k)), Math.max(1, Math.round(alta * k))];
         if (sagoma) {
             try {
-                const img = await carica(`/api/sagome/${sagoma.id}/maschera?v=${encodeURIComponent(sagoma.cambiata_il || sagoma.id)}`);
+                const img = soloIlBianco(await carica(`/api/sagome/${sagoma.id}/maschera?v=${encodeURIComponent(sagoma.cambiata_il || sagoma.id)}`));
                 if (!s.vivo) return;
                 const [gl, ga] = s.griglia;
                 s.base = { img, come: sagoma.come, x: sagoma.x * gl, y: sagoma.y * ga, w: sagoma.w * gl, h: sagoma.h * ga };

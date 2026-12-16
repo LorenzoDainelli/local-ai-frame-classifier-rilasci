@@ -13,7 +13,7 @@ from officina.modello import file_media, frasi, sposta_sagome
 from officina.modello import sagome as magazzino
 from officina.parole import a_parole
 from officina.ritocco import maschere, scelta, strumento, tagli
-from officina.web import fotogrammi_in_ram, seguire, seguire_sagome
+from officina.web import fotogrammi_in_ram, live_sagome, seguire, seguire_sagome
 from officina.web import ritocco as ritocco_web
 from officina.web.strade import ritocco as ritocco_strade
 from officina.web.strade import ritocco_video, scatto
@@ -151,6 +151,8 @@ def _salva(dati: dict) -> dict:
         if video is not None:
             seguire_sagome.seguitore.togli_le_figlie(connessione, file_id, nodo_id, sagoma_id)
         fuori = {"id": sagoma_id, "sagome": elenco(connessione, scatto_id)}
+    if video is None and da_seguire:
+        live_sagome.riportatore.chiedi(scatto_id, file_id, nodo_id, come, maschera)
     if video is not None and da_seguire:
         cartella, percorso, chiave, preparato = video
         fuori["seguita"] = seguire_sagome.seguitore.parti(file_id, nodo_id, cartella, percorso,

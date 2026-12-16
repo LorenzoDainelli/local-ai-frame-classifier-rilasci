@@ -650,10 +650,11 @@ function pilloleOggetti() {
 
 const siDisegna = () => !!(st.pezzo && st.pezzo.scatto && st.pezzo.scatto.principale !== null);
 const nelVideo = () => !!(st.pezzo && st.pezzo.scatto && st.pezzo.scatto.genere === "video");
+const conMovimento = () => !!(st.pezzo && st.pezzo.scatto && st.pezzo.scatto.genere !== "video" && st.pezzo.scatto.movimento !== null && st.pezzo.scatto.movimento !== undefined);
 
-function sagomaDi(id) {
-    const principale = st.pezzo && st.pezzo.scatto.principale;
-    const video = nelVideo();
+function sagomaDi(id, movimento = false) {
+    const principale = st.pezzo && (movimento ? st.pezzo.scatto.movimento : st.pezzo.scatto.principale);
+    const video = movimento || nelVideo();
     return ((st.pezzo && st.pezzo.sagome) || []).find((voce) => voce.nodo_id === id && voce.file_id === principale && (video ? voce.fotogramma >= 0 : voce.fotogramma === -1)) || null;
 }
 
@@ -707,17 +708,25 @@ function segnaIlPallino() {
     pallino.title = `Sagome e parole (I): ${quanti}, ${fatte} con la sagoma`;
 }
 
-function disegnaSagoma(id) {
+function disegnaSagoma(id, movimento = false) {
     if (!siDisegna()) return;
     const fermo = (st.pezzo.striscia || []).find((q) => q.numero === st.fotogramma);
+    const nelMovimento = movimento && conMovimento();
+    const scattoId = st.pezzo.scatto.id;
     apriSagoma({
-        scatto: st.pezzo.scatto.id, nodo: id, foto: st.pezzo.scatto.principale,
-        video: nelVideo(), istante: fermo ? fermo.istante : 0,
+        scatto: scattoId, nodo: id, foto: nelMovimento ? st.pezzo.scatto.movimento : st.pezzo.scatto.principale,
+        video: nelMovimento || nelVideo(), istante: nelMovimento ? 0 : (fermo ? fermo.istante : 0),
         nome: nomePerLaSagoma(id),
-        sagoma: sagomaDi(id),
+        sagoma: sagomaDi(id, nelMovimento),
         nodi: nodiPerLaSagoma(),
         pannello: true,
-        sagomaDi,
+        sagomaDi: (chi) => sagomaDi(chi, nelMovimento),
+        live: conMovimento() ? (nelMovimento ? "movimento" : "foto") : null,
+        quandoLive: async () => {
+            if (!st.pezzo || st.pezzo.scatto.id !== scattoId) return;
+            await vaiA(scattoId, 0, true);
+            if (st.pezzo && st.pezzo.scatto.id === scattoId) disegnaSagoma(id, !nelMovimento);
+        },
         proposti: proposteAParole(),
         quandoEtichetta: (figlio) => metti(figlio, 0),
         quandoSposta: async ({ a }) => {
@@ -1397,14 +1406,6 @@ async function vaiA(scattoId, verso = 0, fresco = false) {
 }
 
 function avanti() {
-    if (st.pezzo) {
-        const j = fatte().indexOf(false);
-        if (j >= 0) {
-            avviso(`Prima finisci questo scatto: manca ${PARTI[j]}`);
-            cambiaParte(j);
-            return;
-        }
-    }
     const dove = st.pezzo && st.pezzo.vicini;
     if (dove && dove.dopo) vaiA(dove.dopo, 1);
     else avviso("Finiti: non ci sono altri scatti");
