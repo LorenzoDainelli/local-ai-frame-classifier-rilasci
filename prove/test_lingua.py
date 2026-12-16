@@ -178,6 +178,10 @@ def test_nessun_filo_puo_morire_in_silenzio():
     from pathlib import Path
 
     SAPUTI = {
+        "officina/web/live_sagome.py":
+            "`Riportatore._gira` prende dentro gli errori del riporto e li scrive "
+            "nel registro; se il filo si fermasse per altro, la prossima sagoma "
+            "salvata sulla foto lo fa ripartire e la foto resta salvata com'era",
         "officina/web/fotogrammi_in_ram.py":
             "`Magazzino._gira` prende dentro gli errori della lettura, li "
             "scrive nel registro e, per qualunque altro, segna comunque il video "
