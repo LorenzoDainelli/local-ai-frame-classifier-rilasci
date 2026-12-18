@@ -94,26 +94,12 @@
 
     <p><a class="tasto-comando nudo" href="/chiavi">Nascondi le chiavi</a></p>
     <script type="module">
-    (function () {
-        for (const scatola of document.querySelectorAll("[data-chiave]")) {
-            const tasto = scatola.querySelector("[data-copia]");
-            const testo = scatola.querySelector("[data-chiave-testo]");
-            tasto.addEventListener("click", async function () {
-                try {
-                    await navigator.clipboard.writeText(testo.textContent);
-                    tasto.textContent = "Copiata";
-                } catch (errore) {
-                    const scelta = window.getSelection();
-                    const pezzo = document.createRange();
-                    pezzo.selectNodeContents(testo);
-                    scelta.removeAllRanges();
-                    scelta.addRange(pezzo);
-                    tasto.textContent = "Selezionata: Ctrl+C";
-                }
-                setTimeout(function () { tasto.textContent = "Copia"; }, 2500);
-            });
-        }
-    })();
+    import { copiaDalTasto } from "/statici/js/appunti.js";
+    for (const scatola of document.querySelectorAll("[data-chiave]")) {
+        const tasto = scatola.querySelector("[data-copia]");
+        const testo = scatola.querySelector("[data-chiave-testo]");
+        tasto.addEventListener("click", () => copiaDalTasto(tasto, testo, { fatto: "Copiata" }));
+    }
     </script>
     {% endif %}
 </div>

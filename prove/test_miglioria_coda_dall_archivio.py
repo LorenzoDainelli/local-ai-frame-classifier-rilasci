@@ -12,7 +12,7 @@ from officina import registro
 from officina.errori import ErroreOfficina
 from officina.importazione import scansione
 from officina.importazione.motore import Motore
-from officina.miglioria import attesa, coda, da_guardare, lavoro, pezzi, scambio, sfida
+from officina.miglioria import attesa, coda, da_guardare, lavoro, pezzi, scambio
 from officina.miglioria import motori as motori_mg
 from officina.modello import file_media
 from officina.programma import archivio_sicuro
@@ -23,9 +23,9 @@ from officina.sicuro.dall_archivio import (CHIUSO, CHIUSO_ADESSO, DIVERSA, NON_C
                                            Ricerca)
 from prove import test_miglioria as miglioria_di_prova
 from prove import test_sicuro_servizio as servizio_di_prova
+from prove.miglioria_finta import _versione_finta
 from prove.test_miglioria import SCELTI, _riga, _scatto_di
 from prove.test_miglioria_dall_archivio import _mai_in_chiaro
-from prove.test_miglioria_sfida import _versione_finta
 from prove.test_sicuro_dall_archivio import _Situazione, _impronta, _jpeg, _video
 from prove.test_sicuro_servizio import ATTESA, LEGGERO, PAROLA, _finche
 
@@ -551,8 +551,6 @@ def _fatta_da_seedvr2(pronta):
     _metti(pronta, FOTO)
     _gira(pronta.archivio, _versione_finta)
     [riga] = _riga(pronta.archivio, coda.DA_RIVEDERE)
-    with pronta.archivio.lettura() as connessione:
-        assert [r["id"] for r in sfida.da_riprendere(connessione)] == [riga["id"]]
     return riga
 
 

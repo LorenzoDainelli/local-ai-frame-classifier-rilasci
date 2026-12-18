@@ -88,7 +88,6 @@ TASTI_DA_RICORDARE = (
                           ("C", "cuore"), ("Ctrl+Z", "annulla"))),
     ("Nel miglioramento", (("A", "approva"), ("R", "rifiuta"),
                            ("+ - 0", "ingrandisce, rimpicciolisce, intera"))),
-    ("Nella sfida", (("1 2 3 4", "A, B, pari, nessuna"), ("L", "la lente"))),
 )
 
 

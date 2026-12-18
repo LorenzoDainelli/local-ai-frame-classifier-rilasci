@@ -71,7 +71,7 @@
             <div class="ps-fila-volti">
                 {% for persona in chi %}
                 <a class="ps-compagno" href="{{ in_galleria(persona=persona.id) }}">
-                    <span class="pe-tondo">{% if persona.volto_id %}<img src="/volto/{{ persona.volto_id }}?lato=120" alt="" loading="lazy">{% endif %}</span>
+                    <span class="pe-tondo">{% if persona.faccia %}<img src="{{ persona.faccia }}?lato=120" alt="" loading="lazy">{% endif %}</span>
                     <b>{{ persona.nome or 'senza nome' }}</b>
                     <span class="minuscolo tenue numeri">{{ persona.volte|numero }} {{ 'scatto' if persona.volte == 1 else 'scatti' }}</span>
                 </a>

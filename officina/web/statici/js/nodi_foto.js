@@ -47,9 +47,9 @@ function disegna(elenco, dati) {
         const fila = fatto("div", "fn-persone");
         persone.forEach((persona) => {
             const pillola = fatto("span", "fn-persona");
-            if (persona.volto) {
+            if (persona.faccia || persona.volto) {
                 const volto = fatto("img");
-                volto.src = `/volto/${persona.volto}?lato=80`;
+                volto.src = `${persona.faccia || `/volto/${persona.volto}`}?lato=80`;
                 volto.alt = "";
                 volto.loading = "lazy";
                 pillola.append(volto);

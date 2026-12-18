@@ -1,0 +1,60 @@
+{% from "_icone.html" import icona %}
+<dialog class="finestra fp-finestra" id="fp-finestra" aria-label="Foto profilo" data-persona="{{ chi.id }}">
+    <header>
+        <h2>Foto profilo</h2>
+        <button class="tasto-comando nudo piccolo" type="button" data-fp-annulla aria-label="Chiudi">{{ icona('x', 18) }}</button>
+    </header>
+    <div class="finestra-dentro fp-scegli" id="fp-scegli">
+        <p class="piccolo attenuato">Vale dappertutto: Persone, Etichettatura, Galleria, Albero, Luoghi e, dal prossimo pacchetto, il Visore sull'iPhone.</p>
+        <nav class="st-linguette ag-linguette fp-linguette" role="tablist" aria-label="Da dove prenderla">
+            <button type="button" role="tab" aria-selected="true" aria-controls="fp-volti" data-fp-linguetta="fp-volti">I suoi volti</button>
+            <button type="button" role="tab" aria-selected="false" aria-controls="fp-scatti" data-fp-linguetta="fp-scatti">Da uno scatto</button>
+            <button type="button" role="tab" aria-selected="false" aria-controls="fp-computer" data-fp-linguetta="fp-computer">Dal computer</button>
+        </nav>
+        <div role="tabpanel" id="fp-volti" class="fp-pannello">
+            <p class="minuscolo tenue">Dal più nitido. Poi puoi spostare e ingrandire il ritaglio.</p>
+            <div class="fp-griglia" data-fp-griglia="volti"><p class="minuscolo tenue">Un momento…</p></div>
+        </div>
+        <div role="tabpanel" id="fp-scatti" class="fp-pannello" hidden>
+            <p class="minuscolo tenue">Si parte dal suo volto un po' più largo: allarga ancora per prendere capelli e spalle.</p>
+            <div class="fp-griglia fp-griglia-scatti" data-fp-griglia="scatti"></div>
+        </div>
+        <div role="tabpanel" id="fp-computer" class="fp-pannello" hidden>
+            <p class="minuscolo tenue">Una foto JPEG, PNG o HEIC. Resta qui dentro, protetta come le altre foto dell'archivio, e non entra nella galleria.</p>
+            <label class="tasto-comando fp-scegli-file">{{ icona('cartella', 15) }} Scegli una foto…
+                <input type="file" id="fp-file" accept=".jpg,.jpeg,.png,.heic,.heif,image/jpeg,image/png,image/heic,image/heif" hidden></label>
+        </div>
+        <p class="avviso errore fp-errore" id="fp-errore-scegli" hidden></p>
+        <div class="fp-piede" id="fp-piede-scegli">
+            <button type="button" class="tasto-comando" data-fp-aggiusta hidden>{{ icona('modifica', 15) }} Aggiusta il ritaglio</button>
+            <button type="button" class="tasto-comando" data-fp-automatica hidden>{{ icona('rifai', 15) }} Torna automatica</button>
+        </div>
+    </div>
+    <div class="finestra-dentro fp-editor" id="fp-editor" hidden>
+        <div class="fp-banco">
+            <div class="fp-cornice" id="fp-cornice" tabindex="0" aria-label="Il ritaglio: trascina per spostare, rotella o pizzico per ingrandire, frecce e + e − dalla tastiera">
+                <img id="fp-immagine" alt="" draggable="false">
+                <div class="fp-maschera" aria-hidden="true"></div>
+                <div class="fp-carica" id="fp-carica"><span class="gira-poco"></span></div>
+            </div>
+            <div class="fp-lato">
+                <span class="etichetta">Come verrà</span>
+                <div class="fp-anteprime">
+                    <canvas class="fp-anteprima grande" width="192" height="192" data-fp-anteprima></canvas>
+                    <canvas class="fp-anteprima" width="88" height="88" data-fp-anteprima></canvas>
+                    <canvas class="fp-anteprima piccola" width="44" height="44" data-fp-anteprima></canvas>
+                </div>
+                <label class="fp-zoom"><span class="minuscolo tenue">Ingrandisci</span>
+                    <input type="range" id="fp-zoom" min="0" max="1000" value="0" aria-label="Ingrandisci"></label>
+                <p class="minuscolo tenue">Trascina la foto. Rotella, pizzico sul touchpad o la barra per ingrandire.</p>
+            </div>
+        </div>
+        <p class="avviso errore fp-errore" id="fp-errore-editor" hidden></p>
+        <div class="fp-piede">
+            <button type="button" class="tasto-comando" data-fp-indietro>{{ icona('indietro', 15) }} Scegli un'altra</button>
+            <span class="fp-spazio"></span>
+            <button type="button" class="tasto-comando" data-fp-annulla>Annulla</button>
+            <button type="button" class="tasto-comando principale" data-fp-salva>Salva</button>
+        </div>
+    </div>
+</dialog>

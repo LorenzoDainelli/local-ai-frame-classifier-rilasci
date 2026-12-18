@@ -8,7 +8,7 @@ from pathlib import Path
 from officina import registro
 from officina.archivio.database import adesso, inserisci, tutti, uno
 from officina.miglioria import attesa, video
-from officina.modello import file_media
+from officina.modello import file_media, foto_profilo
 from officina.ritocco import (copia, elenco, in_chiaro, pellicola, pixela, seguiti,
                               sfida_togli)
 from officina.ritocco import tolti as persone_tolte
@@ -378,6 +378,7 @@ def approva(archivio, lavoro_id: int) -> None:
             if lavoro["scatto_id"]:
                 persone_tolte.allinea(connessione, lavoro["scatto_id"])
     registro.evento("ritocco.lavoro_approvato", lavoro=lavoro_id, file=cambiati)
+    foto_profilo.sistema(archivio)
 
 
 def _rimetti_i_tolti(connessione: sqlite3.Connection, lavoro_id: int) -> None:

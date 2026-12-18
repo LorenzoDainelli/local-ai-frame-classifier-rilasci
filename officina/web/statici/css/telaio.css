@@ -69,7 +69,7 @@
 .un-attimo { position: absolute; right: 18px; top: 14px; z-index: 61; display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border-radius: var(--raggio-pillola); background: var(--carta); border: 0.5px solid var(--linea-forte); box-shadow: var(--ombra); font: 14px var(--serif); color: var(--attenuato); animation: entra var(--passo) var(--uscita); }
 .un-attimo[hidden] { display: none; }
 .un-attimo .sole { animation-duration: .7s; }
-body.sta-andando .contenuto > :not(.linea-caricamento):not(.un-attimo):not(.ossatura) { opacity: .55; transition: opacity var(--gesto) var(--uscita); }
+.contenuto > .sta-andando { opacity: .55; transition: opacity var(--gesto) var(--uscita); }
 .linea-caricamento.finisce { opacity: 1; transition: width 0s; }
 
 @media (min-width: 901px) and (max-height: 860px) {

@@ -80,6 +80,29 @@ def _i_piu_lontani(righe: list[dict], quanti: int) -> list[dict]:
 
 
 def copertina(connessione: sqlite3.Connection, persona_id: int) -> dict | None:
+    from officina.modello import foto_profilo
+
+    scelta = foto_profilo.valida(connessione, persona_id)
+    if scelta is None:
+        fuori = copertina_automatica(connessione, persona_id)
+        if fuori is not None:
+            fuori["indirizzo"] = f"/volto/{fuori['id']}"
+        return fuori
+    if scelta["come"] == foto_profilo.VOLTO:
+        riga = uno(connessione, "SELECT id, scatto_id, file_id, fotogramma, riquadro, nitidezza "
+                   "FROM volti WHERE id = ?", scelta["volto_id"])
+        fuori = dict(riga)
+        fuori["riquadro"] = json.loads(riga["riquadro"])
+    else:
+        fuori = copertina_automatica(connessione, persona_id) or {
+            "id": None, "scatto_id": None, "file_id": None, "fotogramma": 0,
+            "riquadro": None, "nitidezza": None}
+    fuori["indirizzo"] = scelta["indirizzo"]
+    fuori["scelta"] = scelta["come"]
+    return fuori
+
+
+def copertina_automatica(connessione: sqlite3.Connection, persona_id: int) -> dict | None:
     from officina.ritocco import volti as volti_ritoccati
 
     domanda = ("SELECT id, scatto_id, file_id, fotogramma, riquadro, nitidezza "

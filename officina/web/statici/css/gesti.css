@@ -41,11 +41,11 @@ dialog.finestra:not([open])::backdrop { opacity: 0; }
     100% { opacity: 1; scale: 1; }
 }
 
-:is(.dc-dentro, .g1-dettaglio, .st-rimetti, .pe-ignorati, .nv-dettagli, .st-b-stanza, .fu-scegli-voce, .lu-voce)::details-content {
+:is(.dc-dentro, .st-rimetti, .pe-ignorati, .nv-dettagli, .st-b-stanza, .fu-scegli-voce, .lu-voce)::details-content {
     block-size: 0; opacity: 0; overflow-y: clip;
     transition: block-size var(--scena) var(--uscita), opacity var(--scena) var(--uscita), content-visibility var(--scena) allow-discrete;
 }
-:is(.dc-dentro, .g1-dettaglio, .st-rimetti, .pe-ignorati, .nv-dettagli, .st-b-stanza, .fu-scegli-voce, .lu-voce)[open]::details-content { block-size: auto; opacity: 1; }
+:is(.dc-dentro, .st-rimetti, .pe-ignorati, .nv-dettagli, .st-b-stanza, .fu-scegli-voce, .lu-voce)[open]::details-content { block-size: auto; opacity: 1; }
 
 .gs-entra { animation: gsEntra var(--scena) var(--uscita) both; animation-delay: calc(var(--gs-i) * 35ms); }
 @keyframes gsEntra { from { opacity: 0; translate: 0 10px; } }

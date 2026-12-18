@@ -88,17 +88,33 @@ function palpebra(t, lista) {
     return 1;
 }
 
+const IC_SVEGLIE = [...new Set([...IC_COPIONE.map(([q]) => q), ...IC_BATTITI])].sort((a, b) => a - b);
+const IC_FERMA = { y: .05, r: .05, ex: .05, ey: .05, er: .05, k: .05, sx: .001, sy: .001 };
+
+function tempoDelCopione(t) {
+    return t < IC_A ? t : IC_DA + ((t - IC_DA) % (IC_A - IC_DA));
+}
+
+function finoAllaProssima(t) {
+    const tg = tempoDelCopione(t);
+    const dopo = IC_SVEGLIE.find((q) => q > tg + 1e-6);
+    if (dopo !== undefined) return dopo - tg;
+    return IC_A - tg + IC_SVEGLIE.find((q) => q >= IC_DA) - IC_DA;
+}
+
 function iconcine() {
     const tutte = [...document.querySelectorAll(".iconcina")];
     if (!tutte.length || !acceso()) return;
+    let corre = false, prima = 0, sveglia = null;
     const stati = tutte.map((svg) => {
         const s = { svg, x: { ...IC_VUOTA, ...IC_POSE.nascosta }, v: {}, sopra: false, t: 0, vista: true };
         for (const k in IC_VUOTA) s.v[k] = 0;
         const sopra = svg.closest("a, button") || svg;
-        sopra.addEventListener("pointerenter", () => { s.sopra = true; });
-        sopra.addEventListener("pointerleave", () => { s.sopra = false; });
-        sopra.addEventListener("focus", () => { s.sopra = true; });
-        sopra.addEventListener("blur", () => { s.sopra = false; });
+        const segna = (si) => () => { s.sopra = si; svegliati(); };
+        sopra.addEventListener("pointerenter", segna(true));
+        sopra.addEventListener("pointerleave", segna(false));
+        sopra.addEventListener("focus", segna(true));
+        sopra.addEventListener("blur", segna(false));
         return s;
     });
     const metti = (svg, q) => {
@@ -109,35 +125,69 @@ function iconcine() {
                 `scale(${f(q.sx)} ${f(q.sy)}) translate(${-cx} ${-ay})`);
         });
     };
-    let prima = performance.now();
-    const giro = (ora) => {
-        const dt = Math.min(.05, (ora - prima) / 1000);
-        prima = ora;
-        if (!document.hidden) {
-            stati.forEach((s) => {
-                s.t += dt;
-                const tg = s.t < IC_A ? s.t : IC_DA + ((s.t - IC_DA) % (IC_A - IC_DA));
-                let nome = IC_COPIONE[0][1];
-                for (const [q, n] of IC_COPIONE) { if (q <= tg) nome = n; else break; }
-                if (s.sopra && tg > 1.2) nome = "guarda";
-                const meta = { ...IC_VUOTA, ...IC_POSE[nome] };
-                const passi = Math.max(1, Math.ceil(dt * 480)), h = dt / passi;
-                for (let i = 0; i < passi; i++) {
-                    for (const k in IC_VUOTA) {
-                        const [rig, sm] = IC_MOLLE[k], c = 2 * sm * Math.sqrt(rig);
-                        s.v[k] += (rig * (meta[k] - s.x[k]) - c * s.v[k]) * h;
-                        s.x[k] += s.v[k] * h;
-                    }
-                }
-                const q = { ...s.x }, resp = Math.sin(s.t * Math.PI * 2 / 3.6), p = palpebra(tg, IC_BATTITI);
-                q.y += resp * 1.2; q.sx *= 1 + resp * .012; q.sy *= (1 - resp * .012) * p;
-                q.ey -= 11 * s.x.sy * (1 - p);
-                metti(s.svg, q);
-            });
-        }
-        requestAnimationFrame(giro);
+    const posa = (s, tg) => {
+        let nome = IC_COPIONE[0][1];
+        for (const [q, n] of IC_COPIONE) { if (q <= tg) nome = n; else break; }
+        if (s.sopra && tg > 1.2) nome = "guarda";
+        return { ...IC_VUOTA, ...IC_POSE[nome] };
     };
-    requestAnimationFrame(giro);
+    const ferma = (s, meta, p) => {
+        if (p < 1) return false;
+        for (const k in IC_VUOTA) {
+            if (Math.abs(meta[k] - s.x[k]) > IC_FERMA[k] || Math.abs(s.v[k]) > IC_FERMA[k]) return false;
+        }
+        return true;
+    };
+    const dorme = () => document.hidden || (stati[0].t >= IC_A && !document.hasFocus() && !stati.some((s) => s.sopra));
+    const giro = (ora) => {
+        const dt = Math.min(.05, Math.max(0, (ora - prima) / 1000));
+        prima = ora;
+        let tutteFerme = true;
+        stati.forEach((s) => {
+            s.t += dt;
+            const tg = tempoDelCopione(s.t);
+            const meta = posa(s, tg);
+            const passi = Math.max(1, Math.ceil(dt * 480)), h = dt / passi;
+            for (let i = 0; i < passi; i++) {
+                for (const k in IC_VUOTA) {
+                    const [rig, sm] = IC_MOLLE[k], c = 2 * sm * Math.sqrt(rig);
+                    s.v[k] += (rig * (meta[k] - s.x[k]) - c * s.v[k]) * h;
+                    s.x[k] += s.v[k] * h;
+                }
+            }
+            const p = palpebra(tg, IC_BATTITI);
+            if (ferma(s, meta, p)) {
+                for (const k in IC_VUOTA) { s.x[k] = meta[k]; s.v[k] = 0; }
+            } else {
+                tutteFerme = false;
+            }
+            const q = { ...s.x };
+            q.sy *= p;
+            q.ey -= 11 * s.x.sy * (1 - p);
+            metti(s.svg, q);
+        });
+        if (!tutteFerme && !document.hidden) {
+            requestAnimationFrame(giro);
+            return;
+        }
+        corre = false;
+        if (dorme()) return;
+        sveglia = setTimeout(svegliati, finoAllaProssima(stati[0].t) * 1000 + 20);
+    };
+    function svegliati() {
+        if (corre) return;
+        clearTimeout(sveglia);
+        sveglia = null;
+        const ora = performance.now();
+        if (prima) stati.forEach((s) => { s.t += (ora - prima) / 1000; });
+        prima = ora;
+        corre = true;
+        requestAnimationFrame(giro);
+    }
+    const tornaQui = () => { if (!corre && !dorme()) svegliati(); };
+    document.addEventListener("visibilitychange", tornaQui);
+    window.addEventListener("focus", tornaQui);
+    svegliati();
 }
 
 

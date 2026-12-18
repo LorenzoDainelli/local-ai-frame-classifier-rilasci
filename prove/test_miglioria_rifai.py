@@ -14,8 +14,8 @@ from officina.importazione import impronta
 from officina.miglioria import coda, da_guardare, preparazione, rifai, scambio
 from officina.programma import avvio
 from officina.web import miglioramento as miglioramento_web
+from prove.miglioria_finta import _gira
 from prove.test_miglioria import _metti, _riga, cartella, importato
-from prove.test_miglioria_sfida import _gira
 from prove.test_web_miglioramento import cliente
 
 pytest.importorskip("av")
@@ -292,21 +292,67 @@ def test_una_rifiutata_con_un_ritocco_sull_originale_si_rifa_e_il_ritocco_resta(
         assert uno(connessione, "SELECT 1 FROM ritoccate WHERE file_id = ?", riga["file_id"])
 
 
-def test_una_della_sfida_si_rifa_e_la_sfida_si_chiude(importato):
-    from officina.miglioria import sfida
-
+def test_una_della_sfida_si_rifa_e_la_sua_riga_resta(importato):
     riga = _rifiutata(importato)
     _in_sfida(importato, riga)
-    with importato.lettura() as connessione:
-        assert sfida.aspettano(connessione) == {riga["id"]}
     esito = rifai.tutto(importato, NUOVA)
     assert (esito.rimesse, esito.saltate) == (1, [])
     _pulita(_di(importato, riga["id"]))
     with importato.lettura() as connessione:
-        assert sfida.chiusa(connessione)["principale"] == sfida.KANDINSKY
-        assert sfida.aspettano(connessione) == set()
         assert uno(connessione, "SELECT count(*) AS q FROM sfide")["q"] == 1
         assert leggi_impostazione(connessione, "miglioria_foto") is None
+
+
+def _lasciata_nella_sfida(archivio, voto):
+    riga = _da_rivedere(archivio, NUOVA)
+    fatta = Path(riga["in_revisione"])
+    versioni = []
+    for motore in ("seedvr2", "lucidflux"):
+        file = fatta.with_name(f"{fatta.stem}.{motore}{fatta.suffix}")
+        file.write_bytes(f"versione di {motore}".encode())
+        versioni.append(str(file))
+    fatta.unlink()
+    _cambia(archivio, riga["id"], in_revisione=None, impronta_migliorata=None, motori=None)
+    with archivio.scrittura() as connessione:
+        connessione.execute(
+            "INSERT INTO sfide (miglioria_id, percorso_seedvr2, percorso_lucidflux, voto, "
+            "a_e, a_sinistra, fatta_il) VALUES (?, ?, ?, ?, 'seedvr2', 1, '2026-01-01')",
+            (riga["id"], *versioni, voto))
+    return riga, [Path(versione) for versione in versioni]
+
+
+@pytest.mark.parametrize("voto", [None, "pari"])
+def test_le_foto_lasciate_nella_sfida_tornano_in_coda(importato, cartella, voto):
+    originale = cartella / "2016" / "piccola.jpg"
+    prima = impronta.del_file(originale)
+    riga, versioni = _lasciata_nella_sfida(importato, voto)
+    esito = rifai.sfida_lasciata(importato)
+    assert (esito.rimesse, esito.saltate) == (1, [])
+    _pulita(_di(importato, riga["id"]))
+    assert not any(versione.exists() for versione in versioni)
+    assert impronta.del_file(originale) == prima
+    with importato.lettura() as connessione:
+        assert uno(connessione, "SELECT count(*) AS q FROM sfide")["q"] == 1
+    assert rifai.sfida_lasciata(importato).rimesse == 0
+
+
+def test_una_votata_della_sfida_resta_da_rivedere(importato):
+    riga, versioni = _lasciata_nella_sfida(importato, "A")
+    _cambia(importato, riga["id"], in_revisione=str(versioni[0]))
+    assert rifai.sfida_lasciata(importato).rimesse == 0
+    assert _di(importato, riga["id"])["stato"] == coda.DA_RIVEDERE
+    assert all(versione.exists() for versione in versioni)
+
+
+def test_una_versione_fuori_dalla_cartella_di_attesa_non_si_cancella(importato, tmp_path):
+    riga, _ = _lasciata_nella_sfida(importato, None)
+    fuori = tmp_path / "fuori.jpg"
+    fuori.write_bytes(b"mia")
+    with importato.scrittura() as connessione:
+        connessione.execute("UPDATE sfide SET percorso_lucidflux = ? WHERE miglioria_id = ?",
+                            (str(fuori), riga["id"]))
+    assert rifai.sfida_lasciata(importato).rimesse == 1
+    assert fuori.read_bytes() == b"mia"
 
 
 def test_un_approvata_ritoccata_toglie_il_ritocco_rifa_e_lo_rimette(importato, monkeypatch):

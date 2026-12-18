@@ -9,11 +9,11 @@ import pytest
 from officina.miglioria import catena, centoventi, coda, fluido, lavoro, previsione, rifai
 from officina.miglioria import video
 from officina.web import miglioramento as miglioramento_web
+from prove.miglioria_finta import _gira
 from prove.test_miglioria import _riga, cartella, importato
 from prove.test_miglioria_pezzi import _filmato, _lavoro, _quadri, piccolo
 from prove.test_miglioria_rifai import (NUOVA, _di, _eventi, _ritoccata,
                                         _scritta)
-from prove.test_miglioria_sfida import _gira
 from prove.test_web_miglioramento import cliente
 
 __all__ = ["cartella", "cliente", "importato", "piccolo"]
@@ -198,8 +198,8 @@ def test_sopra_i_119_il_segno_dice_che_non_serviva(tmp_path, piccolo, monkeypatc
                                    "motore": None}
 
 
-def _con_la_gara(archivio, vincitore: str | None = "gimm") -> None:
-    archivio.imposta(centoventi.SCELTO, vincitore or "")
+def _con_il_motore(archivio, motore: str | None = "gimm") -> None:
+    archivio.imposta(centoventi.SCELTO, motore or "")
 
 
 def _video(archivio, stato: str, fps=30, **campi):
@@ -221,16 +221,16 @@ def _rifai_finto(monkeypatch) -> list:
     return visti
 
 
-def test_senza_vincitore_non_si_rifa_niente(importato, monkeypatch):
+def test_senza_motore_scelto_non_si_rifa_niente(importato, monkeypatch):
     visti = _rifai_finto(monkeypatch)
     _video(importato, coda.APPROVATA, finita_il=PRIMA)
-    assert rifai.a_centoventi(importato, gara=lambda _a: None) is None
+    assert rifai.a_centoventi(importato) is None
     assert visti == []
 
 
 def test_spento_non_si_rifa_niente(importato, monkeypatch):
     visti = _rifai_finto(monkeypatch)
-    _con_la_gara(importato)
+    _con_il_motore(importato)
     importato.imposta(centoventi.ACCESO, False)
     _video(importato, coda.APPROVATA, finita_il=PRIMA)
     assert rifai.a_centoventi(importato) is None
@@ -257,7 +257,7 @@ DOPO = "2999-01-01T00:00:00Z"
 ])
 def test_quali_video_si_rifanno(importato, monkeypatch, stato, fps, campi, si_rifa):
     visti = _rifai_finto(monkeypatch)
-    _con_la_gara(importato)
+    _con_il_motore(importato)
     riga = _video(importato, stato, fps=fps, **{"finita_il": PRIMA, **campi})
     esito = rifai.a_centoventi(importato)
     assert visti == ([riga["id"]] if si_rifa else [])
@@ -266,13 +266,13 @@ def test_quali_video_si_rifanno(importato, monkeypatch, stato, fps, campi, si_ri
 
 def test_le_foto_non_si_rifanno(importato, monkeypatch):
     visti = _rifai_finto(monkeypatch)
-    _con_la_gara(importato)
+    _con_il_motore(importato)
     _scritta(importato, "piccola.jpg", coda.APPROVATA, NUOVA, finita_il=PRIMA)
     assert rifai.a_centoventi(importato) is None and visti == []
 
 
 def test_la_fallita_gia_grande_torna_davvero_in_coda(importato):
-    _con_la_gara(importato)
+    _con_il_motore(importato)
     riga = _video(importato, coda.FALLITA, guasto=catena.GIA_GRANDE, finita_il=PRIMA)
     assert rifai.a_centoventi(importato).rimesse == 1
     assert _di(importato, riga["id"])["stato"] == coda.IN_CODA
@@ -280,7 +280,7 @@ def test_la_fallita_gia_grande_torna_davvero_in_coda(importato):
 
 def test_un_ritoccato_che_non_si_puo_togliere_resta_e_si_elenca(importato, monkeypatch):
     _rifai_finto(monkeypatch)
-    _con_la_gara(importato)
+    _con_il_motore(importato)
     riga = _video(importato, coda.APPROVATA, finita_il=PRIMA)
     _ritoccata(importato, riga)
     esito = rifai.a_centoventi(importato)
@@ -292,7 +292,7 @@ def test_un_ritoccato_che_non_si_puo_togliere_resta_e_si_elenca(importato, monke
 
 
 def test_il_giro_rimette_in_coda_e_lo_dice(importato):
-    _con_la_gara(importato)
+    _con_il_motore(importato)
     riga = _video(importato, coda.FALLITA, guasto=catena.GIA_GRANDE, finita_il=PRIMA)
     miglioratore = _gira(importato, None, pronti=False)
     assert ("rimetto in coda 1 video sotto i 120 FPS, per rifarli a 120 FPS"
@@ -305,7 +305,7 @@ def test_il_lavoro_non_parte_da_solo(importato, monkeypatch):
 
     avviati: list = []
     monkeypatch.setattr(strade, "avvia_il_miglioramento", avviati.append)
-    _con_la_gara(importato)
+    _con_il_motore(importato)
     _video(importato, coda.FALLITA, guasto=catena.GIA_GRANDE, finita_il=PRIMA)
     rifai.a_centoventi(importato)
     assert avviati == []
@@ -313,7 +313,7 @@ def test_il_lavoro_non_parte_da_solo(importato, monkeypatch):
 
 
 def test_la_pagina_lo_dice_e_ho_capito_lo_toglie(cliente, importato):
-    _con_la_gara(importato)
+    _con_il_motore(importato)
     _video(importato, coda.FALLITA, guasto=catena.GIA_GRANDE, finita_il=PRIMA)
     rifai.a_centoventi(importato)
     testo = cliente.get("/miglioramento").text
@@ -324,7 +324,7 @@ def test_la_pagina_lo_dice_e_ho_capito_lo_toglie(cliente, importato):
 
 
 def test_l_evento_dice_quante(importato, monkeypatch):
-    _con_la_gara(importato)
+    _con_il_motore(importato)
     _video(importato, coda.FALLITA, guasto=catena.GIA_GRANDE, finita_il=PRIMA)
     eventi = _eventi(monkeypatch)
     rifai.a_centoventi(importato)
@@ -353,14 +353,6 @@ def test_le_impostazioni_hanno_l_interruttore_e_la_scelta(cliente, importato):
     testo = cliente.get("/impostazioni").text
     assert "Porta i video a 120 FPS" in testo
     assert "Chi fa i 120 FPS" in testo
-    assert "La gara non ha ancora un vincitore" in testo
+    assert "Finché non ne scegli" in testo and "come dice la gara" not in testo
     for nome in ("GIMM-VFI", "LDF-VFI", "Fusione"):
         assert nome in testo
-
-
-def test_con_il_vincitore_le_impostazioni_lo_nominano(cliente, importato, monkeypatch):
-    from officina.web.strade import impostazioni as strade
-
-    monkeypatch.setattr(strade.centoventi, "dalla_gara", lambda _a: "ldf")
-    testo = cliente.get("/impostazioni").text
-    assert "cioè <b>LDF-VFI</b>" in testo

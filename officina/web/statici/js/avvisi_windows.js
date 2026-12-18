@@ -17,6 +17,7 @@
     }
 
     function scritto(giroDelServer, numero) {
+        if (ultimo !== null && ultimo.giro === giroDelServer && ultimo.numero === numero) return;
         ultimo = { giro: giroDelServer, numero };
         try {
             localStorage.setItem(CHIAVE, JSON.stringify(ultimo));

@@ -20,6 +20,8 @@ USO = "cache delle miniature"
 AIUTI = "foto di aiuto"
 STANZE = "stanze 3D"
 SUPERFICI = "superfici delle persone"
+PROFILI = "foto profilo"
+CODE_DEI_PROFILI = (".jpg", ".jpeg", ".png", ".heic", ".heif")
 RICONTROLLO = 2.0
 
 _serratura = threading.Lock()
@@ -298,6 +300,8 @@ def _tutte(archivio):
                           (archivio.dove.superfici, SUPERFICI)):
         for percorso in _aiuti_da_cifrare(Path(cartella), (".npz",)):
             yield percorso, percorso.name, uso
+    for percorso in _aiuti_da_cifrare(Path(archivio.dove.profili), CODE_DEI_PROFILI):
+        yield percorso, percorso.name, PROFILI
     for percorso in _copie_da_cifrare(miniature):
         yield percorso, percorso.relative_to(miniature).as_posix(), COPIE
 

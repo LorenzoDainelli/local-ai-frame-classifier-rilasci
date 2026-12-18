@@ -24,6 +24,9 @@ SVILUPPO = "sviluppo"
 
 ATTESA_RETE = 8.0
 
+_gia_controllati: dict[str, tuple[int, int, str]] = {}
+_lucchetto_controllati = threading.Lock()
+
 NOME_INSTALLATORE = re.compile(r"(?i)^local-ai-frame-classifier-.*\.exe$")
 
 UNA_VERSIONE = re.compile(
@@ -199,17 +202,22 @@ def indirizzo_dei_rilasci() -> str:
     return f"https://api.github.com/repos/{deposito_dei_rilasci()}/releases?per_page=15"
 
 
+def _segna_il_controllo(esito: dict) -> None:
+    if carta.leggi().get("aggiornamenti_ultimo_controllo") != esito:
+        carta.aggiorna(aggiornamenti_ultimo_controllo=esito)
+
+
 def cerca(chiedi: Callable[[str], bytes | None] | None = None,
           canale: str | None = None, attuale: str | None = None) -> Rilascio | None:
     domanda = chiedi if chiedi is not None else _chiedi
     grezzo = domanda(indirizzo_dei_rilasci())
     if grezzo is None:
-        carta.aggiorna(aggiornamenti_ultimo_controllo={"esito": "irraggiungibile"})
+        _segna_il_controllo({"esito": "irraggiungibile"})
         return None
     try:
         dati = json.loads(grezzo.decode("utf-8", "replace"))
     except ValueError:
-        carta.aggiorna(aggiornamenti_ultimo_controllo={"esito": "irraggiungibile"})
+        _segna_il_controllo({"esito": "irraggiungibile"})
         return None
 
     def leggi_testo(indirizzo: str) -> str | None:
@@ -227,7 +235,7 @@ def cerca(chiedi: Callable[[str], bytes | None] | None = None,
         esito = "non_firmato"
     else:
         esito = "niente"
-    carta.aggiorna(aggiornamenti_ultimo_controllo={
+    _segna_il_controllo({
         "esito": esito,
         "versione": trovato.versione if trovato else None})
     return trovato
@@ -271,6 +279,7 @@ def scarica(rilascio: Rilascio, al_passo: Callable[[int, int], None] | None = No
             raise
         _scarica_in(rilascio, provvisorio, al_passo, fermati, apri)
     provvisorio.replace(arrivo)
+    _ricorda_il_controllo(arrivo, rilascio.sha256)
     carta.aggiorna(aggiornamento_scaricato={**rilascio.come_dati(), "file": str(arrivo)})
     return arrivo
 
@@ -334,7 +343,42 @@ def _impronta_del_file(file: Path) -> str:
     return calcolo.hexdigest()
 
 
+def _segno_del_file(file: Path) -> tuple[int, int]:
+    stato = file.stat()
+    return stato.st_size, stato.st_mtime_ns
+
+
+def _ricorda_il_controllo(file: Path, impronta: str) -> None:
+    try:
+        peso, data = _segno_del_file(file)
+    except OSError:
+        return
+    with _lucchetto_controllati:
+        _gia_controllati[str(file)] = (peso, data, impronta.lower())
+
+
+def _impronta_giusta(file: Path, attesa: str, leggero: bool) -> bool:
+    attesa = attesa.lower()
+    if leggero:
+        with _lucchetto_controllati:
+            ricordato = _gia_controllati.get(str(file))
+        if ricordato is not None and ricordato == (*_segno_del_file(file), attesa):
+            return True
+    if _impronta_del_file(file).lower() != attesa:
+        return False
+    _ricorda_il_controllo(file, attesa)
+    return True
+
+
 def pronto_da_installare(attuale: str | None = None) -> tuple[Rilascio, Path] | None:
+    return _pronto(attuale, leggero=False)
+
+
+def ancora_pronto(attuale: str | None = None) -> tuple[Rilascio, Path] | None:
+    return _pronto(attuale, leggero=True)
+
+
+def _pronto(attuale: str | None, leggero: bool) -> tuple[Rilascio, Path] | None:
     scritto = carta.leggi().get("aggiornamento_scaricato")
     if not isinstance(scritto, dict):
         return None
@@ -349,7 +393,7 @@ def pronto_da_installare(attuale: str | None = None) -> tuple[Rilascio, Path] | 
         return None
     try:
         giusto = file.is_file() and rilascio.sha256 and rilascio.firmato and \
-            _impronta_del_file(file).lower() == rilascio.sha256.lower()
+            _impronta_giusta(file, rilascio.sha256, leggero)
     except OSError:
         giusto = False
     if not giusto:

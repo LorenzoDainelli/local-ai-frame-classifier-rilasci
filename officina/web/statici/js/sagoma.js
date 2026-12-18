@@ -1,4 +1,4 @@
-import { copiaNegliAppunti, seleziona } from "/statici/js/appunti.js";
+import { copiaDalTasto } from "/statici/js/appunti.js";
 import { chiedi, tono } from "/statici/js/comune.js";
 import { e as tastoDi, nomeDi } from "/statici/js/tasti.js";
 
@@ -751,15 +751,8 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
 
     const NOMI = { utente: "tua", sicura: "seguita", dubbia: "da controllare", nonbuona: "non buona", persa: "persa", assente: "non c'è", vuota: "" };
 
-    async function copiaIDettagli() {
-        const testo = $("sg-passi");
-        if (await copiaNegliAppunti(testo.textContent)) {
-            $("sg-copia").textContent = "Copiato";
-        } else {
-            seleziona(testo);
-            $("sg-copia").textContent = "Selezionato: premi Ctrl+C";
-        }
-        setTimeout(() => { if (s.vivo) $("sg-copia").textContent = "Copia i dettagli tecnici"; }, 2500);
+    function copiaIDettagli() {
+        copiaDalTasto($("sg-copia"), $("sg-passi"));
     }
 
     function disegnaStriscia() {

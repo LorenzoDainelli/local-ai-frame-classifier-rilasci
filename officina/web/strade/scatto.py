@@ -111,6 +111,17 @@ def _foto_vicine(connessione, intorno: dict, lato: int | None) -> list[str]:
     return vicine
 
 
+def _da_persona(connessione, scritto) -> dict | None:
+    testo = str(scritto or "")
+    if not (testo.isascii() and testo.isdecimal() and len(testo) <= 18):
+        return None
+    riga = uno(connessione, "SELECT id, nome FROM persone WHERE id = ?", int(testo))
+    if riga is None:
+        return None
+    return {"id": riga["id"], "nome": riga["nome"] or "Senza nome",
+            "torna": f"/persone/{riga['id']}"}
+
+
 @strada.get("/scatto/{scatto_id}", response_class=HTMLResponse)
 def uno_scatto(richiesta: Request, scatto_id: int):
     filtro = vista.filtro_da_parametri(richiesta.query_params)
@@ -121,6 +132,9 @@ def uno_scatto(richiesta: Request, scatto_id: int):
         scatto = scatti.per_id(connessione, scatto_id)
         if scatto is None:
             raise ErroreOfficina("Questo scatto non c'è più.")
+        da_persona = _da_persona(connessione, richiesta.query_params.get("da_persona"))
+        if da_persona:
+            coda += ("&" if coda else "?") + f"da_persona={da_persona['id']}"
 
         file_righe = file_media.di_scatto(connessione, scatto_id)
         principale = next((f for f in file_righe if f["ruolo"] == "principale"), None)
@@ -221,7 +235,9 @@ def uno_scatto(richiesta: Request, scatto_id: int):
         "coda": coda,
         "lato_schermo": _lato_dal_biscotto(richiesta),
         "da_preparare": da_preparare,
-        "ritorno": vista.indirizzo(filtro),
+        "ritorno": da_persona["torna"] if da_persona else vista.indirizzo(filtro),
+        "torna_a": da_persona["nome"] if da_persona else "Galleria",
+        "torna_titolo": f"Scatti di {da_persona['nome']}" if da_persona else "Galleria",
         "quando": scatti.giorno_a_parole(scatto["giorno"]) + (
             f" · {scatto['data_locale'][11:16]}" if scatto["data_locale"] else ""),
         "fuso": vista.fuso_a_parole(scatto["fuso_minuti"]),

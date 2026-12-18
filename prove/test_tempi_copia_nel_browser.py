@@ -12,7 +12,10 @@ __all__ = ["cliente"]
 CASA = "http://localhost:8765"
 
 
-def _apri(p, cliente, permessi):
+NON_COPIATO = "Non copiato: il testo è selezionato qui sotto, premi Ctrl+C"
+
+
+def _apri(p, cliente, permessi, rotto=None):
     pronto = Path("/opt/pw-browsers/chromium")
     try:
         browser = p.chromium.launch(executable_path=str(pronto) if pronto.exists() else None)
@@ -27,6 +30,9 @@ def _apri(p, cliente, permessi):
 
     def passa(rotta):
         richiesta = rotta.request
+        if rotto is not None and richiesta.url.endswith(rotto):
+            rotta.fulfill(status=500, body="Internal Server Error")
+            return
         risposta = cliente.request(richiesta.method, richiesta.url.replace(CASA, ""),
                                    content=richiesta.post_data_buffer,
                                    headers={k: v for k, v in richiesta.headers.items()
@@ -41,9 +47,15 @@ def _apri(p, cliente, permessi):
 
 def _premi(pagina):
     pagina.goto(CASA + "/banco-prove")
+    pagina.evaluate("""() => {
+        const tasto = document.getElementById('tempi-copia');
+        window.scritte = [];
+        new MutationObserver(() => window.scritte.push(tasto.textContent))
+            .observe(tasto, { childList: true, characterData: true, subtree: true });
+    }""")
     pagina.click("#tempi-copia")
     pagina.wait_for_function(
-        "document.getElementById('tempi-copia').textContent !== 'Copia i tempi'",
+        "!['Copia i tempi', 'Preparo…'].includes(document.getElementById('tempi-copia').textContent)",
         timeout=10000)
     return pagina.text_content("#tempi-copia"), pagina.text_content("#tempi-testo")
 
@@ -68,7 +80,7 @@ def test_senza_appunti_il_testo_resta_selezionato(cliente):
             pagina.add_init_script("Object.defineProperty(navigator, 'clipboard', {value: undefined})")
             stato, testo = _premi(pagina)
             assert not errori, errori
-            assert stato == "Selezionato: premi Ctrl+C"
+            assert stato == NON_COPIATO
             assert pagina.evaluate("String(window.getSelection())") == testo
         finally:
             browser.close()
@@ -106,7 +118,47 @@ def test_se_il_programma_non_riesce_resta_selezionato(cliente):
             pagina.add_init_script(PONTE_FINTO.replace("copiato: true", "copiato: false"))
             stato, testo = _premi(pagina)
             assert not errori, errori
-            assert stato == "Selezionato: premi Ctrl+C"
+            assert stato == NON_COPIATO
             assert pagina.evaluate("String(window.getSelection())") == testo
+        finally:
+            browser.close()
+
+
+def test_mentre_prepara_il_testo_il_tasto_lo_dice(cliente):
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, permessi=True)
+        try:
+            stato, _ = _premi(pagina)
+            assert not errori, errori
+            assert stato == "Copiato"
+            assert pagina.evaluate("window.scritte")[0] == "Preparo…"
+        finally:
+            browser.close()
+
+
+def test_se_i_tempi_del_fisso_non_arrivano_copia_il_resto_e_lo_dice(cliente):
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, permessi=True, rotto="/api/tempi")
+        try:
+            stato, testo = _premi(pagina)
+            assert not errori, errori
+            assert stato == "Copiato"
+            assert testo.startswith("Tempi del fisso: non arrivati (Qualcosa non va (errore 500).)")
+            assert pagina.evaluate("navigator.clipboard.readText()") == testo
+        finally:
+            browser.close()
+
+
+def test_se_la_pagina_viene_rifiutata_copia_il_programma(cliente):
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, permessi=False)
+        try:
+            pagina.add_init_script(PONTE_FINTO.replace(
+                'Object.defineProperty(navigator, "clipboard", { value: undefined });',
+                'navigator.clipboard.write = () => Promise.reject(new DOMException("no", "NotAllowedError"));'))
+            stato, testo = _premi(pagina)
+            assert not errori, errori
+            assert stato == "Copiato"
+            assert pagina.evaluate("window.copiati") == [testo]
         finally:
             browser.close()

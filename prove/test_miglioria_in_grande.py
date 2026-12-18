@@ -8,11 +8,11 @@ from officina.archivio.database import leggi_impostazione
 from officina.importazione import impronta
 from officina.miglioria import catena, coda, rifai
 from officina.web import miglioramento as miglioramento_web
+from prove.miglioria_finta import _gira
 from prove.test_miglioria import _riga, cartella, importato
 from prove.test_miglioria_rifai import (NUOVA, _approvata, _da_rivedere, _di, _eventi,
                                         _in_sfida, _pulita, _rifiutata, _ritoccata, _scritta,
                                         _cambia)
-from prove.test_miglioria_sfida import _gira
 from prove.test_web_miglioramento import cliente
 
 pytest.importorskip("av")

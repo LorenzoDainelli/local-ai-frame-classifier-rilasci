@@ -35,7 +35,8 @@ def albero_schermata(richiesta: Request):
             copertina = persone.copertina(connessione, voce["id"])
             chi.append({"id": voce["id"], "nome": voce["nome"] or "senza nome",
                         "scatti": voce["scatti"],
-                        "volto": copertina["id"] if copertina else None})
+                        "volto": copertina["id"] if copertina else None,
+                        "faccia": copertina["indirizzo"] if copertina else None})
     return base.pagine.TemplateResponse(richiesta, "_albero.html", {
         **base.comune(richiesta, "albero"),
         "senza_etichetta": senza,

@@ -298,7 +298,8 @@ def pagina_luogo(richiesta: Request, posto_id: int):
             if conti.get(voce["id"]):
                 copertina = persone.copertina(connessione, voce["id"])
                 chi.append({"id": voce["id"], "nome": voce["nome"], "volte": conti[voce["id"]],
-                            "volto_id": copertina["id"] if copertina else None})
+                            "volto_id": copertina["id"] if copertina else None,
+                            "faccia": copertina["indirizzo"] if copertina else None})
         chi.sort(key=lambda voce: (-voce["volte"], voce["id"]))
         elenco = posti.riepilogo(connessione)
     figli = [voce for voce in elenco if voce["genitore"] == posto_id]

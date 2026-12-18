@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% from "_icone.html" import icona %}
+{% from "_spiega.html" import spiega %}
+{% block titolo %}Gara degli oggetti — Local AI Frame Classifier{% endblock %}
+
+{% block corpo %}
+<div class="corpo">
+<main class="zona-principale">
+<div class="pagina impostazioni go-pagina" id="pagina-gara-oggetti">
+    <header>
+        <h1 class="titolo-pagina">Gara degli oggetti{% call spiega("Cosa misura") %}
+            <p>Misura solo i tuoi oggetti: quanto bene SAM 3 li trova cercando le tue parole inglesi (solo la prima parola e tutte insieme), quanti falsi trova nelle foto dove l'oggetto non c'è, quale soglia conviene e quanto bene riconosce i figli dai tuoi esempi con 50, 100, 300 e 1000 esempi.</p>
+            <p>Ogni foto si prova com'è e in 9 versioni difficili: buio, mosso, sfocato, rumore, compressa, piccola, coperta a metà, vista di lato e molto difficile (buio, mosso e compressa insieme). I punteggi si vedono anche solo sui difficili.</p>
+            <p>Gira tutta qui sul fisso. I nomi dei tuoi oggetti, le tue foto e le tue parole non escono mai: a internet chiede solo gli elenchi pubblici di Open Images e le foto pubbliche scelte, e l'abbinamento fra i tuoi oggetti e le classi di Open Images si fa qui.</p>
+        {% endcall %}</h1>
+        <p class="sottotitolo">Solo i tuoi oggetti, sul fisso, con foto pubbliche controllate e con le tue.</p>
+        <p><a class="tasto-comando piccolo" href="/banco-prove#gare">{{ icona('su', 14) }} Torna al Banco prove</a></p>
+    </header>
+
+    <section id="go-oggetti">
+        <h2>1 · Gli oggetti in gara</h2>
+        <p class="sd">Spunta gli oggetti da provare.{% call spiega("Da dove vengono le foto") %}
+            <p>La classe di Open Images si propone da sola dalle parole inglesi; puoi cambiarla o toglierla.</p>
+            <p>Le foto tue si aggiungono dalla Galleria: scegli gli scatti, poi nella barra «Lavoro» premi «Gara degli oggetti».</p>
+            <p><b>Pubbliche</b>: 40 foto con l'oggetto e 40 senza, da Open Images V7 (la parte di controllo), con etichette e riquadri controllati da persone. Solo foto dritte e con licenza CC BY 2.0.</p>
+            <p><b>Galleria</b>: le foto che scegli tu, dove l'oggetto c'è o non c'è.</p>
+            <p><b>Video</b>: i video che scegli tu dalla Galleria; si guardano fino a 8 fotogrammi, e conta se l'oggetto lo trova almeno in uno.</p>
+            <p><b>Già decise</b>: fino a 60 foto con l'oggetto che hai confermato nel Ripassa e 60 dove hai detto «no». Le ha già trovate SAM una volta, quindi sono più facili: hanno il loro punteggio a parte e non decidono la soglia.</p>
+        {% endcall %}</p>
+        <div class="riquadro">
+            <table class="tabella go-tabella">
+                <thead><tr>
+                    <th>In gara</th><th>Oggetto</th><th>Classe di Open Images</th>
+                    <th class="numeri">Pubbliche</th><th class="numeri">Galleria</th>
+                    <th class="numeri">Video</th><th class="numeri">Già decise</th><th class="numeri">Esempi dei figli</th>
+                </tr></thead>
+                <tbody id="go-righe"><tr><td colspan="8" class="tenue">Carico…</td></tr></tbody>
+            </table>
+            <p class="ds tenue" id="go-senza-elenco" hidden>Per proporre la classe serve l'elenco delle classi: premi «Prepara le foto pubbliche».</p>
+        </div>
+    </section>
+
+    <section id="go-partenza">
+        <h2>2 · Prima di partire</h2>
+        <div class="riquadro scheda-righe">
+            <div class="riga">
+                <div class="lato">
+                    <div class="nome">Quanto ci mette</div>
+                    <p class="ds numeri" id="go-stima">—</p>
+                    <p class="ds" id="go-stato"></p>
+                    <p class="ds numeri" id="go-dove" hidden></p>
+                    <div id="go-avanza" hidden></div>
+                </div>
+                <div class="in-fila">
+                    <button class="tasto-comando nudo" type="button" id="go-prepara">Prepara le foto pubbliche</button>
+                    <button class="tasto-comando primario" type="button" id="go-avvia">Avvia la gara</button>
+                    <button class="tasto-comando nudo" type="button" id="go-ferma" hidden>Ferma</button>
+                </div>
+            </div>
+        </div>
+        <p class="ds tenue">«Prepara» scarica solo gli elenchi pubblici (circa <span id="go-peso-indici" class="numeri">0,08</span> GB) e conta le foto.{% call spiega("Avvia e Ferma") %}
+            <p>«Avvia» scarica le foto scelte e fa la gara.</p>
+            <p>Si ferma con «Ferma» e riprende da dove era. Se la stima supera 6 ore non parte.</p>
+        {% endcall %}</p>
+    </section>
+
+    <section id="go-risultati">
+        <h2>3 · Risultati</h2>
+        <div class="in-fila go-varianti">
+            <label><input type="radio" name="go-variante" value="t" checked> Tutte le parole</label>
+            <label><input type="radio" name="go-variante" value="p"> Solo la prima parola</label>
+        </div>
+        <p class="ds" id="go-consigliata"></p>
+        <div class="riquadro"><table class="tabella go-tabella" id="go-tabella-risultati"></table></div>
+        <div class="riquadro"><table class="tabella go-tabella" id="go-tabella-figli"></table></div>
+        <p class="ds tenue">«trovati» = foto con l'oggetto dove lo trova; «falsi» = foto senza l'oggetto dove lo trova lo stesso.{% call spiega("Le altre colonne") %}
+            <p>Fra parentesi quante foto.</p>
+            <p>«posto giusto» = sulle foto pubbliche, lo trova proprio dove l'hanno segnato le persone.</p>
+        {% endcall %}</p>
+    </section>
+
+    <section id="go-copia">
+        <h2>Dettagli tecnici</h2>
+        <div class="riquadro scheda-righe">
+            <div class="riga">
+                <div class="lato">
+                    <div class="nome">Copia i dettagli tecnici</div>
+                    <p class="ds">Solo numeri: gli oggetti diventano lettere (A, B, C…). Niente nomi di oggetti, classi, persone, nodi o foto.</p>
+                    <details class="minuscolo"><summary>Cosa copia</summary><pre id="go-dettagli" class="numeri"></pre></details>
+                </div>
+                <div class="in-fila">
+                    <button class="tasto-comando" type="button" id="go-copia-tasto">Copia i dettagli tecnici</button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="go-licenze">
+        <h2>Licenze delle foto pubbliche</h2>
+        <p class="ds">Le foto e le etichette vengono da <b>Open Images V7</b> di Google (parte di controllo).{% call spiega("Licenze") %}
+            <p>Le etichette e i riquadri sono sotto licenza <b>CC BY 4.0</b>; le foto sono indicate con licenza <b>CC BY 2.0</b> dai loro autori su Flickr.</p>
+            <p>Restano solo su questo computer e servono solo per misurare.</p>
+        {% endcall %}</p>
+        <details class="minuscolo" id="go-autori-tendina"><summary>Autori delle foto scaricate</summary><div id="go-autori" class="ds"></div></details>
+    </section>
+</div>
+</main>
+</div>
+<style>
+.go-tabella td, .go-tabella th { white-space: nowrap; }
+.go-tabella td.go-classe { white-space: normal; min-width: 16rem; }
+.go-cerca-classe { position: relative; }
+.go-cerca-classe .trovati { position: absolute; z-index: 5; left: 0; right: 0; }
+.go-varianti { gap: var(--s4); margin-bottom: var(--s3); }
+.riquadro + .riquadro { margin-top: var(--s4); }
+#go-autori { max-height: 18rem; overflow: auto; }
+</style>
+{% endblock %}
+
+{% block coda %}
+<script type="module" src="{{ statico('/statici/js/gara_oggetti.js') }}"></script>
+{% endblock %}

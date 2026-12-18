@@ -32,3 +32,7 @@ Non chiederle di nuovo: se cambiano, l'utente lo dice.
 
 - Lo stile approvato è in `iphone/STILE.md`: leggerlo prima di toccare la grafica del Visore
   e seguirlo sempre.
+
+## Aiutanti
+
+- Prima di creare aiutanti leggere `AIUTANTI.md` e seguirlo.

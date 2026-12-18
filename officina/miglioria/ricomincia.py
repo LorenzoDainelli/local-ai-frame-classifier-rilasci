@@ -1,37 +1,11 @@
 from __future__ import annotations
 
 import os
-import sqlite3
-from dataclasses import dataclass, field
 from pathlib import Path
 
 from officina import registro
-from officina.archivio.database import tutti, uno
 from officina.importazione import impronta
-from officina.miglioria import coda, scambio, sfida
-
-
-@dataclass
-class Esito:
-
-    rimesse: int = 0
-    saltate: list[str] = field(default_factory=list)
-
-
-def approvate(connessione: sqlite3.Connection) -> list[sqlite3.Row]:
-    posto = sfida.QUANTE - sfida.quante_fatte(connessione)
-    if posto <= 0 or sfida.chiusa(connessione) is not None:
-        return []
-    return tutti(connessione,
-                 "SELECT m.* FROM migliorie AS m JOIN file_media AS f ON f.id = m.file_id "
-                 "WHERE m.stato = ? AND f.genere = 'immagine' AND m.nell_archivio = 0 "
-                 "AND NOT EXISTS (SELECT 1 FROM ritoccate AS r WHERE r.file_id = m.file_id) "
-                 "AND NOT EXISTS (SELECT 1 FROM sfide AS s WHERE s.miglioria_id = m.id) "
-                 "ORDER BY m.id LIMIT ?", coda.APPROVATA, posto)
-
-
-def quante(connessione: sqlite3.Connection) -> int:
-    return len(approvate(connessione))
+from officina.miglioria import coda, scambio
 
 
 def _perche_no(riga) -> str | None:
@@ -85,23 +59,3 @@ def _una(archivio, riga) -> str | None:
         pass
     registro.evento("miglioria.ricominciata", miglioria=riga["id"])
     return None
-
-
-def tutte(archivio) -> Esito:
-    esito = Esito()
-    with archivio.lettura() as connessione:
-        righe = approvate(connessione)
-    for riga in righe:
-        with archivio.lettura() as connessione:
-            adesso_e = uno(connessione, "SELECT stato FROM migliorie WHERE id = ?", riga["id"])
-        if adesso_e is None or adesso_e["stato"] != coda.APPROVATA:
-            continue
-        try:
-            perche = _una(archivio, riga)
-        except (scambio.ScambioFermato, OSError) as errore:
-            perche = str(errore) or "non si è potuto spostare"
-        if perche is None:
-            esito.rimesse += 1
-        else:
-            esito.saltate.append(f"{Path(riga['percorso_originale']).name}: {perche}")
-    return esito

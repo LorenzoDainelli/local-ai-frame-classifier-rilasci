@@ -6,9 +6,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from officina.archivio import accesso
-from officina.miglioria import centoventi, fluido, gara_motori
+from officina.miglioria import gara_motori
 from officina import VERSIONE
-from officina.web import miglioramento as miglioramento_web
 from officina.web import tempi
 from officina.web.strade import base, misura
 
@@ -31,9 +30,6 @@ def pagina_banco_prove(richiesta: Request):
         **_a_pezzi("parti comuni", lambda: base.comune(richiesta, "banco-prove")),
         **_a_pezzi("misura", misura.dati_della_misura),
         "gara_video_pronta": _a_pezzi("gara dei video", lambda: coda_ritocco.la_gara(archivio).pronta()),
-        "motore_120_gara": _a_pezzi("gara dei 120", lambda: centoventi.dalla_gara(archivio)),
-        "nomi_120": fluido.NOMI,
-        "sfida": _a_pezzi("sfida", lambda: miglioramento_web.la_sfida(archivio, False)),
         "gara_motori_c_e": (archivio.dove.modelli / gara_motori.CARTELLA).is_dir(),
     })
 

@@ -4,12 +4,14 @@ import sqlite3
 
 from officina.archivio import memoria
 from officina.archivio.database import tutti
-from officina.modello import nodi, persone, posti, scatti
+from officina.modello import nodi, oggetti, persone, posti, scatti
 from officina.modello.scatti import Filtro
 
 _tenuti = memoria.Ricordi("i conteggi della colonna")
 
 _peso_dei_nodi = memoria.Ricordo("il peso dei nodi")
+
+_peso_degli_oggetti = memoria.Ricordo("il peso degli oggetti")
 
 
 def chiave(filtro: Filtro) -> tuple:
@@ -19,7 +21,8 @@ def chiave(filtro: Filtro) -> tuple:
         filtro.senza_etichetta, filtro.senza_data, filtro.solo_schermate,
         filtro.escludi_schermate, filtro.fuori_archivio, filtro.col_cuore,
         filtro.evidenziati, filtro.senza_evidenziati,
-        tuple(filtro.persone), tuple(filtro.parti), filtro.luogo, filtro.importazione,
+        tuple(filtro.persone), tuple(filtro.parti), tuple(filtro.oggetti),
+        filtro.luogo, filtro.importazione,
         filtro.simili_a, filtro.simili_larghi, filtro.parole,
         filtro.fotocamera, filtro.obiettivo,
     )
@@ -57,6 +60,7 @@ def _conta_la_colonna(connessione: sqlite3.Connection, filtro: Filtro) -> dict:
     return {
         "nodi": scatti.conteggi_dei_nodi(connessione, filtro),
         "persone": scatti.conteggi_delle_persone(connessione, filtro),
+        "oggetti": scatti.conteggi_degli_oggetti(connessione, filtro),
         "luoghi": scatti.conteggi_dei_luoghi(connessione, filtro),
         **scatti.conteggi_delle_fotocamere(connessione, filtro),
         "generi": {chiave_genere: scatti.conta(
@@ -85,6 +89,7 @@ def _conta_la_colonna(connessione: sqlite3.Connection, filtro: Filtro) -> dict:
 def scorda_tutto() -> None:
     _tenuti.scorda()
     _peso_dei_nodi.scorda()
+    _peso_degli_oggetti.scorda()
 
 
 def voci_dei_nodi(connessione: sqlite3.Connection, filtro: Filtro,
@@ -132,6 +137,41 @@ def voci_delle_persone(connessione: sqlite3.Connection, filtro: Filtro,
             "id": riga["id"],
             "nome": riga["nome"] or "senza nome",
             "peso": riga["scatti"],
+            "attivo": acceso,
+            "collegamento": indirizzo(dopo),
+        })
+    return fuori
+
+
+def voci_degli_oggetti(connessione: sqlite3.Connection, filtro: Filtro,
+                        indirizzo) -> list[dict]:
+    peso = _peso_degli_oggetti.prendi(
+        connessione, lambda: scatti.conteggi_degli_oggetti(connessione, Filtro()))
+    righe = oggetti.solo_nomi(connessione)
+    nome_di = {riga["id"]: riga["nome"] for riga in righe}
+    genitore_di = {riga["id"]: riga["genitore_id"] for riga in righe}
+
+    def percorso(oggetto_id: int) -> str:
+        nomi, visti = [], set()
+        quale: int | None = oggetto_id
+        while quale is not None and quale not in visti and quale in nome_di:
+            visti.add(quale)
+            nomi.append(nome_di[quale])
+            quale = genitore_di[quale]
+        return nodi.SEPARATORE.join(reversed(nomi))
+
+    fuori = []
+    for riga in righe:
+        acceso = riga["id"] in filtro.oggetti
+        dopo = (filtro.copia_con(
+                    oggetti=[x for x in filtro.oggetti if x != riga["id"]])
+                if acceso else
+                filtro.copia_con(oggetti=filtro.oggetti + [riga["id"]]))
+        fuori.append({
+            "id": riga["id"],
+            "nome": riga["nome"],
+            "percorso": percorso(riga["id"]),
+            "peso": peso.get(riga["id"], 0),
             "attivo": acceso,
             "collegamento": indirizzo(dopo),
         })

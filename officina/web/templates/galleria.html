@@ -10,6 +10,9 @@
         {% include "_galleria_testa.html" %}
 
         <div class="fascia-filtri">
+            {% if di_chi %}
+            <a class="tasto-comando piccolo torna-a-persona" id="torna-a-persona" data-torna href="{{ di_chi.torna }}" title="Torna alla pagina di {{ di_chi.nome }}">{{ icona('indietro', 14) }} Torna a {{ di_chi.nome }}</a>
+            {% endif %}
             {% if impostazioni.filtri_forma == 'frase' %}
                 <span class="piccolo">{{ frase_filtri }}</span>
             {% else %}
@@ -55,6 +58,13 @@
             </span>
 
         </div>
+
+        {% if di_chi and di_chi.altrove %}
+        <p class="nota-a-margine sotto-soglia" id="altrove-persona">
+            Qui non ce n'è nessuno, ma {{ di_chi.nome }} c'è in altri scatti:
+            {% for voce in di_chi.altrove %}<a href="{{ voce.collegamento }}"><span class="numeri">{{ voce.trovati|numero }}</span> {{ voce.dove }}</a>{{ ', ' if not loop.last else '.' }}{% endfor %}
+        </p>
+        {% endif %}
 
         {% if oltre_la_soglia and (oltre_la_soglia.vuoto or oltre_la_soglia.larghi) %}
         <p class="nota-a-margine sotto-soglia">
@@ -123,6 +133,13 @@
                         title="Porta le foto e i video piccoli alla misura scelta, qui sul computer">Migliora</button>
                 {% if laboratorio %}<button class="bs-tasto" type="button" data-confronto
                         title="Le foto scelte entrano nel confronto dei pezzi del Banco prove (al massimo 12)">Metti nel confronto dei pezzi</button>{% endif %}
+                {% if laboratorio %}<button class="bs-tasto" type="button" data-gara-oggetti
+                        title="Gli scatti scelti entrano nella gara degli oggetti del Banco prove, come foto dove l'oggetto c'è o non c'è">Gara degli oggetti</button>
+                <span class="in-fila" data-gara-oggetti-scelta hidden>
+                    <select class="campo bs-campo" data-gara-oggetti-quale aria-label="Oggetto della gara"></select>
+                    <button class="bs-tasto" type="button" data-gara-oggetti-si>C'è</button>
+                    <button class="bs-tasto" type="button" data-gara-oggetti-no>Non c'è</button>
+                </span>{% endif %}
                 <span class="separatore"></span>
                 <button class="bs-tasto pericolo" type="button" data-fuori
                         title="Sparisce da tutto, ma non viene mai cancellato">Metti fuori archivio</button>

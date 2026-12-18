@@ -95,6 +95,7 @@ def _persone_per_la_pagina(connessione) -> list[dict]:
         copertina = persone.copertina(connessione, voce["id"])
         fuori.append({"persona_id": voce["id"], "nome": voce["nome"],
                       "volto": copertina["id"] if copertina else None,
+                      "faccia": copertina["indirizzo"] if copertina else None,
                       "scatti": voce["scatti"]})
     return fuori
 

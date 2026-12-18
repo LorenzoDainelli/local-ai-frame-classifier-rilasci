@@ -10,12 +10,9 @@ DA_NON_TOCCARE = ("fermati", "chiudi", "spegni", "esci", "aggiorna")
 
 
 @pytest.fixture
-def cliente(archivio_pieno, monkeypatch):
+def cliente(archivio_pieno):
     from officina.web import server
-    from officina.web.strade import gara120
 
-    for modulo in (gara120,):
-        monkeypatch.setattr(modulo, "parti_la_gara", lambda archivio: None)
     return TestClient(server.app, client=("127.0.0.1", 51000), raise_server_exceptions=False)
 
 
@@ -99,7 +96,7 @@ def test_i_tasti_non_fanno_partire_le_gare_che_aprono_la_rete(cliente):
     from officina.descrittori import torcia
 
     corpo = {c: "²" for c in CAMPI_NUMERICI}
-    for via in ("/api/gara-120/avvia", "/api/gara-pelle/avvia"):
+    for via in ("/api/gara-pelle/avvia",):
         assert cliente.post(via, data=corpo).status_code < 500
     assert torcia._rete_accesa["quanti"] == 0
 

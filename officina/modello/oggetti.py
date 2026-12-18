@@ -103,6 +103,11 @@ def elenco(connessione) -> list[dict]:
     return righe
 
 
+def solo_nomi(connessione) -> list[dict]:
+    return [dict(riga) for riga in tutti(
+        connessione, "SELECT id, nome, genitore_id FROM oggetti ORDER BY id")]
+
+
 def discendenti(connessione, oggetto_id: int) -> list[int]:
     return [riga["id"] for riga in tutti(
         connessione,

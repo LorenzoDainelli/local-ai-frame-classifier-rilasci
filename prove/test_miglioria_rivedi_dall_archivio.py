@@ -13,7 +13,7 @@ from PIL import Image
 from officina.errori import ErroreOfficina
 from officina.immagini import compatibile
 from officina.importazione import quicktime
-from officina.miglioria import coda, da_guardare, motori, scambio, sfida
+from officina.miglioria import coda, da_guardare, scambio
 from officina.programma import archivio_sicuro
 from officina.sicuro.dall_archivio import (CHIUSO, NON_C_E, SENZA_ARCHIVIO, SI_APRE,
                                            DallArchivio, Ricerca)
@@ -24,7 +24,7 @@ from prove.test_miglioria_coda_dall_archivio import FILMATO, FOTO, _gira, _metti
 from prove.test_miglioria_dall_archivio import _mai_in_chiaro
 from prove.test_miglioria_mostra_dall_archivio import MIGLIORATA, _cerca, _legge, _vera
 from prove.test_sicuro_cestino import CestinoFinto
-from prove.test_sicuro_dall_archivio import _impronta, _jpeg
+from prove.test_sicuro_dall_archivio import _impronta
 
 costo_leggero = scambio_di_prova.costo_leggero
 casa = scambio_di_prova.casa
@@ -390,51 +390,6 @@ def test_la_pagina_del_video_dice_che_la_copia_e_di_passaggio(pronta):
     pagina = _pagina(pronta)
     assert 'id="fai-copie"' in pagina and "copie di passaggio" in pagina
     assert "alla fine del" not in pagina
-
-
-def _in_sfida(pronta, tmp_path):
-    riga = _da_rivedere(pronta)
-    versioni = {}
-    for numero, motore in enumerate(sfida.SFIDANTI):
-        file = tmp_path / f"{motore}.jpg"
-        file.write_bytes(_jpeg(seme=20 + numero))
-        versioni[motore] = (file, _impronta(file.read_bytes()), [])
-    with pronta.archivio.scrittura() as connessione:
-        sfida.registra(connessione, riga["id"], versioni)
-    return riga
-
-
-def test_la_sfida_prende_l_originale_dall_archivio(pronta, tmp_path):
-    riga = _in_sfida(pronta, tmp_path)
-    scelta = miglioramento_web.da_votare(pronta.archivio)
-    assert scelta["id"] == riga["id"] and scelta["file_id"] == riga["file_id"]
-    assert scelta["ci_sono"] and scelta["dall_archivio"] and scelta["archivio"] is None
-    pagina = _pagina(pronta, "/miglioramento/sfida")
-    assert 'id="archivio-chiuso"' not in pagina and "Uno dei tre file" not in pagina
-    assert f'src="/miglioramento/{riga["id"]}/mostra/prima"' in pagina
-    risposta = _cliente().get(f"/miglioramento/{riga['id']}/mostra/prima")
-    assert risposta.status_code == 200 and risposta.content == pronta.dati[FOTO]
-
-
-@pytest.mark.parametrize("forzata, segno", [(CHIUSO, 'id="archivio-chiuso"'),
-                                            (SI_APRE, 'id="archivio-si-apre"')])
-def test_la_sfida_con_l_archivio_chiuso_non_chiede_l_originale(pronta, tmp_path, forzata,
-                                                               segno):
-    riga = _in_sfida(pronta, tmp_path)
-    pronta.situazione.forzata = forzata
-    scelta = miglioramento_web.da_votare(pronta.archivio)
-    assert not scelta["ci_sono"] and scelta["archivio"] == forzata
-    pagina = _pagina(pronta, "/miglioramento/sfida")
-    assert segno in pagina and "Uno dei tre file" not in pagina
-    assert "mostra/prima" not in pagina
-    assert f'src="/miglioramento/{riga["id"]}/sfida/sinistra"' in pagina
-
-
-def test_la_sfida_senza_una_versione_non_si_vota(pronta, tmp_path):
-    _in_sfida(pronta, tmp_path)
-    (tmp_path / f"{motori.LUCIDFLUX}.jpg").unlink()
-    scelta = miglioramento_web.da_votare(pronta.archivio)
-    assert not scelta["ci_sono"] and scelta["dall_archivio"]
 
 
 def _approva(pronta, miglioria_id: int):

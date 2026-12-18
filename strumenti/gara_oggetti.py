@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import io
 import json
 import os
 import re
@@ -187,25 +186,6 @@ def _seme(foto: str, condizione: str) -> int:
     return int(_ordine(f"{foto}|{condizione}")[:8], 16)
 
 
-def _mosso(pixel, passo: int, in_piedi: bool):
-    import numpy
-
-    if in_piedi:
-        return _mosso(pixel.transpose(1, 0, 2), passo, False).transpose(1, 0, 2)
-    largo = numpy.pad(pixel, ((0, 0), (passo, passo), (0, 0)), mode="edge")
-    larga = pixel.shape[1]
-    return numpy.mean([largo[:, passo + k - passo // 2:passo + k - passo // 2 + larga]
-                       for k in range(passo)], axis=0)
-
-
-def _jpeg(immagine, qualita: int):
-    from PIL import Image
-
-    flusso = io.BytesIO()
-    immagine.save(flusso, "JPEG", quality=qualita)
-    return Image.open(io.BytesIO(flusso.getvalue())).convert("RGB")
-
-
 def coperture(verita_: dict, seme: int) -> list[tuple[int, int, int, int]]:
     import numpy
 
@@ -224,49 +204,9 @@ def coperture(verita_: dict, seme: int) -> list[tuple[int, int, int, int]]:
 
 
 def rovina(immagine, condizione: str, seme: int, coperte=()):
-    import numpy
-    from PIL import Image, ImageDraw, ImageFilter
+    from officina.corpi import gara_oggetti_rovine
 
-    caso = numpy.random.default_rng(seme)
-    if condizione == "originale":
-        return immagine
-    if condizione == "compresso":
-        return _jpeg(immagine, 8)
-    if condizione == "sfocato":
-        return immagine.filter(ImageFilter.GaussianBlur(0.012 * max(immagine.size)))
-    if condizione == "piccolo":
-        lato = 256
-        scala = lato / max(immagine.size)
-        return immagine.resize((max(16, round(immagine.width * scala)),
-                                max(16, round(immagine.height * scala))), Image.BILINEAR)
-    if condizione == "coperto":
-        coperta = immagine.copy()
-        disegno = ImageDraw.Draw(coperta)
-        for riquadro in coperte:
-            disegno.rectangle(riquadro, fill=(40, 38, 35))
-        return coperta
-    pixel = numpy.asarray(immagine, dtype=numpy.float32)
-    if condizione == "buio":
-        pixel = 255.0 * (pixel / 255.0) ** 1.8 * 0.22 + caso.normal(0.0, 3.0, pixel.shape)
-    elif condizione == "rumore":
-        pixel = pixel + caso.normal(0.0, 28.0, pixel.shape)
-    elif condizione == "mosso":
-        pixel = _mosso(pixel, max(3, round(0.04 * immagine.width)), False)
-    elif condizione == "veloce":
-        in_piedi = bool(caso.integers(0, 2))
-        pixel = _mosso(pixel, max(3, round(0.08 * (immagine.height if in_piedi
-                                                   else immagine.width))), in_piedi)
-    elif condizione == "video":
-        pixel = _mosso(pixel, max(3, round(0.015 * immagine.width)), False)
-        pixel = pixel + caso.normal(0.0, 6.0, pixel.shape)
-        uscita = Image.fromarray(numpy.clip(pixel, 0, 255).astype(numpy.uint8), "RGB")
-        return _jpeg(uscita, 25)
-    elif condizione == "molto_difficile":
-        pixel = 255.0 * (pixel / 255.0) ** 1.8 * 0.25 + caso.normal(0.0, 8.0, pixel.shape)
-        pixel = _mosso(pixel, max(3, round(0.06 * immagine.width)), False)
-        uscita = Image.fromarray(numpy.clip(pixel, 0, 255).astype(numpy.uint8), "RGB")
-        return _jpeg(uscita, 15)
-    return Image.fromarray(numpy.clip(pixel, 0, 255).astype(numpy.uint8), "RGB")
+    return gara_oggetti_rovine.rovina(immagine, condizione, seme, coperte)
 
 
 def maschera_vera(poligoni: list, larga: int, alta: int, scala_x: float, scala_y: float):

@@ -43,7 +43,7 @@ def test_un_pulsante_non_fa_sembrare_un_cambio_di_pagina(cliente):
             setTimeout(() => {
                 tasto.click();
                 fatto({tasto: tasto.classList.contains('sta-partendo'), occupato: tasto.getAttribute('aria-busy'),
-                       linea: document.body.classList.contains('sta-andando'),
+                       linea: !!document.querySelector('.sta-andando'),
                        ossatura: document.querySelectorAll('#contenuto [class*=ossatura]').length,
                        da: JSON.parse(sessionStorage.getItem('sul-posto')).da});
             }, 900);

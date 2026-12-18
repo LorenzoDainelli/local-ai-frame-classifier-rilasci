@@ -1,13 +1,14 @@
-import { copiaNegliAppunti, seleziona } from "./appunti.js";
+import { copiaDalTasto } from "./appunti.js";
 const testo = document.getElementById("tempi-testo");
 const copia = document.getElementById("tempi-copia");
 const azzera = document.getElementById("tempi-azzera");
+const ATTESA_MS = 15000;
 
 async function chiedi(indirizzo, opzioni = {}) {
     const risposta = await fetch(indirizzo, { headers: { accept: "application/json" }, ...opzioni });
     let dati = {};
     try { dati = await risposta.json(); } catch (e) { dati = {}; }
-    if (!risposta.ok) throw new Error(dati.messaggio || "Qualcosa non va.");
+    if (!risposta.ok) throw new Error(dati.messaggio || `Qualcosa non va (errore ${risposta.status}).`);
     return dati;
 }
 
@@ -15,30 +16,25 @@ function torna(tasto, parola) {
     setTimeout(() => { tasto.textContent = parola; }, 2500);
 }
 
+async function parte(indirizzo) {
+    try {
+        return (await chiedi(indirizzo, { signal: AbortSignal.timeout(ATTESA_MS) })).testo;
+    } catch (e) {
+        if (e.name === "TimeoutError") throw new Error(`nessuna risposta in ${ATTESA_MS / 1000} secondi`);
+        throw e;
+    }
+}
+
 async function prendiITempi() {
-    const pezzi = [(await chiedi("/api/tempi")).testo];
-    try { pezzi.push((await chiedi("/__schermo/tempi")).testo); } catch (e) { pezzi.push("Collegamento col portatile: non usato da qui."); }
-    testo.textContent = pezzi.join("\n\n");
+    const [fisso, portatile] = await Promise.allSettled([parte("/api/tempi"), parte("/__schermo/tempi")]);
+    testo.textContent = [
+        fisso.status === "fulfilled" ? fisso.value : `Tempi del fisso: non arrivati (${fisso.reason.message}).`,
+        portatile.status === "fulfilled" ? portatile.value : "Collegamento col portatile: non usato da qui.",
+    ].join("\n\n");
     return testo.textContent;
 }
 
-copia?.addEventListener("click", async () => {
-    let tutto;
-    try {
-        tutto = await prendiITempi();
-    } catch (e) {
-        copia.textContent = e.message;
-        torna(copia, "Copia i tempi");
-        return;
-    }
-    if (await copiaNegliAppunti(tutto)) {
-        copia.textContent = "Copiato";
-    } else {
-        seleziona(testo);
-        copia.textContent = "Selezionato: premi Ctrl+C";
-    }
-    torna(copia, "Copia i tempi");
-});
+copia?.addEventListener("click", () => copiaDalTasto(copia, testo, { prendi: prendiITempi }));
 
 azzera?.addEventListener("click", async () => {
     try {

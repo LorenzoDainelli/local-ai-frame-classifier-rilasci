@@ -13,6 +13,10 @@
     });
     const fermo = () => (document.body && document.body.classList.contains("senza-movimento"))
         || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const salta = (passaggio) => {
+        passaggio.ready.catch(() => { });
+        passaggio.skipTransition();
+    };
     let ultima = null;
     const sfogliata = () => {
         try {
@@ -48,7 +52,7 @@
             lastra.style.viewTransitionName = "foto-sfoglia";
             return;
         }
-        if (fermo()) evento.viewTransition.skipTransition();
+        salta(evento.viewTransition);
     });
     window.addEventListener("pagereveal", (evento) => {
         if (!evento.viewTransition) return;
@@ -69,8 +73,7 @@
             });
             return;
         }
-        if (fermo()) { evento.viewTransition.skipTransition(); return; }
-        if (!dalla || !grande) return;
+        if (fermo() || !dalla || !grande) { salta(evento.viewTransition); return; }
         grande.style.viewTransitionName = "foto-aperta";
         evento.viewTransition.finished.finally(() => { grande.style.viewTransitionName = ""; });
     });

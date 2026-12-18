@@ -54,8 +54,7 @@ _DOVE_SI_GUARDA = {
 
 
 _NOMI_BELLI = {"ritocchi": "Ritocco", "importazione": "L'aggiunta delle foto", "ritocco": "Ritocca", "miglioramento": "Miglioramento",
-               "gara_120": "La gara dei 120 FPS", "gara_video": "La gara dei video",
-               "prova_veloce": "La prova di velocità", "stampa_veloce": "Le foto a parte"}
+               "gara_video": "La gara dei video", "stampa_veloce": "Le foto a parte"}
 
 
 def _nome_bello(cosa: str) -> str:

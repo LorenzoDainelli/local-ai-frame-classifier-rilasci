@@ -61,7 +61,7 @@
 .mg-motore .barretta { width: 180px; }
 .mg-motore form, .mg-testa form { display: contents; }
 
-.mg-carta h2, .mg-sfida h2 { margin: 0; display: flex; align-items: baseline; gap: 8px; font: 400 17px/1.3 var(--serif); }
+.mg-carta h2 { margin: 0; display: flex; align-items: baseline; gap: 8px; font: 400 17px/1.3 var(--serif); }
 
 .qa-testa h2 { margin: 0 0 var(--s1); font: 400 17px/1.3 var(--serif); display: flex; align-items: baseline; gap: 8px; }
 .qa-testa p { margin: 0; }
@@ -104,8 +104,7 @@
 .qa-scheda .qa-voto { left: 6px; bottom: 6px; }
 .qa-cella:focus-visible, .qa-scheda:focus-visible { outline: 2px solid var(--accento); outline-offset: 2px; }
 
-.mg-carta p, .mg-sfida p { margin: 0; }
-.mg-sfida > .tasto-comando { justify-self: start; }
+.mg-carta p { margin: 0; }
 .mg-sotto { margin: 6px 0 0; display: flex; align-items: baseline; gap: 8px; font-size: var(--testo-minore); font-weight: 500; }
 .mg-tutte > summary { list-style: none; justify-self: start; }
 .mg-tutte > summary::-webkit-details-marker { display: none; }
@@ -192,19 +191,6 @@
 .rv-archivio[hidden] { display: none; }
 .rv-zoom { display: inline-flex; align-items: center; gap: 4px; padding: 3px; border-radius: var(--raggio-pillola); background: var(--pozzo); }
 .rivedi-decidi .tasto-comando .icona { margin-right: 2px; }
-.pagina-sfida-fine { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; }
-.sf-testa { display: grid; gap: 4px; }
-.sf-testa h1, .sf-testa p { margin: 0; }
-.sf-conti, .sf-scelta { display: grid; gap: 12px; padding: 18px 20px; }
-.sf-conti .conti-sfida, .sf-conti .barra-sfida { margin: 0; }
-.sf-voce { display: inline-flex; align-items: center; gap: 6px; font-size: var(--testo-minore); color: var(--attenuato); }
-.sf-voce::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--linea-forte); flex: none; }
-.sf-voce.lucidflux::before { background: var(--fill); }
-.sf-voce.seedvr2::before { background: var(--tenue); }
-.sf-scelta h2 { margin: 0; font: 400 19px/1.3 var(--serif); text-wrap: balance; }
-.sf-scelta p { margin: 0; }
-.sf-scelta .bollino { justify-self: start; }
-.sf-tasti { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
 @media (max-width: 800px) { .rv-nome { margin-left: 0; max-width: 100%; } }
 .rivedi-due {
     display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3);
@@ -324,43 +310,10 @@
     aspect-ratio: var(--proporzione, 4 / 3);
     width: min(100%, calc((100dvh - 300px) * var(--proporzione, 1.333)));
 }
-.originale-sfida .rivedi-quadro { outline: 1px dashed var(--linea); outline-offset: 3px; }
-.lettera-sfida { font-size: var(--testo-comando); font-weight: 600; padding: 2px 12px; }
 .tempo-gara { font-size: var(--testo-minimo); }
-.tempo-medio { font-size: var(--testo-minimo); color: var(--attenuato); }
-.sfida-lente {
-    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3);
-    margin-top: var(--s3);
-}
-.sfida-lente[hidden] { display: none; }
-.sfida-lente-quadro {
-    position: relative; overflow: hidden; aspect-ratio: 16 / 7;
-    border-radius: var(--raggio-controllo); background: var(--superficie);
-}
-.sfida-lente-quadro > img {
-    position: absolute; left: 0; top: 0; max-width: none;
-    transform-origin: 0 0; pointer-events: none;
-}
-#tasto-lente kbd {
-    font-family: var(--mono); font-size: var(--testo-minimo);
-    padding: 0 5px; margin-left: 2px;
-    border: 1px solid var(--linea); border-radius: 5px; color: var(--attenuato);
-}
-#tasto-lente[aria-pressed="true"] { color: var(--ink); border-color: var(--fill); }
-.conti-sfida { display: flex; gap: var(--s6); flex-wrap: wrap; margin: var(--s2) 0 var(--s3); }
-.conti-sfida div { display: flex; flex-direction: column; }
-.conti-sfida b { font: 400 var(--testo-grosso)/1.1 var(--serif); letter-spacing: var(--tracciato-numero); font-variant-numeric: tabular-nums; }
-.barra-sfida {
-    display: flex; height: 10px; overflow: hidden;
-    border-radius: var(--raggio-pillola); background: var(--superficie);
-    margin-bottom: var(--s4);
-}
-.barra-sfida span { display: block; }
-.barra-sfida span + span { border-left: 2px solid var(--carta); }
-.barra-sfida .seedvr2 { background: var(--tenue); }
 
 @media (max-width: 800px) {
-    .rivedi-tre, .sfida-lente { gap: var(--s1); }
+    .rivedi-tre { gap: var(--s1); }
     .rivedi-tre .rivedi-quadro { width: 100%; }
 }
 

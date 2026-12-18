@@ -580,22 +580,7 @@ def test_l_errore_della_scheda_si_dice_senza_nomi(guasto, detto):
     assert torcia.errore_della_scheda(guasto) == detto
 
 
-def test_la_stanza_della_gara_dice_che_e_caduta_la_scheda(tmp_path, monkeypatch):
-    from officina.miglioria import gara120_stanza, rete
-
-    monkeypatch.setattr(rete, "chiudi", lambda: None)
-
-    def motori(lavoro):
-        raise AcceleratorError("CUDA error: unspecified launch failure\naltro")
-
-    detti = []
-    esito = gara120_stanza.un_lavoro(
-        {"azione": gara120_stanza.CORSA, "dati": str(tmp_path), "risultati": str(tmp_path)},
-        detti.append, motori=motori)
-    assert esito == 1
-    assert detti[-1]["guasto"] == "scheda_caduta"
-    assert detti[-1]["passi"].startswith(
-        "Scheda video: CUDA error: unspecified launch failure\nGuasto: AcceleratorError")
+def test_la_scheda_caduta_si_dice_a_parole():
     from officina.miglioria.lavoro import a_parole
 
     assert "scheda video" in a_parole("scheda_caduta")

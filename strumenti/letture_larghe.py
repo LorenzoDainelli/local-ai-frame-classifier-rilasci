@@ -30,8 +30,7 @@ PAGINE = (
     "/telefono", "/api/telefono", "/sincronia", "/api/sincronia",
     "/benvenuto", "/benvenuto/cartella", "/benvenuto/lavoro",
     "/benvenuto/pronto", "/miglioramento",
-    "/api/miglioramento", "/miglioramento/rivedi", "/miglioramento/sfida",
-    "/miglioramento/sfida/com-e-andata",
+    "/api/miglioramento", "/miglioramento/rivedi",
 )
 
 

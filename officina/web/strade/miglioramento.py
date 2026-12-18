@@ -35,7 +35,6 @@ def pagina_miglioramento(richiesta: Request):
         **base.ambito_della_pagina(archivio, "miglioramento"),
         "lavoro": stato,
         "pronto": preparazione.e_pronto(archivio.dove.modelli),
-        "sfida": miglioramento_web.la_sfida(archivio, False),
         "dati": vista.json_per_la_pagina({
             "sta_lavorando": stato["sta_lavorando"],
             "conti": stato["conti"],
@@ -127,30 +126,6 @@ def api_modelli_del_miglioramento():
 def miglioramento_avvia():
     avvia_il_miglioramento(accesso.aperto())
     return RedirectResponse("/miglioramento", status_code=303)
-
-
-@strada.post("/miglioramento/sfida/riprova")
-def miglioramento_sfida_riprova():
-    from officina.miglioria import sfida
-
-    archivio = accesso.aperto()
-    with archivio.scrittura() as connessione:
-        sfida.segna_il_salto(connessione, None)
-    avvia_il_miglioramento(archivio)
-    return RedirectResponse("/miglioramento", status_code=303)
-
-
-@strada.post("/api/miglioramento/sfida/ricomincia")
-def miglioramento_sfida_ricomincia():
-    from officina.miglioria import ricomincia
-
-    archivio = accesso.aperto()
-    esito = ricomincia.tutte(archivio)
-    registro.evento("miglioria.sfida_ricominciata", rimesse=esito.rimesse,
-                    saltate=len(esito.saltate))
-    if esito.rimesse:
-        avvia_il_miglioramento(archivio)
-    return JSONResponse({"rimesse": esito.rimesse, "saltate": esito.saltate})
 
 
 def avvia_il_miglioramento(archivio) -> None:
@@ -518,7 +493,6 @@ def miglioramento_rivedi(richiesta: Request, saltate: str = "", quale: int | Non
     return base.pagine.TemplateResponse(richiesta, "miglioramento-rivedi.html", {
         **base.comune(richiesta, "miglioramento"),
         "scelta": scelta,
-        "da_votare": miglioramento_web.quante_da_votare(archivio) if scelta is None else 0,
         "dati": vista.json_per_la_pagina({
             "scelta": scelta,
             "saltate": sorted(viste),
@@ -549,91 +523,6 @@ def miglioramento_mostra(richiesta: Request, miglioria_id: int, lato: str):
     return Response(dati, media_type=tipo, headers=senza_cache)
 
 
-@strada.get("/miglioramento/sfida", response_class=HTMLResponse)
-def miglioramento_sfida(richiesta: Request):
-    archivio = accesso.aperto()
-    scelta = miglioramento_web.da_votare(archivio)
-    if scelta is None:
-        return RedirectResponse("/miglioramento", status_code=303)
-    return base.pagine.TemplateResponse(richiesta, "miglioramento-sfida.html", {
-        **base.comune(richiesta, "miglioramento"),
-        "scelta": scelta,
-        "dati": vista.json_per_la_pagina({"scelta": scelta}),
-    })
-
-
-@strada.get("/miglioramento/{miglioria_id}/sfida/{lato}")
-def miglioramento_sfida_lato(miglioria_id: int, lato: str):
-    file = miglioramento_web.file_della_sfida(accesso.aperto(), miglioria_id, lato)
-    if file is None:
-        return Response(status_code=404)
-    senza_cache = {"Cache-Control": "no-store"}
-    tipo = miglioramento_web.FORMATI_CHE_SI_APRONO.get(file.suffix.casefold())
-    if tipo is not None:
-        return FileResponse(file, media_type=tipo, headers=senza_cache)
-    dati, tipo = consegna.da_immagine(lettura.copia_di_lavoro(file, None), "JPEG")
-    return Response(dati, media_type=tipo, headers=senza_cache)
-
-
-def _vota(miglioria_id: int, voto: str) -> None:
-    from officina.miglioria import sfida
-
-    archivio = accesso.aperto()
-    with archivio.scrittura() as connessione:
-        via = sfida.vota(connessione, miglioria_id, voto)
-    sfida.butta(via)
-    registro.evento("miglioria.votata")
-
-
-@strada.post("/api/miglioramento/{miglioria_id}/vota")
-async def api_miglioramento_vota(miglioria_id: int, richiesta: Request):
-    try:
-        voto = str((await richiesta.json()).get("voto") or "")
-    except (ValueError, TypeError, AttributeError):
-        voto = ""
-    await consegna.subito(_vota, miglioria_id, voto)
-    detto = {"nessuna": "Nessuna delle due: le due versioni sono cancellate e la "
-                        "foto resta com'era.",
-             "pari": "Pari: si terrà la versione del modello che scegli alla fine."
-             }.get(voto, "Votata. Nessun file è cambiato: si approva dopo, in "
-                         "«Da rivedere».")
-    return {"detto": detto}
-
-
-@strada.get("/miglioramento/sfida/com-e-andata", response_class=HTMLResponse)
-def miglioramento_sfida_fine(richiesta: Request):
-    archivio = accesso.aperto()
-    esito = miglioramento_web.com_e_andata(archivio)
-    if not esito["votate"]:
-        return RedirectResponse("/miglioramento", status_code=303)
-    return base.pagine.TemplateResponse(richiesta, "miglioramento-sfida-fine.html", {
-        **base.comune(richiesta, "miglioramento"),
-        "esito": esito,
-    })
-
-
-@strada.post("/miglioramento/sfida/chiudi")
-def miglioramento_sfida_chiudi(principale: str = Form("")):
-    from officina.miglioria import sfida
-
-    archivio = accesso.aperto()
-    with archivio.scrittura() as connessione:
-        via = sfida.chiudi(connessione, principale)
-    sfida.butta(via)
-    registro.evento("miglioria.sfida_chiusa", principale=registro.Parola(principale))
-    return RedirectResponse("/miglioramento", status_code=303)
-
-
-def _prima_si_vota(archivio, miglioria_id: int) -> None:
-    from officina.miglioria import sfida
-
-    with archivio.lettura() as connessione:
-        if miglioria_id in sfida.aspettano(connessione):
-            raise ErroreOfficina(
-                "Questa foto è nella sfida alla cieca: prima si vota, poi si "
-                "approva.")
-
-
 def _l_altra_meta_della_live(archivio, miglioria_id: int) -> list[int]:
     from officina.miglioria import coda as miglioria_coda
 
@@ -656,8 +545,6 @@ def _l_altra_meta_della_live(archivio, miglioria_id: int) -> list[int]:
                 "È una Live, ma è migliorata solo a metà: una Live a metà si vedrebbe "
                 "strana. Nessun file è stato toccato: rifiutala, oppure rimetti in coda "
                 "lo scatto intero.")
-    for altra in insieme:
-        _prima_si_vota(archivio, altra)
     return insieme
 
 
@@ -682,7 +569,6 @@ def api_miglioramento_approva(miglioria_id: int):
     from officina.miglioria import scambio
 
     archivio = accesso.aperto()
-    _prima_si_vota(archivio, miglioria_id)
     insieme = _l_altra_meta_della_live(archivio, miglioria_id)
     try:
         finale, archiviata = _approva_una(archivio, miglioria_id)
@@ -717,10 +603,9 @@ def api_miglioramento_approva(miglioria_id: int):
 @strada.post("/api/miglioramento/{miglioria_id}/rifiuta")
 def api_miglioramento_rifiuta(miglioria_id: int):
     from officina.miglioria import coda as miglioria_coda
-    from officina.miglioria import da_guardare, scambio, sfida
+    from officina.miglioria import da_guardare, scambio
 
     archivio = accesso.aperto()
-    _prima_si_vota(archivio, miglioria_id)
     with archivio.lettura() as connessione:
         compagne = miglioria_coda.compagne(connessione, miglioria_id)
     scambio.rifiuta(archivio, miglioria_id)
@@ -731,9 +616,6 @@ def api_miglioramento_rifiuta(miglioria_id: int):
         if riga is None:
             continue
         if riga["stato"] == miglioria_coda.DA_RIVEDERE:
-            with archivio.lettura() as connessione:
-                if riga["id"] in sfida.aspettano(connessione):
-                    continue
             scambio.rifiuta(archivio, riga["id"])
             da_guardare.togli(archivio.dove, riga["id"])
             anche = True

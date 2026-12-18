@@ -16,7 +16,6 @@ from officina.modello import fotografie, nodi, persone
 from officina.web import blocco
 from officina.web import telefono as telefono_web
 from officina.web import vista
-from officina.miglioria import centoventi, fluido
 from officina.programma import aspetto
 
 from officina.web.strade import base, comune, copia_esterna, schermo, tentativi
@@ -104,8 +103,6 @@ def impostazioni(richiesta: Request):
         "copie": copie_esistenti(),
         "copia_esterna": copia_esterna.com_e(),
         "nodi_rimessi": _nodi_rimessi(richiesta.query_params.get("rimesso")),
-        "motore_120_gara": centoventi.dalla_gara(archivio),
-        "nomi_120": fluido.NOMI,
         "versione_programma": _versione_del_programma(),
     })
 

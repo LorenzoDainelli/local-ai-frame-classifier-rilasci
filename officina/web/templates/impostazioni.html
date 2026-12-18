@@ -319,14 +319,10 @@
                 {% endcall %}
 
                 {% call riga("Chi fa i 120 FPS", "miglioria_120_motore", False,
-                    "<b>Come dice la gara</b>: il vincitore della gara dei 120 FPS"
-                    ~ (", cioè <b>" ~ nomi_120[motore_120_gara] ~ "</b>." if motore_120_gara
-                       else ". La gara non ha ancora un vincitore: finché non c'è, i
-                       video si migliorano senza 120 FPS.")
-                    ~ " Se la gara finisce con «decidiamo insieme», qui scegli tu."
-                    ~ (" <a href=\"/banco-prove#gare\">Perché</a>" if laboratorio else "")) %}
+                    "Il modello che crea i fotogrammi nuovi. Finché non ne scegli
+                     uno, i video si migliorano senza 120 FPS.") %}
                 {{ scelte("miglioria_120_motore", impostazioni.miglioria_120_motore,
-                          [("", "come dice la gara"),
+                          [("", "nessuno"),
                            ("gimm", "GIMM-VFI"),
                            ("ldf", "LDF-VFI"),
                            ("fusione", "Fusione")]) }}
@@ -337,7 +333,7 @@
                     <div class="lato">
                         <div class="nome">Gare e prove dei modelli</div>
                         <p class="ds">Le gare e le prove stanno tutte nel Banco prove: qui restano solo le scelte.{% call spiega("Cosa c'è nel Banco prove") %}
-                            <p>Le gare dei video per «Togli», dei 120 FPS, della pelle e dei motori, la prova di velocità, la sfida alla cieca e il laboratorio di misura.</p>
+                            <p>Le gare dei video per «Togli», della pelle e dei motori e il laboratorio di misura.</p>
                         {% endcall %}</p>
                     </div>
                     <div class="in-fila">

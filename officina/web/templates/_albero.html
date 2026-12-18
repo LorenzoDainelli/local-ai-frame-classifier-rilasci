@@ -59,9 +59,9 @@
                 {% for chi in persone %}
                 <a href="/?persona={{ chi.id }}"
                    title="Tutti gli scatti in cui compare">
-                    {% if chi.volto %}
+                    {% if chi.faccia %}
 
-                    <img class="faccia-grande" src="/volto/{{ chi.volto }}?lato=192" alt="">
+                    <img class="faccia-grande" src="{{ chi.faccia }}?lato=192" alt="">
                     {% else %}
                     <span class="faccia-grande vuota"></span>
                     {% endif %}

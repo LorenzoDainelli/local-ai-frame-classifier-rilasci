@@ -312,10 +312,6 @@ def test_nessun_filo_puo_morire_in_silenzio():
         "officina/impronte/rifacimento.py":
             "`Rifacimento._gira` prende dentro qualunque errore di un giro, lo "
             "scrive nel registro e riprova al giro dopo",
-        "officina/web/strade/gara120.py":
-            "il filo che rimette in coda i video da rifare a 120 FPS prende "
-            "dentro qualunque errore e lo scrive nel registro: si riprova al "
-            "prossimo avvio del programma",
         "officina/sicuro/cache_cifrata.py":
             "il filo che cifra le miniature vecchie prende dentro qualunque "
             "errore e lo scrive nel registro: quelle rimaste si cifrano alla "

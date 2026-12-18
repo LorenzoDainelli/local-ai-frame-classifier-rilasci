@@ -295,8 +295,8 @@
 <main class="zona-principale">
 
     <div class="ft-barra" role="toolbar" aria-label="Cosa fare con questo scatto">
-        <a class="torna-tondo" href="{{ ritorno }}" data-torna aria-label="Indietro a Galleria" title="Indietro a Galleria (Esc)">{{ icona('indietro', 17) }}</a>
-        <span class="torna-titolo"><b>Galleria</b></span>
+        <a class="torna-tondo" href="{{ ritorno }}" data-torna aria-label="Indietro a {{ torna_a }}" title="Indietro a {{ torna_a }} (Esc)">{{ icona('indietro', 17) }}</a>
+        <span class="torna-titolo"><b>{{ torna_titolo }}</b></span>
         {% if nell_archivio and nell_archivio.perche == 'trovata' and not nell_archivio.persa %}<span class="pillola minuscolo ft-dall-archivio" title="L'originale non c'è più sul disco: questa foto arriva dall'Archivio sicuro.">Dall'Archivio sicuro</span>{% endif %}
         {% if tagliato_da and tagliato_da.scatto_id %}<a class="pillola minuscolo" href="/scatto/{{ tagliato_da.scatto_id }}" title="{{ 'Questo video unisce dei tagli: apri l\'originale del primo' if tagliato_da.genere == 'unione' else 'Questo video è tagliato da un altro: apri l\'originale' }}">{{ 'Unione di tagli' if tagliato_da.genere == 'unione' else 'Tagliato da un video' }}</a>{% endif %}
         {% if tagliati %}<span class="pillola minuscolo" title="Da questo video sono stati fatti dei tagli: li trovi in Informazioni">{{ tagliati|length }} {{ 'taglio' if tagliati|length == 1 else 'tagli' }}</span>{% endif %}

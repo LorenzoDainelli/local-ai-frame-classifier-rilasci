@@ -36,24 +36,25 @@
         <span class="stacco" aria-hidden="true"></span>
 
         {% for gruppo in gruppi_filtro %}
-        {% call tendina(gruppo.chiave, gruppo.nome, {'nodi': 'etichetta', 'persone': 'persone', 'luoghi': 'luoghi', 'fotocamere': 'foto', 'obiettivi': 'occhio'}[gruppo.chiave], gruppo.quante_accese,
-                        'Cerca ' ~ {'nodi': 'un nodo', 'persone': 'una persona', 'luoghi': 'un luogo', 'fotocamere': 'una macchina', 'obiettivi': 'un obiettivo'}[gruppo.chiave] if gruppo.quante > 6 else '') %}
+        {% call tendina(gruppo.chiave, gruppo.nome, {'nodi': 'etichetta', 'persone': 'persone', 'oggetti': 'cubo', 'luoghi': 'luoghi', 'fotocamere': 'foto', 'obiettivi': 'occhio'}[gruppo.chiave], gruppo.quante_accese,
+                        'Cerca ' ~ {'nodi': 'un nodo', 'persone': 'una persona', 'oggetti': 'un oggetto', 'luoghi': 'un luogo', 'fotocamere': 'una macchina', 'obiettivi': 'un obiettivo'}[gruppo.chiave] if gruppo.quante > 6 else '') %}
             <div class="tendina-voci">
                 {% for voce in gruppo.subito + gruppo.dopo %}{{ voce_filtro(voce, gruppo.chiave) }}
                 {% else %}
                 <p class="piccolo tenue tendina-vuota">
                     {% if gruppo.chiave == 'nodi' %}Non c'è ancora nessun nodo: nascono mentre etichetti, oppure dall'albero.
                     {% elif gruppo.chiave == 'persone' %}Nessuna faccia, ancora: si cercano da «Persone», e da lì nascono i gruppi da nominare.
+                    {% elif gruppo.chiave == 'oggetti' %}Nessun oggetto, ancora: si scrivono nell'albero, alla scheda «Oggetti».
                     {% else %}Nessun luogo: nascono da soli dalle coordinate delle foto, alla fine dell'importazione.{% endif %}
                 </p>
                 {% endfor %}
             </div>
             <p class="piccolo tenue tendina-vuota" data-nessuna hidden>Nessuna voce con questo nome.</p>
-            {% if gruppo.chiave in ('nodi', 'persone', 'luoghi') %}
+            {% if gruppo.chiave in ('nodi', 'persone', 'oggetti', 'luoghi') %}
             <footer>
-                <a class="verso-la-stanza" {% if gruppo.chiave == 'nodi' %}data-apri-albero{% endif %}
-                   href="{{ '/albero?da=foto' if gruppo.chiave == 'nodi' else '/persone' if gruppo.chiave == 'persone' else '/luoghi' }}">
-                    {% if gruppo.chiave == 'nodi' %}Apri l'albero <kbd data-tasto-di="ovunque.albero_cose">A</kbd>{% elif gruppo.chiave == 'persone' %}Gestisci le persone{% else %}Gestisci i luoghi{% endif %}
+                <a class="verso-la-stanza" {% if gruppo.chiave == 'nodi' %}data-apri-albero{% elif gruppo.chiave == 'oggetti' %}data-apri-albero="oggetti"{% endif %}
+                   href="{{ '/albero?da=foto' if gruppo.chiave == 'nodi' else '/persone' if gruppo.chiave == 'persone' else '/intelligenza/parti#pdc-oggetti' if gruppo.chiave == 'oggetti' else '/luoghi' }}">
+                    {% if gruppo.chiave == 'nodi' %}Apri l'albero <kbd data-tasto-di="ovunque.albero_cose">A</kbd>{% elif gruppo.chiave == 'persone' %}Gestisci le persone{% elif gruppo.chiave == 'oggetti' %}Gestisci gli oggetti{% else %}Gestisci i luoghi{% endif %}
                     {{ icona('avanti', 12) }}</a>
             </footer>
             {% endif %}

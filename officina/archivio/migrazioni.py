@@ -2357,6 +2357,26 @@ def _versione_112(connessione: sqlite3.Connection) -> None:
     indici_dei_legami(connessione)
 
 
+def _versione_113(connessione: sqlite3.Connection) -> None:
+    connessione.execute(
+        """
+        CREATE TABLE foto_profilo (
+            persona_id  INTEGER PRIMARY KEY REFERENCES persone(id) ON DELETE CASCADE,
+            come        TEXT NOT NULL CHECK (come IN ('volto','importata')),
+            volto_id    INTEGER,
+            sorgente    TEXT,
+            ritaglio    TEXT NOT NULL,
+            file        TEXT,
+            scelta_il   TEXT NOT NULL,
+            persa_il    TEXT,
+            perche      TEXT CHECK (perche IN ('nascosto','pixelato','tolto','spostato',
+                                                'ritoccato')),
+            CHECK ((come = 'volto') = (volto_id IS NOT NULL)),
+            CHECK ((come = 'importata') = (sorgente IS NOT NULL))
+        )
+        """)
+
+
 MIGRAZIONI: list[Migrazione] = [
     Migrazione(1, "schema iniziale: file, scatti, percorsi, nodi, etichette", _versione_1),
     Migrazione(2, "i dispositivi autorizzati sulla rete di casa", _versione_2),
@@ -2562,6 +2582,7 @@ MIGRAZIONI: list[Migrazione] = [
                _versione_110),
     Migrazione(111, "le sagome si possono disegnare anche sugli oggetti", _versione_111),
     Migrazione(112, "nelle sagome dei video si segna dove la cosa non c'è", _versione_112),
+    Migrazione(113, "la foto profilo di una persona la puoi scegliere tu", _versione_113),
 ]
 
 

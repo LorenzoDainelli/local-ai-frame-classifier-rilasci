@@ -35,6 +35,22 @@ SQL_DEI_SUOI_SCATTI = (
     "SELECT count(*) FROM (SELECT scatto_id FROM volti WHERE persona_id = ? "
     "UNION SELECT scatto_id FROM persone_negli_scatti WHERE persona_id = ?)")
 
+SQL_DOVE_STANNO = (
+    "SELECT s.fuori_archivio AS fuori, s.evidenziato AS da_parte, count(*) AS quanti "
+    "FROM scatti s WHERE s.id IN (SELECT scatto_id FROM volti WHERE persona_id = ? "
+    "UNION SELECT scatto_id FROM persone_negli_scatti WHERE persona_id = ?) "
+    "GROUP BY s.fuori_archivio, s.evidenziato")
+
+SQL_UNO_PER_UNO = (
+    "SELECT s.id, s.genere, s.giorno, s.data_locale, s.durata_ms, s.fuori_archivio, "
+    "s.evidenziato, (SELECT f.id FROM file_media f WHERE f.scatto_id = s.id "
+    "ORDER BY f.ruolo = 'movimento', f.ruolo != 'principale', f.id LIMIT 1) AS file "
+    "FROM scatti s WHERE s.id IN (SELECT scatto_id FROM volti WHERE persona_id = ? "
+    "UNION SELECT scatto_id FROM persone_negli_scatti WHERE persona_id = ?) "
+    "ORDER BY s.per_ordinare DESC, s.id DESC")
+
+POSTI = ((False, False), (True, False), (False, True), (True, True))
+
 SQL_DEI_LUOGHI = (
     "SELECT p.id, p.nome, count(DISTINCT n.scatto_id) AS volte FROM posti_negli_scatti n "
     "JOIN posti p ON p.id = n.posto_id AND p.stato = 'attivo' "
@@ -191,6 +207,7 @@ def compagni(connessione: sqlite3.Connection, persona_id: int,
     for riga in righe:
         copertina = persone.copertina(connessione, riga["id"])
         riga["volto_id"] = copertina["id"] if copertina else None
+        riga["faccia"] = copertina["indirizzo"] if copertina else None
     return righe
 
 
@@ -300,6 +317,33 @@ def nei_nodi(connessione: sqlite3.Connection, filtro: scatti.Filtro,
     teste = [testa for testa in teste if testa["volte"] > 0]
     teste.sort(key=lambda testa: (-testa["volte"], testa["nome"].casefold(), testa["id"]))
     return teste[:quanti]
+
+
+def dove_stanno(connessione: sqlite3.Connection, persona_id: int) -> dict:
+    quanti = {(bool(riga["fuori"]), bool(riga["da_parte"])): riga["quanti"]
+              for riga in tutti(connessione, SQL_DOVE_STANNO, persona_id, persona_id)}
+    primo = next((posto for posto in POSTI if quanti.get(posto)), POSTI[0])
+    return {
+        "in_galleria": quanti.get((False, False), 0),
+        "fuori_archivio": quanti.get((True, False), 0) + quanti.get((True, True), 0),
+        "messi_da_parte": quanti.get((False, True), 0),
+        "dove_guardare": {"fuori_archivio": primo[0], "evidenziati": primo[1]},
+    }
+
+
+def scatti_uno_per_uno(connessione: sqlite3.Connection, persona_id: int) -> list[dict]:
+    return [{
+        "id": riga["id"],
+        "genere": riga["genere"],
+        "giorno": riga["giorno"] or "",
+        "anno": (riga["giorno"] or "")[:4],
+        "data": scatti.giorno_a_parole(riga["giorno"]) if riga["giorno"] else "",
+        "ora": (riga["data_locale"] or "")[11:16],
+        "durata_ms": riga["durata_ms"] or 0,
+        "file": riga["file"],
+        "fuori": bool(riga["fuori_archivio"]),
+        "da_parte": bool(riga["evidenziato"]),
+    } for riga in tutti(connessione, SQL_UNO_PER_UNO, persona_id, persona_id)]
 
 
 def riassunto(connessione: sqlite3.Connection, persona_id: int) -> dict:

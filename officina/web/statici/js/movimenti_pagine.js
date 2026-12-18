@@ -647,21 +647,6 @@ export function contaFinoA(el, fino, { d = 800, r = 0, forma = (n) => String(n) 
     }, r);
 }
 
-function fineDellaSfida() {
-    const pagina = document.querySelector(".pagina-sfida-fine");
-    if (!pagina || !acceso()) return;
-    const pezzi = [...pagina.querySelectorAll(".barra-sfida span")]
-        .sort((a, b) => parseFloat(b.style.width) - parseFloat(a.style.width));
-    pezzi.forEach((pezzo, i) => {
-        pezzo.style.transformOrigin = "left";
-        anima(pezzo, [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { d: 800, r: 300 + i * 200, e: "io", f: "backwards" });
-    });
-    pagina.querySelectorAll(".conti-sfida b.numeri").forEach((numero, i) => {
-        const fino = Number(numero.textContent.replace(/\D/g, "")) || 0;
-        contaFinoA(numero, fino, { r: 300 + i * 200, forma: (n) => n.toLocaleString("it-IT") });
-    });
-}
-
 function scansione() {
     const pezzo = document.querySelector(".mg-pezzo");
     const img = pezzo && pezzo.querySelector(":scope > img");
@@ -683,34 +668,6 @@ export async function decisoInRevisione(come) {
     if (!coppia || !acceso() || come === "dopo") return;
     scrivi("mv.rivedi", "1");
     await finito(anima(coppia, [{ opacity: 1 }, { opacity: 0 }], { d: 250, f: "forwards" }));
-}
-
-export async function votoInSfida(voto) {
-    const tre = document.getElementById("rivedi-tre");
-    if (!tre || !acceso()) return;
-    scrivi("mv.sfida", "1");
-    const lato = [...tre.querySelectorAll(".rivedi-lato")].find((l) => l.querySelector(".lettera-sfida")?.textContent.trim() === voto);
-    const quadro = lato && lato.querySelector(".rivedi-quadro");
-    const conto = document.querySelector(".rv-titolo .numeri");
-    if (quadro && conto) {
-        const r = rett(quadro);
-        const palla = nuovo(`<i class="mv-volante mv-palla-sfida" style="left:${r.left + r.width / 2 - 6}px;top:${r.top + r.height / 2 - 6}px"></i>`);
-        document.body.append(palla);
-        anima(quadro, [{ transform: "scale(1)" }, { transform: "scale(1.04)", offset: .3 }, { transform: "scale(1)" }], { d: 360 });
-        await finito(vola(palla, conto, { fine: .66, arco: 40, gira: 0, d: 520 }));
-        palla.remove();
-        saltello(conto, 1.18);
-        await aspetta(160);
-    }
-    await finito(anima(tre, [{ opacity: 1 }, { opacity: 0 }], { d: 160, f: "forwards" }));
-}
-
-function sfidaArriva() {
-    const tre = document.getElementById("rivedi-tre");
-    const come = leggi("mv.sfida");
-    togli("mv.sfida");
-    if (!tre || !come || !acceso()) return;
-    anima(tre, [{ opacity: 0 }, { opacity: 1 }], { d: 220 });
 }
 
 function revisioneArriva() {
@@ -856,7 +813,7 @@ function mazzoArriva() {
 Object.assign(window.movimenti || (window.movimenti = {}), {
     saltello, scuoti, spunta, disegnaSpunta, copiaVolante, vola, riordina, strisciaScende, salvato,
     striscia, molteEtichettate, inCoda, anelloLive, fuoriArchivio, inFila, scintille, daQui, mazzo,
-    rimessaDentro, finito, nomeDato, saltato, nonELui, unisciPersone, contaFinoA, decisoInRevisione, votoInSfida,
+    rimessaDentro, finito, nomeDato, saltato, nonELui, unisciPersone, contaFinoA, decisoInRevisione,
     barreDellaQualita, cartellaAperta, arrivanoInArchivio, riepilogo, linguettaScivola, forziereAcceso,
 });
 
@@ -879,10 +836,8 @@ function parti() {
     senzaData();
     mazzoArriva();
     puntiDellaMappa();
-    fineDellaSfida();
     scansione();
     revisioneArriva();
-    sfidaArriva();
     carteDelloStato();
 }
 

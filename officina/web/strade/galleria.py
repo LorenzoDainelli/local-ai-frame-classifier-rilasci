@@ -67,6 +67,8 @@ def galleria(richiesta: Request):
         elenco_nodi = conteggi.voci_dei_nodi(connessione, filtro, vista.indirizzo)
         elenco_persone = conteggi.voci_delle_persone(connessione, filtro,
                                                      vista.indirizzo)
+        elenco_oggetti = conteggi.voci_degli_oggetti(connessione, filtro,
+                                                     vista.indirizzo)
         elenco_luoghi = conteggi.voci_dei_luoghi(connessione, filtro,
                                                  vista.indirizzo)
         elenco_fotocamere = conteggi.voci_delle_fotocamere(connessione, filtro,
@@ -93,6 +95,7 @@ def galleria(richiesta: Request):
 
         pillole = vista.pillole_attive(connessione, filtro)
         frase = vista.frase(connessione, filtro, quanti)
+        di_chi = _di_chi(connessione, filtro, quanti)
 
         oltre_la_soglia = None
         if filtro.simili_a is not None:
@@ -109,6 +112,7 @@ def galleria(richiesta: Request):
         "gruppi_filtro": [
             _gruppo_di_filtri("nodi", "Nodi", elenco_nodi),
             _gruppo_di_filtri("persone", "Persone", elenco_persone),
+            _gruppo_di_filtri("oggetti", "Oggetti", elenco_oggetti),
             _gruppo_di_filtri("luoghi", "Luoghi", elenco_luoghi),
         ] + [_gruppo_di_filtri(chiave, nome, elenco_fotocamere[chiave])
              for chiave, nome in (("fotocamere", "Macchina"),
@@ -124,6 +128,7 @@ def galleria(richiesta: Request):
         "pillole_attive": pillole,
         "frase_filtri": frase,
         "oltre_la_soglia": oltre_la_soglia,
+        "di_chi": di_chi,
         "campi_nascosti": list(vista.parametri_da_filtro(
             filtro.copia_con(dal=None, al=None)).items()),
         "collegamenti": {
@@ -147,6 +152,33 @@ def galleria(richiesta: Request):
 
 
 QUANTE_VOCI_SUBITO = 6
+
+ALTROVE = (
+    ("fuori archivio", {"fuori_archivio": True, "evidenziati": False}),
+    ("messi da parte", {"fuori_archivio": False, "evidenziati": True}),
+    ("fuori archivio e messi da parte", {"fuori_archivio": True, "evidenziati": True}),
+)
+
+
+def _di_chi(connessione, filtro, quanti: int) -> dict | None:
+    if len(filtro.persone) != 1:
+        return None
+    riga = persone.per_id(connessione, filtro.persone[0])
+    if riga is None:
+        return None
+    altrove = []
+    if quanti == 0:
+        for dove, cambi in ALTROVE:
+            altro = filtro.copia_con(**cambi)
+            if (altro.fuori_archivio, altro.evidenziati) == (filtro.fuori_archivio,
+                                                            filtro.evidenziati):
+                continue
+            trovati = scatti.conta(connessione, altro)
+            if trovati:
+                altrove.append({"dove": dove, "trovati": trovati,
+                                "collegamento": vista.indirizzo(altro)})
+    return {"id": riga["id"], "nome": riga["nome"] or "Senza nome",
+            "torna": f"/persone/{riga['id']}", "altrove": altrove}
 
 
 def _voci_dei_gruppi(connessione, filtro) -> list[dict]:
@@ -285,7 +317,8 @@ def _persone_dello_scatto(connessione, scatto_id: int) -> list[dict]:
                       "WHERE n.scatto_id = ? AND p.stato = 'attiva' ORDER BY n.id", scatto_id):
         volto = persone.copertina(connessione, riga["persona_id"])
         fuori.append({"persona_id": riga["persona_id"], "nome": riga["nome"] or "senza nome",
-                      "volto": volto["id"] if volto else None})
+                      "volto": volto["id"] if volto else None,
+                      "faccia": volto["indirizzo"] if volto else None})
     return fuori
 
 

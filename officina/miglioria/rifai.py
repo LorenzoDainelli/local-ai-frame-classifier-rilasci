@@ -10,7 +10,7 @@ from officina import registro
 from officina.archivio.database import (adesso, leggi_impostazione, scrivi_impostazione,
                                         tutti, uno)
 from officina.errori import ErroreOfficina
-from officina.miglioria import catena, coda, da_guardare, misura, ricomincia, scambio
+from officina.miglioria import attesa, catena, coda, da_guardare, misura, ricomincia, scambio
 from officina.modello import file_media
 from officina.sicuro.accoglienza import RIMETTI, RIPORTA
 from officina.sicuro.dall_archivio import SENZA_ARCHIVIO
@@ -99,14 +99,46 @@ def _ritoccata_sopra(connessione: sqlite3.Connection, riga) -> bool:
         connessione, "SELECT 1 FROM ritoccate WHERE file_id = ?", riga["file_id"]) is not None
 
 
-def _chiudi_la_sfida(archivio, riga) -> None:
-    from officina.miglioria import sfida
+def _versioni_della_sfida(connessione: sqlite3.Connection, miglioria_id: int) -> list[Path]:
+    riga = uno(connessione,
+               "SELECT percorso_seedvr2, percorso_lucidflux FROM sfide "
+               "WHERE miglioria_id = ? AND (voto IS NULL OR voto = 'pari')", miglioria_id)
+    if riga is None:
+        return []
+    return [Path(riga[colonna]) for colonna in ("percorso_seedvr2", "percorso_lucidflux")
+            if riga[colonna]]
 
-    with archivio.scrittura() as connessione:
-        if sfida.per_miglioria(connessione, riga["id"]) is None:
-            return
-        via = sfida.chiudi_per_kandinsky(connessione)
-    sfida.butta(via)
+
+def _butta_le_versioni_della_sfida(archivio, miglioria_id: int) -> None:
+    with archivio.lettura() as connessione:
+        versioni = _versioni_della_sfida(connessione, miglioria_id)
+    for versione in versioni:
+        if attesa.e_dentro(versione):
+            versione.unlink(missing_ok=True)
+
+
+def sfida_lasciata(archivio) -> Esito:
+    with archivio.lettura() as connessione:
+        righe = tutti(connessione,
+                      "SELECT m.* FROM migliorie AS m JOIN sfide AS s ON s.miglioria_id = m.id "
+                      "WHERE m.stato = ? AND m.in_revisione IS NULL "
+                      "AND (s.voto IS NULL OR s.voto = 'pari') ORDER BY m.id",
+                      coda.DA_RIVEDERE)
+    esito = Esito()
+    for riga in righe:
+        _butta_le_versioni_della_sfida(archivio, riga["id"])
+        try:
+            perche = _una(archivio, riga)
+        except (scambio.ScambioFermato, OSError) as errore:
+            perche = str(errore) or "non si è potuto rimettere in coda"
+        if perche is None:
+            esito.rimesse += 1
+        elif perche:
+            esito.saltate.append(f"{Path(riga['percorso_originale']).name}: {perche}")
+    if esito.rimesse or esito.saltate:
+        registro.evento("miglioria.sfida_lasciata", rimesse=esito.rimesse,
+                        saltate=len(esito.saltate))
+    return esito
 
 
 def _rimetti_il_ritocco(archivio, file_id: int) -> str | None:
@@ -269,7 +301,7 @@ def _rifai(archivio, righe, al_passo=None) -> Esito:
             if adesso_e is None:
                 continue
         if perche is None:
-            _chiudi_la_sfida(archivio, adesso_e)
+            _butta_le_versioni_della_sfida(archivio, adesso_e["id"])
             try:
                 perche = _una(archivio, adesso_e)
             except (scambio.ScambioFermato, OSError) as errore:
@@ -347,6 +379,7 @@ def ci_sono_in_grande(connessione: sqlite3.Connection) -> bool:
 
 
 def in_grande(archivio, prima_volta: bool = False) -> Esito | None:
+    sfida_lasciata(archivio)
     with _IN_GRANDE:
         return _in_grande(archivio, prima_volta)
 
@@ -420,11 +453,11 @@ def da_rifare_a_120(connessione: sqlite3.Connection, dal: str) -> list[sqlite3.R
     return [riga for riga in righe if _fatta_senza_120(riga, dal)]
 
 
-def a_centoventi(archivio, gara=None) -> Esito | None:
+def a_centoventi(archivio) -> Esito | None:
     from officina.miglioria import centoventi
 
     with _A_CENTOVENTI:
-        if centoventi.motore_da_usare(archivio, *([gara] if gara else [])) is None:
+        if centoventi.motore_da_usare(archivio) is None:
             return None
         with archivio.scrittura() as connessione:
             dal = leggi_impostazione(connessione, DAL_120)

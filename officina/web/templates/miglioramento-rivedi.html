@@ -22,14 +22,8 @@
     {% if not scelta %}
     <div class="carta rv-vuoto">
         {{ fotina_passa() }}
-        {% if da_votare %}
-        {% set chi = 'Una foto aspetta' if da_votare == 1 else da_votare|numero ~ ' foto aspettano' %}
-        <p><b>Non c'è niente da rivedere.</b> <span class="tenue">{{ chi }} il tuo voto nella sfida alla cieca: poi {{ 'arriva' if da_votare == 1 else 'arrivano' }} qui.</span></p>
-        <a class="tasto-comando principale" href="/miglioramento/sfida">Vota</a>
-        {% else %}
         <p><b>Non c'è niente da rivedere.</b> <span class="tenue">Quando una foto o un video migliorato è pronto, arriva qui.</span></p>
         <a class="tasto-comando" href="/miglioramento">Torna alla coda</a>
-        {% endif %}
     </div>
     {% else %}
 

@@ -76,13 +76,6 @@ def a_parole(codice: str | None) -> str:
     return MESSAGGI.get(codice, codice)
 
 
-def perche_saltata(esito: dict | None) -> str:
-    if not esito:
-        return ""
-    detto = str(esito.get("spiegazione") or "") or a_parole(str(esito.get("guasto") or ""))
-    return detto.strip().rstrip(".")
-
-
 GIGA = 2 ** 30
 
 

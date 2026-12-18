@@ -11,17 +11,15 @@
 </form>
 {% else %}
 <form method="post" action="/miglioramento/avvia">
-    <button class="tasto-comando accento piccolo" type="submit" {% if not pronto or not (conti.in_coda or (sfida and sfida.si_riprende)) %}disabled{% endif %}>Avvia</button>
+    <button class="tasto-comando accento piccolo" type="submit" {% if not pronto or not conti.in_coda %}disabled{% endif %}>Avvia</button>
 </form>
 {% endif %}
 {% endmacro %}
 
 {% macro cosa_fa() %}
 {% if lavoro.sta_lavorando and al_lavoro %}<b>{{ al_lavoro.nome }}</b> <span class="tenue numeri">{{ al_lavoro.prima }} &rarr; {{ al_lavoro.dopo }}</span>
-{% elif lavoro.sta_lavorando and lavoro.adesso and lavoro.adesso.ripresa %}<b>{{ lavoro.adesso.nome }}</b> <span class="tenue">LucidFlux fa la sua versione, per la sfida</span>
 {% elif lavoro.sta_lavorando %}Sto cominciando.
 {% elif conti.in_coda %}Si lavora quando premi Avvia, e si ferma quando vuoi: un file lasciato a metà ricomincia da capo.
-{% elif sfida and sfida.si_riprende %}LucidFlux deve ancora fare la sua versione di foto già fatte da SeedVR2: premi Avvia.
 {% else %}Niente in coda. Nella galleria seleziona le foto o i video e premi &laquo;Migliora&raquo;.
 {% endif %}
 {% endmacro %}
@@ -148,75 +146,6 @@
 </section>
 {% endmacro %}
 
-{% macro la_sfida() %}
-<div class="carta mg-sfida" id="riquadro-sfida">
-    <h2>Sfida alla cieca <span class="tenue numeri">{{ sfida.votate|numero }} di {{ sfida.quante|numero }}</span>{% call spiega("Come funziona") %}
-        <p>SeedVR2 e LucidFlux fanno tutti e due le prime {{ sfida.quante }}
-        foto. Tu le vedi affiancate all'originale, senza sapere chi ha fatto
-        cosa, e scegli la migliore: A, B, Pari o Nessuna delle due.</p>
-        <p><b>Votare non cambia niente sul disco.</b> La versione votata passa
-        in &laquo;Da rivedere&raquo;, dove si approva come sempre. Alla fine si
-        vedono i nomi e il conteggio, e decidi tu quale modello usare per le
-        foto.</p>
-        <p>Se LucidFlux non riesce su {{ sfida.pausa_dopo }} foto di fila, la sfida si
-        mette in pausa: le foto le fa solo SeedVR2 finché non premi
-        &laquo;Riprova la sfida&raquo;.</p>
-        <p>Le foto già fatte solo da SeedVR2 LucidFlux le rifà quando premi
-        Avvia, dopo la coda, e poi si votano come le altre. Se una la approvi o
-        la rifiuti prima, resta fuori dalla sfida.</p>
-    {% endcall %}</h2>
-    <p class="piccolo attenuato">
-        {% if sfida.da_votare %}
-        Da votare: <span class="numeri">{{ sfida.da_votare|numero }}</span>.
-        I nomi e i punti si vedono solo alla fine.
-        {% elif sfida.si_puo_chiudere %}
-        Finita: adesso si possono vedere i nomi e chi ha vinto.
-        {% elif not sfida.in_pausa %}
-        Le prossime foto che migliori le fanno tutti e due i modelli, e poi si
-        votano qui.
-        {% endif %}
-    </p>
-    {% if sfida.salto %}
-    <p class="avviso forte" role="status" data-salto-della-sfida>
-        {% if sfida.in_pausa %}Sfida in pausa: su <b class="numeri">{{ sfida.salto.di_fila|numero }}</b> foto di fila
-        LucidFlux non è riuscito: {{ sfida.salto.perche }}.
-        {% elif sfida.salto.di_fila > 1 %}Sulle ultime <b class="numeri">{{ sfida.salto.di_fila|numero }}</b> foto
-        LucidFlux non è riuscito: {{ sfida.salto.perche }}. Le ha fatte solo SeedVR2.
-        {% else %}Sull'ultima foto LucidFlux non è riuscito: {{ sfida.salto.perche }}.
-        L'ha fatta solo SeedVR2.
-        {% endif %}
-        {% if sfida.salto.tecnico %}<span class="piccolo tenue">Dettaglio tecnico: {{ sfida.salto.tecnico }}</span>{% endif %}
-    </p>
-    {% if sfida.in_pausa %}
-    <form method="post" action="/miglioramento/sfida/riprova">
-        <button class="tasto-comando piccolo" type="submit" {% if not pronto %}disabled{% endif %}>Riprova la sfida</button>
-    </form>
-    {% endif %}
-    {% elif sfida.si_riprende %}
-    <p class="piccolo" data-ripresa-della-sfida>
-        LucidFlux deve ancora rifare <b class="numeri">{{ sfida.da_riprendere|numero }}</b>
-        {{ 'foto già fatta' if sfida.da_riprendere == 1 else 'foto già fatte' }} da SeedVR2:
-        le fa quando premi Avvia.
-    </p>
-    {% elif sfida.da_ricominciare and not sfida.da_votare %}
-    <p class="piccolo" data-ricomincia-della-sfida>
-        Con &laquo;Ricomincia&raquo; <b class="numeri">{{ sfida.da_ricominciare|numero }}</b>
-        {{ 'foto approvata torna' if sfida.da_ricominciare == 1 else 'foto approvate tornano' }} nella sfida.{% call spiega("Cosa vuol dire") %}
-        <p>Le foto già approvate restano fuori dalla sfida. Con &laquo;Ricomincia&raquo;
-        tornano com'erano prima del miglioramento e si rifanno con tutti e due i modelli.</p>{% endcall %}
-    </p>
-    <button class="tasto-comando piccolo" type="button" id="ricomincia-sfida"
-            data-quante="{{ sfida.da_ricominciare }}" {% if not pronto %}disabled{% endif %}>Ricomincia</button>
-    {% endif %}
-    <span class="barretta" aria-hidden="true"><span style="width:{{ sfida.percento }}%"></span></span>
-    {% if sfida.da_votare %}
-    <a class="tasto-comando piccolo" href="/miglioramento/sfida">Vota</a>
-    {% elif sfida.si_puo_chiudere %}
-    <a class="tasto-comando piccolo" href="/miglioramento/sfida/com-e-andata">Com'è andata</a>
-    {% endif %}
-</div>
-{% endmacro %}
-
 {% block corpo %}
 <div class="corpo">
 <main class="zona-principale">
@@ -286,7 +215,7 @@
         <p class="piccolo"><b class="numeri">{{ a_centoventi.rimesse|numero }}</b>
         {{ 'video è' if a_centoventi.rimesse == 1 else 'video sono' }} di nuovo in coda:
         premi Avvia quando vuoi.{% call spiega("Cosa è successo") %}
-            <p>La gara dei 120 FPS ha un vincitore. Ho buttato le copie migliorate dei video
+            <p>Hai scelto chi fa i 120 FPS. Ho buttato le copie migliorate dei video
             sotto i 120 FPS e rimesso al loro posto gli originali.</p>
             <p>Sul disco si sono liberati <b class="numeri">{{ a_centoventi.liberati }}</b>. Il
             lavoro non parte da solo.</p>
@@ -482,8 +411,6 @@
             {% endif %}
         </section>
     </div>
-
-    {% if sfida %}{{ la_sfida() }}{% endif %}
 
     {% include "_qualita.html" %}
 

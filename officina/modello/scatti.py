@@ -678,6 +678,30 @@ def conteggi_delle_persone(connessione: sqlite3.Connection,
             for riga in persone.elenco(connessione)}
 
 
+def conteggi_degli_oggetti(connessione: sqlite3.Connection,
+                           filtro: Filtro) -> dict[int, int]:
+    dove, parametri = _condizioni(connessione, filtro)
+    tenuti = (f"FROM scatti s JOIN oggetti_trovati t ON t.scatto_id = s.id WHERE {dove} "
+              "AND t.stato != 'no' AND (t.stato = 'si' OR t.sicurezza >= ?)")
+    quanti = {riga["sopra"]: riga["quanti"] for riga in tutti(
+        connessione,
+        "WITH RECURSIVE su(oggetto_id, sopra, livello) AS ("
+        "SELECT id, id, 0 FROM oggetti "
+        "UNION ALL SELECT su.oggetto_id, o.genitore_id, su.livello + 1 FROM su "
+        "JOIN oggetti o ON o.id = su.sopra "
+        "WHERE o.genitore_id IS NOT NULL AND su.livello < ?) "
+        "SELECT sopra, count(*) AS quanti FROM ("
+        "SELECT su.sopra AS sopra, t.scatto_id FROM ("
+        f"SELECT t.scatto_id, t.oggetto_id AS chi, t.fotogramma, t.stato {tenuti} "
+        f"UNION ALL SELECT t.scatto_id, t.figlio_id, t.fotogramma, t.stato {tenuti} "
+        "AND t.figlio_id IS NOT NULL) t JOIN su ON su.oggetto_id = t.chi "
+        f"GROUP BY su.sopra, t.scatto_id HAVING {oggetti.ABBASTANZA}) GROUP BY sopra",
+        oggetti.PROFONDITA_MASSIMA, *parametri, oggetti.SICUREZZA_MOSTRATA,
+        *parametri, oggetti.SICUREZZA_MOSTRATA, oggetti.QUOTA_NEL_VIDEO)}
+    return {riga["id"]: quanti.get(riga["id"], 0)
+            for riga in tutti(connessione, "SELECT id FROM oggetti")}
+
+
 def conteggi_dei_luoghi(connessione: sqlite3.Connection,
                         filtro: Filtro) -> dict[int, int]:
     senza = filtro.copia_con(luogo=None)

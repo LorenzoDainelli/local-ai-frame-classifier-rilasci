@@ -11,16 +11,34 @@ const linea = document.getElementById("linea-caricamento");
 const attimo = document.getElementById("un-attimo");
 const detto = attimo?.querySelector("[data-detto]");
 const contenuto = document.getElementById("contenuto");
+const LINEA_FIN_DOVE = 0.82;
+const LINEA_DURA = 2400;
+const LINEA_CURVA = [0.1, 0.7, 0.2, 1];
 let orologi = [];
+let lineaPartita = null;
+
+function curva(t) {
+    const [x1, y1, x2, y2] = LINEA_CURVA;
+    const punto = (u, a, b) => 3 * a * u * (1 - u) * (1 - u) + 3 * b * u * u * (1 - u) + u * u * u;
+    let basso = 0;
+    let alto = 1;
+    for (let giro = 0; giro < 30; giro += 1) {
+        const mezzo = (basso + alto) / 2;
+        if (punto(mezzo, x1, x2) < t) basso = mezzo;
+        else alto = mezzo;
+    }
+    return punto((basso + alto) / 2, y1, y2);
+}
 
 function smetti() {
     orologi.forEach(clearTimeout);
     orologi = [];
-    document.body.classList.remove("sta-andando");
+    contenuto?.querySelectorAll(":scope > .sta-andando").forEach((pezzo) => pezzo.classList.remove("sta-andando"));
     contenuto?.querySelector(".ossatura")?.remove();
     if (attimo) attimo.hidden = true;
     if (detto) detto.textContent = "Un attimo…";
     if (linea) linea.classList.remove("parte", "finisce");
+    lineaPartita = null;
 }
 
 function ossatura(indirizzo) {
@@ -40,9 +58,11 @@ export function staArrivando(indirizzo = "") {
     if (!linea) return;
     linea.classList.remove("arriva");
     orologi.push(setTimeout(() => {
-        void linea.offsetWidth;
         linea.classList.add("parte");
-        document.body.classList.add("sta-andando");
+        lineaPartita = performance.now();
+        [...(contenuto?.children || [])]
+            .filter((pezzo) => !pezzo.matches(".linea-caricamento, .un-attimo, .ossatura"))
+            .forEach((pezzo) => pezzo.classList.add("sta-andando"));
     }, LINEA_DOPO));
     orologi.push(setTimeout(() => {
         if (contenuto && indirizzo) contenuto.append(ossatura(indirizzo));
@@ -82,8 +102,8 @@ document.addEventListener("submit", (evento) => {
 
 function ricorda() {
     orologi.forEach(clearTimeout);
-    if (!linea || !linea.classList.contains("parte") || !linea.offsetParent) return;
-    const quanto = linea.getBoundingClientRect().width / linea.offsetParent.getBoundingClientRect().width;
+    if (!linea || lineaPartita === null) return;
+    const quanto = LINEA_FIN_DOVE * curva(Math.min((performance.now() - lineaPartita) / LINEA_DURA, 1));
     try { sessionStorage.setItem(RICORDO_LINEA, String(Math.min(Math.max(quanto, 0), 1))); } catch { }
 }
 

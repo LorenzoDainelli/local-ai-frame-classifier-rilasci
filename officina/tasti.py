@@ -23,8 +23,6 @@ ZONE: dict[str, str] = {
     "luoghi": "Luoghi",
     "tempo": "Linea del tempo",
     "rivedi": "Revisione del miglioramento e dei ritocchi",
-    "sfida": "Sfida alla cieca",
-    "gare": "Gare del Banco prove",
     "banco": "Banco della misura",
 }
 
@@ -165,19 +163,6 @@ COMANDI: tuple[Comando, ...] = (
     _c("rivedi.meno", "Rimpicciolisce", "-"),
     _c("rivedi.intera", "Torna intera", "0"),
     _c("rivedi.modo", "Tendina o affiancate", "T"),
-
-    _c("sfida.vince_a", "Vince la versione A", "1", "A"),
-    _c("sfida.vince_b", "Vince la versione B", "2", "B"),
-    _c("sfida.pari", "Pari", "3"),
-    _c("sfida.nessuna", "Nessuna delle due", "4"),
-    _c("sfida.lente", "Mostra e nasconde la lente", "L"),
-    _c("sfida.piu", "Ingrandisce", "+", "="),
-    _c("sfida.meno", "Rimpicciolisce", "-"),
-    _c("sfida.intera", "Torna intera", "0"),
-
-    _c("gare.vota_a", "Vota A", "1"),
-    _c("gare.vota_b", "Vota B", "2"),
-    _c("gare.vota_c", "Vota C", "3"),
 
     _c("banco.mucchi", "Mette lo scatto nel mucchio con quel numero", "1", "2", "3", "4", "5", "6",
        "7", "8", "9", fisso=True),

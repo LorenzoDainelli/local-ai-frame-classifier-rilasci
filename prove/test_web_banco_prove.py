@@ -13,7 +13,7 @@ def cliente(archivio_pieno):
     return TestClient(app, client=("127.0.0.1", 51000))
 
 
-def test_il_banco_prove_raccoglie_gare_velocita_sfida_e_misura(cliente):
+def test_il_banco_prove_raccoglie_gare_e_misura(cliente):
     from officina.archivio import accesso
 
     gara_motori = accesso.aperto().dove.modelli / "gara-motori"
@@ -23,13 +23,15 @@ def test_il_banco_prove_raccoglie_gare_velocita_sfida_e_misura(cliente):
     pagina = cliente.get("/banco-prove", headers={"accept": "text/html"})
     assert pagina.status_code == 200
     testo = pagina.text
-    for sezione in ('id="gare"', 'id="velocita"', 'id="sfida"', 'id="misura"'):
+    for sezione in ('id="gare"', 'id="misura"'):
         assert sezione in testo, sezione
-    for traccia in ('href="/gara-120"', 'href="/gara-motori"',
-                    "data-prova-veloce-avvia", "data-sfida-al-banco", 'id="lm-confronto"',
-                    'type="module" src="/statici/js/gara_video.js',
-                    'type="module" src="/statici/js/prova_veloce.js'):
+    for traccia in ('href="/gara-motori"', 'id="lm-confronto"',
+                    'type="module" src="/statici/js/gara_video.js'):
         assert traccia in testo, traccia
+    for tolta in ('id="velocita"', 'href="/gara-120"', "data-gara-120", "data-prova-veloce",
+                  "prova_veloce.js", "gara dei 120", 'id="sfida"', "data-sfida-al-banco",
+                  "SeedVR2 contro LucidFlux", "/miglioramento/sfida"):
+        assert tolta not in testo, tolta
     assert not re.search(r'(src|href)=["\']https?://', testo)
 
 
@@ -39,12 +41,13 @@ def test_le_impostazioni_tengono_solo_le_scelte(cliente):
                 'src="/statici/js/gara_video.js', 'src="/statici/js/prova_veloce.js'):
         assert via not in testo, via
     assert 'data-chiave="miglioria_120_motore"' in testo or "miglioria_120_motore" in testo
-    assert 'href="/banco-prove#gare"' in testo
+    assert "gara dei 120" not in testo and "come dice la gara" not in testo
     assert 'href="/banco-prove"' in testo
 
 
-def test_il_miglioramento_tiene_la_sfida_e_porta_al_banco(cliente):
+def test_il_miglioramento_porta_al_banco_senza_la_sfida(cliente):
     testo = cliente.get("/miglioramento", headers={"accept": "text/html"}).text
+    assert 'id="riquadro-sfida"' not in testo and "/miglioramento/sfida" not in testo
     assert 'href="/banco-prove#gare"' in testo
     assert 'href="/gara-motori"' not in testo
 

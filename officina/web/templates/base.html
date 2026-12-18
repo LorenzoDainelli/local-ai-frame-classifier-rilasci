@@ -7,7 +7,12 @@
 
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3CclipPath id='c'%3E%3Crect width='200' height='200' rx='44'/%3E%3C/clipPath%3E%3Cg clip-path='url(%23c)'%3E%3Crect width='200' height='200' fill='%23D97757'/%3E%3Crect x='34' y='114' width='132' height='132' rx='20' fill='%23FAF9F5' stroke='%23141413' stroke-width='5'/%3E%3Ccircle cx='140' cy='142' r='11' fill='%23D97757'/%3E%3Cellipse cx='78' cy='170' rx='8.8' ry='11' fill='%23141413'/%3E%3Cellipse cx='112' cy='170' rx='8.8' ry='11' fill='%23141413'/%3E%3C/g%3E%3C/svg%3E">
     {{ mappa_dei_moduli() }}
+    <link rel="preload" href="{{ statico('/statici/caratteri/source-serif-4.woff2') }}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{{ statico('/statici/css/fondamenta.css') }}">
+    <style>
+        @font-face { font-family: "Source Serif 4"; font-style: normal; font-weight: 400 600; font-display: swap; src: url("{{ statico('/statici/caratteri/source-serif-4.woff2') }}") format("woff2"); }
+        @font-face { font-family: "Source Serif 4"; font-style: italic; font-weight: 400; font-display: swap; src: url("{{ statico('/statici/caratteri/source-serif-4-corsivo.woff2') }}") format("woff2"); }
+    </style>
     <link rel="stylesheet" href="{{ statico('/statici/css/componenti.css') }}">
     {% for foglio in fogli_delle_schermate %}
     <link rel="stylesheet" href="{{ statico('/statici/css/schermate/' ~ foglio ~ '.css') }}">
@@ -22,7 +27,7 @@
     <script src="{{ statico('/statici/js/avvisi_windows.js') }}" defer></script>
     <script src="{{ statico('/statici/js/foto_aperta.js') }}"></script>
     <script src="{{ statico('/statici/js/fotina_scene.js') }}" defer></script>
-    <script type="speculationrules">{"prerender": [{"where": {"and": [{"href_matches": "/*"}, {"not": {"href_matches": ["/fuori*", "/esci*", "/chiudi*", "/giro/*", "/immagine/*", "/video/*", "/api/*", "/blocco*", "/una-foto*", "/originale/*", "/fotogramma/*", "/live/*", "/schermo/*", "/benvenuto*", "/novita*", "/sincronia*", "/volti/*", "/miniatura/*"]}}, {"not": {"selector_matches": "[data-no-prefetch], [download]"}}]}, "eagerness": "{{ 'conservative' if sfoglia_nella_pagina else 'moderate' }}"}]}</script>
+    <script type="speculationrules">{"prefetch": [{"where": {"and": [{"href_matches": "/*"}, {"not": {"href_matches": ["/fuori*", "/esci*", "/chiudi*", "/giro/*", "/immagine/*", "/video/*", "/api/*", "/blocco*", "/una-foto*", "/originale/*", "/fotogramma/*", "/live/*", "/schermo/*", "/benvenuto*", "/novita*", "/sincronia*", "/volti/*", "/miniatura/*"]}}, {"not": {"selector_matches": "[data-no-prefetch], [download]"}}]}, "eagerness": "{{ 'conservative' if sfoglia_nella_pagina else 'moderate' }}"}], "prerender": [{"where": {"and": [{"href_matches": "/*"}, {"not": {"href_matches": ["/fuori*", "/esci*", "/chiudi*", "/giro/*", "/immagine/*", "/video/*", "/api/*", "/blocco*", "/una-foto*", "/originale/*", "/fotogramma/*", "/live/*", "/schermo/*", "/benvenuto*", "/novita*", "/sincronia*", "/volti/*", "/miniatura/*"]}}, {"not": {"selector_matches": "[data-no-prefetch], [download]"}}]}, "eagerness": "{{ 'conservative' if sfoglia_nella_pagina else 'moderate' }}"}]}</script>
     <script type="module" src="{{ statico('/statici/js/pagine_pronte.js') }}"></script>
     <script type="module" src="{{ statico('/statici/js/torna.js') }}"></script>
     <script type="module" src="{{ statico('/statici/js/movimenti.js') }}"></script>

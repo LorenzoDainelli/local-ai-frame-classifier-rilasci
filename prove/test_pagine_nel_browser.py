@@ -9,7 +9,7 @@ sync_api = pytest.importorskip("playwright.sync_api")
 
 PAGINE = (
     "/", "/lavoro", "/intelligenza", "/miglioramento", "/miglioramento/rivedi",
-    "/miglioramento/sfida", "/miglioramento/sfida/com-e-andata", "/stato", "/impostazioni",
+    "/stato", "/impostazioni",
     "/officina", "/albero", "/doppioni", "/sistemare", "/senza-data", "/persone",
     "/persone/mazzo", "/persone/cassetto", "/luoghi", "/tempo", "/elenchi", "/importazione",
     "/misura/banco", "/novita", "/telefono", "/sincronia",
@@ -91,8 +91,7 @@ def migliorati(archivio, tmp_path):
     return archivio
 
 
-@pytest.mark.parametrize("dove", ["/miglioramento", "/miglioramento/rivedi", "/miglioramento/sfida",
-                                  "/miglioramento/sfida/com-e-andata", "/lavoro", "/stato"])
+@pytest.mark.parametrize("dove", ["/miglioramento", "/miglioramento/rivedi", "/lavoro", "/stato"])
 def test_con_la_coda_piena_le_pagine_del_miglioramento_non_hanno_errori(navigatore, migliorati, dove):
     from officina.web.server import app
 

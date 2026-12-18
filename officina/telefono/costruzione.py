@@ -15,7 +15,7 @@ from officina import VERSIONE, registro
 from officina.archivio.accesso import Archivio
 from officina.archivio.database import tutti, uno
 from officina.errori import DaRifare, ErroreOfficina, FileNonLeggibile, SpazioInsufficiente
-from officina.modello import file_media, persone, telefoni
+from officina.modello import file_media, foto_profilo, persone, telefoni
 from officina.sicuro import dall_archivio
 from officina.sicuro.dall_archivio import DallArchivio
 from officina.telefono import cifratura, dati, formato, ritorno, selezione
@@ -97,6 +97,7 @@ class Compito:
     identita: str = ""
     fotogramma: int = 0
     istante: int | None = None
+    profilo: str = ""
 
 
 @dataclass
@@ -339,8 +340,20 @@ class Travaso:
             "SELECT id FROM persone "
             "WHERE nome IS NOT NULL AND nome <> '' AND stato = 'attiva' ORDER BY id")
         compiti = []
+        scelte = foto_profilo.per_il_pacchetto(connessione)
+        dentro = self._persone_nel_pacchetto(connessione, scelti) if scelte else set()
         for riga in righe:
-            copertina = persone.copertina(connessione, riga["id"])
+            scelta = scelte.get(riga["id"])
+            if scelta is not None:
+                if riga["id"] in dentro:
+                    impronta = f"volto:{riga['id']}:profilo:{scelta['file']}"
+                    compiti.append(Compito(
+                        posto=_posto(riuso, presi, _per_il_riuso("volto", impronta),
+                                     formato.posto_del_volto),
+                        genere="volto", impronta=impronta, dimensione=30 * 1024,
+                        persona_id=riga["id"], profilo=scelta["file"]))
+                continue
+            copertina = persone.copertina_automatica(connessione, riga["id"])
             if (copertina is None or copertina["scatto_id"] not in scelti
                     or not copertina["file_id"]):
                 continue
@@ -371,6 +384,16 @@ class Travaso:
                 persona_id=riga["id"], scatto_id=copertina["scatto_id"],
                 e_video=e_video, fotogramma=fotogramma, istante=istante))
         return compiti
+
+    @staticmethod
+    def _persone_nel_pacchetto(connessione, scelti: set[int]) -> set[int]:
+        elenco = json.dumps(sorted(scelti))
+        return {r["persona_id"] for r in tutti(
+            connessione,
+            "SELECT persona_id FROM volti WHERE persona_id IS NOT NULL "
+            "AND scatto_id IN (SELECT value FROM json_each(?)) "
+            "UNION SELECT persona_id FROM persone_negli_scatti "
+            "WHERE scatto_id IN (SELECT value FROM json_each(?))", elenco, elenco)}
 
 
     def esegui(self, piano: Piano | None = None) -> Esito:
@@ -604,6 +627,9 @@ class Travaso:
 
         from officina.immagini import fotogrammi, lettura
 
+        if compito.profilo:
+            return foto_profilo.nel_pacchetto(self.archivio, compito.profilo, LATO_VOLTO,
+                                              QUALITA)
         riquadro = json.loads(compito.riquadro)
         if compito.e_video:
             immagine = fotogrammi.uno(compito.sorgente, compito.fotogramma, compito.istante)

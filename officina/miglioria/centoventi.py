@@ -100,27 +100,15 @@ SCELTO = "miglioria_120_motore"
 MOTORI = ("gimm", "ldf", "fusione")
 
 
-def dalla_gara(archivio) -> str | None:
-    from officina.miglioria.gara120 import Gara120
-
-    try:
-        vincitore = Gara120(archivio).esito().get("vincitore")
-    except Exception:
-        return None
-    return vincitore if vincitore in MOTORI else None
-
-
-def motore_scelto(archivio, gara=dalla_gara) -> str | None:
+def motore_scelto(archivio) -> str | None:
     scelto = archivio.impostazione(SCELTO)
-    if scelto in MOTORI:
-        return scelto
-    return gara(archivio)
+    return scelto if scelto in MOTORI else None
 
 
-def motore_da_usare(archivio, gara=dalla_gara) -> str | None:
+def motore_da_usare(archivio) -> str | None:
     if archivio.impostazione(ACCESO) is False:
         return None
-    return motore_scelto(archivio, gara)
+    return motore_scelto(archivio)
 
 
 def _numero(valore: Fraction | None) -> str:
@@ -132,5 +120,5 @@ def _numero(valore: Fraction | None) -> str:
 
 
 __all__ = ["ACCESO", "GIA_FLUIDO", "MOTORI", "NOME", "NTSC", "PIENO", "SCELTO", "a_parole",
-           "arrivo", "con_chi", "dai_motori", "dalla_gara", "e_ntsc", "motore_da_usare",
+           "arrivo", "con_chi", "dai_motori", "e_ntsc", "motore_da_usare",
            "motore_scelto", "quanti_escono", "ritmo", "scegli", "volte"]

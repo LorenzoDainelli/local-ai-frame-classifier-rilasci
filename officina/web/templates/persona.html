@@ -14,13 +14,18 @@
     </div>
 
     <div class="ps-testa">
-        <span class="pe-tondo ps-copertina">{% if chi.copertina %}<img src="/volto/{{ chi.copertina.id }}?lato=220" alt="">{% endif %}</span>
+        {% include "_foto_profilo_tasto.html" %}
         <div class="ps-chi">
             <h1 class="titolo-pagina">{{ chi.nome or 'Senza nome' }}</h1>
-            <p class="sottotitolo">in <b class="numeri">{{ chi.scatti|numero }}</b> {{ 'scatto' if chi.scatti == 1 else 'scatti' }}{% if fascicolo.dal_corpo %} · <b class="numeri">{{ fascicolo.dal_corpo|numero }}</b> {{ 'riconosciuto' if fascicolo.dal_corpo == 1 else 'riconosciuti' }} dal corpo{% endif %}</p>
+            <p class="sottotitolo">in <b class="numeri">{{ chi.scatti|numero }}</b> {{ 'scatto' if chi.scatti == 1 else 'scatti' }}{% if fascicolo.dal_corpo %} · <b class="numeri">{{ fascicolo.dal_corpo|numero }}</b> {{ 'riconosciuto' if fascicolo.dal_corpo == 1 else 'riconosciuti' }} dal corpo{% endif %}{% if dove.fuori_archivio %} · <b class="numeri">{{ dove.fuori_archivio|numero }}</b> fuori archivio{% endif %}{% if dove.messi_da_parte %} · <b class="numeri">{{ dove.messi_da_parte|numero }}</b> {{ 'messo' if dove.messi_da_parte == 1 else 'messi' }} da parte{% endif %}</p>
         </div>
-        <a class="tasto-comando principale" href="{{ in_galleria() }}">{{ icona('foto', 15) }} Vedi i suoi scatti</a>
+        <div class="ps-tasti">
+            {% if chi.scatti %}<button class="ms-tasto" type="button" id="mostra-scatti-persona" data-persona="{{ chi.id }}" aria-haspopup="dialog" title="Tutti i suoi scatti qui, senza cambiare pagina"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><path d="M13.5 17.2h7.5M17.2 13.5v7.5"/></svg><span>Mostra gli scatti</span><span class="ms-conto numeri">{{ chi.scatti|numero }}</span></button>{% endif %}
+            <a class="tasto-comando" id="ps-in-galleria" href="{{ dove_vederli }}">{{ icona('foto', 15) }} Vedi i suoi scatti in Galleria</a>
+        </div>
     </div>
+
+    {% include "_foto_profilo_avviso.html" %}
 
     {% if numeri.quanti %}
     <dl class="ag-conti ps-conti">
@@ -38,7 +43,7 @@
         <div class="ps-fila-volti">
             {% for compagno in fascicolo.compagni %}
             <a class="ps-compagno" href="/persone/{{ compagno.id }}">
-                <span class="pe-tondo">{% if compagno.volto_id %}<img src="/volto/{{ compagno.volto_id }}?lato=120" alt="" loading="lazy">{% endif %}</span>
+                <span class="pe-tondo">{% if compagno.faccia %}<img src="{{ compagno.faccia }}?lato=120" alt="" loading="lazy">{% endif %}</span>
                 <b>{{ compagno.nome }}</b>
                 <span class="minuscolo tenue numeri">{{ compagno.volte|numero }} insieme</span>
             </a>
@@ -102,8 +107,8 @@
             {% for compagno in coppie %}
             <a class="ps-coppia" href="{{ in_galleria(con=compagno.id) }}">
                 <span class="ps-due-volti">
-                    <span class="pe-tondo">{% if chi.copertina %}<img src="/volto/{{ chi.copertina.id }}?lato=80" alt="" loading="lazy">{% endif %}</span>
-                    <span class="pe-tondo">{% if compagno.volto_id %}<img src="/volto/{{ compagno.volto_id }}?lato=80" alt="" loading="lazy">{% endif %}</span>
+                    <span class="pe-tondo">{% if chi.copertina %}<img src="{{ chi.copertina.indirizzo }}?lato=80" alt="" loading="lazy">{% endif %}</span>
+                    <span class="pe-tondo">{% if compagno.faccia %}<img src="{{ compagno.faccia }}?lato=80" alt="" loading="lazy">{% endif %}</span>
                 </span>
                 <span class="ps-luogo-nome">{{ chi.nome or 'Senza nome' }} e {{ compagno.nome }}</span>
                 <span class="minuscolo tenue numeri">{{ compagno.volte|numero }}</span>
@@ -268,12 +273,16 @@
             {% endcall %}</p>
         </div>
     </dialog>
+
+    {% include "_foto_profilo.html" %}
 </div>
 </main>
 </div>
 {% endblock %}
 
 {% block coda %}
+<script type="module" src="{{ statico('/statici/js/scatti_persona.js') }}"></script>
+<script type="module" src="{{ statico('/statici/js/foto_profilo.js') }}"></script>
 <script type="module">
     document.addEventListener("keydown", (evento) => {
         if (evento.key !== "Escape" || evento.defaultPrevented || document.querySelector("dialog[open]")) return;

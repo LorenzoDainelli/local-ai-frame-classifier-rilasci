@@ -1,6 +1,6 @@
-import { copiaNegliAppunti, seleziona } from "./appunti.js";
+import { copiaDalTasto } from "./appunti.js";
 import { chiedi, leggiDatiIncorporati, numeroAParole } from "./comune.js";
-import { chiediSeSi } from "./finestrina.js";
+import "./finestrina.js";
 
 const OGNI_QUANTO = 1500;
 const CONTI_CHE_CONTANO = ["in_coda", "in_lavoro", "da_rivedere", "in_scambio", "fallita"];
@@ -18,20 +18,14 @@ function cambiati(prima, adesso) {
     return CONTI_CHE_CONTANO.some((chiave) => (prima || {})[chiave] !== (adesso || {})[chiave]);
 }
 
-function chiLavora(adesso) {
-    if (!adesso || !adesso.sfidante) return "";
-    return `${adesso.sfidante}, versione ${adesso.versione} di ${adesso.versioni} per la sfida`;
-}
-
 function aParole(adesso) {
-    const chi = chiLavora(adesso);
-    if (!adesso || !adesso.totale) return chi;
+    if (!adesso || !adesso.totale) return "";
     const fatti = numeroAParole(adesso.fatti || 0);
     const totale = numeroAParole(adesso.totale);
     const passo = dati.genere === "video"
         ? `fotogrammi ${fatti} di ${totale}`
         : `passo ${fatti} di ${totale}`;
-    return chi ? `${chi} · ${passo}` : passo;
+    return passo;
 }
 
 async function comeVa() {
@@ -104,40 +98,6 @@ if (scaricaModelli) {
     }, 1500);
 }
 
-const ricomincia = document.getElementById("ricomincia-sfida");
-if (ricomincia) {
-    ricomincia.addEventListener("click", async () => {
-        const quante = Number(ricomincia.dataset.quante || 0);
-        const si = await chiediSeSi({
-            titolo: "Ricominciare la sfida con le foto già approvate?",
-            sotto: `${numeroAParole(quante)} ${quante === 1 ? "foto torna" : "foto tornano"} com'erano: `
-                + "l'originale esce da «Originali» e torna al suo posto, la versione migliorata "
-                + "di adesso si cancella. Poi SeedVR2 e LucidFlux le rifanno e tu voti.",
-            tasto: "Ricomincia",
-            pericolo: true,
-        });
-        if (!si) return;
-        ricomincia.disabled = true;
-        let esito;
-        try {
-            esito = await chiedi("/api/miglioramento/sfida/ricomincia", { method: "POST" });
-        } catch (errore) {
-            await chiediSeSi({ titolo: "Non sono riuscito a ricominciare", sotto: errore.message,
-                               tasto: "Va bene", annulla: "Chiudi" });
-            location.reload();
-            return;
-        }
-        if (esito.saltate && esito.saltate.length) {
-            await chiediSeSi({
-                titolo: `Rimesse in coda: ${numeroAParole(esito.rimesse)}`,
-                sotto: "Queste le ho lasciate com'erano: " + esito.saltate.join("; ") + ".",
-                tasto: "Va bene", annulla: "Chiudi",
-            });
-        }
-        location.reload();
-    });
-}
-
 const tecnici = document.querySelector("[data-mg-tecnici]");
 if (tecnici) {
     const tasto = tecnici.querySelector("[data-mg-copia]");
@@ -147,16 +107,5 @@ if (tecnici) {
         return testo.textContent;
     };
     tecnici.addEventListener("toggle", () => { if (tecnici.open) prendi().catch(() => {}); });
-    tasto.addEventListener("click", async () => {
-        let tutto = null;
-        try { tutto = await prendi(); } catch (e) { testo.textContent = e.message; }
-        if (tutto !== null && await copiaNegliAppunti(tutto)) {
-            tasto.textContent = "Copiato";
-        } else {
-            seleziona(testo);
-            tecnici.open = true;
-            tasto.textContent = "Selezionato: premi Ctrl+C";
-        }
-        setTimeout(() => { tasto.textContent = "Copia i dettagli tecnici"; }, 2500);
-    });
+    tasto.addEventListener("click", () => copiaDalTasto(tasto, testo, { prendi }));
 }

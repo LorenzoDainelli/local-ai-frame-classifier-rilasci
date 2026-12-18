@@ -11,7 +11,7 @@ from officina import registro
 from officina.archivio import accesso, migrazioni
 from officina.archivio.database import uno
 from officina.errori import ErroreOfficina
-from officina.miglioria import attesa, coda, ricomincia, scambio, sopra
+from officina.miglioria import attesa, coda, scambio, sopra
 from officina.modello import file_media
 from officina.programma import archivio_sicuro, avvio
 from officina.ritocco import copia as ritocco_copia
@@ -758,15 +758,6 @@ def test_un_collegamento_rotto_al_posto_dell_originale_non_va_all_archivio(pront
     assert "non è più dov'era" in str(errore)
     assert spia.chieste == []
     assert _di(pronta.archivio, riga["id"])["stato"] == coda.DA_RIVEDERE
-
-
-def test_ricominciare_non_tocca_le_migliorate_nell_archivio(pronta):
-    riga = _da_rivedere(pronta)
-    scambio.approva(pronta.archivio, riga["id"])
-    sole = _da_rivedere(pronta, SOLE)
-    scambio.approva(pronta.archivio, sole["id"])
-    with pronta.archivio.lettura() as connessione:
-        assert [r["id"] for r in ricomincia.approvate(connessione)] == [sole["id"]]
 
 
 def test_uno_scatto_ritoccato_con_la_copia_sul_disco_e_l_originale_solo_nell_archivio_non_si_scambia(

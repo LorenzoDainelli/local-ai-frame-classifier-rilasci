@@ -60,7 +60,7 @@ class Aggiornarsi:
                 if self.aggiornamento_stato["fase"] != "rifiutato":
                     self.aggiornamento_stato["fase"] = "da_chiedere"
                 return
-            pronto = aggiornamenti.pronto_da_installare()
+            pronto = aggiornamenti.ancora_pronto()
             if pronto is None or pronto[0].versione != trovato.versione:
                 self.aggiornamento_trovato = trovato
                 self.aggiornamento_stato.update(fase="scarico", fatti=0, totale=trovato.peso,

@@ -197,7 +197,7 @@ def test_se_il_fisso_non_risponde_i_dati_ricevono_un_errore_e_non_una_pagina(
             raise TimeoutError("il fisso non risponde")
 
         monkeypatch.setattr(ponte, "_verso_il_fisso", zitto)
-        vicino.request("GET", "/api/gara-120", headers={**dati_json, **biscotto})
+        vicino.request("GET", "/api/tempi", headers={**dati_json, **biscotto})
         risposta = vicino.getresponse()
         dati = json.loads(risposta.read())
         assert risposta.status == 504
@@ -206,13 +206,13 @@ def test_se_il_fisso_non_risponde_i_dati_ricevono_un_errore_e_non_una_pagina(
         assert chiuso == [] and not ponte.chiuso
         monkeypatch.undo()
 
-        vicino.request("GET", "/api/gara-120", headers={**dati_json, **biscotto})
+        vicino.request("GET", "/api/tempi", headers={**dati_json, **biscotto})
         risposta = vicino.getresponse()
         assert risposta.status == 200
         json.loads(risposta.read())
 
         porta.stacca()
-        vicino.request("GET", "/api/gara-120", headers={**dati_json, **biscotto})
+        vicino.request("GET", "/api/tempi", headers={**dati_json, **biscotto})
         risposta = vicino.getresponse()
         dati = json.loads(risposta.read())
         assert risposta.status == 503 and dati["messaggio"] == collega.FISSO_CHIUSO

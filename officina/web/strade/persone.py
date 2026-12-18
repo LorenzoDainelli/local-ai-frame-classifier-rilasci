@@ -13,7 +13,7 @@ from officina.archivio.database import uno
 from officina.corpi import aiuti_persona, fascicolo
 from officina.errori import ErroreOfficina
 from officina.immagini import consegna, lettura
-from officina.modello import aiuti, file_media, persone, scatti
+from officina.modello import aiuti, file_media, foto_profilo, persone, scatti
 from officina.volti import gruppi as volti_gruppi
 from officina.volti import motore as volti_motore
 from officina.volti import rilevatore as volti_rilevatore
@@ -311,6 +311,7 @@ def api_forse(coppia_id: int, risposta: str = Form(...)):
 def api_dimentica(persona_id: int):
     with accesso.aperto().scrittura() as connessione:
         fatto = persone.dimentica(connessione, persona_id)
+    foto_profilo.ripulisci(accesso.aperto())
     registro.evento("persone.dimenticata")
     return fatto
 
@@ -414,27 +415,43 @@ def _guarda_le_facce(archivio, passata) -> None:
 
 
 def _in_galleria(persona_id: int, con: int | None = None, anno: str | None = None,
-                luogo: int | None = None, nodo: int | None = None) -> str:
+                luogo: int | None = None, nodo: int | None = None,
+                fuori_archivio: bool = False, evidenziati: bool = False) -> str:
     return vista.indirizzo(scatti.Filtro(
         persone=[persona_id] + ([con] if con else []),
         dal=f"{anno}-01-01" if anno else None,
         al=f"{anno}-12-31" if anno else None,
         luogo=luogo,
-        nodi_e=[nodo] if nodo else []))
+        nodi_e=[nodo] if nodo else [],
+        fuori_archivio=fuori_archivio,
+        evidenziati=evidenziati))
+
+
+@strada.get("/api/persone/{persona_id}/scatti")
+def api_scatti_della_persona(persona_id: int):
+    with accesso.aperto().lettura() as connessione:
+        voce = persone.per_id(connessione, persona_id)
+        if voce is None:
+            raise ErroreOfficina("Questa persona non c'è più.")
+        return {"persona": voce["nome"] or "Senza nome",
+                "scatti": fascicolo.scatti_uno_per_uno(connessione, persona_id)}
 
 
 @strada.get("/persone/{persona_id}", response_class=HTMLResponse)
 def pagina_persona(richiesta: Request, persona_id: int):
     archivio = accesso.aperto()
+    foto_profilo.sistema(archivio, persona_id)
     with archivio.lettura() as connessione:
         voce = persone.per_id(connessione, persona_id)
         if voce is None:
             raise ErroreOfficina("Questa persona non c'è più.")
         chi = dict(voce)
         chi["copertina"] = persone.copertina(connessione, persona_id)
+        chi["profilo"] = foto_profilo.per_la_pagina(connessione, persona_id)
         chi["volti"] = persone.volti_di(connessione, persona_id, 12)
         suo = fascicolo.di(connessione, persona_id, chi.get("nome"))
         chi["scatti"] = suo["scatti"]
+        dove = fascicolo.dove_stanno(connessione, persona_id)
         numeri = fascicolo.riassunto(connessione, persona_id)
         coppie = suo["compagni"][:fascicolo.COPPIE_DA_MOSTRARE]
         insegnate = [r for r in volti_riferimento.elenco(connessione, persona_id)
@@ -448,6 +465,8 @@ def pagina_persona(richiesta: Request, persona_id: int):
         "numeri": numeri,
         "coppie": coppie,
         "in_galleria": lambda **cosa: _in_galleria(persona_id, **cosa),
+        "dove": dove,
+        "dove_vederli": _in_galleria(persona_id, **dove["dove_guardare"]),
         "insegnate": insegnate,
         "di_aiuto": di_aiuto,
         "conti_di_aiuto": conti_di_aiuto,

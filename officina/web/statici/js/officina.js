@@ -901,7 +901,7 @@ function disegnaGente() {
         const sua = qui.find((x) => x.persona_id === chi.persona_id);
         const nota = mia ? (sua && sua.volto ? "col volto" : "senza volto") : volto.has(chi.persona_id) ? ((sua && sua.perche) || "il volto somiglia") : "";
         return `<button type="button" class="et-chi ${classe}" data-gente="${chi.persona_id}" data-come="${mia ? "togli" : "metti"}">` +
-            (chi.volto ? `<img class="faccina" src="/volto/${chi.volto}?lato=44" alt="">` : '<span class="faccina vuota"></span>') +
+            (chi.faccia || chi.volto ? `<img class="faccina" src="${chi.faccia || `/volto/${chi.volto}`}?lato=44" alt="">` : '<span class="faccina vuota"></span>') +
             `<span>${scampa(chi.nome)}</span><small>${scampa(nota)}</small></button>`;
     }).join("") +
         (mieId.size ? "" : `<button type="button" class="et-chi et-scappa${tre.nessuna_persona ? " et-mio" : ""}" data-nessuna="1"><span class="faccina vuota"></span><span>Nessuna persona</span>${nomeDi("etichetta.nessuna_persona") ? `<small>${scampa(nomeDi("etichetta.nessuna_persona"))}</small>` : ""}</button>`) +
@@ -1331,7 +1331,7 @@ function disegnaInfo() {
         .map(([nome, valore]) => `<dt>${nome}</dt><dd>${scampa(valore)}</dd>`).join("");
     $("persone-qui").innerHTML = persone.map((chi) =>
         `<a class="pillola persona" href="/?persona=${chi.persona_id}" title="${chi.a_mano ? "Messa da te" : "Riconosciuta dal volto"}">` +
-        (chi.volto ? `<img class="faccina" src="/volto/${chi.volto}?lato=44" alt="">` : "") +
+        (chi.faccia || chi.volto ? `<img class="faccina" src="${chi.faccia || `/volto/${chi.volto}`}?lato=44" alt="">` : "") +
         `<span>${scampa(chi.nome)}</span></a>` +
         (chi.a_mano ? `<button class="tasto-comando nudo minuscolo" type="button" data-togli-persona="${chi.persona_id}" title="Togli ${scampa(chi.nome)}">×</button>` : ""))
         .join("") || '<span class="minuscolo tenue">Nessuno riconosciuto.</span>';

@@ -6,7 +6,7 @@
 {% macro faccia(voce, grande) %}
 <a class="pe-faccia {{ 'grande' if grande }}" href="/persone/{{ voce.id }}" data-gruppo="{{ voce.id }}" data-ha-nome="{{ '1' if voce.nome else '' }}" data-nome="{{ (voce.nome or '')|lower }}">
     <span class="pe-tondo">
-        {% if voce.copertina %}<img src="/volto/{{ voce.copertina.id }}?lato=180" alt="" loading="lazy">{% endif %}
+        {% if voce.copertina %}<img src="{{ voce.copertina.indirizzo }}?lato=180" alt="" loading="lazy">{% endif %}
     </span>
     <b>{{ voce.nome or 'senza nome' }}</b>
     <span class="minuscolo tenue numeri">{{ voce.scatti|numero }} scatti</span>
@@ -113,7 +113,7 @@
             <p>{% if piu_grande %}Il più grande è in <span class="numeri">{{ piu_grande|numero }}</span> {{ 'scatto' if piu_grande == 1 else 'scatti' }}. {% endif %}Uno alla volta, dal più grande: dagli un nome e il programma ritrova quella persona ovunque.</p>
         </div>
         <div class="pe-invito-facce" aria-hidden="true">
-            {% for voce in senza[:4] %}<span class="pe-tondo">{% if voce.copertina %}<img src="/volto/{{ voce.copertina.id }}?lato=120" alt="" loading="lazy">{% endif %}</span>{% endfor %}
+            {% for voce in senza[:4] %}<span class="pe-tondo">{% if voce.copertina %}<img src="{{ voce.copertina.indirizzo }}?lato=120" alt="" loading="lazy">{% endif %}</span>{% endfor %}
         </div>
         <div class="in-fila">
             <a class="tasto-comando accento fu-grande" href="/persone/mazzo">Dai i nomi {{ icona('avanti', 16) }}</a>

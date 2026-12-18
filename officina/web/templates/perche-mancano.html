@@ -89,25 +89,10 @@
     </section>
     <script type="module" src="{{ statico('/statici/js/perche_mancano.js') }}"></script>
     <script type="module">
-    (function () {
-        const tasto = document.getElementById("copia-perche");
-        const testo = document.getElementById("testo-perche");
-        if (!tasto || !testo) return;
-        tasto.addEventListener("click", async function () {
-            try {
-                await navigator.clipboard.writeText(testo.textContent);
-                tasto.textContent = "Copiato";
-            } catch (errore) {
-                const scelta = window.getSelection();
-                const pezzo = document.createRange();
-                pezzo.selectNodeContents(testo);
-                scelta.removeAllRanges();
-                scelta.addRange(pezzo);
-                tasto.textContent = "Selezionato: Ctrl+C";
-            }
-            setTimeout(function () { tasto.textContent = "Copia i dettagli tecnici"; }, 2500);
-        });
-    })();
+    import { copiaDalTasto } from "/statici/js/appunti.js";
+    const tasto = document.getElementById("copia-perche");
+    const testo = document.getElementById("testo-perche");
+    if (tasto && testo) tasto.addEventListener("click", () => copiaDalTasto(tasto, testo));
     </script>
     {% endif %}
 

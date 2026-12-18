@@ -1,0 +1,5 @@
+{% from "_icone.html" import icona %}
+<button type="button" class="fp-tasto" id="fp-apri" data-persona="{{ chi.id }}" aria-label="Cambia la foto profilo" title="Cambia la foto profilo">
+    <span class="pe-tondo ps-copertina" id="fp-copertina">{% if chi.copertina %}<img src="{{ chi.copertina.indirizzo }}?lato=220" alt="">{% endif %}</span>
+    <span class="fp-matita" aria-hidden="true">{{ icona('modifica', 14) }}</span>
+</button>

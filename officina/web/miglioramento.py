@@ -2,16 +2,14 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import sqlite3
 import time
 from pathlib import Path
 
-from officina import tempo_gara
 from officina.archivio.database import tutti, uno
 from officina.errori import ErroreOfficina
 from officina.miglioria import (attesa, centoventi, coda, da_guardare, fedelta, misura,
-                                previsione, ricomincia, rifai, scambio, sfida)
+                                previsione, rifai, scambio)
 from officina.modello import file_media, scatti
 from officina.sicuro.dall_archivio import CHIUSO, SI_APRE, TROVATA, DallArchivio
 from officina.web.lavori import Lavoro
@@ -20,7 +18,6 @@ QUANTI_IN_CODA = 200
 QUANTE_FALLITE = 100
 QUANTE_DA_RIVEDERE = 5000
 QUANTE_A_VISTA = 4
-_UN_NOME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,60}$")
 
 NOMI_DEI_MOTORI = {
     "seedvr2": "SeedVR2",
@@ -201,14 +198,11 @@ def la_coda(archivio) -> dict:
     with archivio.lettura() as connessione:
         al_lavoro = righe(connessione, coda.IN_LAVORO, 1)
         conti = coda.conteggi(connessione)
-        aspettano = sfida.aspettano(connessione)
-        conti["da_rivedere_ora"] = max(0, conti[coda.DA_RIVEDERE] - len(aspettano))
+        conti["da_rivedere_ora"] = conti[coda.DA_RIVEDERE]
         return {
             "conti": conti,
             "al_lavoro": al_lavoro[0] if al_lavoro else None,
-            "da_guardare": [riga for riga in righe(
-                connessione, coda.DA_RIVEDERE, QUANTE_A_VISTA + len(aspettano))
-                if riga["id"] not in aspettano][:QUANTE_A_VISTA],
+            "da_guardare": righe(connessione, coda.DA_RIVEDERE, QUANTE_A_VISTA),
             "in_coda": righe(connessione, coda.IN_CODA, QUANTI_IN_CODA),
             "ultima_in_coda": coda.ultima_in_coda(connessione),
             "fallite": righe(connessione, coda.FALLITA, QUANTE_FALLITE),
@@ -306,10 +300,8 @@ def _da_mostrare(archivio, miglioria_id: int, lato: str, file):
 
 def _righe_da_rivedere(archivio) -> list[sqlite3.Row]:
     with archivio.lettura() as connessione:
-        aspettano = sfida.aspettano(connessione)
-        return [riga for riga in tutti(
-            connessione, UNA_RIGA + "WHERE m.stato = ? ORDER BY m.id LIMIT ?",
-            coda.DA_RIVEDERE, QUANTE_DA_RIVEDERE) if riga["id"] not in aspettano]
+        return tutti(connessione, UNA_RIGA + "WHERE m.stato = ? ORDER BY m.id LIMIT ?",
+                     coda.DA_RIVEDERE, QUANTE_DA_RIVEDERE)
 
 
 def ordine_da_rivedere(archivio) -> list[int]:
@@ -412,115 +404,3 @@ def fai_le_copie(archivio, miglioria_id: int) -> bool:
         copie.di("pronta")
 
     return copie.parti(fai, nome="copie da guardare")
-
-
-LATI_DELLA_SFIDA = ("sinistra", "destra")
-
-
-def la_sfida(archivio, pronti: bool) -> dict | None:
-    with archivio.lettura() as connessione:
-        chiusa = sfida.chiusa(connessione)
-        numeri = sfida.conti(connessione)
-        in_coda_foto = int(uno(
-            connessione,
-            "SELECT count(*) AS q FROM migliorie AS m JOIN file_media AS f "
-            "ON f.id = m.file_id WHERE m.stato IN (?, ?) AND f.genere = 'immagine'",
-            coda.IN_CODA, coda.IN_LAVORO)["q"])
-        chiudibile = sfida.si_puo_chiudere(connessione, in_coda_foto)
-        salto = sfida.ultimo_salto(connessione)
-        in_pausa = sfida.in_pausa(connessione)
-        da_riprendere = len(sfida.da_riprendere(connessione)) if pronti else 0
-        da_ricominciare = ricomincia.quante(connessione) if pronti else 0
-    if chiusa is not None or not (pronti or numeri["fatte"]):
-        return None
-    return {**numeri, "si_puo_chiudere": chiudibile, "salto": il_salto(salto),
-            "in_pausa": in_pausa, "da_riprendere": da_riprendere,
-            "pausa_dopo": sfida.PAUSA_DOPO, "da_ricominciare": da_ricominciare,
-            "si_riprende": bool(da_riprendere) and not in_pausa,
-            "percento": round(100 * numeri["votate"] / sfida.QUANTE)}
-
-
-def il_salto(salto: dict | None) -> dict | None:
-    from officina.miglioria import lavoro
-
-    if not salto:
-        return None
-    tipo, dove, riga = (str(salto.get(chiave) or "") for chiave in ("tipo", "dove", "riga"))
-    tecnico = tipo if _UN_NOME.match(tipo) else ""
-    if tecnico and _UN_NOME.match(dove):
-        tecnico += f" in {dove}, riga {riga if riga.isdigit() else '?'}"
-    return {
-        "perche": lavoro.perche_saltata({"guasto": salto.get("codice"),
-                                         "spiegazione": salto.get("spiegazione")}),
-        "di_fila": max(1, int(salto.get("di_fila") or 1)),
-        "tecnico": tecnico,
-    }
-
-
-def quante_da_votare(archivio) -> int:
-    with archivio.lettura() as connessione:
-        return len(sfida.da_votare(connessione))
-
-
-def da_votare(archivio) -> dict | None:
-    with archivio.lettura() as connessione:
-        tutte = sfida.da_votare(connessione)
-        numeri = sfida.conti(connessione)
-    if not tutte:
-        return None
-    riga = tutte[0]
-    prima, archivio_dice = il_prima(archivio, riga)
-    larga, alta = (riga["larghezza_dopo"], riga["altezza_dopo"]) \
-        if riga["larghezza_dopo"] and riga["altezza_dopo"] else (4, 3)
-    dopo = (misura_a_parole(riga["larghezza_dopo"], riga["altezza_dopo"])
-            or misura_a_parole(*misura.di_arrivo(
-                riga["larghezza_prima"] or 1, riga["altezza_prima"] or 1,
-                tetto=misura.dall_archivio(archivio))))
-    return {
-        "id": riga["miglioria_id"],
-        "scatto_id": riga["scatto_id"],
-        "file_id": riga["file_id"],
-        "nome": Path(riga["percorso_originale"]).name,
-        "prima": misura_a_parole(riga["larghezza_prima"], riga["altezza_prima"]),
-        "dopo": dopo,
-        "mancano": len(tutte),
-        "votate": numeri["votate"],
-        "quante": sfida.QUANTE,
-        "lettere": {lato: sfida.lettera_del_lato(riga, lato) for lato in LATI_DELLA_SFIDA},
-        "tempi": {lato: tempo_gara.a_parole(
-            sfida.secondi_della_lettera(riga, sfida.lettera_del_lato(riga, lato)))
-            for lato in LATI_DELLA_SFIDA},
-        "proporzione": round(larga / alta, 5),
-        "ci_sono": all(Path(riga[f"percorso_{m}"] or "").is_file()
-                       for m in sfida.SFIDANTI) and prima is not None,
-        "dall_archivio": isinstance(prima, DallArchivio),
-        "archivio": archivio_dice,
-    }
-
-
-def file_della_sfida(archivio, miglioria_id: int, lato: str) -> Path | None:
-    if lato not in LATI_DELLA_SFIDA:
-        return None
-    with archivio.lettura() as connessione:
-        riga = sfida.per_miglioria(connessione, miglioria_id)
-        migliorata = coda.per_id(connessione, miglioria_id)
-    if riga is None or riga["voto"] is not None or migliorata is None \
-            or migliorata["stato"] != coda.DA_RIVEDERE:
-        return None
-    file = sfida.file_della_lettera(riga, sfida.lettera_del_lato(riga, lato))
-    return file if file.is_file() else None
-
-
-def com_e_andata(archivio) -> dict:
-    with archivio.lettura() as connessione:
-        numeri = sfida.conti(connessione)
-        chiusa = sfida.chiusa(connessione)
-    vincitore = sfida.vincitore(numeri)
-    return {**numeri, "vincitore": vincitore,
-            "nome_vincitore": sfida.NOMI.get(vincitore, ""),
-            "nomi": sfida.NOMI, "chiusa": chiusa,
-            "medie": {motore: tempo_gara.media_a_parole(numeri["secondi_medi"][motore],
-                                                        numeri["misurate"][motore])
-                      for motore in sfida.SFIDANTI},
-            "barra": {chiave: round(100 * numeri[chiave] / max(1, numeri["votate"]), 1)
-                      for chiave in (*sfida.SFIDANTI, "pari", "nessuna")}}

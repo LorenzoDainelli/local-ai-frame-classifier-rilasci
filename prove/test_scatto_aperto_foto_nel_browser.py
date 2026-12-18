@@ -131,7 +131,7 @@ def test_le_pagine_pronte_si_buttano_dopo_un_cambio_ma_non_dopo_sei_qui(cliente,
         pagina.goto(f"http://prova/scatto/{scatto}")
         pagina.wait_for_function("() => window.fetch.name === ''")
         regole = pagina.evaluate("() => JSON.parse(document.querySelector('script[type=speculationrules]').textContent)")
-        assert "prerender" in regole and "prefetch" not in regole
+        assert regole["prerender"] == regole["prefetch"]
         pagina.evaluate("() => { window.__vecchia = document.querySelector('script[type=speculationrules]'); }")
         pagina.evaluate("() => fetch('/api/sei-qui', {method: 'POST'}).catch(() => null)")
         assert pagina.evaluate("() => window.__vecchia.isConnected")

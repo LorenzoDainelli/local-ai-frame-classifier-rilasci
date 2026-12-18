@@ -25,10 +25,11 @@ from officina.web.strade import (albero, aspetto, banco_prove, base, benvenuto, 
                                  luoghi, miglioramento, misura, modelli, persone, ritocco,
                                  ritocco_pagina, ritocco_video, scatto, schermo,
                                  senza_data, sincronia, sistemare, stato, taglio, telefono,
-                                 tempo, gara120, gara_motori, prova_veloce,
-                                 stampa)
+                                 tempo, gara_motori, stampa)
 from officina.web.strade import confronto_pezzi
+from officina.web.strade import gara_oggetti as gara_oggetti_strade
 from officina.web.strade import sagome as sagome_strade
+from officina.web.strade import foto_profilo as foto_profilo_strade
 
 app = FastAPI(title="Local AI Frame Classifier", version=VERSIONE, openapi_url=None,
               docs_url=None, redoc_url=None)
@@ -271,9 +272,10 @@ def entra_dalla_finestra(richiesta: Request, t: str = "", vai: str = "/"):
 ZONE = (importazione, galleria, scatto, etichetta, sistemare, doppioni, albero, persone,
         luoghi, stato, lavoro, aspetto, misura, schermo, impostazioni, modelli,
         intelligenza, generale, senza_data, telefono, miglioramento, sincronia, benvenuto, in3d,
-        tempo, copia_esterna, ritocco, ritocco_video, ritocco_pagina, gara120,
-        prova_veloce, stampa, gara_motori, chiavi, taglio,
-        sagome_strade, banco_prove, confronto_pezzi)
+        tempo, copia_esterna, ritocco, ritocco_video, ritocco_pagina,
+        stampa, gara_motori, chiavi, taglio,
+        sagome_strade, banco_prove, confronto_pezzi, gara_oggetti_strade,
+        foto_profilo_strade)
 
 app.include_router(entrate)
 for zona in ZONE:

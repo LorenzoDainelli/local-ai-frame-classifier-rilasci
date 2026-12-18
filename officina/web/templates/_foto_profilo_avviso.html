@@ -1,0 +1,9 @@
+{% if chi.profilo and chi.profilo.avviso %}
+<div class="avviso forte fp-avviso" id="fp-avviso" role="status">
+    <span><b>Scegli di nuovo la foto profilo.</b> Era una scelta tua, ma {{ chi.profilo.avviso }}: per ora è tornata automatica.</span>
+    <span class="fp-avviso-tasti">
+        <button type="button" class="tasto-comando principale piccolo" data-fp-scegli>Scegli di nuovo</button>
+        <button type="button" class="tasto-comando piccolo" data-fp-va-bene>Va bene così</button>
+    </span>
+</div>
+{% endif %}

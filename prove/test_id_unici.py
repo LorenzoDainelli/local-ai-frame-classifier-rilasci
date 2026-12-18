@@ -10,8 +10,7 @@ PAGINE = ["/", "/scatto/1", "/officina", "/importazione", "/elenchi", "/sistemar
           "/doppioni", "/albero", "/persone", "/persone/mazzo", "/persone/cassetto",
           "/luoghi", "/tempo", "/lavoro", "/novita", "/stato", "/misura/banco",
           "/impostazioni", "/persone/1", "/intelligenza", "/senza-data", "/fuori", "/telefono",
-          "/miglioramento", "/miglioramento/rivedi", "/miglioramento/sfida",
-          "/miglioramento/sfida/com-e-andata", "/sincronia", "/benvenuto", "/benvenuto/chiave",
+          "/miglioramento", "/miglioramento/rivedi", "/sincronia", "/benvenuto", "/benvenuto/chiave",
           "/benvenuto/modelli", "/benvenuto/cartella", "/benvenuto/lavoro", "/benvenuto/pronto",
           "/senza-data/perche", "/stato?vista=b"]
 

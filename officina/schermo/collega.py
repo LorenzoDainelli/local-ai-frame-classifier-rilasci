@@ -29,6 +29,8 @@ PEZZO = 256 * 1024
 AVVISO_DOPO = 120.0
 SCELTA_DOPO = 210.0
 ATTESA_TRA_I_TENTATIVI = 2.0
+BUSSATE_PRIMA = 8.0
+BUSSATE_AL_MASSIMO = 60.0
 OGNI_QUANTO_GUARDO = 1.0
 RIPOSO_MASSIMO = 90.0
 TENUTE_AL_MASSIMO = 8
@@ -76,6 +78,46 @@ def tetto_della_memoria() -> int:
     if not libera:
         return MINIATURE_AL_MASSIMO
     return min(max(libera // PARTE_DELLA_RAM, MINIATURE_AL_MASSIMO), MINIATURE_AL_MASSIMO_GRANDE)
+
+
+def misura_del_consumo() -> tuple[float, float, int, int, int] | None:
+    try:
+        import psutil
+    except ImportError:
+        return None
+    try:
+        processo = psutil.Process()
+        tutti = [processo, *processo.children(recursive=True)]
+    except (psutil.Error, OSError):
+        return None
+    processore = 0.0
+    letti = scritti = 0
+    for uno in tutti:
+        try:
+            tempi = uno.cpu_times()
+            processore += tempi.user + tempi.system
+        except (psutil.Error, OSError):
+            continue
+        try:
+            conti = uno.io_counters()
+            letti += int(conti.read_bytes)
+            scritti += int(conti.write_bytes)
+        except (psutil.Error, OSError, AttributeError):
+            pass
+    return time.monotonic(), processore, letti, scritti, len(tutti)
+
+
+def consumo_a_parole(prima: tuple | None, dopo: tuple | None, nuclei: int) -> str | None:
+    if prima is None or dopo is None or dopo[0] - prima[0] < 1.0:
+        return None
+    secondi = dopo[0] - prima[0]
+    di_un_nucleo = 100 * max(0.0, dopo[1] - prima[1]) / secondi
+    al_minuto = 60 / secondi / 2 ** 20
+    letti = max(0, dopo[2] - prima[2]) * al_minuto
+    scritti = max(0, dopo[3] - prima[3]) * al_minuto
+    return (f"processore {di_un_nucleo / max(1, nuclei):.1f}% di tutto "
+            f"({di_un_nucleo:.1f}% di un nucleo) · letti {letti:.1f} MB al minuto · "
+            f"scritti {scritti:.1f} MB al minuto")
 
 
 def _segno_di(tenuta: tuple) -> str | None:
@@ -161,9 +203,10 @@ def _bussa_a_tutti(mio: set[str]) -> dict[str, dict]:
     return trovati
 
 
-def cerca(secondi: float = 1.5) -> list[dict]:
+def cerca(secondi: float = 1.5, bussa=True) -> list[dict]:
     trovati = _chiedi_in_giro(secondi)
-    if not any(voce["indirizzo"] != "127.0.0.1" for voce in trovati.values()):
+    if (not any(voce["indirizzo"] != "127.0.0.1" for voce in trovati.values())
+            and (bussa() if callable(bussa) else bussa)):
         for impronta, voce in _bussa_a_tutti(set(rete_di_casa.indirizzi_di_casa())).items():
             trovati.setdefault(impronta, voce)
     return list(trovati.values())
@@ -303,17 +346,48 @@ def dimentica_il_fisso() -> None:
     carta.aggiorna(fisso=None)
 
 
+class Diradatore:
+
+    def __init__(self, prima: float = BUSSATE_PRIMA, al_massimo: float = BUSSATE_AL_MASSIMO,
+                 orologio=time.monotonic):
+        self.prima, self.al_massimo, self._orologio = prima, al_massimo, orologio
+        self._pausa = 0.0
+        self._dal = 0.0
+        self.fatte = 0
+        self._lucchetto = threading.Lock()
+
+    def si_puo(self) -> bool:
+        adesso = self._orologio()
+        with self._lucchetto:
+            if adesso < self._dal:
+                return False
+            self._pausa = min(self.al_massimo, max(self.prima, self._pausa * 2))
+            self._dal = adesso + self._pausa
+            self.fatte += 1
+            return True
+
+    def ritrovato(self) -> None:
+        with self._lucchetto:
+            self._pausa = 0.0
+            self._dal = 0.0
+
+
+bussate = Diradatore()
+
+
 def ritrova(fisso: Fisso) -> Fisso:
     try:
         com_e(fisso.indirizzo, fisso.porta, fisso.impronta)
+        bussate.ritrovato()
         return fisso
     except NoDalFisso:
         pass
-    for voce in cerca():
+    for voce in cerca(bussa=bussate.si_puo):
         if voce["impronta"] == fisso.impronta:
             spostato = Fisso(fisso.nome, voce["indirizzo"], voce["porta"],
                              fisso.impronta, fisso.pem)
             carta.aggiorna(fisso=asdict(spostato))
+            bussate.ritrovato()
             return spostato
     raise NoDalFisso(NON_RAGGIUNGO)
 
@@ -446,6 +520,9 @@ class Ponte:
         self._conti: dict[str, int] = {}
         self._attese: dict[str, list] = {}
         self._fatti: deque = deque(maxlen=40)
+        self._consumo_al_via = misura_del_consumo()
+        self._consumo_visto = self._consumo_al_via
+        self._richieste_viste = (time.monotonic(), 0)
 
     def _conta(self, cosa: str, fatto: str | None = None) -> None:
         with self._lucchetto_conti:
@@ -464,9 +541,11 @@ class Ponte:
         adesso = time.monotonic()
         with self._lucchetto_conti:
             conti = dict(self._conti)
-            attese = sorted(self._attese.items(), key=lambda v: v[1][1], reverse=True)[:30]
+            tutte_le_attese = [(strada, list(voce)) for strada, voce in self._attese.items()]
+            attese = sorted(tutte_le_attese, key=lambda v: v[1][1], reverse=True)[:30]
             fatti = list(self._fatti)
         fuori = [f"Collegamento col portatile · acceso da {(adesso - self._nato) / 60:.0f} minuti"]
+        fuori += self._consumo(adesso, tutte_le_attese)
         fuori += [f"{cosa}: {quante}" for cosa, quante in sorted(conti.items())]
         fuori.append("")
         fuori.append("Attesa del fisso vista dal portatile · volte · media ms · la più lenta ms")
@@ -480,6 +559,42 @@ class Ponte:
 
         fuori += ["", cronometro.resoconto()]
         return "\n".join(fuori)
+
+    def _consumo(self, adesso: float, attese: list) -> list[str]:
+        import os
+
+        from officina.programma import aggiornarsi
+
+        misura = misura_del_consumo()
+        nuclei = os.cpu_count() or 1
+        visto, self._consumo_visto = self._consumo_visto, misura
+        testa = (f"Consumo del portatile (il programma e la sua finestra, "
+                 f"{misura[4] if misura else '?'} processi, {nuclei} nuclei; "
+                 f"letti e scritti contano dischi e rete insieme)")
+        fuori = ["", testa]
+        dall_inizio = consumo_a_parole(self._consumo_al_via, misura, nuclei)
+        dall_ultima = consumo_a_parole(visto, misura, nuclei)
+        if dall_inizio is None and dall_ultima is None:
+            fuori.append("consumo: non misurabile qui")
+        if dall_inizio is not None:
+            fuori.append(f"dall'inizio: {dall_inizio}")
+        if dall_ultima is not None and visto is not self._consumo_al_via:
+            fuori.append(f"dall'ultima copia ({misura[0] - visto[0]:.0f} s): {dall_ultima}")
+        minuti = max(1 / 60, (adesso - self._nato) / 60)
+        tutte = sum(n for _strada, (n, _tot, _mass) in attese)
+        quando, contate = self._richieste_viste
+        self._richieste_viste = (adesso, tutte)
+        fuori.append(f"richieste al fisso al minuto: {tutte / minuti:.1f} dall'inizio"
+                     + (f", {(tutte - contate) / ((adesso - quando) / 60):.1f} dall'ultima copia"
+                        if contate and adesso - quando >= 1.0 else ""))
+        fuori.append(f"controlli degli aggiornamenti al minuto: "
+                     f"{60 / aggiornarsi.OGNI_QUANTO_CONTROLLO:.1f}")
+        fuori.append(f"ricerche del fisso bussando a ogni computer di casa: {bussate.fatte}")
+        piu_chieste = sorted(attese, key=lambda voce: voce[1][0], reverse=True)[:8]
+        fuori += [f"{strada}: {n / minuti:.1f} al minuto"
+                  for strada, (n, _tot, _mass) in piu_chieste]
+        fuori.append("")
+        return fuori
 
     @property
     def porta_locale(self) -> int:

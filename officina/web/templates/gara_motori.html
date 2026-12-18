@@ -152,6 +152,7 @@
 </style>
 
 <script type="module">
+import { copiaDalTasto } from "/statici/js/appunti.js";
 const $ = (id) => document.getElementById(id);
 const CONFRONTO = {{ "true" if confronto else "false" }};
 const BASE = CONFRONTO ? "/api/confronto-pezzi" : "/api/gara-motori";
@@ -276,24 +277,9 @@ async function aggiorna() {
     if (!$("gm-resoconto").closest("details").open || JSON.stringify(stato) === firmaDelResoconto) return;
     try { await prendiIlResoconto(); } catch (e) { return; }
 }
-async function copia() {
-    const tasto = $("gm-copia");
+function copia() {
     const testo = $("gm-resoconto");
-    const pronto = prendiIlResoconto().then(() => new Blob([testo.textContent], { type: "text/plain" }));
-    try {
-        await navigator.clipboard.write([new ClipboardItem({ "text/plain": pronto })]);
-        tasto.textContent = "Copiato";
-    } catch (e) {
-        try { await pronto; } catch (e2) { dico(e2.message); }
-        testo.closest("details").open = true;
-        const scelta = document.createRange();
-        scelta.selectNodeContents(testo);
-        const sel = window.getSelection();
-        sel.removeAllRanges();
-        sel.addRange(scelta);
-        tasto.textContent = "Selezionato: premi Ctrl+C";
-    }
-    setTimeout(() => { tasto.textContent = "Copia i dettagli tecnici"; }, 2500);
+    copiaDalTasto($("gm-copia"), testo, { prendi: () => prendiIlResoconto().then(() => testo.textContent) });
 }
 
 async function prendiLeDomande() {

@@ -150,7 +150,8 @@ def segna_chiuso(dove: Posizione) -> None:
 
 
 def _cartelle_del_programma(dove: Posizione) -> tuple[Path, ...]:
-    return (dove.miniature, dove.stanze, dove.superfici, dove.aiuti, dove.imparato)
+    return (dove.miniature, dove.stanze, dove.superfici, dove.aiuti, dove.imparato,
+            dove.profili)
 
 
 def togli_i_provvisori(dove: Posizione) -> int:

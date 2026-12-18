@@ -1,4 +1,4 @@
-import { copiaNegliAppunti, seleziona } from "./appunti.js";
+import { copiaDalTasto } from "./appunti.js";
 import { mandaModulo, quandoSiFerma } from "./comune.js";
 import { sfoglia } from "./esplora.js";
 
@@ -177,15 +177,7 @@ if (dove) {
 
 const copiaMisure = document.getElementById("fu-misure-copia");
 if (copiaMisure) {
-    copiaMisure.addEventListener("click", async () => {
-        const testo = document.getElementById("fu-misure-testo");
-        if (await copiaNegliAppunti(testo.textContent)) {
-            copiaMisure.textContent = "Copiato";
-        } else {
-            seleziona(testo);
-            copiaMisure.textContent = "Selezionato: premi Ctrl+C";
-        }
-    });
+    copiaMisure.addEventListener("click", () => copiaDalTasto(copiaMisure, document.getElementById("fu-misure-testo")));
 }
 
 document.querySelectorAll("[data-fu-tagli]").forEach((gruppo) => {

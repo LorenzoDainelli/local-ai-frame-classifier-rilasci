@@ -23,20 +23,39 @@ document.addEventListener("click", (evento) => {
     if (scheda) ultimaScheda = scheda.dataset.id;
 }, true);
 
+const scorsi = new WeakMap();
+let finestra = [0, 0];
+
+document.addEventListener("scroll", (evento) => {
+    const el = evento.target;
+    if (el === document || el === document.documentElement || el === document.scrollingElement) {
+        finestra = [scrollX, scrollY];
+    } else if (el instanceof Element) {
+        scorsi.set(el, [el.scrollTop, el.scrollLeft]);
+    }
+}, { capture: true, passive: true });
+
+window.addEventListener("load", () => requestAnimationFrame(() => {
+    finestra = [scrollX, scrollY];
+    document.querySelectorAll(SCORRONO).forEach((el) => {
+        if (!scorsi.has(el) && (el.scrollTop > 0 || el.scrollLeft > 0)) scorsi.set(el, [el.scrollTop, el.scrollLeft]);
+    });
+}));
+
 function fotografa() {
-    const scorrono = [...document.querySelectorAll(SCORRONO)]
-        .filter((el) => el.scrollTop > 0 || el.scrollLeft > 0)
-        .map((el) => [cammino(el), el.scrollTop, el.scrollLeft]);
+    const tutti = [...document.querySelectorAll(SCORRONO)];
+    const scorrono = tutti
+        .filter((el) => (scorsi.get(el) || [0, 0]).some((quanto) => quanto > 0))
+        .map((el) => [cammino(el, tutti), ...scorsi.get(el)]);
     return {
-        x: scrollX, y: scrollY, scorrono,
+        x: finestra[0], y: finestra[1], scorrono,
         scheda: ultimaScheda,
         quante: griglia ? griglia.scatti.length : 0,
     };
 }
 
-function cammino(el) {
+function cammino(el, tutti) {
     if (el.id) return `#${el.id}`;
-    const tutti = [...document.querySelectorAll(SCORRONO)];
     return `${SCORRONO}@${tutti.indexOf(el)}`;
 }
 
