@@ -32,7 +32,7 @@
 .fp-cornice:focus-visible { box-shadow: 0 0 0 2px var(--accento); }
 .fp-cornice.fp-trascina { cursor: grabbing; }
 .fp-cornice img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; will-change: transform; pointer-events: none; }
-.fp-maschera { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 100vmax var(--velo-foto); outline: 1px solid rgba(255, 255, 255, .7); pointer-events: none; }
+.fp-maschera { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 100vmax var(--velo-foto); outline: 1px solid color-mix(in srgb, var(--su-foto) 70%, transparent); pointer-events: none; }
 .fp-carica { position: absolute; inset: 0; display: grid; place-items: center; background: var(--pozzo); }
 .fp-carica[hidden] { display: none; }
 .fp-lato { display: grid; gap: 12px; align-content: start; }
