@@ -15,6 +15,7 @@
 {% macro voce_filtro(voce, gruppo) -%}
 <a class="voce-filtro {{ 'piena' if voce.attivo }}" href="{{ voce.collegamento }}" {% if voce.percorso %}title="{{ voce.percorso }}"{% endif %}>
     <span class="casella-filtro" aria-hidden="true"></span>
+    {% if voce.tondo is defined %}<span class="fotina-filtro" aria-hidden="true">{% if voce.tondo %}<img src="{{ voce.tondo }}?lato=48" alt="" width="24" height="24" loading="lazy" decoding="async">{% endif %}</span>{% endif %}
     {% set sopra = voce.percorso.rsplit(' › ', 1)[0] if voce.percorso and ' › ' in voce.percorso else '' %}
     <span class="voce-filtro-nome">{% if sopra %}<span class="tenue">{{ sopra }} › </span>{% endif %}{{ voce.nome }}</span>
     <span class="conto numeri aspetta" data-numero="{{ gruppo }}:{{ voce.id }}" data-svuota>&middot;</span>

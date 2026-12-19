@@ -60,6 +60,32 @@
                 </div>
             </div>
 
+            <div class="riga" data-oggetti-imparati>
+                <div class="lato">
+                    <div class="nome">Prova oggetti imparati</div>
+                    <p class="ds">Gli oggetti imparano dalle tue sagome. Prova alla cieca su un video mai visto: sola parola contro parola più imparato.{% call spiega("Cosa misura") %}
+                        <p>Lascia fuori un video alla volta, impara dagli altri e prova su quello. Servono le sagome di almeno 2 video diversi.</p>
+                        <p>Un oggetto si accende da solo solo se fa meglio della sola parola, in tutto e sui difficili.</p>
+                    {% endcall %}</p>
+                </div>
+                <div class="in-fila">
+                    <a class="tasto-comando" href="/prova-oggetti-imparati">Apri la prova</a>
+                </div>
+            </div>
+
+            <div class="riga" data-prova-sul-video>
+                <div class="lato">
+                    <div class="nome">Prova sul video</div>
+                    <p class="ds">Il seguito delle sagome con la memoria lunga e con il modello imparato, contro come fa oggi, sul tuo video.{% call spiega("Cosa misura") %}
+                        <p>Nasconde una tua risposta su due, rifà il seguito dalle altre e confronta con quelle nascoste.</p>
+                        <p>Ogni aiuto si accende da solo solo se fa meglio di oggi, in tutto e sui difficili.</p>
+                    {% endcall %}</p>
+                </div>
+                <div class="in-fila">
+                    <a class="tasto-comando" href="/prova-sul-video">Apri la prova</a>
+                </div>
+            </div>
+
             {% if gara_motori_c_e %}
             <div class="riga" data-gara-motori>
                 <div class="lato">

@@ -209,19 +209,30 @@ class Esempio:
     come: dict
 
 
-def esempio_da(descrittore, carta, immagine, sagoma: dict) -> Esempio | None:
-    larga, alta = immagine.size
-    caselle = griglia.caselle(larga, alta, CASELLE)
-    coperte = coperture(sagoma["maschera"], caselle)
+def impronte_delle_caselle(descrittore, carta, immagine):
+    ritagli = griglia.ritagli(immagine, carta.lato, CASELLE)
+    numpy = vettori.numpy_o_spiega()
+    return numpy.asarray(descrittore.descrivi([r.immagine for r in ritagli]),
+                         dtype=numpy.float32)
+
+
+def risposte_della_sagoma(dati: bytes, caselle: list[griglia.Casella]) -> list | None:
+    coperte = coperture(dati, caselle)
     if not coperte:
         return None
     risposte = [risposta(*voce) for voce in coperte]
     if 1 not in risposte:
         return None
-    ritagli = griglia.ritagli(immagine, carta.lato, CASELLE)
-    numpy = vettori.numpy_o_spiega()
-    impronte = numpy.asarray(descrittore.descrivi([r.immagine for r in ritagli]),
-                             dtype=numpy.float32)
+    return risposte
+
+
+def esempio_da(descrittore, carta, immagine, sagoma: dict) -> Esempio | None:
+    larga, alta = immagine.size
+    caselle = griglia.caselle(larga, alta, CASELLE)
+    risposte = risposte_della_sagoma(sagoma["maschera"], caselle)
+    if risposte is None:
+        return None
+    impronte = impronte_delle_caselle(descrittore, carta, immagine)
     return Esempio(sagoma["id"], sagoma["scatto_id"], impronte, risposte,
                    com_e_fatta(immagine, sagoma))
 
@@ -253,10 +264,7 @@ def foto_da(descrittore, carta, immagine, scatto_id: int, c_e: bool,
             riquadri: list) -> Foto:
     larga, alta = immagine.size
     caselle = griglia.caselle(larga, alta, CASELLE)
-    ritagli = griglia.ritagli(immagine, carta.lato, CASELLE)
-    numpy = vettori.numpy_o_spiega()
-    impronte = numpy.asarray(descrittore.descrivi([r.immagine for r in ritagli]),
-                             dtype=numpy.float32)
+    impronte = impronte_delle_caselle(descrittore, carta, immagine)
     return Foto(scatto_id, impronte, c_e, luce_e_fermezza(immagine),
                 semi_da(caselle, riquadri) if c_e else [])
 
@@ -286,7 +294,7 @@ def _righe_delle_foto(foto: list[Foto], modello) -> tuple[list, list]:
     return righe, risposte
 
 
-def _addestra_tutto(esempi: list[Esempio], foto: list[Foto]):
+def addestra_tutto(esempi: list[Esempio], foto: list[Foto]):
     numpy = vettori.numpy_o_spiega()
     righe, risposte = [], []
     if esempi:
@@ -381,11 +389,11 @@ def allena(esempi: list[Esempio], foto: list[Foto] | None = None
     foto_prova = [f for f in foto if alla_prova(f.scatto_id)]
     misurata, foto_misurate = None, []
     if (prova or foto_prova) and (allenamento or foto_allenamento):
-        provato = _addestra_tutto(allenamento, foto_allenamento)
+        provato = addestra_tutto(allenamento, foto_allenamento)
         if provato is not None:
             misurata = misura(provato, prova) if prova else {"gruppi": {}, "no": []}
             foto_misurate = misura_le_foto(provato, foto_prova)
-    modello = _addestra_tutto(esempi, foto)
+    modello = addestra_tutto(esempi, foto)
     if modello is None:
         return None
     no = (misurata["no"] if misurata else []) + [
@@ -604,6 +612,20 @@ class Passata:
             return False
         self.nome, self.carta = nome, scheda(nome)
         return True
+
+    def allena_le_cambiate(self) -> int:
+        if not self._scegli():
+            return 0
+        mio = self._descrittore is None
+        if mio:
+            self._descrittore = apri_descrittore(self.nome, self.archivio.dove.modelli)
+        try:
+            self._descrittore.apri()
+            self._allena_tutte()
+        finally:
+            if mio:
+                self._descrittore.chiudi()
+        return self.avanzamento.allenate
 
     def esegui(self, al_passo: Callable[[Avanzamento], None] | None = None) -> Avanzamento:
         if not self._scegli() or not self.quanti_mancano():

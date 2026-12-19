@@ -1,0 +1,402 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy
+import pytest
+from PIL import Image
+
+from officina.corpi import imparate
+from officina.corpi import oggetti_imparati as imp
+from officina.errori import ErroreOfficina
+from officina.modello import oggetti, sagome
+from officina.ritocco import memoria_lunga as ml
+from officina.ritocco import segui
+from officina.web import lavori, prova_sul_video, seguire_sagome
+from officina.web import ritocco as ritocco_web
+from prove.test_oggetti_imparati import (
+    ALTA,
+    LARGA,
+    LATO,
+    Carta,
+    Descrittore,
+    _dove,
+    _maschera,
+)
+from prove.test_oggetti_imparati import _video as _i_video
+
+QUANTI = 60
+CON_SAGOMA = list(range(0, 48, 4))
+NON_C_E = [48, 52]
+BUI = {4, 20, 36}
+LONTANO = _maschera(LARGA - LATO, ALTA - LATO, LARGA, ALTA)
+
+
+def _giusta(f: int) -> bytes:
+    if f in NON_C_E or f >= 48:
+        return b""
+    x, y = _dove(f)
+    return _maschera(x, y, x + LATO, y + LATO)
+
+
+def _immagine(f: int) -> Image.Image:
+    caso = numpy.random.default_rng(f)
+    piena = caso.integers(60, 200, size=(ALTA, LARGA, 3)).astype(numpy.float64)
+    if f < 48:
+        x, y = _dove(f)
+        piena[y:y + LATO, x:x + LATO] = 255
+    if f in BUI:
+        piena *= 0.1
+    return Image.fromarray(piena.astype(numpy.uint8))
+
+
+def _leggi(riga):
+    return _immagine(int(riga["fotogramma"]))
+
+
+def _modo(opzioni) -> str:
+    if not opzioni:
+        return prova_sul_video.VECCHIA
+    if opzioni.get(ml.LONTANE) and opzioni.get(ml.IMPARATI):
+        return prova_sul_video.INSIEME
+    if opzioni.get(ml.LONTANE):
+        return prova_sul_video.LONTANE
+    return prova_sul_video.IMPARA
+
+
+def _difficile(f: int) -> bool:
+    vista = imparate.luce_e_fermezza(_immagine(f))
+    return vista["buia"] or vista["mossa"]
+
+
+class AlClicFinto:
+
+    def __init__(self, bravi: dict):
+        self.bravi = bravi
+        self.chiamate: list[dict] = []
+        self.lasciati: list = []
+
+    def segui(self, cartella, chiave, percorso, scelte, tratti, al_passo=None, scheda=None,
+              sfondo=None, opzioni=None):
+        self.chiamate.append({"scelte": dict(scelte), "tratti": list(tratti),
+                              "opzioni": opzioni, "sfondo": sfondo})
+        bravo = self.bravi[_modo(opzioni)]
+        arrivati = []
+        for tratto in tratti:
+            for indice in range(tratto.inizio, tratto.fine + 1):
+                maschera = _giusta(indice) if bravo(indice) else LONTANO
+                arrivati.append((indice, tratto.da, maschera, 0.9))
+        al_passo({"fotogrammi": arrivati})
+        return {"fatti": len(arrivati)}
+
+    def ferma_lo_sfondo(self):
+        pass
+
+    def lascia_lo_sfondo(self, sfondo):
+        self.lasciati.append(sfondo)
+
+
+def mai(_):
+    return False
+
+
+def sempre(_):
+    return True
+
+
+def solo_facili(f):
+    return not _difficile(f)
+
+
+SPEC = {"pesi": b"\x00" * 8, "soglia": 0.5, "larga": 0.1, "alta": 0.2}
+
+
+@pytest.fixture
+def pronto(archivio_pieno):
+    file = _i_video(archivio_pieno, 1)[0]
+    with archivio_pieno.scrittura() as connessione:
+        oggetto = oggetti.aggiungi(connessione, "Telefono", "phone")
+        for f in CON_SAGOMA:
+            sagome.salva(connessione, scatto_id=file["scatto_id"], file_id=file["id"],
+                         nodo_id=-oggetto, maschera=_giusta(f), come=sagome.MANO,
+                         fotogramma=f)
+        for f in NON_C_E:
+            sagome.segna_assente(connessione, scatto_id=file["scatto_id"], file_id=file["id"],
+                                 nodo_id=-oggetto, fotogramma=f)
+    preparato = {"quanti": QUANTI, "istanti": [f * 33 for f in range(QUANTI)], "inizio": 0}
+    return {"archivio": archivio_pieno, "file_id": file["id"], "chiave": -oggetto,
+            "video": (Path("cartella"), Path("video"), "chiave-video", preparato)}
+
+
+def _prova(pronto, bravi, monkeypatch, imparato=SPEC):
+    al_clic = AlClicFinto(bravi)
+    prova = prova_sul_video.ProvaSulVideo(pronto["archivio"], turno=lavori.TurnoDellaScheda(),
+                                          al_clic=al_clic, leggi=_leggi,
+                                          descrittore=Descrittore(), carta=Carta)
+    monkeypatch.setattr(prova, "_impara_senza", lambda *argomenti: imparato)
+    return prova, al_clic
+
+
+def test_si_nasconde_una_risposta_su_due_in_fila():
+    tenute, nascoste = prova_sul_video.nascondi([12, 0, 4, 8, 16, 4])
+    assert tenute == [0, 8, 16] and nascoste == [4, 12]
+    assert prova_sul_video.nascondi([]) == ([], [])
+
+
+def test_ogni_nascosta_si_segue_da_una_tenuta_e_le_guide_sono_solo_tenute():
+    maschera = b"m"
+    tenute = {0: maschera, 8: maschera, 16: maschera, 24: b""}
+    nascoste = [4, 12, 20, 28]
+    tratti = prova_sul_video.tratti_per(tenute, nascoste, QUANTI)
+    coperte = {n for n in nascoste for t in tratti
+               if min(t.inizio, t.fine) <= n <= max(t.inizio, t.fine)}
+    assert coperte == set(nascoste)
+    for tratto in tratti:
+        assert tratto.da in (0, 8, 16)
+        assert set(tratto.guide) <= {0, 8, 16}
+    assert prova_sul_video.tratti_per({24: b""}, [20], QUANTI) == []
+
+
+def test_l_esito_confronta_la_tua_sagoma_con_quella_seguita():
+    giusta = _giusta(4)
+    assert prova_sul_video.esito(giusta, giusta) == {"c_e": True, "iou": 1.0, "trovato": True}
+    assert prova_sul_video.esito(giusta, LONTANO)["trovato"] is False
+    assert prova_sul_video.esito(giusta, b"") == {"c_e": True, "iou": 0.0, "trovato": False}
+    assert prova_sul_video.esito(b"", LONTANO) == {"c_e": False, "inventato": True}
+    assert prova_sul_video.esito(b"", b"") == {"c_e": False, "inventato": False}
+
+
+def test_confronta_vecchio_1_2_e_1_piu_2_e_accende_solo_chi_batte_su_tutti_e_due(
+        pronto, monkeypatch):
+    prova, al_clic = _prova(pronto, {prova_sul_video.VECCHIA: mai,
+                                     prova_sul_video.LONTANE: sempre,
+                                     prova_sul_video.IMPARA: solo_facili,
+                                     prova_sul_video.INSIEME: sempre}, monkeypatch)
+    prova._corri(pronto["file_id"], pronto["chiave"], pronto["video"])
+    assert [_modo(c["opzioni"]) for c in al_clic.chiamate] == list(prova_sul_video.MODI)
+    assert al_clic.chiamate[0]["opzioni"] is None
+    assert al_clic.chiamate[1]["opzioni"] == {ml.DESCRITTORE: "disegnato", ml.LONTANE: True}
+    assert al_clic.chiamate[2]["opzioni"] == {ml.DESCRITTORE: "disegnato",
+                                              ml.IMPARATI: {segui.OGGETTO: SPEC}}
+    risposte = sorted(CON_SAGOMA + NON_C_E)
+    tenute, nascoste = set(risposte[0::2]), set(risposte[1::2])
+    for chiamata in al_clic.chiamate:
+        assert set(chiamata["scelte"]) == tenute
+        assert not set(chiamata["scelte"]) & nascoste
+        assert all(set(t.guide) <= tenute and t.da in tenute for t in chiamata["tratti"])
+    esito = prova_sul_video.esiti_salvati(pronto["archivio"])[
+        f"{pronto['file_id']}:{pronto['chiave']}"]
+    assert esito["tenute"] == len(tenute) and esito["nascoste"] == len(nascoste)
+    assert 0 < esito["difficili"] < len(nascoste)
+    risultati = esito["risultati"]
+    assert risultati["lontane"]["motivo"] == "batte"
+    assert risultati["impara"]["motivo"] == "non_batte_sui_difficili"
+    assert risultati["insieme"]["motivo"] == "batte"
+    totale = risultati["impara"]["conti"]["totale"]
+    assert totale["imparato"]["iou"] > totale["parola"]["iou"]
+    assert esito["accesi"] == {"lontane": True, "impara": False}
+    archivio = pronto["archivio"]
+    assert prova_sul_video.acceso(archivio, prova_sul_video.LONTANE, pronto["file_id"])
+    assert not prova_sul_video.acceso(archivio, prova_sul_video.IMPARA, pronto["file_id"])
+    assert not prova_sul_video.acceso(archivio, prova_sul_video.LONTANE, pronto["file_id"] + 1)
+
+
+def test_senza_modello_imparato_si_provano_solo_vecchio_e_memoria_lunga(pronto, monkeypatch):
+    prova, al_clic = _prova(pronto, dict.fromkeys(prova_sul_video.MODI, mai), monkeypatch,
+                            imparato=None)
+    prova._corri(pronto["file_id"], pronto["chiave"], pronto["video"])
+    assert [_modo(c["opzioni"]) for c in al_clic.chiamate] == ["vecchia", "lontane"]
+    esito = prova_sul_video.esiti_salvati(pronto["archivio"])[
+        f"{pronto['file_id']}:{pronto['chiave']}"]
+    assert esito["imparato"] is False and esito["accesi"] == {"lontane": False}
+    assert not prova_sul_video.acceso(pronto["archivio"], prova_sul_video.LONTANE,
+                                      pronto["file_id"])
+
+
+def test_se_vincono_da_soli_ma_insieme_perde_resta_acceso_il_migliore():
+    def risultato(iou, vinto):
+        return {"vinto": vinto, "conti": {"totale": {"imparato": {"iou": iou}}}}
+
+    scelte = prova_sul_video.scegli_chi_accendere({"lontane": risultato(0.7, True),
+                                                   "impara": risultato(0.8, True),
+                                                   "insieme": risultato(0.6, False)})
+    assert scelte == {"lontane": False, "impara": True}
+    tutti = prova_sul_video.scegli_chi_accendere({"lontane": risultato(0.7, True),
+                                                  "impara": risultato(0.8, True),
+                                                  "insieme": risultato(0.9, True)})
+    assert tutti == {"lontane": True, "impara": True}
+    nessuno = prova_sul_video.scegli_chi_accendere({"lontane": risultato(0.7, False)})
+    assert nessuno == {"lontane": False, "impara": False}
+
+
+def test_in_generale_si_accende_dopo_due_video_vinti_e_mai_persi(archivio):
+    cosa = prova_sul_video.LONTANE
+    assert prova_sul_video.minimo_video() == imp.MINIMO_VIDEO == 2
+    prova_sul_video.ricorda(archivio, cosa, 1, True)
+    assert prova_sul_video.acceso(archivio, cosa, 1)
+    assert not prova_sul_video.acceso(archivio, cosa, 2)
+    prova_sul_video.ricorda(archivio, cosa, 2, True)
+    assert prova_sul_video.acceso(archivio, cosa, 3)
+    prova_sul_video.ricorda(archivio, cosa, 3, False)
+    assert not prova_sul_video.acceso(archivio, cosa, 4)
+    assert not prova_sul_video.acceso(archivio, cosa, 3)
+    assert prova_sul_video.acceso(archivio, cosa, 1)
+    prova_sul_video.ricorda(archivio, cosa, 3, True)
+    assert prova_sul_video.acceso(archivio, cosa, 4)
+    assert not prova_sul_video.acceso(archivio, prova_sul_video.IMPARA, 4)
+
+
+def test_i_dettagli_tecnici_hanno_solo_numeri(pronto, monkeypatch):
+    prova, _ = _prova(pronto, {prova_sul_video.VECCHIA: mai, prova_sul_video.LONTANE: sempre,
+                               prova_sul_video.IMPARA: mai, prova_sul_video.INSIEME: sempre},
+                      monkeypatch)
+    prova._corri(pronto["file_id"], pronto["chiave"], pronto["video"])
+    testo = prova.dettagli()
+    assert "Telefono" not in testo and "phone" not in testo
+    assert "cartella" not in testo and "chiave-video" not in testo
+    assert "prova 1: sagome 12" in testo
+    for riga in ("totale vecchia:", "difficili lontane:", "riallena ogni 8",
+                 "video per accendere 2", "lontane: esito batte · acceso si"):
+        assert riga in testo, riga
+    assert f"{pronto['file_id']}:{pronto['chiave']}" not in testo
+
+
+def test_parte_col_turno_della_scheda_e_lo_lascia_alla_fine(pronto, monkeypatch):
+    prova, al_clic = _prova(pronto, dict.fromkeys(prova_sul_video.MODI, sempre), monkeypatch)
+    with pytest.raises(ErroreOfficina):
+        prova.parti(pronto["file_id"], 999999, pronto["video"])
+    assert prova.parti(pronto["file_id"], pronto["chiave"], pronto["video"])
+    assert prova.lavoro.aspetta_che_finisca(10.0)
+    assert al_clic.chiamate and all(c["sfondo"] is prova.lavoro for c in al_clic.chiamate)
+    assert al_clic.lasciati == [prova.lavoro]
+    assert prova.turno.chi is None
+    assert "prova finita" in prova.lavoro.come_va()["righe"]
+
+
+def test_il_modello_della_prova_non_vede_mai_le_risposte_nascoste(pronto, monkeypatch):
+    prova = prova_sul_video.ProvaSulVideo(pronto["archivio"], leggi=_leggi)
+    file_id = pronto["file_id"]
+    righe = {imp.BUONA: [{"file_id": file_id, "fotogramma": f} for f in (0, 4, 8)]
+             + [{"file_id": file_id + 1, "fotogramma": 4}],
+             imp.ASSENTE: [{"file_id": file_id, "fotogramma": f} for f in (48, 52)],
+             imp.NON_BUONA: [{"file_id": file_id, "fotogramma": 0},
+                             {"file_id": file_id + 1, "fotogramma": 9}]}
+    visti = {}
+    monkeypatch.setattr(imp, "esempi_di", lambda connessione, oggetto_id: righe)
+    monkeypatch.setattr(imp, "da_guardare", lambda esempi: visti.update(esempi) or [])
+    monkeypatch.setattr(imp, "allena_su", lambda *argomenti: None)
+    assert prova._oggetto_senza(Descrittore(), Carta, file_id, 1, {0, 8, 48}) is None
+    assert [(r["file_id"], r["fotogramma"]) for r in visti[imp.BUONA]] == [
+        (file_id, 0), (file_id, 8), (file_id + 1, 4)]
+    assert [r["fotogramma"] for r in visti[imp.ASSENTE]] == [48]
+    assert visti[imp.NON_BUONA] == [{"file_id": file_id + 1, "fotogramma": 9}]
+
+
+def test_con_tutto_spento_il_seguito_manda_le_stesse_cose_di_prima(pronto, monkeypatch):
+    archivio = pronto["archivio"]
+    assert prova_sul_video.opzioni(archivio, pronto["file_id"], {1: pronto["chiave"]}) == {}
+    assert seguire_sagome.opzioni_del_seguito(archivio, pronto["file_id"],
+                                              {1: pronto["chiave"]}) == {}
+    progetto = segui.Piano((segui.Tratto(0, 0, 20, (5,)),), frozenset(), (), 0, None)
+    scelte = {0: {"maschera": b"a"}, 5: {"maschera": b"b"}, 9: {"maschera": b"c"},
+              12: {"assente": True}}
+    prima = seguire_sagome._da_mandare(scelte, progetto)
+    assert prima == {12: b"", 0: b"a", 5: b"b"}
+    assert seguire_sagome._da_mandare(scelte, progetto, True) == {12: b"", 0: b"a", 5: b"b",
+                                                                  9: b"c"}
+    chiesti = []
+    al_clic = ritocco_web.AlClic()
+    monkeypatch.setattr(al_clic, "_chiedi", lambda cartella, tipo, *argomenti, **altro:
+                        chiesti.append((tipo, argomenti)) or {})
+    monkeypatch.setattr(ritocco_web, "_i_salvati", lambda chiave: None)
+    tratti = [segui.Tratto(0, 0, 20, (5,))]
+    al_clic.segui(Path("c"), "k", Path("v"), prima, tratti)
+    al_clic.segui(Path("c"), "k", Path("v"), prima, tratti, opzioni={})
+    al_clic.segui_insieme(Path("c"), "k", Path("v"), {1: prima})
+    al_clic.segui(Path("c"), "k", Path("v"), prima, tratti, opzioni={"lontane": True})
+    assert chiesti[0] == chiesti[1]
+    assert len(chiesti[0][1]) == 5 and len(chiesti[2][1]) == 5
+    assert chiesti[3][1][:5] == chiesti[0][1] and chiesti[3][1][5] == {"lontane": True}
+
+
+class SceglitoreDiPrima:
+
+    def __init__(self):
+        self.chiamate = []
+
+    def segui(self, chiave, percorso, scelte, tratti, sulla_scheda, al_fotogramma,
+              al_passo=None, fermati=None, salvati=None):
+        self.chiamate.append(("prima", len(tratti)))
+        return {"fatti": 0}
+
+
+class SceglitoreDiOra(SceglitoreDiPrima):
+
+    def segui(self, chiave, percorso, scelte, tratti, sulla_scheda, al_fotogramma,
+              al_passo=None, fermati=None, salvati=None, opzioni=None):
+        self.chiamate.append(("ora", opzioni))
+        return {"fatti": 0}
+
+
+def test_il_processo_a_parte_capisce_il_comando_con_e_senza_aiuto(monkeypatch, tmp_path):
+    monkeypatch.setattr(ritocco_web, "_solo_sulla_scheda",
+                        lambda sceglitore, fai, sulla_scheda: fai(sulla_scheda))
+    video = tmp_path / "v.mp4"
+    video.write_bytes(b"")
+    pezzi = [(0, 0, 3, [])]
+    prima = SceglitoreDiPrima()
+    esito = ritocco_web.esegui(prima, ("segui", 1, "k", str(video), {0: b""}, pezzi, None,
+                                       True), lambda n: None, lambda: False)
+    assert esito[0] == "fatto" and prima.chiamate == [("prima", 1)]
+    ora = SceglitoreDiOra()
+    ritocco_web.esegui(ora, ("segui", 2, "k", str(video), {0: b""}, pezzi, None,
+                             {"lontane": True}, True), lambda n: None, lambda: False)
+    assert ora.chiamate == [("ora", {"lontane": True})]
+
+
+def test_la_pagina_della_prova_sul_video(pronto, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from officina.archivio import accesso
+    from officina.web.server import app
+
+    monkeypatch.setattr(accesso, "aperto", lambda: pronto["archivio"])
+    monkeypatch.setattr(prova_sul_video, "_prova", None)
+    cliente = TestClient(app, client=("127.0.0.1", 51000))
+    assert "/prova-sul-video" in cliente.get("/banco-prove").text
+    pagina = cliente.get("/prova-sul-video").text
+    assert "Prova sul video" in pagina and "prova_sul_video.js" in pagina
+    assert "una su due" in pagina and "difficili" in pagina
+    stato = cliente.get("/api/prova-sul-video").json()
+    assert stato["voci"] == [{"numero": 1, "file_id": pronto["file_id"],
+                              "chiave": pronto["chiave"], "quante": len(CON_SAGOMA),
+                              "oggetto": True, "nome": "Telefono", "esito": None}]
+    assert stato["lontane"] is False and stato["impara"] is False
+    assert cliente.post("/api/prova-sul-video/avvia", content=b"[]").status_code == 400
+    assert cliente.post("/api/prova-sul-video/avvia",
+                        json={"file_id": True, "chiave": 1}).status_code == 400
+    rifiuto = cliente.post("/api/prova-sul-video/avvia",
+                           json={"file_id": pronto["file_id"], "chiave": pronto["chiave"]})
+    assert rifiuto.status_code == 409
+    assert rifiuto.json()["messaggio"] == prova_sul_video.VIDEO_NON_PRONTO
+    testo = cliente.get("/api/prova-sul-video/dettagli").json()["testo"]
+    assert "prova 1: sagome 12 · da provare" in testo and "Telefono" not in testo
+    json.dumps(stato)
+
+
+def test_contano_le_tue_sagome_e_le_seguite_controllate_non_le_proposte(pronto):
+    archivio = pronto["archivio"]
+    with archivio.scrittura() as connessione:
+        prima = prova_sul_video.da_provare(connessione)[0]["quante"]
+        scatto_id = connessione.execute("SELECT scatto_id FROM file_media WHERE id = ?",
+                                        (pronto["file_id"],)).fetchone()[0]
+        origine = connessione.execute("SELECT id FROM sagome WHERE file_id = ? AND chiave = ?",
+                                      (pronto["file_id"], pronto["chiave"])).fetchone()[0]
+        comune = {"scatto_id": scatto_id, "file_id": pronto["file_id"],
+                  "nodo_id": pronto["chiave"], "maschera": _giusta(1), "come": sagome.SEGUITA}
+        controllata = sagome.salva(connessione, fotogramma=1, origine_id=origine, **comune)
+        sagome.salva(connessione, fotogramma=2, origine_id=origine, **comune)
+        sagome.salva(connessione, fotogramma=3, **comune)
+        connessione.execute("UPDATE sagome SET controllata = 1 WHERE id = ?", (controllata,))
+        assert prova_sul_video.da_provare(connessione)[0]["quante"] == prima + 1

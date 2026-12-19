@@ -56,8 +56,8 @@ def _jpeg(larghezza: int, altezza: int, colore=(200, 40, 40)) -> bytes:
 
 def test_la_migrazione_113_fa_la_tabella_con_i_suoi_controlli(archivio):
     connessione = archivio.connessione
-    assert VERSIONE_SCHEMA == 113
-    assert connessione.execute("PRAGMA user_version").fetchone()[0] == 113
+    assert VERSIONE_SCHEMA >= 113
+    assert connessione.execute("PRAGMA user_version").fetchone()[0] == VERSIONE_SCHEMA
     chi = persone.crea(connessione, "Prova")
     with pytest.raises(sqlite3.IntegrityError):
         connessione.execute("INSERT INTO foto_profilo (persona_id, come, ritaglio, scelta_il) "

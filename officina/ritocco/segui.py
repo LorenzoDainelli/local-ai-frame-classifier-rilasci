@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 from officina.errori import ErroreOfficina
-from officina.ritocco import maschere
+from officina.ritocco import maschere, memoria_lunga
 
 TENUTI = 32
 BLOCCO = 100
@@ -251,6 +251,10 @@ class Seguitore:
         self._modello = None
         self._dispositivo: str | None = None
         self._riprese: dict[str, dict] = {}
+        self._ricordi: dict[str, dict] = {}
+        self.apri_descrittore: Callable[[str], tuple] | None = None
+        self.libera: Callable[[], int | None] | None = None
+        self.max_guide: int | None = None
 
     @property
     def dispositivo(self) -> str | None:
@@ -272,10 +276,12 @@ class Seguitore:
         self.spegni()
         self._modello = sam31.carica(self.cartella_modelli, voluto)
         self._dispositivo = voluto
+        self.max_guide = None
         return voluto
 
     def spegni(self) -> None:
         self._riprese.clear()
+        self._ricordi.clear()
         if self._modello is None:
             return
         from officina.descrittori import torcia
@@ -284,9 +290,47 @@ class Seguitore:
         self._dispositivo = None
         torcia.libera()
 
+    def _apri_il_descrittore(self, nome: str) -> tuple:
+        if self.apri_descrittore is not None:
+            return self.apri_descrittore(nome)
+        from officina.descrittori import apri, scheda
+
+        return apri(nome, self.cartella_modelli), scheda(nome)
+
+    def _memoria_libera(self) -> int | None:
+        if self.libera is not None:
+            return self.libera()
+        import torch
+
+        cuda = getattr(torch, "cuda", None)
+        if cuda is None or not cuda.is_available() or self._dispositivo in (None, "cpu"):
+            return None
+        libera, _ = cuda.mem_get_info()
+        return int(libera) + int(cuda.memory_reserved()) - int(cuda.memory_allocated())
+
+    def _aiuto(self, filmato, chiave: str | None, opzioni: dict | None):
+        if not opzioni:
+            return None
+        ricordo = self._ricordi.setdefault(str(chiave), {})
+        while len(self._ricordi) > RIPRESE:
+            del self._ricordi[next(iter(self._ricordi))]
+        aiuto = memoria_lunga.Aiuto(filmato, opzioni, self._apri_il_descrittore,
+                                    self._memoria_libera, ricordo)
+        return aiuto if aiuto.acceso() else None
+
     def segui(self, filmato, scelte: dict, tratti: list[Tratto],
               al_fotogramma: Callable[[int, int, bytes, float], None],
-              fermati: Callable[[], bool] = _mai, chiave: str | None = None) -> int:
+              fermati: Callable[[], bool] = _mai, chiave: str | None = None,
+              opzioni: dict | None = None) -> int:
+        aiuto = self._aiuto(filmato, chiave, opzioni)
+        try:
+            return self._segui(filmato, scelte, tratti, al_fotogramma, fermati, chiave, aiuto)
+        finally:
+            if aiuto is not None:
+                aiuto.chiudi()
+
+    def _segui(self, filmato, scelte: dict, tratti: list[Tratto], al_fotogramma,
+               fermati, chiave: str | None, aiuto) -> int:
         fatti = 0
         for tratto in tratti:
             if fermati():
@@ -301,16 +345,34 @@ class Seguitore:
                                                              tratto.fine)]
             guide = [(OGGETTO, f, scelte[f]) for f in tratto.guide
                      if scelte.get(f) is not None]
+            lontane = self._lontane(aiuto, {OGGETTO: scelte}, tratto)
             fatti += self._propaga(filmato, chiave, tratto.da, [(OGGETTO, scelte[tratto.da])],
                                    tratto.inizio, tratto.fine, emetti, fermati, vuoti=vuoti,
-                                   guide=guide)
+                                   guide=guide, lontane=lontane, aiuto=aiuto)
         return fatti
+
+    @staticmethod
+    def _lontane(aiuto, scelte_per: dict, tratto: Tratto) -> list:
+        if aiuto is None:
+            return []
+        return aiuto.lontane(scelte_per, tratto.da, tratto.inizio, tratto.fine,
+                             _indietro(tratto), tratto.guide)
 
     def segui_insieme(self, filmato, scelte_per: dict, piani: list[Passaggio],
                       al_fotogramma: Callable[[object, int, int, bytes, float], None],
                       fermati: Callable[[], bool] = _mai,
                       al_conto: Callable[[int, int], None] | None = None,
-                      chiave: str | None = None) -> int:
+                      chiave: str | None = None, opzioni: dict | None = None) -> int:
+        aiuto = self._aiuto(filmato, chiave, opzioni)
+        try:
+            return self._segui_insieme(filmato, scelte_per, piani, al_fotogramma, fermati,
+                                       al_conto, chiave, aiuto)
+        finally:
+            if aiuto is not None:
+                aiuto.chiudi()
+
+    def _segui_insieme(self, filmato, scelte_per: dict, piani: list[Passaggio], al_fotogramma,
+                       fermati, al_conto, chiave: str | None, aiuto) -> int:
         attesi = sum(_da_scrivere(piano) for piano in piani)
         conto = [0]
         fatti = 0
@@ -343,11 +405,22 @@ class Seguitore:
             guide = [(oggetto, f, scelte_per[quale][f]) for oggetto, quale in oggetti.items()
                      for f in piano.tratti[quale].guide
                      if scelte_per[quale].get(f) is not None]
+            vicine = {f for tratto in piano.tratti.values() for f in tratto.guide}
+            lontane = self._lontane(
+                aiuto, {oggetto: scelte_per[quale] for oggetto, quale in oggetti.items()},
+                Tratto(piano.da, piano.inizio, piano.fine, tuple(sorted(vicine))))
             fatti += self._propaga(
                 filmato, chiave, piano.da,
                 [(oggetto, scelte_per[quale][piano.da]) for oggetto, quale in oggetti.items()],
-                piano.inizio, piano.fine, emetti, fermati, chi, vuoti, guide)
+                piano.inizio, piano.fine, emetti, fermati, chi, vuoti, guide, lontane,
+                self._per_oggetto(aiuto, oggetti))
         return fatti
+
+    @staticmethod
+    def _per_oggetto(aiuto, oggetti: dict):
+        if aiuto is None:
+            return None
+        return aiuto.per_oggetti({oggetto: quale for oggetto, quale in oggetti.items()})
 
     def _aggiungi(self, stato, fotogramma: int, pezzi: list, riaggancia: bool) -> None:
         import numpy
@@ -382,8 +455,20 @@ class Seguitore:
         finally:
             giro.close()
 
+    def _un_passo(self, stato, fotogramma: int, indietro: bool) -> None:
+        self._modello.propagate_in_video_preflight(stato, run_mem_encoder=True)
+        giro = self._modello.propagate_in_video(
+            stato, start_frame_idx=int(fotogramma), max_frame_num_to_track=0,
+            reverse=indietro, tqdm_disable=True)
+        try:
+            for _ in giro:
+                pass
+        finally:
+            giro.close()
+
     def _nuovo_stato(self, filmato, da: int, scelte: list, dispositivo,
-                     guide: list | None = None, indietro: bool = False) -> dict:
+                     guide: list | None = None, indietro: bool = False,
+                     lontane: list | None = None) -> dict:
         from officina.ritocco import sam31
 
         modello = self._modello
@@ -403,17 +488,88 @@ class Seguitore:
             if posto:
                 self._cammina(stato, ordine[posto - 1], fotogramma, indietro)
             self._metti(stato, fotogramma, punti[fotogramma], dentro)
-        return {"stato": stato, "avanti": None, "indietro": None, "vuoti_messi": set()}
+        lontani: dict[int, list] = {}
+        for oggetto, fotogramma, maschera in lontane or ():
+            if int(fotogramma) not in punti:
+                lontani.setdefault(int(fotogramma), []).append((int(oggetto), maschera))
+        for fotogramma in sorted(lontani, reverse=indietro):
+            self._un_passo(stato, fotogramma, indietro)
+            self._metti(stato, fotogramma, lontani[fotogramma], dentro)
+        return {"stato": stato, "avanti": None, "indietro": None, "vuoti_messi": set(),
+                "fissi": {*punti, *lontani}}
+
+    def _guide_in_attenzione(self, stato, aiuto) -> None:
+        modello = self._modello
+        if aiuto is None or not hasattr(modello, "max_cond_frames_in_attn"):
+            return
+        if self.max_guide is None:
+            self.max_guide = int(modello.max_cond_frames_in_attn)
+        condizionati = len(((stato.get("output_dict") or {}).get("cond_frame_outputs")) or {})
+        modello.max_cond_frames_in_attn = max(self.max_guide, condizionati)
+
+    def _rimetti_le_guide(self) -> None:
+        if self.max_guide is not None and self._modello is not None \
+                and hasattr(self._modello, "max_cond_frames_in_attn"):
+            self._modello.max_cond_frames_in_attn = self.max_guide
+
+    def _da_riagganciare(self, aiuto, ripresa: dict, indice: int, visti, piena,
+                         punteggi) -> list:
+        import torch
+
+        if aiuto is None or not aiuto.con_imparati:
+            return []
+        fissi = ripresa.setdefault("fissi", set())
+        provati = ripresa.setdefault("provati", set())
+        if not memoria_lunga.lontano_da(indice, fissi):
+            return []
+        if any(abs(indice - f) < memoria_lunga.DISTANZA for f in provati):
+            return []
+        fuori = []
+        valori = punteggi.float().reshape(-1)
+        for posto, oggetto in enumerate(visti):
+            sicurezza = float(torch.sigmoid(valori[posto]))
+            maschera = (piena[posto, 0].float() > SOGLIA).cpu().numpy()
+            if not aiuto.serve(int(oggetto), maschera, sicurezza):
+                continue
+            provati.add(indice)
+            riquadro = aiuto.riquadro(int(oggetto), indice)
+            if riquadro is not None:
+                fuori.append((int(oggetto), riquadro))
+        return fuori
+
+    def _riaggancia(self, stato, indice: int, riquadri: list, ripresa: dict, aiuto) -> None:
+        import torch
+
+        for oggetto, (x1, y1, x2, y2) in riquadri:
+            self._modello.add_new_points(
+                inference_state=stato, frame_idx=int(indice), obj_id=int(oggetto),
+                points=torch.tensor([[x1, y1], [x2, y2]], dtype=torch.float32),
+                labels=torch.tensor([2, 3], dtype=torch.int32), clear_old_points=True,
+                rel_coordinates=True)
+        ripresa.setdefault("fissi", set()).add(int(indice))
+        aiuto.riagganci += len(riquadri)
 
     def _propaga(self, filmato, chiave: str | None, da: int, scelte: list, inizio: int,
                  fine: int, emetti, fermati, chi: list | None = None,
-                 vuoti: list | None = None, guide: list | None = None) -> int:
+                 vuoti: list | None = None, guide: list | None = None,
+                 lontane: list | None = None, aiuto=None) -> int:
+        try:
+            return self._propaga_dentro(filmato, chiave, da, scelte, inizio, fine, emetti,
+                                        fermati, chi, vuoti, guide, lontane, aiuto)
+        finally:
+            if aiuto is not None:
+                self._rimetti_le_guide()
+
+    def _propaga_dentro(self, filmato, chiave: str | None, da: int, scelte: list, inizio: int,
+                        fine: int, emetti, fermati, chi, vuoti, guide, lontane, aiuto) -> int:
         import numpy
         import torch
 
         modello = self._modello
         dispositivo = torch.device(self._dispositivo)
-        impronta = _impronta(chiave, filmato, da, scelte, chi, vuoti, guide)
+        impronta = _impronta(chiave, filmato, da, scelte, chi, vuoti,
+                             [*(guide or ()), *(lontane or ())],
+                             None if aiuto is None else aiuto.segno())
         ripresa = self._riprese.pop(impronta, None) if impronta is not None else None
         forma = tuple(numpy.asarray(scelte[0][1]).shape)
         fatti = 0
@@ -433,7 +589,7 @@ class Seguitore:
                 else:
                     if ripresa is None or fatto is not None:
                         ripresa = self._nuovo_stato(filmato, da, scelte, dispositivo, guide,
-                                                    indietro)
+                                                    indietro, lontane)
                     prossimo, salta = da, da
                 stato = ripresa["stato"]
                 messi = ripresa.setdefault("vuoti_messi", set())
@@ -447,32 +603,44 @@ class Seguitore:
                 for tappa in [*sorted(fermate, reverse=indietro), ultimo]:
                     if (prossimo - tappa) * passo > 0:
                         continue
-                    modello.propagate_in_video_preflight(stato, run_mem_encoder=True)
-                    giro = modello.propagate_in_video(
-                        stato, start_frame_idx=prossimo,
-                        max_frame_num_to_track=abs(tappa - prossimo),
-                        reverse=indietro, tqdm_disable=True)
-                    try:
-                        for indice, visti, bassa, _, punteggi in giro:
-                            indice = int(indice)
-                            if indice == salta and (indietro or not inizio <= salta <= fine):
-                                continue
-                            if fermati():
-                                self._ricorda(impronta, ripresa)
-                                return fatti
-                            if inizio <= indice <= fine and indice not in fermate:
-                                piena = modello._get_orig_video_res_output(
-                                    stato, senza_puntini(bassa))[1]
-                                fatti += emetti(indice, visti, piena, punteggi)
-                            ripresa[verso] = indice
-                            _sfoltisci(stato, indice, da)
-                    finally:
-                        giro.close()
+                    while True:
+                        self._guide_in_attenzione(stato, aiuto)
+                        modello.propagate_in_video_preflight(stato, run_mem_encoder=True)
+                        giro = modello.propagate_in_video(
+                            stato, start_frame_idx=prossimo,
+                            max_frame_num_to_track=abs(tappa - prossimo),
+                            reverse=indietro, tqdm_disable=True)
+                        riquadri: list = []
+                        try:
+                            for indice, visti, bassa, _, punteggi in giro:
+                                indice = int(indice)
+                                if indice == salta and (indietro or not inizio <= salta <= fine):
+                                    continue
+                                if fermati():
+                                    self._ricorda(impronta, ripresa)
+                                    return fatti
+                                if inizio <= indice <= fine and indice not in fermate:
+                                    piena = modello._get_orig_video_res_output(
+                                        stato, senza_puntini(bassa))[1]
+                                    riquadri = self._da_riagganciare(aiuto, ripresa, indice,
+                                                                     visti, piena, punteggi)
+                                    if riquadri:
+                                        break
+                                    fatti += emetti(indice, visti, piena, punteggi)
+                                ripresa[verso] = indice
+                                _sfoltisci(stato, indice, da)
+                        finally:
+                            giro.close()
+                        if not riquadri:
+                            break
+                        self._riaggancia(stato, indice, riquadri, ripresa, aiuto)
+                        prossimo, salta = indice, None
                     if tappa in fermate:
                         self._aggiungi(stato, tappa,
                                        [(o, numpy.zeros(forma, dtype=bool))
                                         for o in fermate[tappa]], riaggancia=True)
                         messi.add(tappa)
+                        ripresa.setdefault("fissi", set()).add(tappa)
                     prossimo, salta = tappa + passo, None
             intera = True
         if intera and ripresa is not None:
@@ -492,7 +660,7 @@ def _da_scrivere(piano) -> int:
 
 
 def _impronta(chiave: str | None, filmato, da: int, scelte: list, chi: list | None,
-              vuoti: list | None = None, guide: list | None = None):
+              vuoti: list | None = None, guide: list | None = None, segno: str | None = None):
     import numpy
 
     if chiave is None:
@@ -500,7 +668,8 @@ def _impronta(chiave: str | None, filmato, da: int, scelte: list, chi: list | No
     somma = hashlib.sha256()
     somma.update(repr((chiave, int(filmato.quanti), int(filmato.larghezza),
                        int(filmato.altezza), int(da), chi,
-                       sorted((int(o), int(f)) for o, f in vuoti or ()))).encode("utf-8"))
+                       sorted((int(o), int(f)) for o, f in vuoti or ()),
+                       segno)).encode("utf-8"))
     for oggetto, fotogramma, maschera in [(o, da, m) for o, m in scelte] + list(guide or ()):
         pezzo = numpy.ascontiguousarray(numpy.asarray(maschera, dtype=bool))
         somma.update(repr((int(oggetto), int(fotogramma), pezzo.shape)).encode("utf-8"))

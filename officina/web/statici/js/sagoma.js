@@ -200,7 +200,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         gesti: [], inCorso: null, samUsato: false, manoUsata: false, guardata: null,
         chiedendo: 0, vivo: true, cambiata: false, mostraBordo: true, inFila: new Map(), fermi: 0,
         video: null, fotogramma: -1, righe: [], seguita: null, giro: null, caricando: 0,
-        multi: null, vuoti: new Map(),
+        multi: null, vuoti: new Map(), proposta: null,
     };
     const vc = { acceso: false, pronti: new Map(), votati: new Map(), daButtare: [], mostrato: -1,
         mostratoDa: 0, caricaMs: CARICA_MS_DI_PARTENZA, passoMs: PASSO_MS_DI_PARTENZA, ultimoPasso: 0, verso: 1 };
@@ -733,7 +733,20 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     }
 
     function inCorso() {
-        return !!(s.seguita && STATI_IN_CORSO.includes(s.seguita.stato)) || insiemeInCorso();
+        return !!(s.seguita && STATI_IN_CORSO.includes(s.seguita.stato)) || insiemeInCorso() || propostaInCorso();
+    }
+
+    function propostaInCorso() {
+        return !insieme() && !!s.proposta && STATI_IN_CORSO.includes(s.proposta.stato);
+    }
+
+    function testoDellaProposta() {
+        const p = s.proposta;
+        if (!p || insieme()) return "";
+        if (p.stato === "in_coda") return p.attesa ? `Cerco dove sta, da ciò che hai insegnato: la scheda video la sta usando ${p.attesa}.` : "Cerco dove sta, da ciò che hai insegnato…";
+        if (p.stato === "in_lavoro") return "Cerco dove sta, da ciò che hai insegnato…";
+        if (p.stato === "niente" && !s.righe.length) return "Non l'ho trovato da solo: disegnalo tu.";
+        return "";
     }
 
     function vuotoQui(f) {
@@ -766,13 +779,14 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         const riga = rigaQui();
         const quale = statoDi(riga, s.fotogramma);
         const secondi = ((s.video.inizio || 0) + (s.video.istanti[s.fotogramma] || 0)) / 1000;
-        $("sg-qui").textContent = `${insieme() ? nome + " · " : ""}${s.fotogramma + 1} di ${s.video.quanti} · ${secondi.toFixed(2)} s${NOMI[quale] ? " · " + NOMI[quale] : ""}`;
+        const proposta = riga && riga.proposta ? " · proposta da ciò che hai insegnato" : "";
+        $("sg-qui").textContent = `${insieme() ? nome + " · " : ""}${s.fotogramma + 1} di ${s.video.quanti} · ${secondi.toFixed(2)} s${NOMI[quale] ? " · " + NOMI[quale] : ""}${proposta}`;
         const seguita = s.seguita || {};
         $("sg-seguita").textContent = insieme() ? testoInsieme() : seguita.stato === "in_lavoro" ? `L'IA la sta seguendo… ${seguita.fatti || 0} di ${seguita.quanti || s.video.quanti}`
             : seguita.stato === "in_coda" ? testoInFila(seguita)
             : seguita.stato === "guasta" ? (seguita.guasto || "Il seguito non è riuscito.")
             : seguita.stato === "fermata" ? "Seguito fermato."
-            : seguita.stato === "seguita" && seguita.mancano > 0 ? `Seguiti ${BLOCCO_DEL_SEGUITO} alla volta: ne mancano ${seguita.mancano}, partono da soli quando ti avvicini.` : "";
+            : seguita.stato === "seguita" && seguita.mancano > 0 ? `Seguiti ${BLOCCO_DEL_SEGUITO} alla volta: ne mancano ${seguita.mancano}, partono da soli quando ti avvicini.` : testoDellaProposta();
         const passi = seguita.stato === "guasta" ? (seguita.dettaglio || "") : "";
         $("sg-dettaglio").hidden = !passi;
         $("sg-passi").textContent = passi ? `Sagome nel video\n${seguita.guasto || ""}\n${passi}` : "";
@@ -785,7 +799,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         }
         const giro = giroAttuale();
         const restano = !!giro && giro.mancano > 0;
-        $("sg-segui").disabled = inCorso() || !s.righe.some((x) => x.come !== "seguita");
+        $("sg-segui").disabled = inCorso() || !s.righe.some((x) => x.come !== "seguita" || (x.proposta && x.buona));
         if (!insieme()) {
             $("sg-segui").textContent = restano ? "Segui ancora" : "Segui di nuovo";
             $("sg-segui").title = $("sg-segui").disabled
@@ -808,11 +822,13 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     async function aggiorna() {
         clearTimeout(s.giro);
         const primaInCorso = inCorso();
+        const propostaPrima = propostaInCorso();
         try {
-            const dati = insieme() ? await leggiInsieme() : await chiedi(`/api/sagome/video/${foto}/${nodo}`);
+            const dati = insieme() ? await leggiInsieme() : await chiedi(`/api/sagome/video/${foto}/${nodo}?proponi=1`);
             if (!s.vivo) return;
             s.righe = dati.fotogrammi;
             s.seguita = dati.seguita;
+            s.proposta = insieme() ? null : dati.proposta || null;
             if (!insieme()) s.vuoti.set(nodo, new Set(dati.assenti || []));
             rimettiIVoti();
         } catch (errore) {
@@ -820,6 +836,8 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
             scrivi(errore.message, true);
         }
         disegnaStriscia();
+        if (propostaPrima && s.proposta && s.proposta.stato === "fatta" && s.proposta.fotogramma != null
+            && !s.gesti.length && !s.punti.length && !s.inCorso) vaiA(s.proposta.fotogramma);
         if (pannello && primaInCorso && !inCorso()) rileggiLeParole();
         if (inCorso()) {
             s.giro = setTimeout(async () => {

@@ -1,3 +1,4 @@
+import { aPezzi, quantiPerVista } from "./a_pezzi.js";
 import { chiedi, manda, numeroAParole } from "./comune.js";
 import { conLeDomande } from "./migliora.js";
 
@@ -18,6 +19,10 @@ let selezionati = new Set();
 let visibili = [];
 let ultimaTabella = null;
 let giro = 0;
+let daMostrare = [];
+let mostrate = 0;
+let pezzi = null;
+let sceltaDisegnata = "";
 
 function trova(nome) {
     return riquadro.querySelector(`[${nome}]`);
@@ -185,47 +190,67 @@ function cambiaUno(scatto) {
     scriviLaScelta();
 }
 
-function disegnaGriglia(voci) {
+function scheda(voce) {
+    const scheda = document.createElement("a");
+    const dentro = selezionati.has(voce.scatto);
+    scheda.className = "qa-scheda" + (dentro ? " scelta-attiva" : "");
+    scheda.href = `/scatto/${voce.scatto}`;
+    scheda.dataset.scatto = String(voce.scatto);
+    const spunta = document.createElement("button");
+    spunta.type = "button";
+    spunta.className = "qa-spunta";
+    spunta.setAttribute("aria-label", "seleziona");
+    spunta.setAttribute("aria-pressed", String(dentro));
+    spunta.innerHTML = SPUNTA;
+    spunta.addEventListener("click", (evento) => {
+        evento.preventDefault();
+        evento.stopPropagation();
+        cambiaUno(voce.scatto);
+    });
+    const immagine = document.createElement("img");
+    immagine.src = `/miniatura/${voce.file}`;
+    immagine.alt = "";
+    immagine.loading = "lazy";
+    const fonte = document.createElement("span");
+    fonte.className = "qa-fonte";
+    fonte.textContent = voce.nome_fonte;
+    const voto = document.createElement("span");
+    voto.className = "qa-voto";
+    const segno = document.createElement("i");
+    segno.className = `qa-pallino qa-${voce.voto}`;
+    voto.append(segno, `${voce.nome_voto} · ${voce.lato}p`);
+    scheda.append(immagine, fonte, voto, spunta);
+    if (voce.video) {
+        const video = document.createElement("span");
+        video.className = "qa-video";
+        video.textContent = "Video";
+        scheda.append(video);
+    }
+    return scheda;
+}
+
+function aggiungiSchede(quante) {
+    const fino = Math.min(daMostrare.length, mostrate + quante);
+    trova("data-griglia").append(...daMostrare.slice(mostrate, fino).map(scheda));
+    mostrate = fino;
+    return mostrate < daMostrare.length;
+}
+
+function disegnaGriglia(voci, stessaScelta) {
     const griglia = trova("data-griglia");
     visibili = [...new Set(voci.map((voce) => voce.scatto))];
     const presenti = new Set(visibili);
     selezionati = new Set([...selezionati].filter((id) => presenti.has(id)));
-    griglia.replaceChildren(...voci.map((voce) => {
-        const scheda = document.createElement("a");
-        scheda.className = "qa-scheda";
-        scheda.href = `/scatto/${voce.scatto}`;
-        scheda.dataset.scatto = String(voce.scatto);
-        const spunta = document.createElement("button");
-        spunta.type = "button";
-        spunta.className = "qa-spunta";
-        spunta.setAttribute("aria-label", "seleziona");
-        spunta.innerHTML = SPUNTA;
-        spunta.addEventListener("click", (evento) => {
-            evento.preventDefault();
-            evento.stopPropagation();
-            cambiaUno(voce.scatto);
-        });
-        const immagine = document.createElement("img");
-        immagine.src = `/miniatura/${voce.file}`;
-        immagine.alt = "";
-        immagine.loading = "lazy";
-        const fonte = document.createElement("span");
-        fonte.className = "qa-fonte";
-        fonte.textContent = voce.nome_fonte;
-        const voto = document.createElement("span");
-        voto.className = "qa-voto";
-        const segno = document.createElement("i");
-        segno.className = `qa-pallino qa-${voce.voto}`;
-        voto.append(segno, `${voce.nome_voto} · ${voce.lato}p`);
-        scheda.append(immagine, fonte, voto, spunta);
-        if (voce.video) {
-            const video = document.createElement("span");
-            video.className = "qa-video";
-            video.textContent = "Video";
-            scheda.append(video);
-        }
-        return scheda;
-    }));
+    const prima = stessaScelta ? mostrate : 0;
+    daMostrare = voci;
+    mostrate = 0;
+    griglia.replaceChildren();
+    aggiungiSchede(1);
+    if (griglia.firstElementChild) {
+        aggiungiSchede(Math.max(prima, quantiPerVista(griglia, griglia.firstElementChild)) - 1);
+    }
+    if (pezzi) pezzi.segui();
+    else pezzi = aPezzi(griglia, { ultimo: () => griglia.lastElementChild, aggiungi: aggiungiSchede });
     scriviLaScelta();
 }
 
@@ -253,7 +278,9 @@ async function aggiorna() {
     }
     disegnaPillole(ultimaTabella);
     disegnaTabella(ultimaTabella);
-    disegnaGriglia(risposta.voci);
+    const chiesta = indirizzo();
+    disegnaGriglia(risposta.voci, chiesta === sceltaDisegnata);
+    sceltaDisegnata = chiesta;
     const quanti = risposta.quanti;
     trova("data-quanti").textContent = quanti === 1
         ? "1 file con questi filtri"

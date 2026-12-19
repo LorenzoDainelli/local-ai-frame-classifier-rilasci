@@ -11,7 +11,7 @@
 
         <div class="fascia-filtri">
             {% if di_chi %}
-            <a class="tasto-comando piccolo torna-a-persona" id="torna-a-persona" data-torna href="{{ di_chi.torna }}" title="Torna alla pagina di {{ di_chi.nome }}">{{ icona('indietro', 14) }} Torna a {{ di_chi.nome }}</a>
+            <a class="tasto-comando piccolo torna-a-persona" id="torna-a-persona" data-torna href="{{ di_chi.torna }}" title="Torna alla pagina di {{ di_chi.detto }}">{{ icona('indietro', 14) }} Torna a {{ di_chi.detto }}</a>
             {% endif %}
             {% if impostazioni.filtri_forma == 'frase' %}
                 <span class="piccolo">{{ frase_filtri }}</span>
@@ -61,7 +61,7 @@
 
         {% if di_chi and di_chi.altrove %}
         <p class="nota-a-margine sotto-soglia" id="altrove-persona">
-            Qui non ce n'è nessuno, ma {{ di_chi.nome }} c'è in altri scatti:
+            Qui non ce n'è nessuno, ma {{ di_chi.detto }} compare in altri scatti:
             {% for voce in di_chi.altrove %}<a href="{{ voce.collegamento }}"><span class="numeri">{{ voce.trovati|numero }}</span> {{ voce.dove }}</a>{{ ', ' if not loop.last else '.' }}{% endfor %}
         </p>
         {% endif %}

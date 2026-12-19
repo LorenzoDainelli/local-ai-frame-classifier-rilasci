@@ -1,3 +1,4 @@
+import { righeAPezzi } from "./a_pezzi.js";
 import { copiaDalTasto } from "./appunti.js";
 import { chiedi, leggiDatiIncorporati, numeroAParole } from "./comune.js";
 import "./finestrina.js";
@@ -109,3 +110,5 @@ if (tecnici) {
     tecnici.addEventListener("toggle", () => { if (tecnici.open) prendi().catch(() => {}); });
     tasto.addEventListener("click", () => copiaDalTasto(tasto, testo, { prendi }));
 }
+
+righeAPezzi(document.querySelector(".pagina-miglioramento") || document);

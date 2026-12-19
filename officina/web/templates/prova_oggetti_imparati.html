@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% from "_icone.html" import icona %}
+{% from "_spiega.html" import spiega %}
+{% block titolo %}Prova oggetti imparati — Local AI Frame Classifier{% endblock %}
+
+{% block corpo %}
+<div class="corpo">
+<main class="zona-principale">
+<div class="pagina impostazioni oi-pagina" id="pagina-oggetti-imparati">
+    <header>
+        <h1 class="titolo-pagina">Prova oggetti imparati{% call spiega("Cosa fa") %}
+            <p>Dalle sagome che disegni (o segni Buona) impara com'è fatto ogni oggetto e quanto è grande. I «Non c'è» e le sagome Non buona gli insegnano dove l'oggetto non è.</p>
+            <p>In un video nuovo trova da solo dove sta l'oggetto e dà a SAM un riquadro della misura giusta insieme alla parola inglese. Poi SAM fa come sempre.</p>
+            <p>La prova è alla cieca: lascia fuori un video, impara dagli altri e prova su quello che non ha mai visto. Poi passa al video dopo.</p>
+            <p>Gira tutta qui sul fisso. Le tue foto e i tuoi video non escono mai.</p>
+        {% endcall %}</h1>
+        <p class="sottotitolo">Gli oggetti imparano dalle tue sagome. Si accendono solo se fanno meglio della sola parola.</p>
+        <p><a class="tasto-comando piccolo" href="/banco-prove#gare">{{ icona('su', 14) }} Torna al Banco prove</a></p>
+    </header>
+
+    <section id="oi-oggetti">
+        <h2>1 · Gli oggetti</h2>
+        <p class="sd">Servono le sagome di almeno 2 video diversi per lo stesso oggetto.{% call spiega("Perché due video") %}
+            <p>La prova impara da un video e prova su un altro. Con un video solo non c'è niente di mai visto su cui provare.</p>
+            <p>Valgono le sagome che disegni tu e quelle seguite che segni Buona, anche dei figli. Valgono anche i «Non c'è» e le Non buona dell'oggetto stesso.</p>
+        {% endcall %}</p>
+        <div class="riquadro">
+            <table class="tabella oi-tabella">
+                <thead><tr>
+                    <th>Oggetto</th><th class="numeri">Video con sagome</th><th class="numeri">Sagome</th>
+                    <th class="numeri">«Non c'è»</th><th class="numeri">Non buona</th><th>Come va</th>
+                </tr></thead>
+                <tbody id="oi-righe"><tr><td colspan="6" class="tenue">Carico…</td></tr></tbody>
+            </table>
+        </div>
+    </section>
+
+    <section id="oi-partenza">
+        <h2>2 · La prova</h2>
+        <div class="riquadro scheda-righe">
+            <div class="riga">
+                <div class="lato">
+                    <div class="nome">Prova oggetti imparati</div>
+                    <p class="ds">Usa la scheda video: aspetta il suo turno.{% call spiega("Quanto dura") %}
+                        <p>Per ogni video guarda fino a 60 fotogrammi con la sagoma e 30 con «Non c'è», sparsi in tutto il video.</p>
+                        <p>Ogni fotogramma passa da SAM una o due volte. Con tanti oggetti e tanti video può durare qualche ora.</p>
+                        <p>Si ferma con «Ferma». Gli oggetti già misurati restano.</p>
+                    {% endcall %}</p>
+                    <p class="ds" id="oi-stato"></p>
+                    <p class="ds numeri" id="oi-dove" hidden></p>
+                    <div id="oi-avanza" hidden></div>
+                </div>
+                <div class="in-fila">
+                    <button class="tasto-comando primario" type="button" id="oi-avvia">Avvia la prova</button>
+                    <button class="tasto-comando nudo" type="button" id="oi-ferma" hidden>Ferma</button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="oi-risultati">
+        <h2>3 · Risultati</h2>
+        <p class="ds">Si accende da solo solo se batte la sola parola sia in tutto sia sui difficili.{% call spiega("Come si legge") %}
+            <p><b>Sovrapposizione</b>: quanto la sagoma trovata copre la tua, in media. 100% vuol dire uguale.</p>
+            <p><b>Trovati</b> e <b>persi</b>: nei fotogrammi con la tua sagoma, se la trova almeno a metà oppure no.</p>
+            <p><b>Inventati</b>: nei fotogrammi con «Non c'è», quante volte trova lo stesso qualcosa.</p>
+            <p><b>Difficili</b>: fotogrammi bui, mossi o con l'oggetto piccolo.</p>
+            <p>Batte vuol dire: sovrapposizione più alta, più fotogrammi migliorati che peggiorati e non più inventati.</p>
+            <p>Se cambi le sagome, si spegne, si riallena e si rimisura da solo.</p>
+        {% endcall %}</p>
+        <p class="ds tenue">L'oggetto coperto non si riconosce da solo: quei fotogrammi contano solo in tutto, non fra i difficili.</p>
+        <div id="oi-tabelle"></div>
+    </section>
+
+    <section id="oi-copia">
+        <h2>Dettagli tecnici</h2>
+        <div class="riquadro scheda-righe">
+            <div class="riga">
+                <div class="lato">
+                    <div class="nome">Copia i dettagli tecnici</div>
+                    <p class="ds">Solo numeri: gli oggetti diventano «oggetto 1, 2…». Niente nomi di oggetti, persone, nodi o cartelle.</p>
+                    <details class="minuscolo"><summary>Cosa copia</summary><pre id="oi-dettagli" class="numeri"></pre></details>
+                </div>
+                <div class="in-fila">
+                    <button class="tasto-comando" type="button" id="oi-copia-tasto">Copia i dettagli tecnici</button>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+</main>
+</div>
+<style>
+.oi-tabella td, .oi-tabella th { white-space: nowrap; }
+.oi-tabella td.oi-come { white-space: normal; min-width: 14rem; }
+.oi-acceso { color: var(--bene); }
+#oi-tabelle .riquadro + .riquadro { margin-top: var(--s4); }
+#oi-tabelle h3 { margin: var(--s4) 0 var(--s2); }
+</style>
+{% endblock %}
+
+{% block coda %}
+<script type="module" src="{{ statico('/statici/js/prova_oggetti_imparati.js') }}"></script>
+{% endblock %}

@@ -170,6 +170,9 @@
 .voce-filtro:hover { background: var(--carta-sopra); color: var(--ink); text-decoration: none; }
 .voce-filtro.piena { background: var(--carta-sopra); color: var(--ink); font-weight: 500; }
 
+.fotina-filtro { flex: none; display: block; width: 24px; height: 24px; border-radius: 50%; overflow: hidden; background: var(--pozzo); border: 0.5px solid var(--linea); }
+.fotina-filtro img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
 .voce-filtro .conto { font-size: 12px; color: var(--tenue); }
 
 .tendina-vuota { margin: 6px 10px; }

@@ -2377,6 +2377,27 @@ def _versione_113(connessione: sqlite3.Connection) -> None:
         """)
 
 
+def _versione_114(connessione: sqlite3.Connection) -> None:
+    connessione.execute(
+        """
+        CREATE TABLE oggetti_imparati (
+            oggetto_id   INTEGER PRIMARY KEY REFERENCES oggetti(id) ON DELETE CASCADE,
+            descrittore  TEXT NOT NULL,
+            versione     TEXT NOT NULL,
+            pesi         BLOB NOT NULL,
+            soglia       REAL NOT NULL,
+            larga        REAL NOT NULL,
+            alta         REAL NOT NULL,
+            esempi       INTEGER NOT NULL,
+            firma        TEXT NOT NULL,
+            misura       TEXT,
+            acceso       INTEGER NOT NULL DEFAULT 0 CHECK (acceso IN (0, 1)),
+            allenato_il  TEXT NOT NULL,
+            misurato_il  TEXT
+        )
+        """)
+
+
 MIGRAZIONI: list[Migrazione] = [
     Migrazione(1, "schema iniziale: file, scatti, percorsi, nodi, etichette", _versione_1),
     Migrazione(2, "i dispositivi autorizzati sulla rete di casa", _versione_2),
@@ -2583,6 +2604,8 @@ MIGRAZIONI: list[Migrazione] = [
     Migrazione(111, "le sagome si possono disegnare anche sugli oggetti", _versione_111),
     Migrazione(112, "nelle sagome dei video si segna dove la cosa non c'è", _versione_112),
     Migrazione(113, "la foto profilo di una persona la puoi scegliere tu", _versione_113),
+    Migrazione(114, "gli oggetti imparano dalle tue sagome come sono fatti e quanto sono grandi",
+               _versione_114),
 ]
 
 

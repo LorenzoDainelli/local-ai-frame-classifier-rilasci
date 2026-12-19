@@ -13,7 +13,14 @@ from officina.modello import file_media, frasi, sposta_sagome
 from officina.modello import sagome as magazzino
 from officina.parole import a_parole
 from officina.ritocco import maschere, scelta, strumento, tagli
-from officina.web import fotogrammi_in_ram, live_sagome, seguire, seguire_sagome
+from officina.web import (
+    fotogrammi_in_ram,
+    live_sagome,
+    proposte_sagome,
+    riallena_sagome,
+    seguire,
+    seguire_sagome,
+)
 from officina.web import ritocco as ritocco_web
 from officina.web.strade import ritocco as ritocco_strade
 from officina.web.strade import ritocco_video, scatto
@@ -143,6 +150,8 @@ def _salva(dati: dict) -> dict:
                                                     preparato["altezza"]):
             raise ValueError
         istante_ms = int(preparato.get("inizio") or 0) + int(preparato["istanti"][fotogramma])
+    if video is not None:
+        proposte_sagome.proponitore.lascia(file_id, nodo_id)
     with accesso.aperto().scrittura() as connessione:
         sagoma_id = magazzino.salva(connessione, scatto_id=scatto_id, file_id=file_id,
                                     nodo_id=nodo_id, maschera=maschera, come=come,
@@ -151,6 +160,8 @@ def _salva(dati: dict) -> dict:
         if video is not None:
             seguire_sagome.seguitore.togli_le_figlie(connessione, file_id, nodo_id, sagoma_id)
         fuori = {"id": sagoma_id, "sagome": elenco(connessione, scatto_id)}
+    if video is not None:
+        riallena_sagome.riallenatore.conta(file_id, nodo_id)
     if video is None and da_seguire:
         live_sagome.riportatore.chiedi(scatto_id, file_id, nodo_id, come, maschera)
     if video is not None and da_seguire:
@@ -193,6 +204,7 @@ def _finito(file_id: int) -> dict:
     trovato = scatto._cosa_mostrare(file_id, True)
     impronta = trovato[2] if trovato is not None else None
     seguire.inseguitore.dimentica(file_id)
+    proposte_sagome.proponitore.lascia_il_video(file_id)
     if impronta:
         fotogrammi_in_ram.magazzino.dimentica(impronta)
     return {"buttati": quadri_salvati.butta(accesso.aperto(), chiave, impronta)}
@@ -224,19 +236,33 @@ def striscia(connessione, file_id: int, nodo_id: int) -> list[dict]:
              "sicurezza": riga["sicurezza"], "buona": bool(riga["buona"]),
              "da_controllare": bool(riga["da_controllare"]),
              "controllata": bool(riga["controllata"]), "x": riga["x"], "y": riga["y"],
-             "w": riga["w"], "h": riga["h"], "area": riga["area"]}
+             "w": riga["w"], "h": riga["h"], "area": riga["area"],
+             "proposta": riga["come"] == magazzino.SEGUITA and riga["origine_id"] is None}
             for riga in connessione.execute(
                 "SELECT id, fotogramma, come, sicurezza, buona, da_controllare, controllata, "
-                "x, y, w, h, area FROM sagome WHERE file_id = ? AND chiave = ? AND fotogramma >= 0 "
+                "x, y, w, h, area, origine_id FROM sagome WHERE file_id = ? AND chiave = ? AND fotogramma >= 0 "
                 "ORDER BY fotogramma", (file_id, nodo_id))]
 
 
-def _nel_video(file_id: int, nodo_id: int) -> dict:
+def _nel_video(file_id: int, nodo_id: int, proponi: bool = False) -> dict:
     with accesso.aperto().lettura() as connessione:
         righe = striscia(connessione, file_id, nodo_id)
         vuoti = sorted(magazzino.assenti(connessione, file_id, nodo_id))
+    proposta = proposte_sagome.proponitore.stato(file_id, nodo_id)
+    if proponi and proposta is None and not righe and not vuoti:
+        proposta = _proponi(file_id, nodo_id)
     return {"seguita": seguire_sagome.seguitore.stato(file_id, nodo_id), "fotogrammi": righe,
-            "assenti": vuoti}
+            "assenti": vuoti, "proposta": proposta}
+
+
+def _proponi(file_id: int, nodo_id: int) -> dict | None:
+    if not proposte_sagome.si_puo_chiedere(accesso.aperto(), file_id, nodo_id):
+        return None
+    try:
+        video = _video_pronto(file_id)
+    except ErroreOfficina:
+        return None
+    return proposte_sagome.proponitore.chiedi(file_id, nodo_id, *video)
 
 
 def _assente(dati: dict, segna: bool) -> dict:
@@ -250,6 +276,7 @@ def _assente(dati: dict, segna: bool) -> dict:
     cartella, percorso, chiave, preparato = _video_pronto(file_id)
     if fotogramma >= preparato["quanti"]:
         raise ErroreOfficina(FUORI, codice="sagoma_fuori_dal_video")
+    proposte_sagome.proponitore.lascia(file_id, nodo_id)
     with accesso.aperto().scrittura() as connessione:
         if segna:
             magazzino.segna_assente(connessione, scatto_id=scatto_id, file_id=file_id,
@@ -258,6 +285,8 @@ def _assente(dati: dict, segna: bool) -> dict:
                                                           fotogramma)
         else:
             magazzino.togli_assente(connessione, file_id, fotogramma, nodo_id)
+    if segna:
+        riallena_sagome.riallenatore.conta(file_id, nodo_id)
     fuori = _nel_video(file_id, nodo_id)
     if da_seguire:
         fuori["seguita"] = seguire_sagome.seguitore.parti(file_id, nodo_id, cartella, percorso,
@@ -301,7 +330,7 @@ def _segui_insieme(file_id: int, nodi: tuple, dove: int = 0, tutto: bool = False
     cartella, percorso, chiave, preparato = _video_pronto(file_id)
     with accesso.aperto().lettura() as connessione:
         con_scelte = [nodo for nodo in nodi
-                      if seguire_sagome.scelte_dell_utente(connessione, file_id, nodo)]
+                      if seguire_sagome.partenze(connessione, file_id, nodo)]
     if not con_scelte:
         raise ErroreOfficina(NESSUNA_DA_SEGUIRE, codice="sagome_niente_da_seguire")
     seguire_sagome.seguitore.parti_insieme(file_id, nodi, cartella, percorso, chiave,
@@ -457,8 +486,8 @@ async def api_scegli_nel_video(file_id: int, richiesta: Request):
 
 
 @strada.get("/api/sagome/video/{file_id}/{nodo_id}")
-async def api_nel_video(file_id: int, nodo_id: int):
-    return await consegna.subito(_nel_video, file_id, nodo_id)
+async def api_nel_video(file_id: int, nodo_id: int, proponi: bool = False):
+    return await consegna.subito(_nel_video, file_id, nodo_id, proponi)
 
 
 async def _dove_e_tutto(richiesta: Request) -> tuple[int, bool]:

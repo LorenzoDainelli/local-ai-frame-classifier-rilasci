@@ -67,6 +67,8 @@ def galleria(richiesta: Request):
         elenco_nodi = conteggi.voci_dei_nodi(connessione, filtro, vista.indirizzo)
         elenco_persone = conteggi.voci_delle_persone(connessione, filtro,
                                                      vista.indirizzo)
+        for voce in elenco_persone:
+            voce["tondo"] = f"/tondo/{voce['id']}"
         elenco_oggetti = conteggi.voci_degli_oggetti(connessione, filtro,
                                                      vista.indirizzo)
         elenco_luoghi = conteggi.voci_dei_luoghi(connessione, filtro,
@@ -178,6 +180,7 @@ def _di_chi(connessione, filtro, quanti: int) -> dict | None:
                 altrove.append({"dove": dove, "trovati": trovati,
                                 "collegamento": vista.indirizzo(altro)})
     return {"id": riga["id"], "nome": riga["nome"] or "Senza nome",
+            "detto": riga["nome"] or "Persona senza nome",
             "torna": f"/persone/{riga['id']}", "altrove": altrove}
 
 

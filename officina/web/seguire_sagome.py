@@ -47,6 +47,26 @@ def buone_seguite(connessione, file_id: int, nodo_id: int) -> dict[int, dict]:
                 "ORDER BY fotogramma", file_id, nodo_id, sagome.SEGUITA)}
 
 
+def proposte(connessione, file_id: int, nodo_id: int, con_le_tue: bool = False
+             ) -> dict[int, dict]:
+    return {riga["fotogramma"]: {"id": riga["id"], "scatto_id": riga["scatto_id"],
+                                 "fotogramma": riga["fotogramma"], "maschera": riga["maschera"],
+                                 "cambiata_il": riga["cambiata_il"], "manuale": False}
+            for riga in tutti(
+                connessione,
+                "SELECT id, scatto_id, fotogramma, maschera, cambiata_il, controllata FROM sagome "
+                "WHERE file_id = ? AND chiave = ? AND come = ? AND fotogramma >= 0 "
+                "AND origine_id IS NULL AND buona = 1 ORDER BY fotogramma",
+                file_id, nodo_id, sagome.SEGUITA)
+            if not con_le_tue or riga["controllata"]}
+
+
+def partenze(connessione, file_id: int, nodo_id: int) -> dict[int, dict]:
+    tue = scelte_dell_utente(connessione, file_id, nodo_id)
+    return con_le_buone(connessione, file_id, nodo_id,
+                        {**proposte(connessione, file_id, nodo_id, bool(tue)), **tue})
+
+
 def con_le_buone(connessione, file_id: int, nodo_id: int, scelte: dict[int, dict]) -> dict:
     if not scelte:
         return scelte
@@ -112,11 +132,24 @@ def _di_un_gruppo(chi) -> bool:
     return chi is not None and isinstance(chi[1], tuple)
 
 
-def _da_mandare(scelte: dict, progetto) -> dict:
+def _da_mandare(scelte: dict, progetto, con_tutte: bool = False) -> dict:
     maschere = {f: b"" for f, riga in scelte.items() if riga.get("assente")}
     servono = {f for tratto in progetto.tratti for f in (tratto.da, *tratto.guide)}
+    if con_tutte:
+        servono |= {f for f, riga in scelte.items()
+                    if not riga.get("assente") and riga.get("maschera")}
     maschere.update({f: scelte[f]["maschera"] for f in servono})
     return maschere
+
+
+def opzioni_del_seguito(archivio, file_id: int, nodi: dict) -> dict:
+    from officina.web import prova_sul_video
+
+    try:
+        return prova_sul_video.opzioni(archivio, file_id, nodi)
+    except (ErroreOfficina, OSError, ValueError) as guasto:
+        registro.avviso("sagome.aiuto_spento", motivo=registro.Parola(type(guasto).__name__))
+        return {}
 
 
 def scrivi_insieme(connessione, file_id: int, scelte_per: dict, istanti: list, inizio: int,
@@ -291,8 +324,7 @@ class SeguitoreDelleSagome:
 
     def _piano(self, connessione, file_id: int, nodo: int, quanti: int, dove: int,
                blocco: int | None) -> tuple[dict, segui.Piano]:
-        scelte = con_le_buone(connessione, file_id, nodo,
-                              scelte_dell_utente(connessione, file_id, nodo))
+        scelte = partenze(connessione, file_id, nodo)
         scelte = {f: v for f, v in scelte.items() if 0 <= f < quanti}
         for fotogramma, riga in sagome.assenti(connessione, file_id, nodo).items():
             if 0 <= fotogramma < quanti and fotogramma not in scelte:
@@ -393,13 +425,16 @@ class SeguitoreDelleSagome:
                     gruppo_ora["fatti"] = int(dati.get("seguiti") or 0)
                     gruppo_ora["quanti"] = int(dati["da_seguire"])
 
-        maschere = {nodo: _da_mandare(scelte, progetto)
+        opzioni = opzioni_del_seguito(archivio, file_id, {nodo: nodo for nodo in attivi})
+        con_tutte = bool(opzioni.get("lontane"))
+        maschere = {nodo: _da_mandare(scelte, progetto, con_tutte)
                     for nodo, (scelte, progetto) in attivi.items()}
         tratti_per = {nodo: list(progetto.tratti) for nodo, (_, progetto) in attivi.items()}
         partito = time.monotonic()
         try:
             esito = self.al_clic.segui_insieme(cartella, chiave, percorso, maschere, al_passo,
-                                               None, None, tratti_per=tratti_per)
+                                               None, None, tratti_per=tratti_per,
+                                               **_con(opzioni))
         except ritocco_web.SchedaOccupata:
             self._segna_tutti(chi, stato=IN_CODA, attesa=_chi_ha_la_scheda())
             if not lavori.turno.prendi(self.al_clic.lavoro, IN_FILA):
@@ -407,7 +442,8 @@ class SeguitoreDelleSagome:
                 return False
             partito = time.monotonic()
             esito = self.al_clic.segui_insieme(cartella, chiave, percorso, maschere, al_passo,
-                                               True, None, tratti_per=tratti_per)
+                                               True, None, tratti_per=tratti_per,
+                                               **_con(opzioni))
         tempo = _ms_per_fotogramma(partito, esito)
         with self._lucchetto:
             lasciato = chi in self._lasciati or any(
@@ -468,12 +504,13 @@ class SeguitoreDelleSagome:
                     stato["fatti"] = stato.get("fatti", 0) + sum(
                         1 for indice, *_ in arrivati if int(indice) in progetto.da_scrivere)
 
-        maschere = _da_mandare(scelte, progetto)
+        opzioni = opzioni_del_seguito(archivio, file_id, {segui.OGGETTO: nodo_id})
+        maschere = _da_mandare(scelte, progetto, bool(opzioni.get("lontane")))
         tratti = list(progetto.tratti)
         partito = time.monotonic()
         try:
             esito = self.al_clic.segui(cartella, chiave, percorso, maschere, tratti, al_passo,
-                                       None, None)
+                                       None, None, **_con(opzioni))
         except ritocco_web.SchedaOccupata:
             self._segna(chi, stato=IN_CODA, attesa=_chi_ha_la_scheda())
             if not lavori.turno.prendi(self.al_clic.lavoro, IN_FILA):
@@ -481,7 +518,7 @@ class SeguitoreDelleSagome:
                 return False
             partito = time.monotonic()
             esito = self.al_clic.segui(cartella, chiave, percorso, maschere, tratti, al_passo,
-                                       True, None)
+                                       True, None, **_con(opzioni))
         tempo = _ms_per_fotogramma(partito, esito)
         with self._lucchetto:
             lasciato = chi in self._lasciati
@@ -494,6 +531,10 @@ class SeguitoreDelleSagome:
                     attesa=MENTRE_DISEGNI if ceduto else None, **tempo)
         registro.evento("sagome.seguita", file=file_id, fatti=esito.get("fatti", 0))
         return ceduto
+
+
+def _con(opzioni: dict) -> dict:
+    return {"opzioni": opzioni} if opzioni else {}
 
 
 def _chi_ha_la_scheda() -> str:

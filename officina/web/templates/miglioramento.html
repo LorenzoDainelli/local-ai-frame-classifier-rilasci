@@ -24,6 +24,8 @@
 {% endif %}
 {% endmacro %}
 
+{% macro a_pezzi(righe, subito) %}{% for riga in righe[:subito] %}{{ caller(riga) }}{% endfor %}{% if righe|length > subito %}<template data-a-pezzi>{% for riga in righe[subito:] %}{{ caller(riga) }}{% endfor %}</template>{% endif %}{% endmacro %}
+
 {% macro riga_in_coda(riga) %}
 <li>
     <img class="miniatura-coda" src="/miniatura/{{ riga.file_id }}" alt="" loading="lazy">
@@ -147,6 +149,8 @@
 {% endmacro %}
 
 {% block corpo %}
+{% set SUBITO_COLONNA = 8 %}
+{% set SUBITO_LARGHE = 28 %}
 <div class="corpo">
 <main class="zona-principale">
 <div class="pagina pagina-miglioramento mg-b">
@@ -181,7 +185,7 @@
         <h2 id="mg-in-chiaro-titolo">Copie rimaste in chiaro <span class="tenue numeri">{{ in_chiaro|length }}</span>{{ spiega_in_chiaro() }}</h2>
         <p class="piccolo attenuato">Queste foto e questi video stanno solo nell'Archivio sicuro, ma la loro copia migliorata è rimasta anche sul disco, senza cifratura.</p>
         <ul class="righe-coda">
-            {% for riga in in_chiaro %}{{ riga_in_chiaro(riga) }}{% endfor %}
+            {% call(riga) a_pezzi(in_chiaro, SUBITO_LARGHE) %}{{ riga_in_chiaro(riga) }}{% endcall %}
         </ul>
     </section>
     {% endif %}
@@ -348,7 +352,7 @@
             <details class="mg-tutte">
                 <summary class="tasto-comando nudo piccolo">Mostra tutte</summary>
                 <ul class="righe-coda">
-                    {% for riga in in_coda[3:] %}{{ riga_in_coda(riga) }}{% endfor %}
+                    {% call(riga) a_pezzi(in_coda[3:], 1) %}{{ riga_in_coda(riga) }}{% endcall %}
                 </ul>
                 {% if conti.in_coda > in_coda|length %}
                 <p class="minuscolo tenue">e altri {{ (conti.in_coda - in_coda|length)|numero }}</p>
@@ -398,7 +402,7 @@
             <div class="mg-col-testa"><h2>Non riuscite</h2><span class="mg-quanti numeri">{{ conti.fallita|numero }}</span></div>
             {% if fallite %}
             <ul class="righe-coda">
-                {% for riga in fallite %}{{ riga_fallita(riga) }}{% endfor %}
+                {% call(riga) a_pezzi(fallite, SUBITO_COLONNA) %}{{ riga_fallita(riga) }}{% endcall %}
             </ul>
             {% else %}
             <p class="piccolo tenue">Nessuna.</p>
@@ -406,7 +410,7 @@
             {% if ferme %}
             <h3 class="mg-sotto">Scambi fermi <span class="tenue numeri">{{ ferme|length }}</span>{{ spiega_ferme() }}</h3>
             <ul class="righe-coda">
-                {% for riga in ferme %}{{ riga_ferma(riga) }}{% endfor %}
+                {% call(riga) a_pezzi(ferme, SUBITO_COLONNA) %}{{ riga_ferma(riga) }}{% endcall %}
             </ul>
             {% endif %}
         </section>

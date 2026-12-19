@@ -1,0 +1,605 @@
+from __future__ import annotations
+
+import json
+import threading
+import types
+from collections.abc import Callable
+
+from officina import registro
+from officina.archivio.database import tutti, uno
+from officina.errori import ErroreOfficina
+
+COSA = "la prova sul video"
+VERSIONE = "1"
+
+VECCHIA = "vecchia"
+LONTANE = "lontane"
+IMPARA = "impara"
+INSIEME = "insieme"
+MODI = (VECCHIA, LONTANE, IMPARA, INSIEME)
+NUOVE = (LONTANE, IMPARA)
+GRUPPI = ("totale", "difficili")
+CHIAVI = ("con", "iou", "trovati", "persi", "senza", "inventati")
+ESITI = "sagome_prova_sul_video:esiti"
+
+NIENTE_DA_PROVARE = ("Per questa prova servono almeno 2 sagome tue nello stesso video, "
+                     "disegnate o segnate Buona.")
+VIDEO_NON_PRONTO = "Prima apri il video nella pagina Sagome, così è pronto da seguire."
+STA_GIA_PROVANDO = "Una prova sul video è già in corso."
+
+
+def minimo_video() -> int:
+    from officina.corpi import oggetti_imparati as imp
+
+    return imp.MINIMO_VIDEO
+
+
+def chiave_del_video(cosa: str, file_id: int) -> str:
+    return f"sagome_{cosa}:{int(file_id)}"
+
+
+def chiave_generale(cosa: str) -> str:
+    return f"sagome_{cosa}"
+
+
+def chiave_dei_video(cosa: str) -> str:
+    return f"sagome_{cosa}:video"
+
+
+def _json(archivio, chiave: str) -> dict:
+    testo = archivio.impostazione(chiave)
+    if not testo:
+        return {}
+    try:
+        letto = json.loads(testo)
+    except (TypeError, ValueError):
+        return {}
+    return letto if isinstance(letto, dict) else {}
+
+
+def acceso(archivio, cosa: str, file_id: int | None) -> bool:
+    if file_id is not None:
+        qui = archivio.impostazione(chiave_del_video(cosa, file_id))
+        if qui in ("1", "0"):
+            return qui == "1"
+    return archivio.impostazione(chiave_generale(cosa)) == "1"
+
+
+def in_generale(verdetti: dict) -> bool:
+    vinti = sum(1 for valore in verdetti.values() if valore)
+    return vinti >= minimo_video() and all(verdetti.values())
+
+
+def ricorda(archivio, cosa: str, file_id: int, vinto: bool) -> None:
+    archivio.imposta(chiave_del_video(cosa, file_id), "1" if vinto else "0")
+    verdetti = _json(archivio, chiave_dei_video(cosa))
+    verdetti[str(int(file_id))] = bool(vinto)
+    archivio.imposta(chiave_dei_video(cosa), json.dumps(verdetti, sort_keys=True))
+    archivio.imposta(chiave_generale(cosa), "1" if in_generale(verdetti) else "0")
+
+
+def spec_dell_oggetto(connessione, oggetto_id: int, carta) -> dict | None:
+    from officina.corpi import imparate
+    from officina.corpi import oggetti_imparati as imp
+
+    imparato = imp.accesi(connessione, carta.nome, carta.versione,
+                          getattr(carta, "dimensione", None)).get(int(oggetto_id))
+    if imparato is None:
+        return None
+    return {"pesi": imparate.in_byte(imparato.modello), "soglia": float(imparato.soglia),
+            "larga": float(imparato.larga), "alta": float(imparato.alta)}
+
+
+def parte_del_nodo(connessione, nodo_id: int) -> int | None:
+    riga = uno(connessione, "SELECT id FROM parti_del_corpo WHERE nodo_id = ? ORDER BY id",
+               int(nodo_id))
+    return int(riga["id"]) if riga else None
+
+
+def spec_della_parte(connessione, nodo_id: int, carta) -> dict | None:
+    from officina.corpi import imparate
+
+    parte_id = parte_del_nodo(connessione, nodo_id)
+    if parte_id is None:
+        return None
+    for imparata in imparate.imparate(connessione, carta.nome, carta.versione):
+        if imparata.parte_id == parte_id:
+            return {"pesi": imparate.in_byte(imparata.modello), "soglia": float(imparata.soglia)}
+    return None
+
+
+def opzioni(archivio, file_id: int, nodi: dict) -> dict:
+    from officina.apprendimento import proposte
+    from officina.descrittori import scheda
+    from officina.modello import sagome as magazzino
+    from officina.ritocco import memoria_lunga
+
+    lontane = acceso(archivio, LONTANE, file_id)
+    impara = acceso(archivio, IMPARA, file_id)
+    if not lontane and not impara:
+        return {}
+    with archivio.lettura() as connessione:
+        nome, _ = proposte.scegli_descrittore(connessione)
+    if not nome:
+        return {}
+    carta = scheda(nome)
+    imparati: dict = {}
+    if impara:
+        with archivio.scrittura() as connessione:
+            for chi, nodo in nodi.items():
+                if magazzino.e_un_oggetto(nodo):
+                    voce = spec_dell_oggetto(connessione, -int(nodo), carta)
+                else:
+                    voce = spec_della_parte(connessione, int(nodo), carta)
+                if voce is not None:
+                    imparati[chi] = voce
+    if not lontane and not imparati:
+        return {}
+    fuori: dict = {memoria_lunga.DESCRITTORE: nome}
+    if lontane:
+        fuori[memoria_lunga.LONTANE] = True
+    if imparati:
+        fuori[memoria_lunga.IMPARATI] = imparati
+    return fuori
+
+
+def con_tutte_le_tue(opzioni_: dict) -> bool:
+    from officina.ritocco import memoria_lunga
+
+    return bool(opzioni_.get(memoria_lunga.LONTANE))
+
+
+def nascondi(risposte: list[int]) -> tuple[list[int], list[int]]:
+    ordinate = sorted({int(f) for f in risposte})
+    return ordinate[0::2], ordinate[1::2]
+
+
+def tratti_per(tenute: dict[int, bytes], nascoste: list[int], quanti: int) -> list:
+    from officina.ritocco import segui
+
+    con_maschera = {f: dati for f, dati in tenute.items() if dati}
+    if not con_maschera:
+        return []
+    regioni = segui.regioni(con_maschera, quanti)
+    ancore = {f: {"manuale": True, "maschera": dati} for f, dati in con_maschera.items()}
+    estremi: dict[tuple[int, bool], int] = {}
+    for nascosta in nascoste:
+        regione = next((r for r in regioni if r.inizio <= nascosta <= r.fine), None)
+        if regione is None or nascosta == regione.da:
+            continue
+        indietro = nascosta < regione.da
+        chiave = (regione.da, indietro)
+        prima = estremi.get(chiave)
+        estremi[chiave] = nascosta if prima is None else (
+            min(prima, nascosta) if indietro else max(prima, nascosta))
+    fuori = []
+    for (da, indietro), fin_dove in sorted(estremi.items()):
+        inizio, fine = (fin_dove, da - 1) if indietro else (da + 1, fin_dove)
+        fuori.append(segui.Tratto(da, inizio, fine, segui.scegli_guide(ancore, da, indietro)))
+    return fuori
+
+
+def esito(giusta: bytes | None, trovata: bytes | None) -> dict:
+    from officina.corpi import oggetti_imparati as imp
+
+    if not giusta:
+        return {"c_e": False, "inventato": bool(trovata)}
+    if not trovata:
+        return {"c_e": True, "iou": 0.0, "trovato": False}
+    iou = imp.sovrapposizione(imp.griglia_della_sagoma(giusta),
+                              imp.griglia_della_sagoma(trovata))
+    return {"c_e": True, "iou": round(iou, 4), "trovato": iou >= imp.STESSO_OGGETTO}
+
+
+def conta(quadri: list, esiti_per_modo: dict[str, dict[int, dict]]) -> dict:
+    from officina.corpi import oggetti_imparati as imp
+
+    vecchia = esiti_per_modo.get(VECCHIA) or {}
+    fuori = {}
+    for modo in (LONTANE, IMPARA, INSIEME):
+        nuova = esiti_per_modo.get(modo)
+        if nuova is None:
+            continue
+        conti = imp.conta(quadri, vecchia, nuova)
+        vinto, motivo = imp.decidi(conti)
+        fuori[modo] = {"conti": conti, "vinto": vinto, "motivo": motivo}
+    return fuori
+
+
+def scegli_chi_accendere(risultati: dict) -> dict[str, bool]:
+    scelte = {cosa: bool((risultati.get(cosa) or {}).get("vinto")) for cosa in NUOVE}
+    insieme = risultati.get(INSIEME)
+    if all(scelte.values()) and insieme is not None and not insieme.get("vinto"):
+        migliore = max(NUOVE, key=lambda cosa: (
+            risultati[cosa]["conti"]["totale"]["imparato"]["iou"] or 0.0,
+            cosa == LONTANE))
+        scelte = {cosa: cosa == migliore for cosa in NUOVE}
+    return scelte
+
+
+def da_provare(connessione) -> list[dict]:
+    from officina.modello import sagome as magazzino
+
+    conti: dict[tuple[int, int], int] = {}
+    for riga in tutti(
+            connessione,
+            "SELECT file_id, chiave, come, origine_id IS NULL AS sua, COUNT(*) AS quante "
+            "FROM sagome WHERE fotogramma >= 0 AND buona = 1 AND (origine_id IS NULL "
+            "OR (come = ? AND controllata = 1)) GROUP BY file_id, chiave, come, sua",
+            magazzino.SEGUITA):
+        if riga["sua"] and riga["come"] not in magazzino.FATTE_DALL_UTENTE:
+            continue
+        posto = (int(riga["file_id"]), int(riga["chiave"]))
+        conti[posto] = conti.get(posto, 0) + int(riga["quante"])
+    righe = [{"file_id": f, "chiave": c, "quante": q} for (f, c), q in sorted(conti.items())
+             if q >= 2]
+    fuori = []
+    for numero, riga in enumerate(righe, start=1):
+        chiave = int(riga["chiave"])
+        if magazzino.e_un_oggetto(chiave):
+            nome = uno(connessione, "SELECT nome FROM oggetti WHERE id = ?", -chiave)
+        else:
+            nome = uno(connessione, "SELECT nome FROM nodi WHERE id = ?", chiave)
+        fuori.append({"numero": numero, "file_id": int(riga["file_id"]), "chiave": chiave,
+                      "quante": int(riga["quante"]), "oggetto": magazzino.e_un_oggetto(chiave),
+                      "nome": nome["nome"] if nome else ""})
+    return fuori
+
+
+def esiti_salvati(archivio) -> dict:
+    return _json(archivio, ESITI)
+
+
+def salva_l_esito(archivio, file_id: int, chiave: int, esito_: dict) -> None:
+    tutti_ = esiti_salvati(archivio)
+    tutti_[f"{int(file_id)}:{int(chiave)}"] = esito_
+    archivio.imposta(ESITI, json.dumps(tutti_, sort_keys=True))
+
+
+def dettagli(voci: list[dict], esiti_: dict, stato: dict) -> str:
+    from officina.ritocco import memoria_lunga
+
+    righe = [f"prova sul video · versione {VERSIONE}",
+             (f"sta lavorando: {'si' if stato.get('sta_lavorando') else 'no'} · "
+              f"guasto: {'si' if stato.get('guasto') else 'no'}"),
+             (f"regole: nascoste una su due · iou trovato 0.5 · guide vicine "
+              f"{memoria_lunga.GUIDE_VICINE} · finestra {memoria_lunga.FINESTRA} · "
+              f"distanza {memoria_lunga.DISTANZA} · tenuti {memoria_lunga.TENUTI} · "
+              f"costo guida {memoria_lunga.costo_di_una_guida()} · "
+              f"riserva un oggetto {memoria_lunga.riserva(1)} · "
+              f"misura troppo diversa {memoria_lunga.TROPPO_DIVERSA} · "
+              f"riallena ogni {_ogni_quante()} · video per accendere {minimo_video()}")]
+    for cosa in NUOVE:
+        righe.append(f"{cosa}: acceso in generale {'si' if stato.get(cosa) else 'no'}")
+    for voce in voci:
+        esito_ = esiti_.get(f"{voce['file_id']}:{voce['chiave']}")
+        testa = f"prova {voce['numero']}: sagome {voce['quante']}"
+        if not esito_:
+            righe.append(f"{testa} · da provare")
+            continue
+        righe.append(f"{testa} · tenute {esito_.get('tenute')} · nascoste "
+                     f"{esito_.get('nascoste')} · difficili {esito_.get('difficili')} · "
+                     f"imparato {esito_.get('imparato')} · saltati {esito_.get('saltati', 0)}")
+        for modo, dati in (esito_.get("risultati") or {}).items():
+            righe.append(f"  {modo}: esito {dati.get('motivo')} · "
+                         f"acceso {'si' if (esito_.get('accesi') or {}).get(modo) else 'no'}")
+            for gruppo in GRUPPI:
+                conto = (dati.get("conti") or {}).get(gruppo)
+                if not conto:
+                    continue
+                for come, nome in (("parola", "vecchia"), ("imparato", modo)):
+                    numeri = " · ".join(f"{k} {conto[come].get(k)}" for k in CHIAVI)
+                    righe.append(f"    {gruppo} {nome}: {numeri}")
+                righe.append(f"    {gruppo} meglio {conto['meglio']} · peggio {conto['peggio']}")
+    return "\n".join(righe)
+
+
+def _ogni_quante() -> int:
+    from officina.web import riallena_sagome
+
+    return riallena_sagome.ogni_quante()
+
+
+class Fermata(Exception):
+    pass
+
+
+def _leggi_dall_archivio(archivio, riga: dict):
+    from officina.corpi import prova_oggetti_imparati as prova_imp
+
+    return prova_imp._leggi_dall_archivio(archivio, riga)
+
+
+def _apri_il_descrittore(archivio):
+    from officina.corpi import prova_oggetti_imparati as prova_imp
+
+    return prova_imp.apri_il_descrittore(archivio)
+
+
+class ProvaSulVideo:
+
+    def __init__(self, archivio, turno=None, al_clic=None, leggi=None, descrittore=None,
+                 carta=None):
+        from officina.web.lavori import Lavoro
+
+        self.archivio = archivio
+        self._turno = turno
+        self._al_clic = al_clic
+        self._leggi = leggi
+        self._descrittore = descrittore
+        self._carta = carta
+        self.lavoro = Lavoro(COSA, avvisa=True)
+        self._fermati = threading.Event()
+        self._lucchetto = threading.Lock()
+        self.saltati = 0
+
+    @property
+    def turno(self):
+        if self._turno is not None:
+            return self._turno
+        from officina.web import lavori
+
+        return lavori.turno
+
+    @property
+    def al_clic(self):
+        if self._al_clic is not None:
+            return self._al_clic
+        from officina.web import ritocco as ritocco_web
+
+        return ritocco_web.al_clic
+
+    def voci(self) -> list[dict]:
+        with self.archivio.lettura() as connessione:
+            return da_provare(connessione)
+
+    def come_va(self) -> dict:
+        stato = self.lavoro.come_va()
+        esiti_ = esiti_salvati(self.archivio)
+        stato["voci"] = [{**voce, "esito": esiti_.get(f"{voce['file_id']}:{voce['chiave']}")}
+                         for voce in self.voci()]
+        for cosa in NUOVE:
+            stato[cosa] = self.archivio.impostazione(chiave_generale(cosa)) == "1"
+        stato["minimo_video"] = minimo_video()
+        return stato
+
+    def dettagli(self) -> str:
+        stato = self.come_va()
+        return dettagli(stato["voci"], esiti_salvati(self.archivio), stato)
+
+    def ferma(self, aspetta: float = 0.0) -> None:
+        self._fermati.set()
+        self.turno.rinuncia(COSA)
+        self.al_clic.ferma_lo_sfondo()
+        if aspetta:
+            self.lavoro.aspetta_che_finisca(aspetta)
+
+    def parti(self, file_id: int, chiave: int, video: tuple) -> bool:
+        if self.lavoro.sta_lavorando:
+            raise ErroreOfficina(STA_GIA_PROVANDO, codice="prova_sul_video_in_corso")
+        if not any(v["file_id"] == int(file_id) and v["chiave"] == int(chiave)
+                   for v in self.voci()):
+            raise ErroreOfficina(NIENTE_DA_PROVARE, codice="prova_sul_video_niente")
+        self._fermati.clear()
+        return self.lavoro.parti(lambda: self._gira(int(file_id), int(chiave), video), nome=COSA)
+
+    def _controlla(self) -> None:
+        if self._fermati.is_set():
+            raise Fermata()
+
+    def _gira(self, file_id: int, chiave: int, video: tuple) -> None:
+        try:
+            if not self.turno.prendi(self.lavoro, COSA):
+                raise Fermata()
+            self._corri(file_id, chiave, video)
+            self.lavoro.di("prova finita")
+        except Fermata:
+            self.lavoro.di("prova fermata: non cambia niente")
+        finally:
+            self.lavoro.senza_numeri()
+            self.lavoro.numeri.pop("dove", None)
+            self.al_clic.lascia_lo_sfondo(self.lavoro)
+            self.turno.lascia(self.lavoro)
+
+    def _immagine(self, riga: dict):
+        leggi = self._leggi or (lambda voce: _leggi_dall_archivio(self.archivio, voce))
+        try:
+            return leggi(riga)
+        except (ErroreOfficina, OSError, ValueError) as errore:
+            registro.avviso("sagome.prova_fotogramma_saltato",
+                            motivo=registro.Parola(type(errore).__name__))
+            self.saltati += 1
+            return None
+
+    def _risposte(self, file_id: int, chiave: int) -> tuple[dict, dict]:
+        from officina.modello import sagome as magazzino
+        from officina.web import seguire_sagome
+
+        with self.archivio.lettura() as connessione:
+            sagome_ = seguire_sagome.con_le_buone(
+                connessione, file_id, chiave,
+                seguire_sagome.scelte_dell_utente(connessione, file_id, chiave))
+            assenti = magazzino.assenti(connessione, file_id, chiave)
+        maschere = {int(f): riga["maschera"] for f, riga in sagome_.items() if riga["maschera"]}
+        vuoti = {int(f): b"" for f in assenti if int(f) not in maschere}
+        return maschere, vuoti
+
+    def _riga(self, file_id: int, fotogramma: int, preparato: dict) -> dict:
+        istanti = list(preparato.get("istanti") or [])
+        inizio = int(preparato.get("inizio") or 0)
+        return {"file_id": file_id, "fotogramma": fotogramma,
+                "istante_ms": inizio + int(istanti[fotogramma])
+                if fotogramma < len(istanti) else None}
+
+    def _come(self, file_id: int, fotogramma: int, giusta: bytes, preparato: dict):
+        from officina.corpi import imparate
+
+        immagine = self._immagine(self._riga(file_id, fotogramma, preparato))
+        if immagine is None:
+            return None
+        if giusta:
+            come = imparate.com_e_fatta(immagine, {"maschera": giusta, "fotogramma": fotogramma})
+        else:
+            vista = imparate.luce_e_fermezza(immagine)
+            come = {"buia": vista["buia"], "mossa": vista["mossa"], "piccola": False}
+        return types.SimpleNamespace(come=come)
+
+    def _strumenti(self):
+        if self._descrittore is not None:
+            return self._descrittore, self._carta, False
+        descrittore, carta = _apri_il_descrittore(self.archivio)
+        return descrittore, carta, descrittore is not None
+
+    def _corri(self, file_id: int, chiave: int, video: tuple) -> None:
+        from officina.ritocco import memoria_lunga, segui
+
+        cartella, percorso, chiave_video, preparato = video
+        quanti = int(preparato["quanti"])
+        maschere, vuoti = self._risposte(file_id, chiave)
+        risposte = {**vuoti, **maschere}
+        tenute_f, nascoste = nascondi([f for f in risposte if 0 <= f < quanti])
+        tenute = {f: risposte[f] for f in tenute_f}
+        tratti = tratti_per(tenute, nascoste, quanti)
+        if not tratti:
+            raise ErroreOfficina(NIENTE_DA_PROVARE, codice="prova_sul_video_niente")
+        self.lavoro.di(f"tengo {len(tenute)} risposte e ne nascondo {len(nascoste)}")
+        quadri, posti = [], {}
+        for f in nascoste:
+            self._controlla()
+            quadro = self._come(file_id, f, risposte[f], preparato)
+            if quadro is None:
+                continue
+            posti[f] = len(quadri)
+            quadri.append(quadro)
+        descrittore, carta, mio = self._strumenti()
+        imparato = None
+        try:
+            if descrittore is not None:
+                descrittore.apri()
+                imparato = self._impara_senza(descrittore, carta, file_id, chiave, set(tenute_f))
+        finally:
+            if mio and descrittore is not None:
+                descrittore.chiudi()
+                from officina.descrittori import torcia
+
+                torcia.libera()
+        nome = getattr(carta, "nome", None)
+        modi = {VECCHIA: None}
+        if nome:
+            modi[LONTANE] = {memoria_lunga.DESCRITTORE: nome, memoria_lunga.LONTANE: True}
+            if imparato is not None:
+                spec = {segui.OGGETTO: imparato}
+                modi[IMPARA] = {memoria_lunga.DESCRITTORE: nome, memoria_lunga.IMPARATI: spec}
+                modi[INSIEME] = {**modi[LONTANE], memoria_lunga.IMPARATI: spec}
+        esiti_per_modo: dict[str, dict[int, dict]] = {}
+        for numero, (modo, opz) in enumerate(modi.items(), start=1):
+            self._controlla()
+            self.lavoro.numeri["dove"] = f"modo {numero} di {len(modi)}"
+            self.lavoro.a_che_punto_a_pezzi(numero - 1, len(modi))
+            trovate = self._segui(cartella, chiave_video, percorso, tenute, tratti, opz)
+            esiti_per_modo[modo] = {posti[f]: esito(risposte[f], trovate.get(f))
+                                    for f in nascoste if f in posti}
+        risultati = conta(quadri, esiti_per_modo)
+        accesi = scegli_chi_accendere(risultati)
+        for cosa in NUOVE:
+            if cosa in risultati:
+                ricorda(self.archivio, cosa, file_id, accesi[cosa])
+        salva_l_esito(self.archivio, file_id, chiave, {
+            "tenute": len(tenute), "nascoste": len(nascoste),
+            "difficili": sum(1 for q in quadri if any(q.come.get(k) for k in
+                                                      ("buia", "mossa", "piccola"))),
+            "imparato": imparato is not None, "saltati": self.saltati,
+            "risultati": risultati, "accesi": {c: accesi[c] for c in NUOVE if c in risultati}})
+        registro.evento("sagome.prova_sul_video", nascoste=len(nascoste),
+                        lontane=bool(accesi.get(LONTANE)), impara=bool(accesi.get(IMPARA)))
+
+    def _segui(self, cartella, chiave_video: str, percorso, tenute: dict, tratti: list,
+               opz: dict | None) -> dict[int, bytes]:
+        trovate: dict[int, bytes] = {}
+
+        def al_passo(dati: dict) -> None:
+            for indice, _da, maschera, _sicurezza in dati.get("fotogrammi") or []:
+                trovate[int(indice)] = maschera or b""
+
+        esito_ = self.al_clic.segui(cartella, chiave_video, percorso, dict(tenute), tratti,
+                                    al_passo, sfondo=self.lavoro, opzioni=opz)
+        if esito_.get("fermato"):
+            raise Fermata()
+        return trovate
+
+    def _impara_senza(self, descrittore, carta, file_id: int, chiave: int,
+                      tenute: set[int]) -> dict | None:
+        from officina.modello import sagome as magazzino
+
+        if magazzino.e_un_oggetto(chiave):
+            return self._oggetto_senza(descrittore, carta, file_id, -chiave, tenute)
+        return self._parte_senza(descrittore, carta, file_id, chiave, tenute)
+
+    def _oggetto_senza(self, descrittore, carta, file_id: int, oggetto_id: int,
+                       tenute: set[int]) -> dict | None:
+        from officina.corpi import imparate
+        from officina.corpi import oggetti_imparati as imp
+
+        with self.archivio.lettura() as connessione:
+            esempi = imp.esempi_di(connessione, oggetto_id)
+        esempi = {tipo: [r for r in righe if r.get("file_id") != file_id
+                         or (tipo != imp.NON_BUONA and int(r["fotogramma"]) in tenute)]
+                  for tipo, righe in esempi.items()}
+        quadri = []
+        for tipo, riga in imp.da_guardare(esempi):
+            self._controlla()
+            immagine = self._immagine(riga)
+            if immagine is None:
+                continue
+            impronte = imparate.impronte_delle_caselle(descrittore, carta, immagine)
+            quadro = imp.quadro_da(tipo, riga, immagine, impronte, esempi[imp.BUONA])
+            if quadro is not None:
+                quadri.append(quadro)
+        allenato = imp.allena_su(quadri, oggetto_id, imp.soglia_alla_cieca(quadri))
+        if allenato is None:
+            return None
+        return {"pesi": imparate.in_byte(allenato.modello), "soglia": float(allenato.soglia),
+                "larga": float(allenato.larga), "alta": float(allenato.alta)}
+
+    def _parte_senza(self, descrittore, carta, file_id: int, nodo_id: int,
+                     tenute: set[int]) -> dict | None:
+        from officina.corpi import imparate
+
+        with self.archivio.lettura() as connessione:
+            parte_id = parte_del_nodo(connessione, nodo_id)
+            sagome_ = [] if parte_id is None else imparate.sagome_della_parte(connessione,
+                                                                             parte_id)
+        sagome_ = [s for s in sagome_ if s.get("file_id") != file_id
+                   or int(s["fotogramma"]) in tenute]
+        esempi = []
+        for sagoma in sagome_:
+            self._controlla()
+            immagine = self._immagine(sagoma)
+            if immagine is None:
+                continue
+            esempio = imparate.esempio_da(descrittore, carta, immagine, sagoma)
+            if esempio is not None:
+                esempi.append(esempio)
+        if len(esempi) < imparate.MINIMO_SAGOME:
+            return None
+        fatto = imparate.allena(esempi)
+        if fatto is None:
+            return None
+        modello, resoconto = fatto
+        return {"pesi": imparate.in_byte(modello), "soglia": float(resoconto["soglia"])}
+
+
+_prova: ProvaSulVideo | None = None
+_serratura = threading.Lock()
+
+
+def la_prova(archivio, fabbrica: Callable[[object], ProvaSulVideo] | None = None
+             ) -> ProvaSulVideo:
+    global _prova
+    with _serratura:
+        if _prova is not None and _prova.archivio is archivio:
+            return _prova
+        if _prova is not None:
+            _prova.ferma()
+        _prova = (fabbrica or ProvaSulVideo)(archivio)
+        return _prova

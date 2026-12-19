@@ -7,3 +7,10 @@ data · compito · livello · finito al primo colpo · rifatto a
 18/12/2026 · foto profilo delle persone · Opus medio · sì · —
 18/12/2026 · consumo del portatile · Opus medio · sì · —
 18/12/2026 · pagine istantanee · Opus medio · sì (scartato il cambio di pagina a mano dopo averlo misurato) · —
+19/12/2026 · fotine delle persone nei filtri della Galleria · Sonnet medio · sì, foto spostata da me al momento in cui il menu la mostra (era una ricerca per persona a ogni apertura) · —
+19/12/2026 · scatti della persona senza nome · Sonnet alto · sì (tendina e ritorno c'erano già; corretto il percorso dall'albero) · —
+19/12/2026 · pagina Miglioramento leggera (44.049 → 1.212 elementi) · Opus medio · sì · —
+19/12/2026 · oggetti imparati, giro 1 (imparare dalle sagome, Prova oggetti imparati) · Opus medio · sì, controllato riga per riga · —
+19/12/2026 · oggetti imparati, giro 2 (proposta della prima sagoma in un video nuovo) · Opus medio · sì · —
+19/12/2026 · oggetti imparati, giro 3 (rifinitura, memoria lunga, riallenamento, Prova sul video) · Opus medio · interrotto dal limite, salvato · —
+19/12/2026 · ripresa col riassunto (prove mancanti, 3 errori sistemati) · Opus medio · sì (riallenamento girava a vuoto quando cedeva la scheda) · —

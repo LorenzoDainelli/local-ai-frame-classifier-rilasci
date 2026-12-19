@@ -95,7 +95,7 @@ def test_dalla_galleria_si_torna_alla_persona(cliente, archivio_pieno):
     chi, _ = _senza_nome_in(archivio_pieno.connessione, 2)
     pagina = cliente.get(f"/?persona={chi}").text
     assert re.search(rf'id="torna-a-persona" data-torna href="/persone/{chi}"', pagina)
-    assert "Torna a Senza nome" in pagina
+    assert "Torna a Persona senza nome" in pagina
 
 
 def test_la_galleria_vuota_dice_dove_sono(cliente, archivio_pieno):

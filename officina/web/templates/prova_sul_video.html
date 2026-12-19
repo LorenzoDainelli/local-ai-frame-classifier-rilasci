@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% from "_icone.html" import icona %}
+{% from "_spiega.html" import spiega %}
+{% block titolo %}Prova sul video — Local AI Frame Classifier{% endblock %}
+
+{% block corpo %}
+<div class="corpo">
+<main class="zona-principale">
+<div class="pagina impostazioni pv-pagina" id="pagina-prova-sul-video">
+    <header>
+        <h1 class="titolo-pagina">Prova sul video{% call spiega("Cosa fa") %}
+            <p>Prova due aiuti per il seguito delle sagome, sul tuo video, con le tue sagome come risposte giuste.</p>
+            <p><b>Memoria lunga</b>: oltre alle sagome vicine, SAM guarda anche le tue sagome lontane del video, quelle dove la scena somiglia di più al punto che sta seguendo.</p>
+            <p><b>Impara mentre lavori</b>: quando, lontano dalle tue sagome, SAM perde l'oggetto o ne sbaglia molto la misura, il modello imparato gli ridà il riquadro di dove sta. Mentre sagomi si riallena da solo ogni 8 correzioni.</p>
+            <p>Gira tutta qui sul fisso. Le tue foto e i tuoi video non escono mai.</p>
+        {% endcall %}</h1>
+        <p class="sottotitolo">Ogni aiuto si accende da solo solo se fa meglio di oggi, in tutto e sui difficili.</p>
+        <p><a class="tasto-comando piccolo" href="/banco-prove#gare">{{ icona('su', 14) }} Torna al Banco prove</a></p>
+    </header>
+
+    <section id="pv-accesi">
+        <h2>1 · Come sono adesso</h2>
+        <p class="ds" id="pv-generale">Carico…</p>
+        <p class="ds tenue">Si accendono in generale dopo aver vinto su almeno 2 video diversi senza mai perdere.{% call spiega("Perché due video") %}
+            <p>Su un video solo può andare bene per caso. Con due video diversi è più sicuro.</p>
+            <p>Sul video dove ha vinto si accende subito. Dove ha perso resta spento, anche se in generale è acceso.</p>
+        {% endcall %}</p>
+    </section>
+
+    <section id="pv-video">
+        <h2>2 · Scegli cosa provare</h2>
+        <p class="ds">Servono almeno 2 sagome tue nello stesso video, disegnate o segnate Buona.{% call spiega("Cosa nasconde") %}
+            <p>Mette in fila le tue risposte del video (sagome e «Non c'è») e ne nasconde una su due.</p>
+            <p>Così ogni risposta nascosta ha le tue risposte tenute ai due lati, alla stessa distanza che usi tu, e ci sono tante prove quante guide.</p>
+            <p>Poi rifà il seguito dalle risposte tenute in quattro modi: come oggi, con la memoria lunga, con il modello imparato, con tutti e due. Confronta il risultato con le risposte nascoste.</p>
+            <p>Il modello imparato della prova impara solo dalle risposte tenute e dagli altri video: quelle nascoste non le vede mai.</p>
+        {% endcall %}</p>
+        <div class="riquadro">
+            <table class="tabella pv-tabella">
+                <thead><tr>
+                    <th>Prova</th><th>Cosa</th><th class="numeri">Sagome</th><th>Come è andata</th><th></th>
+                </tr></thead>
+                <tbody id="pv-righe"><tr><td colspan="5" class="tenue">Carico…</td></tr></tbody>
+            </table>
+        </div>
+        <p class="ds" id="pv-stato"></p>
+        <p class="ds numeri" id="pv-dove" hidden></p>
+        <div id="pv-avanza" hidden></div>
+        <p class="in-fila"><button class="tasto-comando nudo" type="button" id="pv-ferma" hidden>Ferma</button></p>
+        <p class="ds tenue">Usa la scheda video: aspetta il suo turno. Rifà il seguito quattro volte, quindi può durare a lungo.</p>
+    </section>
+
+    <section id="pv-risultati">
+        <h2>3 · Risultati</h2>
+        <p class="ds">Batte vuol dire: sovrapposizione più alta, più fotogrammi migliorati che peggiorati e non più inventati.{% call spiega("Come si legge") %}
+            <p><b>Sovrapposizione</b>: quanto la sagoma seguita copre la tua, in media. 100% vuol dire uguale.</p>
+            <p><b>Trovati</b> e <b>persi</b>: nei fotogrammi con la tua sagoma, se la copre almeno a metà oppure no.</p>
+            <p><b>Inventati</b>: nei fotogrammi con «Non c'è», quante volte segue lo stesso qualcosa.</p>
+            <p><b>Difficili</b>: fotogrammi bui, mossi o con l'oggetto piccolo.</p>
+        {% endcall %}</p>
+        <p class="ds tenue">L'oggetto coperto non si riconosce da solo: quei fotogrammi contano solo in tutto, non fra i difficili.</p>
+        <div id="pv-tabelle"></div>
+    </section>
+
+    <section id="pv-copia">
+        <h2>Dettagli tecnici</h2>
+        <div class="riquadro scheda-righe">
+            <div class="riga">
+                <div class="lato">
+                    <div class="nome">Copia i dettagli tecnici</div>
+                    <p class="ds">Solo numeri: le prove diventano «prova 1, 2…». Niente nomi di oggetti, persone, nodi, video o cartelle.</p>
+                    <details class="minuscolo"><summary>Cosa copia</summary><pre id="pv-dettagli" class="numeri"></pre></details>
+                </div>
+                <div class="in-fila">
+                    <button class="tasto-comando" type="button" id="pv-copia-tasto">Copia i dettagli tecnici</button>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+</main>
+</div>
+<style>
+.pv-tabella td, .pv-tabella th { white-space: nowrap; }
+.pv-tabella td.pv-come { white-space: normal; min-width: 14rem; }
+.pv-acceso { color: var(--bene); }
+#pv-tabelle .riquadro + .riquadro { margin-top: var(--s4); }
+#pv-tabelle h3 { margin: var(--s4) 0 var(--s2); }
+</style>
+{% endblock %}
+
+{% block coda %}
+<script type="module" src="{{ statico('/statici/js/prova_sul_video.js') }}"></script>
+{% endblock %}

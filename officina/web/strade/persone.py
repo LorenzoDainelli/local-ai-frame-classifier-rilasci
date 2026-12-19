@@ -427,6 +427,15 @@ def _in_galleria(persona_id: int, con: int | None = None, anno: str | None = Non
         evidenziati=evidenziati))
 
 
+@strada.get("/persone/{persona_id}/in-galleria")
+def vai_agli_scatti_della_persona(persona_id: int):
+    with accesso.aperto().lettura() as connessione:
+        if persone.per_id(connessione, persona_id) is None:
+            raise ErroreOfficina("Questa persona non c'è più.")
+        dove = fascicolo.dove_stanno(connessione, persona_id)["dove_guardare"]
+    return RedirectResponse(_in_galleria(persona_id, **dove), status_code=303)
+
+
 @strada.get("/api/persone/{persona_id}/scatti")
 def api_scatti_della_persona(persona_id: int):
     with accesso.aperto().lettura() as connessione:

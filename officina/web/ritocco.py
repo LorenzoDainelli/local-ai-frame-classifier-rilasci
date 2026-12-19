@@ -175,7 +175,7 @@ def _prepara(sceglitore, numero, chiave, percorso, salvati, come, notizia, ferma
 
 
 def _segui(sceglitore, numero, chiave, percorso, scelte, tratti, salvati, sulla_scheda,
-           notizia, fermati) -> tuple:
+           notizia, fermati, opzioni=None) -> tuple:
     from officina.ritocco import segui
 
     pila: list = []
@@ -196,15 +196,19 @@ def _segui(sceglitore, numero, chiave, percorso, scelte, tratti, salvati, sulla_
         dati = _solo_sulla_scheda(
             sceglitore, lambda scheda: sceglitore.segui(chiave, video, scelte, pezzi, scheda,
                                                         al_fotogramma, al_passo, fermati,
-                                                        salvati),
+                                                        salvati, **_con(opzioni)),
             sulla_scheda)
     if pila:
         notizia(("passo", numero, {"fotogrammi": list(pila)}))
     return ("fatto", numero, {**dati, "fermato": bool(fermati())})
 
 
+def _con(opzioni) -> dict:
+    return {"opzioni": opzioni} if opzioni else {}
+
+
 def _segui_insieme(sceglitore, numero, chiave, percorso, scelte_per, tratti_per, salvati,
-                   sulla_scheda, notizia, fermati) -> tuple:
+                   sulla_scheda, notizia, fermati, opzioni=None) -> tuple:
     pila: list = []
     conto = {"seguiti": 0, "da_seguire": 0}
 
@@ -228,7 +232,7 @@ def _segui_insieme(sceglitore, numero, chiave, percorso, scelte_per, tratti_per,
         dati = _solo_sulla_scheda(
             sceglitore, lambda scheda: sceglitore.segui_insieme(
                 chiave, video, scelte_per, scheda, al_fotogramma, al_passo, fermati,
-                al_conto, salvati, tratti_per),
+                al_conto, salvati, tratti_per, **_con(opzioni)),
             sulla_scheda)
     if pila or conto["seguiti"]:
         manda()
@@ -265,13 +269,13 @@ def esegui(sceglitore, comando: tuple, notizia=None, fermati=None) -> tuple:
             return _prepara(sceglitore, numero, chiave, percorso, salvati, come, notizia,
                             fermati)
         if tipo == "segui":
-            chiave, percorso, scelte, tratti, salvati, sulla_scheda = resto
+            chiave, percorso, scelte, tratti, salvati, *opzioni, sulla_scheda = resto
             return _segui(sceglitore, numero, chiave, percorso, scelte, tratti, salvati,
-                          sulla_scheda, notizia, fermati)
+                          sulla_scheda, notizia, fermati, *opzioni)
         if tipo == "segui_insieme":
-            chiave, percorso, scelte_per, tratti_per, salvati, sulla_scheda = resto
+            chiave, percorso, scelte_per, tratti_per, salvati, *opzioni, sulla_scheda = resto
             return _segui_insieme(sceglitore, numero, chiave, percorso, scelte_per, tratti_per,
-                                  salvati, sulla_scheda, notizia, fermati)
+                                  salvati, sulla_scheda, notizia, fermati, *opzioni)
     except filmato.Fermato:
         return ("fatto", numero, {"fermato": True})
     except ErroreOfficina as guasto:
@@ -400,22 +404,23 @@ class AlClic:
         return dati
 
     def segui(self, cartella: Path, chiave: str, percorso: Path, scelte: dict, tratti: list,
-              al_passo=None, scheda: bool | None = None, sfondo=None) -> dict:
+              al_passo=None, scheda: bool | None = None, sfondo=None,
+              opzioni: dict | None = None) -> dict:
         pezzi = [(tratto.da, tratto.inizio, tratto.fine, list(tratto.guide)) for tratto in tratti]
         return self._chiedi(cartella, "segui", chiave, _da_mandare(percorso), dict(scelte),
-                            pezzi, _i_salvati(chiave), al_passo=al_passo, scheda=scheda,
-                            sfondo=sfondo)
+                            pezzi, _i_salvati(chiave), *([opzioni] if opzioni else []),
+                            al_passo=al_passo, scheda=scheda, sfondo=sfondo)
 
     def segui_insieme(self, cartella: Path, chiave: str, percorso: Path, scelte_per: dict,
                       al_passo=None, scheda: bool | None = None, sfondo=None,
-                      tratti_per: dict | None = None) -> dict:
+                      tratti_per: dict | None = None, opzioni: dict | None = None) -> dict:
         mandate = {chi: dict(scelte) for chi, scelte in scelte_per.items()}
         pezzi = None if tratti_per is None else {
             chi: [(tratto.da, tratto.inizio, tratto.fine, list(tratto.guide)) for tratto in tratti]
             for chi, tratti in tratti_per.items()}
         return self._chiedi(cartella, "segui_insieme", chiave, _da_mandare(percorso), mandate,
-                            pezzi, _i_salvati(chiave), al_passo=al_passo, scheda=scheda,
-                            sfondo=sfondo)
+                            pezzi, _i_salvati(chiave), *([opzioni] if opzioni else []),
+                            al_passo=al_passo, scheda=scheda, sfondo=sfondo)
 
     def ferma(self) -> None:
         self._fermo.set()

@@ -204,7 +204,7 @@ class Sceglitore:
 
     def segui(self, chiave: str, percorso: Path, scelte: dict, tratti: list,
               sulla_scheda: bool, al_fotogramma, al_passo=None, fermati=None,
-              salvati=None) -> dict:
+              salvati=None, opzioni: dict | None = None) -> dict:
         from officina.ritocco import segui
 
         pronto = self.prepara(chiave, percorso, al_passo, fermati, salvati)
@@ -215,13 +215,13 @@ class Sceglitore:
             self._chi_segue = segui.Seguitore(self.cartella)
         self._chi_segue.accendi(sulla_scheda)
         fatti = self._chi_segue.segui(pronto, piene, list(tratti), al_fotogramma,
-                                      fermati or segui._mai, chiave)
+                                      fermati or segui._mai, chiave, opzioni)
         return {"fatti": fatti, "dove": self._chi_segue.dove(), "quanti": pronto.quanti,
                 "larghezza": pronto.larghezza, "altezza": pronto.altezza}
 
     def segui_insieme(self, chiave: str, percorso: Path, scelte_per: dict, sulla_scheda: bool,
                       al_fotogramma, al_passo=None, fermati=None, al_conto=None,
-                      salvati=None, tratti_per=None) -> dict:
+                      salvati=None, tratti_per=None, opzioni: dict | None = None) -> dict:
         from officina.ritocco import segui
 
         pronto = self.prepara(chiave, percorso, al_passo, fermati, salvati)
@@ -234,7 +234,7 @@ class Sceglitore:
             self._chi_segue = segui.Seguitore(self.cartella)
         self._chi_segue.accendi(sulla_scheda)
         fatti = self._chi_segue.segui_insieme(pronto, piene, piani, al_fotogramma,
-                                              fermati or segui._mai, al_conto, chiave)
+                                              fermati or segui._mai, al_conto, chiave, opzioni)
         return {"fatti": fatti, "dove": self._chi_segue.dove(), "quanti": pronto.quanti,
                 "passaggi": len(piani), "larghezza": pronto.larghezza,
                 "altezza": pronto.altezza}

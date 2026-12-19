@@ -136,6 +136,21 @@ def _automatica(persona_id: int) -> int | None:
     return riga["id"] if riga else None
 
 
+def _indirizzo_del_tondo(persona_id: int) -> str | None:
+    with accesso.aperto().lettura() as connessione:
+        volto = persone.copertina(connessione, persona_id)
+    return volto.get("indirizzo") if volto else None
+
+
+@strada.get("/tondo/{persona_id}")
+async def un_tondo(persona_id: int, lato: int = 48):
+    misura = min(max(lato, 16), foto_profilo.LATO)
+    indirizzo = await consegna.subito(_indirizzo_del_tondo, persona_id)
+    if not indirizzo:
+        return Response(status_code=404, headers=SENZA_CACHE)
+    return RedirectResponse(f"{indirizzo}?lato={misura}", status_code=307, headers=SENZA_CACHE)
+
+
 @strada.get("/profilo/{persona_id}/{segno}")
 async def un_profilo(richiesta: Request, persona_id: int, segno: str, lato: int = 220):
     misura = min(max(lato, 16), foto_profilo.LATO)

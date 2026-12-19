@@ -28,6 +28,8 @@ from officina.web.strade import (albero, aspetto, banco_prove, base, benvenuto, 
                                  tempo, gara_motori, stampa)
 from officina.web.strade import confronto_pezzi
 from officina.web.strade import gara_oggetti as gara_oggetti_strade
+from officina.web.strade import oggetti_imparati as oggetti_imparati_strade
+from officina.web.strade import prova_sul_video as prova_sul_video_strade
 from officina.web.strade import sagome as sagome_strade
 from officina.web.strade import foto_profilo as foto_profilo_strade
 
@@ -275,7 +277,7 @@ ZONE = (importazione, galleria, scatto, etichetta, sistemare, doppioni, albero, 
         tempo, copia_esterna, ritocco, ritocco_video, ritocco_pagina,
         stampa, gara_motori, chiavi, taglio,
         sagome_strade, banco_prove, confronto_pezzi, gara_oggetti_strade,
-        foto_profilo_strade)
+        foto_profilo_strade, oggetti_imparati_strade, prova_sul_video_strade)
 
 app.include_router(entrate)
 for zona in ZONE:

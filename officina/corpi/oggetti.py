@@ -59,9 +59,13 @@ def unisci(visti: list) -> list:
 class Passata:
 
     def __init__(self, archivio, cercatore=None,
-                 fermato: Callable[[], bool] | None = None):
+                 fermato: Callable[[], bool] | None = None, descrittore=None, carta=None):
         self.archivio = archivio
         self._cercatore = cercatore
+        self._descrittore = descrittore
+        self._carta = carta
+        self._descrittore_mio = False
+        self._imparati: dict = {}
         self.avanzamento = Avanzamento()
         self._fermati = threading.Event()
         self._fuori = fermato
@@ -90,6 +94,7 @@ class Passata:
         if quanti:
             self.avanzamento.totale = min(self.avanzamento.totale, quanti)
         try:
+            self._prova_gli_imparati()
             while not self.fermata:
                 resta = SCATTI_A_TURNO
                 if quanti:
@@ -117,11 +122,79 @@ class Passata:
                 if al_passo:
                     al_passo(self.avanzamento)
         finally:
+            if self._descrittore_mio and self._descrittore is not None:
+                self._descrittore.chiudi()
             if self._cercatore is not None:
                 self._cercatore.spegni()
         registro.evento("oggetti.passata", fatti=self.avanzamento.fatti,
                         trovati=self.avanzamento.trovati, saltati=self.avanzamento.saltati)
         return self.avanzamento
+
+    def _prova_gli_imparati(self) -> None:
+        try:
+            self._prepara_gli_imparati()
+        except (ErroreOfficina, RuntimeError, OSError) as guasto:
+            if isinstance(guasto, RuntimeError) and torcia.memoria_finita(guasto):
+                torcia.libera()
+            registro.avviso("oggetti.imparati_non_pronti", motivo=registro.tipo_di(guasto))
+            self._imparati = {}
+
+    def _prepara_gli_imparati(self) -> None:
+        from officina.corpi import oggetti_imparati as imp
+        from officina.corpi import prova_oggetti_imparati as prova_imp
+
+        if self._carta is None:
+            with self.archivio.lettura() as connessione:
+                if not imp.esistono(connessione):
+                    return
+            self._descrittore, self._carta = prova_imp.apri_il_descrittore(self.archivio)
+            self._descrittore_mio = self._descrittore is not None
+        if self._carta is None:
+            return
+        with self.archivio.scrittura() as connessione:
+            vecchi = imp.da_rimisurare(connessione, self._carta.nome, self._carta.versione)
+            for oggetto_id in vecchi:
+                imp.spegni(connessione, oggetto_id)
+        if not vecchi:
+            with self.archivio.scrittura() as connessione:
+                self._imparati = imp.accesi(connessione, self._carta.nome, self._carta.versione,
+                                            getattr(self._carta, "dimensione", None))
+        if not vecchi and not self._imparati:
+            return
+        self._descrittore.apri()
+        for oggetto_id in vecchi:
+            if self.fermata:
+                return
+            try:
+                prova_imp.Misuratore(self.archivio, self.cercatore, self._descrittore,
+                                     self._carta, fermata=lambda: self.fermata
+                                     ).misura_oggetto(oggetto_id)
+            except prova_imp.Fermata:
+                return
+        if vecchi:
+            with self.archivio.scrittura() as connessione:
+                self._imparati = imp.accesi(connessione, self._carta.nome, self._carta.versione,
+                                            getattr(self._carta, "dimensione", None))
+
+    def _riquadri(self, immagine, da_cercare: list[int], parole: dict[int, str]) -> dict:
+        from officina.corpi import imparate
+        from officina.corpi import oggetti_imparati as imp
+        from officina.descrittori import griglia
+
+        qui = {o: m for o, m in self._imparati.items() if o in da_cercare}
+        if not qui:
+            return {}
+        try:
+            impronte = imparate.impronte_delle_caselle(self._descrittore, self._carta, immagine)
+        except RuntimeError as guasto:
+            if not torcia.memoria_finita(guasto):
+                raise
+            torcia.libera()
+            return {}
+        caselle = griglia.caselle(immagine.size[0], immagine.size[1], imparate.CASELLE)
+        if len(caselle) != len(impronte):
+            return {}
+        return imp.riquadri_per_sam(qui, parole, impronte, caselle)
 
     def _fai(self, scatto_id: int, da_cercare: list[int], parole: dict[int, str],
              letture: anticipo.Letture) -> None:
@@ -170,7 +243,11 @@ class Passata:
         for _, (numero, immagine) in pezzi:
             if self.fermata:
                 raise DaRifare("Fermato a metà.", codice="fermato")
-            esito = self.cercatore.cerca_con_sagome(immagine, tutte)
+            riquadri = self._riquadri(immagine, da_cercare, parole) if self._imparati else {}
+            if riquadri:
+                esito = self.cercatore.cerca_con_sagome(immagine, tutte, riquadri=riquadri)
+            else:
+                esito = self.cercatore.cerca_con_sagome(immagine, tutte)
             for oggetto_id in da_cercare:
                 visti = [voce for parola in sinonimi[oggetto_id]
                          for voce in esito.get(parola, [])]
