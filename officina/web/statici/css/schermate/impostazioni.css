@@ -15,7 +15,6 @@
 
 .scheda-righe .riga:last-child { border-bottom: 0; }
 .scheda-righe .riga.stretta { padding: var(--s2) var(--s4); }
-.scheda-righe .lato { min-width: 0; }
 
 .scheda-righe .ds b { color: var(--attenuato); font-weight: 500; }
 
