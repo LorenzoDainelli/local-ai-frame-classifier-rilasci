@@ -751,3 +751,53 @@ def test_lo_spegnimento_segna_le_fasi_e_toglie_il_segno(archivio, monkeypatch):
     assert viste[:2] == ["lavori", "sicuro"] and viste[-1] == "database"
     assert programma._chiude_l_archivio
     assert not (archivio.dove.radice / chiusura.SEGNO).exists()
+
+
+def test_chiudendo_mentre_si_apre_lo_spegnimento_aspetta_l_apertura(casa, monkeypatch):
+    from types import SimpleNamespace
+
+    from officina.archivio import accesso
+    from officina.programma import avvio
+
+    visto = []
+    programma = avvio.Programma.__new__(avvio.Programma)
+    programma._spento = False
+    programma.installatore = SimpleNamespace(ferma=lambda aspetta: None)
+    programma._esci_dal_fisso = lambda: None
+    programma.servitore = None
+    programma.sicuro = None
+    programma._fase_dello_spegnimento = lambda fase: None
+
+    def accendi(password=None):
+        time.sleep(0.4)
+        visto.append("aperto")
+        return "http://127.0.0.1/"
+
+    programma.accendi = accendi
+    monkeypatch.setattr(accesso, "chiudi",
+                        lambda con_copia=True, prima_del_forziere=None: visto.append("chiuso"))
+    programma._apertura_comincia()
+    apertura = threading.Thread(target=programma._accendi_e_segna, args=("x",), daemon=True)
+    apertura.start()
+    assert programma.spegni_entro(secondi=5) is True
+    assert visto == ["aperto", "chiuso"]
+    assert programma._chiude_l_archivio
+
+
+def test_senza_apertura_in_corso_lo_spegnimento_non_aspetta(casa, monkeypatch):
+    from types import SimpleNamespace
+
+    from officina.archivio import accesso
+    from officina.programma import avvio
+
+    programma = avvio.Programma.__new__(avvio.Programma)
+    programma._spento = False
+    programma.installatore = SimpleNamespace(ferma=lambda aspetta: None)
+    programma._esci_dal_fisso = lambda: None
+    programma.servitore = None
+    programma.sicuro = None
+    programma._fase_dello_spegnimento = lambda fase: None
+    monkeypatch.setattr(accesso, "chiudi", lambda con_copia=True, prima_del_forziere=None: None)
+    partenza = time.monotonic()
+    assert programma.spegni_entro(secondi=5) is True
+    assert time.monotonic() - partenza < 2

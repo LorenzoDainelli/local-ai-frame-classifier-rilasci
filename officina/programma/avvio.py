@@ -551,6 +551,7 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         self.apertura = {"titolo": "Apro il forziere",
                          "detto": "Con un archivio grande ci vuole qualche secondo."}
         self.fase_apertura = 0
+        self._apertura_comincia()
         self._apri_subito_la_principale()
         threading.Thread(target=self._apri_e_mostra, args=(password,), name="apertura",
                          daemon=True).start()
@@ -623,13 +624,28 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
     def _vai_alla_principale_in_sottofondo(self) -> None:
         if getattr(self, "_partenza", None) is not None:
             return
+        self._apertura_comincia()
         self._partenza = threading.Thread(target=self._apri_e_mostra, args=(None,),
                                           name="apertura", daemon=True)
         self._partenza.start()
 
+    _apertura_finita: threading.Event | None = None
+
+    def _apertura_comincia(self) -> None:
+        if self._apertura_finita is None:
+            self._apertura_finita = threading.Event()
+        self._apertura_finita.clear()
+
+    def _accendi_e_segna(self, password: str | None) -> str:
+        try:
+            return self.accendi(password)
+        finally:
+            if self._apertura_finita is not None:
+                self._apertura_finita.set()
+
     def _apri_e_mostra(self, password: str | None) -> None:
         try:
-            indirizzo = self.accendi(password)
+            indirizzo = self._accendi_e_segna(password)
         except ErroreOfficina as errore:
             self._mostra_il_guasto(errore.messaggio)
             return
@@ -1277,6 +1293,10 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         self._spento = True
         avanza = avanza or (lambda quanti: None)
         partenza = time.monotonic()
+        if self._apertura_finita is not None and not self._apertura_finita.is_set():
+            self._chiude_l_archivio = True
+            self._apertura_finita.wait(ATTESA_DELL_ARCHIVIO)
+            cronometro.passo("apertura finita")
         self._fase_dello_spegnimento("lavori")
         cronometro.passo("segno della fase")
         self.installatore.ferma(aspetta=10.0)
