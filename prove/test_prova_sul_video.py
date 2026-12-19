@@ -31,6 +31,7 @@ CON_SAGOMA = list(range(0, 48, 4))
 NON_C_E = [48, 52]
 BUI = {4, 20, 36}
 LONTANO = _maschera(LARGA - LATO, ALTA - LATO, LARGA, ALTA)
+FINESTRA_DI_PROVA = 6
 
 
 def _giusta(f: int) -> bytes:
@@ -130,6 +131,7 @@ def pronto(archivio_pieno):
 
 
 def _prova(pronto, bravi, monkeypatch, imparato=SPEC):
+    monkeypatch.setattr(ml, "FINESTRA", FINESTRA_DI_PROVA)
     al_clic = AlClicFinto(bravi)
     prova = prova_sul_video.ProvaSulVideo(pronto["archivio"], turno=lavori.TurnoDellaScheda(),
                                           al_clic=al_clic, leggi=_leggi,
@@ -138,10 +140,58 @@ def _prova(pronto, bravi, monkeypatch, imparato=SPEC):
     return prova, al_clic
 
 
-def test_si_nasconde_una_risposta_su_due_in_fila():
-    tenute, nascoste = prova_sul_video.nascondi([12, 0, 4, 8, 16, 4])
-    assert tenute == [0, 8, 16] and nascoste == [4, 12]
+def test_si_tiene_una_risposta_ogni_200_fotogrammi_e_si_nasconde_il_resto():
+    assert prova_sul_video.ogni_quanti() == 4 * ml.FINESTRA == 200
+    tenute, nascoste = prova_sul_video.nascondi([300, 0, 50, 100, 150, 200, 260, 500, 50])
+    assert tenute == [0, 200, 500] and nascoste == [50, 100, 150, 260, 300]
+    assert prova_sul_video.nascondi([12, 0, 4, 8], ogni=8) == ([0, 8], [4, 12])
     assert prova_sul_video.nascondi([]) == ([], [])
+
+
+def test_la_distanza_conta_solo_le_tenute_con_la_sagoma():
+    tenute = {0: b"m", 200: b"", 400: b"m"}
+    assert prova_sul_video.distanza(150, tenute) == 150
+    assert prova_sul_video.distanza(390, tenute) == 10
+    assert prova_sul_video.distanza(5, {3: b""}) is None
+    assert not prova_sul_video.lontana(ml.FINESTRA)
+    assert prova_sul_video.lontana(ml.FINESTRA + 1)
+
+
+def test_di_troppo_e_manca_si_misurano_sulla_tua_sagoma():
+    giusta = numpy.zeros((4, 4), dtype=bool)
+    giusta[:2, :2] = True
+    trovata = numpy.zeros((4, 4), dtype=bool)
+    trovata[:2, :3] = True
+    trovata[0, 0] = False
+    assert imp.di_troppo_e_manca(giusta, trovata) == (0.5, 0.25)
+    assert imp.di_troppo_e_manca(numpy.zeros((4, 4), dtype=bool), trovata) == (0.0, 0.0)
+
+
+def _conti(parola: dict, nuova: dict, meglio=2, peggio=0) -> dict:
+    gruppo = {"parola": {"con": 4, "inventati": 0, **parola},
+              "imparato": {"con": 4, "inventati": 0, **nuova},
+              "meglio": meglio, "peggio": peggio}
+    return dict.fromkeys(prova_sul_video.GRUPPI, gruppo)
+
+
+def test_si_accende_solo_se_vince_anche_sulle_lontane_e_non_prende_di_piu():
+    vince = _conti({"iou": 0.6, "troppo": 0.2}, {"iou": 0.8, "troppo": 0.1})
+    assert prova_sul_video.decidi(vince) == (True, "batte")
+    troppo = _conti({"iou": 0.6, "troppo": 0.1}, {"iou": 0.8, "troppo": 0.3})
+    assert prova_sul_video.decidi(troppo) == (False, "non_batte_sul_totale")
+    senza_lontane = {**vince, "lontane": {**vince["lontane"],
+                                          "parola": {"con": 0, "inventati": 0}}}
+    assert prova_sul_video.decidi(senza_lontane) == (False, "nessuna_lontana")
+    perde_lontano = {**vince, "lontane": _conti({"iou": 0.6}, {"iou": 0.5})["lontane"]}
+    assert prova_sul_video.decidi(perde_lontano) == (False, "non_batte_sulle_lontane")
+    assert imp.batte(troppo["totale"]) is True
+
+
+def test_i_verdetti_della_prova_vecchia_non_contano_piu(archivio):
+    archivio.imposta("sagome_lontane", "1")
+    archivio.imposta("sagome_lontane:7", "1")
+    assert not prova_sul_video.acceso(archivio, prova_sul_video.LONTANE, 7)
+    assert prova_sul_video.VERSIONE in prova_sul_video.ESITI
 
 
 def test_ogni_nascosta_si_segue_da_una_tenuta_e_le_guide_sono_solo_tenute():
@@ -160,9 +210,12 @@ def test_ogni_nascosta_si_segue_da_una_tenuta_e_le_guide_sono_solo_tenute():
 
 def test_l_esito_confronta_la_tua_sagoma_con_quella_seguita():
     giusta = _giusta(4)
-    assert prova_sul_video.esito(giusta, giusta) == {"c_e": True, "iou": 1.0, "trovato": True}
-    assert prova_sul_video.esito(giusta, LONTANO)["trovato"] is False
-    assert prova_sul_video.esito(giusta, b"") == {"c_e": True, "iou": 0.0, "trovato": False}
+    assert prova_sul_video.esito(giusta, giusta) == {"c_e": True, "iou": 1.0, "trovato": True,
+                                                     "troppo": 0.0, "manca": 0.0}
+    altrove = prova_sul_video.esito(giusta, LONTANO)
+    assert altrove["trovato"] is False and altrove["troppo"] > 0 and altrove["manca"] == 1.0
+    assert prova_sul_video.esito(giusta, b"") == {"c_e": True, "iou": 0.0, "trovato": False,
+                                                  "troppo": 0.0, "manca": 1.0}
     assert prova_sul_video.esito(b"", LONTANO) == {"c_e": False, "inventato": True}
     assert prova_sul_video.esito(b"", b"") == {"c_e": False, "inventato": False}
 
@@ -179,8 +232,9 @@ def test_confronta_vecchio_1_2_e_1_piu_2_e_accende_solo_chi_batte_su_tutti_e_due
     assert al_clic.chiamate[1]["opzioni"] == {ml.DESCRITTORE: "disegnato", ml.LONTANE: True}
     assert al_clic.chiamate[2]["opzioni"] == {ml.DESCRITTORE: "disegnato",
                                               ml.IMPARATI: {segui.OGGETTO: SPEC}}
-    risposte = sorted(CON_SAGOMA + NON_C_E)
-    tenute, nascoste = set(risposte[0::2]), set(risposte[1::2])
+    tenute_, nascoste_ = prova_sul_video.nascondi(CON_SAGOMA + NON_C_E)
+    tenute, nascoste = set(tenute_), set(nascoste_)
+    assert tenute == {0, 24, 48}
     for chiamata in al_clic.chiamate:
         assert set(chiamata["scelte"]) == tenute
         assert not set(chiamata["scelte"]) & nascoste
@@ -189,12 +243,16 @@ def test_confronta_vecchio_1_2_e_1_piu_2_e_accende_solo_chi_batte_su_tutti_e_due
         f"{pronto['file_id']}:{pronto['chiave']}"]
     assert esito["tenute"] == len(tenute) and esito["nascoste"] == len(nascoste)
     assert 0 < esito["difficili"] < len(nascoste)
+    assert 0 < esito["lontane"] < len(nascoste) and esito["versione"] == "2"
     risultati = esito["risultati"]
     assert risultati["lontane"]["motivo"] == "batte"
     assert risultati["impara"]["motivo"] == "non_batte_sui_difficili"
     assert risultati["insieme"]["motivo"] == "batte"
     totale = risultati["impara"]["conti"]["totale"]
     assert totale["imparato"]["iou"] > totale["parola"]["iou"]
+    lontane = risultati["lontane"]["conti"]["lontane"]
+    assert lontane["parola"]["con"] > 0 and lontane["imparato"]["troppo"] == 0.0
+    assert lontane["parola"]["troppo"] > 0
     assert esito["accesi"] == {"lontane": True, "impara": False}
     archivio = pronto["archivio"]
     assert prova_sul_video.acceso(archivio, prova_sul_video.LONTANE, pronto["file_id"])
@@ -256,7 +314,8 @@ def test_i_dettagli_tecnici_hanno_solo_numeri(pronto, monkeypatch):
     assert "Telefono" not in testo and "phone" not in testo
     assert "cartella" not in testo and "chiave-video" not in testo
     assert "prova 1: sagome 12" in testo
-    for riga in ("totale vecchia:", "difficili lontane:", "riallena ogni 8",
+    for riga in ("totale vecchia:", "difficili lontane:", "lontane lontane:", "troppo 0.0",
+                 f"una tenuta ogni {4 * FINESTRA_DI_PROVA}", "riallena ogni 8",
                  "video per accendere 2", "lontane: esito batte · acceso si"):
         assert riga in testo, riga
     assert f"{pronto['file_id']}:{pronto['chiave']}" not in testo
@@ -367,7 +426,8 @@ def test_la_pagina_della_prova_sul_video(pronto, monkeypatch):
     assert "/prova-sul-video" in cliente.get("/banco-prove").text
     pagina = cliente.get("/prova-sul-video").text
     assert "Prova sul video" in pagina and "prova_sul_video.js" in pagina
-    assert "una su due" in pagina and "difficili" in pagina
+    assert f"una ogni {prova_sul_video.ogni_quanti()} fotogrammi" in pagina
+    assert "difficili" in pagina and "lontane" in pagina and "Di troppo" in pagina
     stato = cliente.get("/api/prova-sul-video").json()
     assert stato["voci"] == [{"numero": 1, "file_id": pronto["file_id"],
                               "chiave": pronto["chiave"], "quante": len(CON_SAGOMA),

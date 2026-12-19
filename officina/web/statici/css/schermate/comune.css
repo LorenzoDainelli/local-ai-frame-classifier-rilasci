@@ -955,6 +955,9 @@ svg.fili { position: absolute; left: 0; top: 0; overflow: visible; pointer-event
 }
 
 .scheda-righe { padding: 0; overflow: hidden; }
+.scheda-righe .riga:has(details[open]) { align-items: start; }
+.scheda-righe .lato { min-width: 0; }
+.scheda-righe details pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .scheda-righe .riga {
     display: grid;
     grid-template-columns: 1fr auto;

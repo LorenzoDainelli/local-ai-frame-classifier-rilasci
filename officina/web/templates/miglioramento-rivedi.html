@@ -4,6 +4,8 @@
 {% from "_archivio_della_revisione.html" import archivio_della_revisione %}
 {% block titolo %}Rivedi — Local AI Frame Classifier{% endblock %}
 
+{% macro restano(quante) %}&middot; {% if quante == 0 %}nessuna da decidere{% elif quante == 1 %}ne resta 1 da decidere{% else %}ne restano {{ quante|numero }} da decidere{% endif %}{% endmacro %}
+
 {% block corpo %}
 <div class="corpo">
 <main class="zona-principale">
@@ -12,20 +14,49 @@
     <div class="rv-testa">
         <a class="ps-torna" href="/miglioramento">{{ icona('indietro', 14) }} La coda</a>
         {% if scelta %}
-        <h1 class="rv-titolo">Da rivedere <span class="tenue numeri">{{ scelta.posizione|numero }} di {{ scelta.quante|numero }}</span></h1>
+        <h1 class="rv-titolo">Da rivedere <span class="tenue numeri" data-rv-dove>{{ scelta.posizione|numero }} di {{ scelta.quante|numero }}</span>
+            <span class="tenue numeri" data-restano>{{ restano(scelta.da_decidere) }}</span></h1>
         <span class="minuscolo tenue rv-nome nome-di-file">
             {% if scelta.scatto_id %}<a href="/scatto/{{ scelta.scatto_id }}">{{ scelta.nome }}</a>{% else %}{{ scelta.nome }}{% endif %}
         </span>
         {% endif %}
     </div>
 
-    {% if not scelta %}
+    <div class="avviso" role="status" id="rv-applico"{% if not applico.sta_lavorando %} hidden{% endif %}>
+        <span>Sto applicando le scelte fatte: <b class="numeri" data-applico>{{ applico.fatte|numero }} di {{ applico.totale|numero }}</b>.
+        Finché non ho finito, quelle già decise non si possono cambiare.</span>
+    </div>
+
+    {% if not scelta and decise %}
+    <div class="carta rv-vuoto rv-decise">
+        {{ fotina_passa() }}
+        <p><b>Hai deciso tutte le {{ decise.quante|numero }}.</b>
+        <span class="tenue">{{ decise.approvate|numero }} approvate, {{ decise.rifiutate|numero }} rifiutate.
+        I file si spostano quando premi «Ho finito» o esci da qui: fino ad allora puoi tornare indietro e cambiare idea.</span></p>
+        <a class="tasto-comando nudo" href="/miglioramento/rivedi?quale={{ decise.ultima }}" data-indietro><kbd data-tasto-di="rivedi.prima">&larr;</kbd> Indietro</a>
+        <form method="post" action="/miglioramento/scelte/applica" data-ho-finito>
+            <button class="tasto-comando principale" type="submit">Ho finito</button>
+        </form>
+    </div>
+    {% elif not scelta %}
     <div class="carta rv-vuoto">
         {{ fotina_passa() }}
         <p><b>Non c'è niente da rivedere.</b> <span class="tenue">Quando una foto o un video migliorato è pronto, arriva qui.</span></p>
         <a class="tasto-comando" href="/miglioramento">Torna alla coda</a>
     </div>
     {% else %}
+
+    {% if scelta.non_applicata %}
+    <div class="avviso forte" role="alert" data-non-applicata>
+        <span>L'ultima scelta su questa non si è potuta applicare: {{ scelta.non_applicata }}</span>
+    </div>
+    {% endif %}
+
+    <div class="avviso rv-scelta" role="status" id="rv-scelta"{% if not scelta.in_sospeso %} hidden{% endif %}>
+        <span>Hai scelto: <b data-scelta-fatta>{{ "Approvata" if scelta.in_sospeso == "approva" else "Rifiutata" }}</b>.
+        <span data-scelta-come>{% if scelta.bloccata %}La sto applicando adesso: non si può più cambiare.{% else %}Puoi cambiarla con Approva o Rifiuta, finché non premi «Ho finito» o esci da qui.{% endif %}</span></span>
+        <button class="tasto-comando nudo piccolo spinge" type="button" data-decidi="annulla"{% if scelta.bloccata %} hidden{% endif %}>Torna da decidere</button>
+    </div>
 
     {% if scelta.guasto %}
     <div class="avviso forte" role="alert">
@@ -172,10 +203,16 @@
 
     <div class="rivedi-decidi">
         <button class="tasto-comando principale" type="button" data-decidi="approva" data-tasto-a
-                {% if not scelta.ci_sono %}disabled{% endif %}>{{ icona('spunta', 15) }} Approva <kbd data-tasto-di="rivedi.approva">A</kbd></button>
-        <button class="tasto-comando" type="button" data-decidi="rifiuta">{{ icona('x', 15) }} Rifiuta <kbd data-tasto-di="rivedi.rifiuta">R</kbd></button>
-        <button class="tasto-comando nudo" type="button" data-decidi="prima"{% if scelta.quante < 2 %} hidden{% endif %}><kbd data-tasto-di="rivedi.prima">&larr;</kbd> Prima</button>
+                {% if not scelta.ci_sono or scelta.bloccata %}disabled{% endif %}
+                aria-pressed="{{ 'true' if scelta.in_sospeso == 'approva' else 'false' }}">{{ icona('spunta', 15) }} Approva <kbd data-tasto-di="rivedi.approva">A</kbd></button>
+        <button class="tasto-comando" type="button" data-decidi="rifiuta"
+                aria-pressed="{{ 'true' if scelta.in_sospeso == 'rifiuta' else 'false' }}"
+                {% if scelta.bloccata %}disabled{% endif %}>{{ icona('x', 15) }} Rifiuta <kbd data-tasto-di="rivedi.rifiuta">R</kbd></button>
+        <button class="tasto-comando nudo" type="button" data-decidi="prima"{% if scelta.quante < 2 %} hidden{% endif %}><kbd data-tasto-di="rivedi.prima">&larr;</kbd> Indietro</button>
         <button class="tasto-comando nudo" type="button" data-decidi="dopo"{% if scelta.quante < 2 %} hidden{% endif %}>Dopo <kbd data-tasto-di="rivedi.dopo">&rarr;</kbd></button>
+        <form method="post" action="/miglioramento/scelte/applica" data-ho-finito>
+            <button class="tasto-comando" type="submit">Ho finito</button>
+        </form>
         {% if scelta.ritoccato %}
         <span class="minuscolo tenue spinge" data-ritoccato>è ritoccato: se approvi, il pixelato si rifà subito sopra la versione migliorata</span>
         {% elif scelta.dall_archivio %}

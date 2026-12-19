@@ -195,12 +195,22 @@ def quanto_manca(archivio, connessione: sqlite3.Connection) -> dict | None:
 
 
 def la_coda(archivio) -> dict:
+    from officina.web import scelte_rivedi
+
     with archivio.lettura() as connessione:
         al_lavoro = righe(connessione, coda.IN_LAVORO, 1)
         conti = coda.conteggi(connessione)
-        conti["da_rivedere_ora"] = conti[coda.DA_RIVEDERE]
+        sospese = scelte_rivedi.quante(connessione)
+        conti["da_rivedere_ora"] = conti[coda.DA_RIVEDERE] - sospese
         return {
             "conti": conti,
+            "sospese": sospese,
+            "applico": scelte_rivedi.come_va(),
+            "non_applicate": [{"id": riga["id"], "file_id": riga["file_id"],
+                               "nome": Path(riga["percorso_originale"]).name,
+                               "perche": riga["non_applicata"],
+                               "resta": riga["in_sospeso"] is not None}
+                              for riga in scelte_rivedi.non_applicate(connessione)],
             "al_lavoro": al_lavoro[0] if al_lavoro else None,
             "da_guardare": righe(connessione, coda.DA_RIVEDERE, QUANTE_A_VISTA),
             "in_coda": righe(connessione, coda.IN_CODA, QUANTI_IN_CODA),
@@ -304,17 +314,53 @@ def _righe_da_rivedere(archivio) -> list[sqlite3.Row]:
                      coda.DA_RIVEDERE, QUANTE_DA_RIVEDERE)
 
 
-def ordine_da_rivedere(archivio) -> list[int]:
-    return [riga["id"] for riga in _righe_da_rivedere(archivio)]
+def ordine_da_rivedere(archivio) -> dict:
+    from officina.web import scelte_rivedi
+
+    righe = _righe_da_rivedere(archivio)
+    return {"ordine": [riga["id"] for riga in righe],
+            "scelte": {str(riga["id"]): riga["in_sospeso"] for riga in righe
+                       if riga["in_sospeso"]},
+            "applico": scelte_rivedi.come_va()}
+
+
+NON_SI_APPROVA = ("Uno dei due file non è più dov'era, e questa non si può approvare. "
+                  "Rifiutala: l'originale, se c'è, resta com'è.")
+MUTO_ADESSO = "L'Archivio sicuro non ha risposto: riprova fra poco. Nessun file è stato toccato."
+
+
+def perche_non_si_approva(archivio, riga) -> ErroreOfficina | None:
+    prima, archivio_dice = il_prima(archivio, riga)
+    if archivio_dice in (CHIUSO, SI_APRE):
+        return scambio._chiuso(Path(riga["percorso_originale"]))
+    if archivio_dice == MUTO:
+        return ErroreOfficina(MUTO_ADESSO)
+    if (prima is None or not prima.is_file() or not riga["in_revisione"]
+            or not Path(riga["in_revisione"]).is_file()):
+        return ErroreOfficina(NON_SI_APPROVA)
+    return None
+
+
+def tutte_decise(archivio) -> dict | None:
+    tutte = _righe_da_rivedere(archivio)
+    if not tutte or any(riga["in_sospeso"] is None for riga in tutte):
+        return None
+    approvate = sum(1 for riga in tutte if riga["in_sospeso"] == "approva")
+    return {"quante": len(tutte), "approvate": approvate,
+            "rifiutate": len(tutte) - approvate, "ultima": tutte[-1]["id"]}
 
 
 def da_rivedere(archivio, saltate: set[int], scelta: int | None = None) -> dict | None:
+    from officina.web import scelte_rivedi
+
     tutte = _righe_da_rivedere(archivio)
-    if not tutte:
+    da_decidere = [riga for riga in tutte if riga["in_sospeso"] is None]
+    restano = [riga for riga in da_decidere if riga["id"] not in saltate]
+    ricominciato = bool(da_decidere) and not restano
+    riga = (next((r for r in tutte if r["id"] == scelta), None)
+            or next(iter(restano or da_decidere), None))
+    if riga is None:
         return None
-    restano = [riga for riga in tutte if riga["id"] not in saltate]
-    ricominciato = not restano
-    riga = next((r for r in tutte if r["id"] == scelta), None) or (restano or tutte)[0]
     posizione = next(numero for numero, altra in enumerate(tutte, start=1)
                      if altra["id"] == riga["id"])
     from officina.miglioria import sopra
@@ -345,6 +391,10 @@ def da_rivedere(archivio, saltate: set[int], scelta: int | None = None) -> dict 
         "live": live,
         "proporzione": _proporzione(riga),
         "fedelta": fedelta.in_parole(riga["fedelta"]),
+        "in_sospeso": riga["in_sospeso"],
+        "da_decidere": len(da_decidere),
+        "bloccata": scelte_rivedi.bloccata(riga["id"]),
+        "non_applicata": riga["non_applicata"],
     }
 
 

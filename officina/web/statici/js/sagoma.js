@@ -28,6 +28,14 @@ const ALTRI_PIENI = "40";
 const ALTRI_BORDI = "B3";
 const FIGURE_TENUTE = 240;
 const GUARDATO_MS = 100;
+const TENUTO_MS = 400;
+const SCORRE_DA_FPS = 8;
+const SCORRE_ACCELERA_MS = 2000;
+const FPS_SE_NON_SO = 30;
+const RIPENSAMENTO_MS = 700;
+const VOTI_OGNI_MS = 500;
+const VOTI_INSIEME = 500;
+const ASPETTA_AL_MASSIMO_MS = 1000;
 
 const json = (corpo) => ({
     method: "POST", body: JSON.stringify(corpo), headers: { "Content-Type": "application/json" },
@@ -203,7 +211,10 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         multi: null, vuoti: new Map(), proposta: null,
     };
     const vc = { acceso: false, pronti: new Map(), votati: new Map(), daButtare: [], mostrato: -1,
-        mostratoDa: 0, caricaMs: CARICA_MS_DI_PARTENZA, passoMs: PASSO_MS_DI_PARTENZA, ultimoPasso: 0, verso: 1 };
+        mostratoDa: 0, caricaMs: CARICA_MS_DI_PARTENZA, passoMs: PASSO_MS_DI_PARTENZA, ultimoPasso: 0, verso: 1,
+        basi: new Map(), striscia: "", inUso: new Map(), buttati: new Set() };
+    const sc = { verso: 0, inizio: 0, ultimo: 0, giro: 0, attesa: 0, tasto: false, tenuto: false, saltaClic: false,
+        visti: [], daMandare: [], mandando: null, ogni: 0 };
     const parole = new Map();
     const pr = { segni: [], trascina: null, no: null, proposti: [...proposti], caricando: 0 };
     const sp = { da: null, voci: [], scelto: null, errore: "", lavoro: false, giro: 0, attesa: 0 };
@@ -233,9 +244,13 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         if (!s.vivo) return;
         s.vivo = false;
         clearTimeout(s.giro);
+        clearTimeout(sc.attesa);
+        fermaLoScorrere();
         tieniSolo([]);
         window.removeEventListener("resize", ridisegna);
         document.removeEventListener("keydown", tasti, true);
+        document.removeEventListener("keyup", tastoLasciato, true);
+        window.removeEventListener("blur", lasciaTutto);
         velo.remove();
     }
 
@@ -676,8 +691,10 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         else if (b.dataset.sg === "pulisci") pulisci();
         else if (b.dataset.sg === "salva") salva();
         else if (b.dataset.sg === "togli") togliLaSagoma();
-        else if (b.dataset.sg === "prima") passa(-1);
-        else if (b.dataset.sg === "dopo") passa(1);
+        else if (b.dataset.sg === "prima" || b.dataset.sg === "dopo") {
+            if (sc.saltaClic) { sc.saltaClic = false; return; }
+            passa(b.dataset.sg === "prima" ? -1 : 1);
+        }
         else if (b.dataset.sg === "buona") segnaBuona(true);
         else if (b.dataset.sg === "non-buona") segnaBuona(false);
         else if (b.dataset.sg === "non-ce") nonCe();
@@ -704,7 +721,11 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         const verso = tastoDi(evento, "sagome.dopo") ? 1 : tastoDi(evento, "sagome.prima") ? -1 : 0;
         if (s.video && verso) {
             evento.preventDefault();
+            if (evento.repeat) { if (!sc.verso) cominciaAScorrere(verso, true); return; }
             passa(verso);
+            clearTimeout(sc.attesa);
+            sc.tenuto = true;
+            sc.attesa = setTimeout(() => { if (sc.tenuto) cominciaAScorrere(verso, true); }, TENUTO_MS);
             return;
         }
         const pennello = tastoDi(evento, "sagome.pennello_piu") ? 4 : tastoDi(evento, "sagome.pennello_meno") ? -4 : 0;
@@ -719,6 +740,31 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         if (scelto) { evento.preventDefault(); scegliStrumento(scelto[0]); }
     };
     document.addEventListener("keydown", tasti, true);
+    const tastoLasciato = (evento) => {
+        if (tastoDi(evento, "sagome.dopo") || tastoDi(evento, "sagome.prima")) { sc.tenuto = false; clearTimeout(sc.attesa); }
+        if (sc.tasto && (tastoDi(evento, "sagome.dopo") || tastoDi(evento, "sagome.prima")
+            || evento.key.startsWith("Arrow") || evento.key === "Shift" || evento.key === "Control" || evento.key === "Alt")) fermaLoScorrere();
+    };
+    document.addEventListener("keyup", tastoLasciato, true);
+    window.addEventListener("blur", lasciaTutto);
+    velo.addEventListener("pointerdown", (evento) => {
+        const b = evento.target.closest('[data-sg="prima"],[data-sg="dopo"]');
+        if (!b || evento.button !== 0 || !s.video) return;
+        const verso = b.dataset.sg === "prima" ? -1 : 1;
+        clearTimeout(sc.attesa);
+        sc.attesa = setTimeout(() => { sc.saltaClic = cominciaAScorrere(verso, false); }, TENUTO_MS);
+        b.setPointerCapture(evento.pointerId);
+        const lascia = () => {
+            clearTimeout(sc.attesa);
+            if (sc.verso && !sc.tasto) fermaLoScorrere();
+            b.removeEventListener("pointerup", lascia);
+            b.removeEventListener("pointercancel", lascia);
+            b.removeEventListener("lostpointercapture", lascia);
+        };
+        b.addEventListener("pointerup", lascia);
+        b.addEventListener("pointercancel", lascia);
+        b.addEventListener("lostpointercapture", lascia);
+    });
     $("sg-raggio").addEventListener("input", (evento) => {
         s.raggio = Number(evento.target.value);
         $("sg-raggio-n").textContent = s.raggio;
@@ -771,11 +817,24 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     function disegnaStriscia() {
         if (!s.video) return;
         const per = new Map(s.righe.map((riga) => [riga.fotogramma, riga]));
-        $("sg-striscia").innerHTML = Array.from({ length: s.video.quanti }, (_, i) => {
-            const quale = statoDi(per.get(i), i);
+        const striscia = $("sg-striscia");
+        const html = Array.from({ length: s.video.quanti }, (_, i) => {
+            const riga = per.get(i);
+            const quale = statoDi(riga, i);
             const segno = segniAccesi() ? pr.segni.indexOf(i) : -1;
-            return `<button type="button" role="option" class="sg-fg ${quale}${i === s.fotogramma ? " qui" : ""}${segno >= 0 ? " segno" : ""}" data-fg="${i}" aria-selected="${i === s.fotogramma}" title="Fotogramma ${i + 1}${NOMI[quale] ? ": " + NOMI[quale] : ""}"></button>`;
+            const fatta = riga && riga.come === "seguita" && riga.controllata ? " controllata" : "";
+            return `<button type="button" role="option" class="sg-fg ${quale}${fatta}${segno >= 0 ? " segno" : ""}" data-fg="${i}" aria-selected="false" title="Fotogramma ${i + 1}${NOMI[quale] ? ": " + NOMI[quale] : ""}"></button>`;
         }).join("");
+        if (html !== vc.striscia) {
+            striscia.innerHTML = html;
+            vc.striscia = html;
+        }
+        const prima = striscia.querySelector(".sg-fg.qui");
+        const ora = striscia.children[s.fotogramma];
+        if (prima !== ora) {
+            if (prima) { prima.classList.remove("qui"); prima.setAttribute("aria-selected", "false"); }
+            if (ora) { ora.classList.add("qui"); ora.setAttribute("aria-selected", "true"); }
+        }
         const riga = rigaQui();
         const quale = statoDi(riga, s.fotogramma);
         const secondi = ((s.video.inizio || 0) + (s.video.istanti[s.fotogramma] || 0)) / 1000;
@@ -813,7 +872,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         $("sg-non-ce").textContent = vuoto ? "C'è" : "Non c'è";
         $("sg-non-ce").classList.toggle("acceso", vuoto);
         $("sg-non-ce").title = vuoto ? `Togli il segno «non c'è»${tra("sagome.non_ce")}: qui la cosa c'è, disegnala` : `Qui la cosa non c'è${tra("sagome.non_ce")}: la sagoma sparisce e l'IA impara a non inventarla nei fotogrammi dopo`;
-        $("sg-striscia").querySelector(".qui")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+        ora?.scrollIntoView({ block: "nearest", inline: "nearest" });
         mostraIlControllo();
         segnaLInsieme();
         disegnaISegni();
@@ -905,13 +964,132 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         rimettiIVoti();
         disegnaStriscia();
         const finito = () => { if (vc.votati.get(riga.id) === voto) vc.votati.delete(riga.id); };
-        chiedi(`/api/sagome/${riga.id}/buona`, json({ buona, vista: vistaDi(riga) })).then(finito, (errore) => {
+        chiedi(`/api/sagome/${riga.id}/buona`, json({ buona, vista: vistaDi(riga), elenco: false })).then(finito, (errore) => {
             if (!s.vivo || vc.votati.get(riga.id) !== voto) return;
             finito();
             const ancora = s.righe.find((x) => x.id === riga.id && x.fotogramma === riga.fotogramma);
             if (ancora) Object.assign(ancora, prima);
             scrivi(`${errore.message} (fotogramma ${riga.fotogramma + 1}: il voto non è stato salvato)`, true);
             disegnaStriscia();
+        });
+    }
+
+    function fpsDelVideo() {
+        const istanti = (s.video && s.video.istanti) || [];
+        const passi = [];
+        for (let i = 1; i < istanti.length; i += 1) {
+            const passo = istanti[i] - istanti[i - 1];
+            if (passo > 0) passi.push(passo);
+        }
+        if (!passi.length) return FPS_SE_NON_SO;
+        passi.sort((a, b) => a - b);
+        return Math.max(SCORRE_DA_FPS, 1000 / passi[Math.floor(passi.length / 2)]);
+    }
+
+    function cominciaAScorrere(verso, daTastiera) {
+        if (!s.video || !s.vivo || sc.verso) return false;
+        if (s.cambiata || s.gesti.length || s.punti.length || s.inCorso || s.samInCorso) return false;
+        sc.verso = verso;
+        sc.tasto = daTastiera;
+        sc.inizio = performance.now();
+        sc.ultimo = sc.inizio;
+        sc.ogni = fpsDelVideo();
+        sc.visti = [];
+        sc.giro = requestAnimationFrame(scorri);
+        return true;
+    }
+
+    function lasciaTutto() {
+        sc.tenuto = false;
+        clearTimeout(sc.attesa);
+        fermaLoScorrere();
+    }
+
+    function fermaLoScorrere() {
+        if (!sc.verso) return;
+        cancelAnimationFrame(sc.giro);
+        const fermo = performance.now();
+        sc.verso = 0;
+        sc.tasto = false;
+        tieniIVisti(fermo - RIPENSAMENTO_MS);
+        sc.visti = [];
+        mandaIVoti();
+    }
+
+    function velocita(ora) {
+        const quanto = Math.min(1, (ora - sc.inizio) / SCORRE_ACCELERA_MS);
+        return SCORRE_DA_FPS + (sc.ogni - SCORRE_DA_FPS) * quanto;
+    }
+
+    function prontoDaMostrare(f) {
+        const foto = vc.pronti.get(indirizzoDellaFoto(f));
+        if (!foto || !foto.decodificata) return false;
+        const riga = s.righe.find((x) => x.fotogramma === f);
+        if (!riga) return true;
+        const base = vc.basi.get(indirizzoDellaMaschera(riga));
+        return !!(base && base.fatta);
+    }
+
+    function scorri(ora) {
+        if (!sc.verso || !s.vivo) return;
+        tieniIVisti(ora - RIPENSAMENTO_MS);
+        const prossimo = s.fotogramma + sc.verso;
+        if (prossimo < 0 || prossimo >= s.video.quanti) { fermaLoScorrere(); return; }
+        if (s.cambiata || s.gesti.length || s.punti.length || s.inCorso) { fermaLoScorrere(); return; }
+        const tocca = vc.mostrato === s.fotogramma && ora - sc.ultimo >= 1000 / velocita(ora);
+        if (tocca && (prontoDaMostrare(prossimo) || ora - sc.ultimo >= ASPETTA_AL_MASSIMO_MS)) {
+            ricordaIlVisto();
+            sc.ultimo = ora;
+            vaiSubito(prossimo);
+        }
+        if (performance.now() - (sc.mandato || 0) >= VOTI_OGNI_MS) mandaIVoti();
+        sc.giro = requestAnimationFrame(scorri);
+    }
+
+    function ricordaIlVisto() {
+        if (vc.acceso || vc.mostrato !== s.fotogramma) return;
+        const riga = rigaQui();
+        if (!riga || riga.come !== "seguita" || riga.controllata || vc.votati.has(riga.id) || vuotoQui(s.fotogramma)) return;
+        sc.visti.push({ riga, quando: vc.mostratoDa });
+    }
+
+    function tieniIVisti(finoA) {
+        while (sc.visti.length && sc.visti[0].quando <= finoA) {
+            const { riga } = sc.visti.shift();
+            if (riga.controllata || vc.votati.has(riga.id)) continue;
+            const voto = { buona: true, fotogramma: riga.fotogramma };
+            vc.votati.set(riga.id, voto);
+            sc.daMandare.push({ riga, voto, prima: { buona: riga.buona, controllata: riga.controllata, da_controllare: riga.da_controllare } });
+        }
+    }
+
+    function mandaIVoti() {
+        sc.mandato = performance.now();
+        if (sc.mandando || !sc.daMandare.length) return;
+        const pacco = sc.daMandare.splice(0, VOTI_INSIEME);
+        rimettiIVoti();
+        disegnaStriscia();
+        const voti = pacco.map(({ riga }) => ({ id: riga.id, vista: vistaDi(riga) }));
+        const finito = ({ riga, voto }) => { if (vc.votati.get(riga.id) === voto) vc.votati.delete(riga.id); };
+        const torna = ({ riga, voto, prima }) => {
+            if (vc.votati.get(riga.id) !== voto) return;
+            vc.votati.delete(riga.id);
+            const ancora = s.righe.find((x) => x.id === riga.id && x.fotogramma === riga.fotogramma);
+            if (ancora) Object.assign(ancora, prima);
+        };
+        sc.mandando = chiedi("/api/sagome/buone", json({ voti })).then((dati) => {
+            const cambiate = new Set(dati.cambiate || []);
+            pacco.forEach((voce) => (cambiate.has(voce.riga.id) ? torna(voce) : finito(voce)));
+            if (s.vivo && cambiate.size) disegnaStriscia();
+        }, (errore) => {
+            pacco.forEach(torna);
+            if (s.vivo) {
+                scrivi(`${errore.message} (${pacco.length} fotogrammi visti scorrendo: il voto Buona non è stato salvato)`, true);
+                disegnaStriscia();
+            }
+        }).finally(() => {
+            sc.mandando = null;
+            if (s.vivo && sc.daMandare.length) mandaIVoti();
         });
     }
 
@@ -954,12 +1132,29 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         }
     }
 
+    function preparaLaBase(indirizzo) {
+        const pronta = vc.basi.get(indirizzo);
+        if (pronta) return pronta.promessa;
+        const voce = { fatta: false };
+        voce.promessa = sorgenteDi(indirizzo).then((url) => {
+            usaUrl(url);
+            return carica(url).finally(() => lasciaUrl(url));
+        }).then((img) => {
+            const tela_ = soloIlBianco(img);
+            voce.fatta = true;
+            return tela_;
+        });
+        voce.promessa.catch(() => { if (vc.basi.get(indirizzo) === voce) vc.basi.delete(indirizzo); });
+        vc.basi.set(indirizzo, voce);
+        return voce.promessa;
+    }
+
     async function caricaLaBase(riga) {
         const numero = ++s.caricando;
         s.base = null;
         if (!riga) return;
         try {
-            const img = soloIlBianco(await carica(await sorgenteDi(indirizzoDellaMaschera(riga))));
+            const img = await preparaLaBase(indirizzoDellaMaschera(riga));
             if (numero !== s.caricando || !s.vivo) return;
             const [gl, ga] = s.griglia;
             s.base = { img, come: riga.come === "seguita" ? "clic" : riga.come, x: riga.x * gl, y: riga.y * ga, w: riga.w * gl, h: riga.h * ga };
@@ -1101,6 +1296,10 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         const indirizzi = dentro.flatMap(indirizziDi);
         tieniSolo([...indirizziDi(qui), ...indirizzi]);
         indirizzi.forEach(precarica);
+        dentro.forEach((f) => {
+            const riga = s.righe.find((x) => x.fotogramma === f);
+            if (riga) preparaLaBase(indirizzoDellaMaschera(riga)).catch(() => {});
+        });
     }
 
     function indirizzoDellaFoto(f) {
@@ -1130,21 +1329,42 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
                 if (vc.pronti.get(indirizzo) !== voce) throw new Error("superata");
                 vc.caricaMs += PESO_DEL_NUOVO * (performance.now() - inizio - vc.caricaMs);
                 voce.url = URL.createObjectURL(dati);
-                return voce.url;
+                if (!dati.type.startsWith("image/")) return voce.url;
+                const pronta = new Image();
+                const url = voce.url;
+                usaUrl(url);
+                pronta.src = url;
+                voce.immagine = pronta;
+                const fatta = () => { voce.decodificata = true; lasciaUrl(url); return url; };
+                return pronta.decode().then(fatta, fatta);
             });
         voce.promessa.catch(() => {});
         vc.pronti.set(indirizzo, voce);
     }
 
+    function usaUrl(url) {
+        vc.inUso.set(url, (vc.inUso.get(url) || 0) + 1);
+    }
+
+    function lasciaUrl(url) {
+        const quanti = (vc.inUso.get(url) || 1) - 1;
+        if (quanti > 0) { vc.inUso.set(url, quanti); return; }
+        vc.inUso.delete(url);
+        if (vc.buttati.delete(url)) URL.revokeObjectURL(url);
+    }
+
     function tieniSolo(indirizzi) {
         const tenuti = new Set(indirizzi);
+        for (const indirizzo of vc.basi.keys()) if (!tenuti.has(indirizzo)) vc.basi.delete(indirizzo);
         vc.daButtare.forEach((url) => URL.revokeObjectURL(url));
         vc.daButtare = [];
         for (const [indirizzo, voce] of vc.pronti) {
             if (tenuti.has(indirizzo)) continue;
             vc.pronti.delete(indirizzo);
             voce.fermo.abort();
-            if (voce.url) vc.daButtare.push(voce.url);
+            if (!voce.url) continue;
+            if (vc.inUso.has(voce.url)) vc.buttati.add(voce.url);
+            else vc.daButtare.push(voce.url);
         }
         if (!tenuti.size && !s.vivo) vc.daButtare.splice(0).forEach((url) => URL.revokeObjectURL(url));
     }

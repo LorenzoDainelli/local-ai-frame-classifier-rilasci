@@ -190,7 +190,7 @@ def _conta_la_barra(connessione) -> dict:
         "luoghi": quanti("SELECT count(*) AS q FROM posti WHERE stato = 'attivo'"),
         "senza_etichetta": etichette.quanti_senza_etichetta(connessione),
         "da_rivedere": quanti("SELECT count(*) AS q FROM migliorie "
-                              "WHERE stato = 'da_rivedere'"),
+                              "WHERE stato = 'da_rivedere' AND in_sospeso IS NULL"),
         "ritocchi_da_rivedere": quanti("SELECT count(*) AS q FROM ritocchi_lavori "
                                        "WHERE stato = 'da_rivedere'"),
         "da_guardare": (non_importati + coppie + spariti + messi_da_parte

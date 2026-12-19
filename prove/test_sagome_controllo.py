@@ -404,3 +404,37 @@ def test_il_seguito_in_fila_dice_perche_aspetta(pronto, tmp_path, monkeypatch):
     assert visti[0]["stato"] == seguire_sagome.IN_CODA
     assert visti[0]["attesa"] == "il miglioramento"
     assert occupata.stato(*chi)["stato"] == seguire_sagome.FERMATA
+
+
+def test_i_fotogrammi_visti_scorrendo_diventano_buone_tutte_insieme(apri, pronto):
+    cliente = apri()
+    preparato = _preparato(cliente, pronto["file_id"])
+    cliente.post("/api/sagome/salva", json=_sagoma(pronto, preparato, 0))
+    righe = _seguita_tutta(cliente, pronto)
+    _vota(cliente, righe[3], False)
+
+    def voce(riga, **cambio):
+        return {"id": riga["id"], "vista": {**{k: riga[k] for k in VISTA}, **cambio}}
+
+    giro = cliente.post("/api/sagome/buone", json={"voti": [
+        voce(righe[1]), voce(righe[2], x=righe[2]["x"] + 0.01), voce(righe[3]), voce(righe[0])]})
+    assert giro.status_code == 200
+    assert giro.json() == {"segnate": [righe[1]["id"]],
+                           "cambiate": [righe[2]["id"], righe[3]["id"], righe[0]["id"]]}
+    dopo = _seguita_tutta(cliente, pronto)
+    assert dopo[1]["controllata"] and dopo[1]["buona"]
+    assert not dopo[2]["controllata"]
+    assert dopo[3]["controllata"] and not dopo[3]["buona"]
+    for storto in ({"voti": []}, {"voti": [{"id": righe[1]["id"]}]},
+                   {"voti": [voce(righe[1])] * (sagome_strade.VOTI_INSIEME + 1)}, {}):
+        assert cliente.post("/api/sagome/buone", json=storto, headers=JSON).status_code == 400
+
+
+def test_il_voto_singolo_puo_non_rimandare_tutto_l_elenco(apri, pronto):
+    cliente = apri()
+    preparato = _preparato(cliente, pronto["file_id"])
+    cliente.post("/api/sagome/salva", json=_sagoma(pronto, preparato, 0))
+    riga = _seguita_tutta(cliente, pronto)[1]
+    corto = cliente.post(f"/api/sagome/{riga['id']}/buona", json={"buona": True, "elenco": False})
+    assert corto.json() == {"segnata": True}
+    assert _seguita_tutta(cliente, pronto)[1]["controllata"]

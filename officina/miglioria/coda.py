@@ -384,8 +384,10 @@ def segna(connessione: sqlite3.Connection, miglioria_id: int, stato: str,
     sconosciuti = set(campi) - set(AGGIORNA)
     if sconosciuti:
         raise ValueError(f"campi sconosciuti: {sorted(sconosciuti)}")
-    connessione.execute("UPDATE migliorie SET stato = ? WHERE id = ?",
-                        (stato, miglioria_id))
+    connessione.execute(
+        "UPDATE migliorie SET in_sospeso = CASE WHEN stato = ? THEN in_sospeso END, "
+        "sospesa_il = CASE WHEN stato = ? THEN sospesa_il END, stato = ? WHERE id = ?",
+        (stato, stato, stato, miglioria_id))
     for nome, valore in campi.items():
         connessione.execute(AGGIORNA[nome], (valore, miglioria_id))
 

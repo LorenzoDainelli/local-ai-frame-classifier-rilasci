@@ -402,7 +402,8 @@ def _vista(dati: dict) -> dict | None:
     return {chiave: vista[chiave] for chiave in VISTA}
 
 
-def _buona(sagoma_id: int, buona: bool, vista: dict | None = None) -> dict:
+def _buona(sagoma_id: int, buona: bool, vista: dict | None = None,
+           con_l_elenco: bool = True) -> dict:
     with accesso.aperto().scrittura() as connessione:
         riga = magazzino.per_id(connessione, sagoma_id)
         if riga is None:
@@ -410,7 +411,26 @@ def _buona(sagoma_id: int, buona: bool, vista: dict | None = None) -> dict:
         if vista is not None and any(riga[chiave] != vista[chiave] for chiave in VISTA):
             raise ErroreOfficina(CAMBIATA, codice="sagoma_cambiata")
         magazzino.segna_buona(connessione, sagoma_id, buona)
+        if not con_l_elenco:
+            return {"segnata": True}
         return {"sagome": elenco(connessione, riga["scatto_id"])}
+
+
+VOTI_INSIEME = 500
+
+
+def _buone(voti: list[tuple[int, dict]]) -> dict:
+    segnate, cambiate = [], []
+    with accesso.aperto().scrittura() as connessione:
+        for sagoma_id, vista in voti:
+            riga = magazzino.per_id(connessione, sagoma_id)
+            if (riga is None or riga["come"] != magazzino.SEGUITA or riga["controllata"]
+                    or any(riga[chiave] != vista[chiave] for chiave in VISTA)):
+                cambiate.append(sagoma_id)
+                continue
+            magazzino.segna_buona(connessione, sagoma_id, True)
+            segnate.append(sagoma_id)
+    return {"segnate": segnate, "cambiate": cambiate}
 
 
 @strada.post("/api/sagome/{file_id}/guarda")
@@ -592,7 +612,25 @@ async def api_buona(sagoma_id: int, richiesta: Request):
     dati = await _corpo(richiesta)
     if not isinstance(dati.get("buona"), bool):
         raise ErroreOfficina(NON_SI_CAPISCE, codice="sagoma_non_si_capisce")
-    return await consegna.subito(_buona, sagoma_id, dati["buona"], _vista(dati))
+    return await consegna.subito(_buona, sagoma_id, dati["buona"], _vista(dati),
+                                 dati.get("elenco", True) is not False)
+
+
+@strada.post("/api/sagome/buone")
+async def api_buone(richiesta: Request):
+    dati = await _corpo(richiesta)
+    voci = dati.get("voti")
+    if not isinstance(voci, list) or not voci or len(voci) > VOTI_INSIEME:
+        raise ErroreOfficina(NON_SI_CAPISCE, codice="sagoma_non_si_capisce")
+    voti = []
+    for voce in voci:
+        if not isinstance(voce, dict):
+            raise ErroreOfficina(NON_SI_CAPISCE, codice="sagoma_non_si_capisce")
+        vista = _vista(voce)
+        if vista is None:
+            raise ErroreOfficina(NON_SI_CAPISCE, codice="sagoma_non_si_capisce")
+        voti.append((_intero(voce.get("id"), minimo=1), vista))
+    return await consegna.subito(_buone, voti)
 
 
 

@@ -2398,6 +2398,17 @@ def _versione_114(connessione: sqlite3.Connection) -> None:
         """)
 
 
+def _versione_115(connessione: sqlite3.Connection) -> None:
+    connessione.execute(
+        "ALTER TABLE migliorie ADD COLUMN in_sospeso TEXT "
+        "CHECK (in_sospeso IN ('approva','rifiuta'))")
+    connessione.execute("ALTER TABLE migliorie ADD COLUMN sospesa_il TEXT")
+    connessione.execute("ALTER TABLE migliorie ADD COLUMN non_applicata TEXT")
+    connessione.execute(
+        "CREATE INDEX migliorie_in_sospeso ON migliorie (sospesa_il, id) "
+        "WHERE in_sospeso IS NOT NULL")
+
+
 MIGRAZIONI: list[Migrazione] = [
     Migrazione(1, "schema iniziale: file, scatti, percorsi, nodi, etichette", _versione_1),
     Migrazione(2, "i dispositivi autorizzati sulla rete di casa", _versione_2),
@@ -2606,6 +2617,8 @@ MIGRAZIONI: list[Migrazione] = [
     Migrazione(113, "la foto profilo di una persona la puoi scegliere tu", _versione_113),
     Migrazione(114, "gli oggetti imparano dalle tue sagome come sono fatti e quanto sono grandi",
                _versione_114),
+    Migrazione(115, "in Rivedi del Miglioramento le scelte si segnano e si applicano all'uscita",
+               _versione_115),
 ]
 
 

@@ -10,7 +10,7 @@ from officina.archivio.database import tutti, uno
 from officina.errori import ErroreOfficina
 
 COSA = "la prova sul video"
-VERSIONE = "1"
+VERSIONE = "2"
 
 VECCHIA = "vecchia"
 LONTANE = "lontane"
@@ -18,9 +18,9 @@ IMPARA = "impara"
 INSIEME = "insieme"
 MODI = (VECCHIA, LONTANE, IMPARA, INSIEME)
 NUOVE = (LONTANE, IMPARA)
-GRUPPI = ("totale", "difficili")
-CHIAVI = ("con", "iou", "trovati", "persi", "senza", "inventati")
-ESITI = "sagome_prova_sul_video:esiti"
+GRUPPI = ("totale", "difficili", "vicine", "lontane")
+CHIAVI = ("con", "iou", "trovati", "persi", "senza", "inventati", "troppo", "manca")
+ESITI = f"sagome_prova_sul_video:v{VERSIONE}:esiti"
 
 NIENTE_DA_PROVARE = ("Per questa prova servono almeno 2 sagome tue nello stesso video, "
                      "disegnate o segnate Buona.")
@@ -35,15 +35,27 @@ def minimo_video() -> int:
 
 
 def chiave_del_video(cosa: str, file_id: int) -> str:
-    return f"sagome_{cosa}:{int(file_id)}"
+    return f"sagome_{cosa}:v{VERSIONE}:{int(file_id)}"
 
 
 def chiave_generale(cosa: str) -> str:
-    return f"sagome_{cosa}"
+    return f"sagome_{cosa}:v{VERSIONE}"
 
 
 def chiave_dei_video(cosa: str) -> str:
-    return f"sagome_{cosa}:video"
+    return f"sagome_{cosa}:v{VERSIONE}:video"
+
+
+def ogni_quanti() -> int:
+    from officina.ritocco import memoria_lunga
+
+    return 4 * memoria_lunga.FINESTRA
+
+
+def lontana(distanza: int) -> bool:
+    from officina.ritocco import memoria_lunga
+
+    return distanza > memoria_lunga.FINESTRA
 
 
 def _json(archivio, chiave: str) -> dict:
@@ -149,9 +161,21 @@ def con_tutte_le_tue(opzioni_: dict) -> bool:
     return bool(opzioni_.get(memoria_lunga.LONTANE))
 
 
-def nascondi(risposte: list[int]) -> tuple[list[int], list[int]]:
-    ordinate = sorted({int(f) for f in risposte})
-    return ordinate[0::2], ordinate[1::2]
+def nascondi(risposte: list[int], ogni: int | None = None) -> tuple[list[int], list[int]]:
+    passo = ogni_quanti() if ogni is None else int(ogni)
+    tenute: list[int] = []
+    nascoste: list[int] = []
+    for fotogramma in sorted({int(f) for f in risposte}):
+        if not tenute or fotogramma - tenute[-1] >= passo:
+            tenute.append(fotogramma)
+        else:
+            nascoste.append(fotogramma)
+    return tenute, nascoste
+
+
+def distanza(fotogramma: int, tenute: dict[int, bytes]) -> int | None:
+    vicine = [abs(int(fotogramma) - f) for f, dati in tenute.items() if dati]
+    return min(vicine) if vicine else None
 
 
 def tratti_per(tenute: dict[int, bytes], nascoste: list[int], quanti: int) -> list:
@@ -185,10 +209,38 @@ def esito(giusta: bytes | None, trovata: bytes | None) -> dict:
     if not giusta:
         return {"c_e": False, "inventato": bool(trovata)}
     if not trovata:
-        return {"c_e": True, "iou": 0.0, "trovato": False}
-    iou = imp.sovrapposizione(imp.griglia_della_sagoma(giusta),
-                              imp.griglia_della_sagoma(trovata))
-    return {"c_e": True, "iou": round(iou, 4), "trovato": iou >= imp.STESSO_OGGETTO}
+        return {"c_e": True, "iou": 0.0, "trovato": False, "troppo": 0.0, "manca": 1.0}
+    griglia_giusta = imp.griglia_della_sagoma(giusta)
+    griglia_trovata = imp.griglia_della_sagoma(trovata)
+    iou = imp.sovrapposizione(griglia_giusta, griglia_trovata)
+    troppo, manca = imp.di_troppo_e_manca(griglia_giusta, griglia_trovata)
+    return {"c_e": True, "iou": round(iou, 4), "trovato": iou >= imp.STESSO_OGGETTO,
+            "troppo": round(troppo, 4), "manca": round(manca, 4)}
+
+
+def gruppi():
+    from officina.corpi import oggetti_imparati as imp
+
+    return (*imp.GRUPPI,
+            ("vicine", lambda quadro: not lontana(quadro.distanza)),
+            ("lontane", lambda quadro: lontana(quadro.distanza)))
+
+
+def decidi(conti: dict) -> tuple[bool, str]:
+    from officina.corpi import oggetti_imparati as imp
+
+    if not conti["totale"]["parola"]["con"]:
+        return False, "niente_da_provare"
+    if not conti["difficili"]["parola"]["con"]:
+        return False, "nessun_difficile"
+    if not conti["lontane"]["parola"]["con"]:
+        return False, "nessuna_lontana"
+    for gruppo, motivo in (("totale", "non_batte_sul_totale"),
+                           ("difficili", "non_batte_sui_difficili"),
+                           ("lontane", "non_batte_sulle_lontane")):
+        if not imp.batte(conti[gruppo], anche_troppo=True):
+            return False, motivo
+    return True, "batte"
 
 
 def conta(quadri: list, esiti_per_modo: dict[str, dict[int, dict]]) -> dict:
@@ -200,8 +252,8 @@ def conta(quadri: list, esiti_per_modo: dict[str, dict[int, dict]]) -> dict:
         nuova = esiti_per_modo.get(modo)
         if nuova is None:
             continue
-        conti = imp.conta(quadri, vecchia, nuova)
-        vinto, motivo = imp.decidi(conti)
+        conti = imp.conta(quadri, vecchia, nuova, gruppi())
+        vinto, motivo = decidi(conti)
         fuori[modo] = {"conti": conti, "vinto": vinto, "motivo": motivo}
     return fuori
 
@@ -262,7 +314,8 @@ def dettagli(voci: list[dict], esiti_: dict, stato: dict) -> str:
     righe = [f"prova sul video · versione {VERSIONE}",
              (f"sta lavorando: {'si' if stato.get('sta_lavorando') else 'no'} · "
               f"guasto: {'si' if stato.get('guasto') else 'no'}"),
-             (f"regole: nascoste una su due · iou trovato 0.5 · guide vicine "
+             (f"regole: una tenuta ogni {ogni_quanti()} · lontane oltre "
+              f"{memoria_lunga.FINESTRA} · iou trovato 0.5 · guide vicine "
               f"{memoria_lunga.GUIDE_VICINE} · finestra {memoria_lunga.FINESTRA} · "
               f"distanza {memoria_lunga.DISTANZA} · tenuti {memoria_lunga.TENUTI} · "
               f"costo guida {memoria_lunga.costo_di_una_guida()} · "
@@ -279,6 +332,7 @@ def dettagli(voci: list[dict], esiti_: dict, stato: dict) -> str:
             continue
         righe.append(f"{testa} · tenute {esito_.get('tenute')} · nascoste "
                      f"{esito_.get('nascoste')} · difficili {esito_.get('difficili')} · "
+                     f"lontane {esito_.get('lontane')} · "
                      f"imparato {esito_.get('imparato')} · saltati {esito_.get('saltati', 0)}")
         for modo, dati in (esito_.get("risultati") or {}).items():
             righe.append(f"  {modo}: esito {dati.get('motivo')} · "
@@ -431,7 +485,8 @@ class ProvaSulVideo:
                 "istante_ms": inizio + int(istanti[fotogramma])
                 if fotogramma < len(istanti) else None}
 
-    def _come(self, file_id: int, fotogramma: int, giusta: bytes, preparato: dict):
+    def _come(self, file_id: int, fotogramma: int, giusta: bytes, preparato: dict,
+              lontano: int | None = None):
         from officina.corpi import imparate
 
         immagine = self._immagine(self._riga(file_id, fotogramma, preparato))
@@ -442,7 +497,7 @@ class ProvaSulVideo:
         else:
             vista = imparate.luce_e_fermezza(immagine)
             come = {"buia": vista["buia"], "mossa": vista["mossa"], "piccola": False}
-        return types.SimpleNamespace(come=come)
+        return types.SimpleNamespace(come=come, distanza=lontano or 0)
 
     def _strumenti(self):
         if self._descrittore is not None:
@@ -466,7 +521,7 @@ class ProvaSulVideo:
         quadri, posti = [], {}
         for f in nascoste:
             self._controlla()
-            quadro = self._come(file_id, f, risposte[f], preparato)
+            quadro = self._come(file_id, f, risposte[f], preparato, distanza(f, tenute))
             if quadro is None:
                 continue
             posti[f] = len(quadri)
@@ -505,7 +560,8 @@ class ProvaSulVideo:
             if cosa in risultati:
                 ricorda(self.archivio, cosa, file_id, accesi[cosa])
         salva_l_esito(self.archivio, file_id, chiave, {
-            "tenute": len(tenute), "nascoste": len(nascoste),
+            "versione": VERSIONE, "tenute": len(tenute), "nascoste": len(nascoste),
+            "lontane": sum(1 for q in quadri if lontana(q.distanza)),
             "difficili": sum(1 for q in quadri if any(q.come.get(k) for k in
                                                       ("buia", "mossa", "piccola"))),
             "imparato": imparato is not None, "saltati": self.saltati,

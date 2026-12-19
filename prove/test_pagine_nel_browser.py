@@ -99,18 +99,52 @@ def test_con_la_coda_piena_le_pagine_del_miglioramento_non_hanno_errori(navigato
     assert _guarda(navigatore, cliente, dove) == []
 
 
-def test_dalla_revisione_si_approva_e_si_rifiuta_senza_errori(navigatore, migliorati):
+def _dove(pagina, testo: str) -> None:
+    pagina.wait_for_function(
+        "(testo) => document.querySelector('[data-rv-dove]')?.textContent.trim() === testo",
+        arg=testo, timeout=20000)
+
+
+def test_dalla_revisione_si_approva_si_torna_indietro_e_si_cambia_idea(navigatore, migliorati):
     from officina.miglioria import coda
+    from officina.web import scelte_rivedi
     from officina.web.server import app
 
     cliente = TestClient(app, client=("127.0.0.1", 51000))
-    for come in ("approva", "rifiuta"):
-        errori = _guarda(navigatore, cliente, "/miglioramento/rivedi",
-                         lambda pagina, come=come: _decidi(pagina, come))
-        assert errori == []
     with migliorati.lettura() as connessione:
-        fatte = sorted(r["stato"] for r in connessione.execute("SELECT stato FROM migliorie"))
-    assert fatte == sorted([coda.APPROVATA, coda.RIFIUTATA])
+        ids = [r["id"] for r in connessione.execute("SELECT id FROM migliorie ORDER BY id")]
+
+    def decidi(pagina):
+        _dove(pagina, "1 di 2")
+        _decidi(pagina, "approva", via=False)
+        _dove(pagina, "2 di 2")
+        assert "ne resta 1 da decidere" in pagina.locator("[data-restano]").inner_text()
+        assert pagina.locator("#rv-scelta").is_hidden()
+        pagina.locator('[data-decidi="prima"]').click()
+        _dove(pagina, "1 di 2")
+        pagina.wait_for_selector("#rv-scelta:not([hidden])")
+        assert "Approvata" in pagina.locator("#rv-scelta").inner_text()
+        _decidi(pagina, "rifiuta", via=False)
+        _dove(pagina, "2 di 2")
+        _decidi(pagina, "approva")
+        pagina.wait_for_selector("text=Hai deciso tutte le 2")
+        for ricarica in (False, True):
+            if ricarica:
+                pagina.reload()
+                pagina.wait_for_selector("text=Hai deciso tutte le 2")
+            pagina.wait_for_timeout((scelte_rivedi.DOPO_L_USCITA + 1) * 1000)
+            assert not scelte_rivedi.lavoro.sta_lavorando
+            with migliorati.lettura() as connessione:
+                ancora = [r["stato"] for r in connessione.execute("SELECT stato FROM migliorie")]
+            assert ancora == [coda.DA_RIVEDERE, coda.DA_RIVEDERE]
+        with pagina.expect_navigation(timeout=20000):
+            pagina.locator("form[data-ho-finito] button").click()
+
+    assert _guarda(navigatore, cliente, "/miglioramento/rivedi", decidi) == []
+    assert scelte_rivedi.lavoro.aspetta_che_finisca(60)
+    with migliorati.lettura() as connessione:
+        fatte = {r["id"]: r["stato"] for r in connessione.execute("SELECT id, stato FROM migliorie")}
+    assert fatte == {ids[0]: coda.RIFIUTATA, ids[1]: coda.APPROVATA}
 
 
 def test_in_revisione_la_tendina_si_accende_e_si_ricorda(navigatore, migliorati):
@@ -129,22 +163,26 @@ def test_in_revisione_la_tendina_si_accende_e_si_ricorda(navigatore, migliorati)
         assert pagina.locator(".rivedi-maniglia").is_hidden()
         pagina.wait_for_function(
             "() => !document.querySelector('[data-decidi=\"approva\"]').disabled", timeout=10000)
-        with pagina.expect_navigation(timeout=20000):
-            pagina.keyboard.press("a")
+        pagina.keyboard.press("a")
+        _dove(pagina, "2 di 2")
         assert pagina.evaluate("() => !document.body.classList.contains('con-albero-sopra')")
 
     assert _guarda(navigatore, cliente, "/miglioramento/rivedi", tendina) == []
     with migliorati.lettura() as connessione:
         assert connessione.execute(
-            "SELECT count(*) FROM migliorie WHERE stato = 'approvata'").fetchone()[0] == 1
+            "SELECT count(*) FROM migliorie WHERE stato = 'approvata' "
+            "OR in_sospeso = 'approva'").fetchone()[0] == 1
 
 
-def _decidi(pagina, come: str) -> None:
+def _decidi(pagina, come: str, via: bool = True) -> None:
     tasto = pagina.locator(f'[data-decidi="{come}"]')
     tasto.wait_for()
-    if come == "approva":
-        pagina.wait_for_function(
-            "() => !document.querySelector('[data-decidi=\"approva\"]').disabled", timeout=10000)
+    pagina.wait_for_function(
+        "(come) => !document.querySelector(`[data-decidi=\"${come}\"]`).disabled",
+        arg=come, timeout=10000)
+    if not via:
+        tasto.click()
+        return
     with pagina.expect_navigation(timeout=20000):
         tasto.click()
 

@@ -1000,7 +1000,7 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         from officina.archivio import accesso
         from officina.miglioria import scambio, sopra
         from officina.ritocco import copia, in_chiaro, tolti
-        from officina.web import coda_ritocco, miglioramento
+        from officina.web import coda_ritocco, miglioramento, scelte_rivedi
 
         try:
             archivio = accesso.aperto()
@@ -1013,6 +1013,7 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
             coda_ritocco.ripara(archivio)
             scambio.butta_le_copie_rimaste(archivio)
             in_chiaro.butta_tutte(archivio)
+            scelte_rivedi.all_avvio(archivio, aspetta=True)
         except ErroreOfficina:
             pass
         except Exception as guasto:

@@ -14,3 +14,4 @@ data · compito · livello · finito al primo colpo · rifatto a
 19/12/2026 · oggetti imparati, giro 2 (proposta della prima sagoma in un video nuovo) · Opus medio · sì · —
 19/12/2026 · oggetti imparati, giro 3 (rifinitura, memoria lunga, riallenamento, Prova sul video) · Opus medio · interrotto dal limite, salvato · —
 19/12/2026 · ripresa col riassunto (prove mancanti, 3 errori sistemati) · Opus medio · sì (riallenamento girava a vuoto quando cedeva la scheda) · —
+19/12/2026 · Rivedi del Miglioramento: scelte in sospeso e «← Indietro» · Opus medio · riuscito al primo giro; nel controllo trovato e corretto un difetto (ricariche interne e rientro potevano far applicare le scelte dopo 3 secondi) · circa 273.000 token

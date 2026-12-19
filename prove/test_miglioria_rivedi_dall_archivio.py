@@ -397,14 +397,23 @@ def _approva(pronta, miglioria_id: int):
                            headers={"accept": "application/json"})
 
 
+def _applica() -> list[str]:
+    from officina.web import scelte_rivedi
+
+    _cliente().post("/api/miglioramento/rivedi/applica",
+                    headers={"accept": "application/json"})
+    assert scelte_rivedi.lavoro.aspetta_che_finisca(120)
+    return list(scelte_rivedi.lavoro.righe)
+
+
 def test_il_si_dall_archivio_lo_dice(pronta):
     riga = _da_rivedere(pronta)
     risposta = _approva(pronta, riga["id"])
     assert risposta.status_code == 200
-    assert risposta.json() == {
-        "detto": "Approvata: «mare.jpg» ora è la migliorata nell'Archivio sicuro, e "
-                 "l'originale resta custodito lì, nella cartella «Originali».",
-        "avviso": ""}
+    assert risposta.json()["scelta"] == "approva"
+    assert _di(pronta, riga["id"])["stato"] == coda.DA_RIVEDERE
+    assert _di(pronta, riga["id"])["in_sospeso"] == "approva"
+    assert _applica() == []
     assert _di(pronta, riga["id"])["stato"] == coda.APPROVATA
 
 
@@ -415,10 +424,10 @@ def test_il_si_dall_archivio_avvisa_della_copia_rimasta(pronta, tmp_path, monkey
     risposta = _approva(pronta, riga["id"])
     assert risposta.status_code == 200
     dove = Path(riga["in_revisione"]).parent
-    assert risposta.json()["avviso"] == (
+    assert _applica() == [(
         "Attenzione: la copia migliorata è ancora in chiaro nella cartella di attesa: "
         "riprovo a metterla nel Cestino a ogni avvio, o puoi cancellarla tu. Il Cestino "
-        f"di Windows non l'ha presa. La trovi in «{dove}».")
+        f"di Windows non l'ha presa. La trovi in «{dove}».")]
     assert Path(riga["in_revisione"]).is_file()
 
 
@@ -427,12 +436,12 @@ def test_il_si_con_la_copia_cambiata_dice_dove_era(pronta, monkeypatch):
     riga = _da_rivedere(pronta)
     risposta = _approva(pronta, riga["id"])
     assert risposta.status_code == 200
+    righe = _applica()
     adesso = _di(pronta, riga["id"])
     assert adesso["in_revisione"] == riga["in_revisione"]
     assert adesso["guasto"] == scambio.CAMBIATA
     dove = Path(riga["in_revisione"]).parent
-    assert risposta.json()["avviso"] == (
-        f"Attenzione: {scambio.CAMBIATA}. La trovi in «{dove}».")
+    assert righe == [f"Attenzione: {scambio.CAMBIATA}. La trovi in «{dove}»."]
 
 
 def test_il_si_del_video_butta_le_copie_da_guardare(pronta):
@@ -441,6 +450,8 @@ def test_il_si_del_video_butta_le_copie_da_guardare(pronta):
     assert _di_passaggio(pronta) == [f"{riga['id']}-prima.mp4"]
     risposta = _approva(pronta, riga["id"])
     assert risposta.status_code == 200, risposta.text
+    assert _di_passaggio(pronta) == [f"{riga['id']}-prima.mp4"]
+    _applica()
     assert _di_passaggio(pronta) == []
     assert not da_guardare.percorso(pronta.archivio.dove, riga["id"], DOPO).exists()
 
@@ -460,9 +471,9 @@ def test_il_si_dal_disco_resta_com_era(pronta):
     pronta.casa.metti(FOTO, pronta.dati[FOTO])
     risposta = _approva(pronta, riga["id"])
     assert risposta.status_code == 200
-    assert risposta.json() == {
-        "detto": "Approvata: «mare.jpg» ora è la migliorata, e l'originale sta nella "
-                 "cartella «Originali» accanto."}
+    assert _applica() == []
+    adesso = _di(pronta, riga["id"])
+    assert adesso["stato"] == coda.APPROVATA and not adesso["nell_archivio"]
 
 
 @pytest.mark.parametrize("forzata", [CHIUSO, SI_APRE])
@@ -478,14 +489,30 @@ def test_il_si_con_l_archivio_chiuso_chiede_la_password(pronta, forzata):
     assert _di(pronta, riga["id"])["stato"] == coda.DA_RIVEDERE
 
 
+@pytest.mark.parametrize("forzata", [CHIUSO, SI_APRE])
+def test_la_scelta_resta_segnata_se_l_archivio_si_chiude_prima_di_applicarla(pronta, forzata):
+    riga = _da_rivedere(pronta)
+    assert _approva(pronta, riga["id"]).status_code == 200
+    pronta.situazione.forzata = forzata
+    _applica()
+    adesso = _di(pronta, riga["id"])
+    assert adesso["stato"] == coda.DA_RIVEDERE
+    assert adesso["in_sospeso"] == "approva"
+    assert "Archivio sicuro" in adesso["non_applicata"]
+    assert Path(riga["in_revisione"]).is_file()
+    pronta.situazione.forzata = None
+    _applica()
+    adesso = _di(pronta, riga["id"])
+    assert adesso["stato"] == coda.APPROVATA and adesso["in_sospeso"] is None
+
+
 def test_gli_altri_no_al_si_restano_come_prima(pronta):
     riga = _da_rivedere(pronta)
     pronta.situazione.forzata = SENZA_ARCHIVIO
     risposta = _approva(pronta, riga["id"])
     assert risposta.status_code == 400
-    assert risposta.json() == {
-        "messaggio": "L'originale «mare.jpg» non è più dov'era: lo scambio non parte. "
-                     "Nessun file è stato toccato."}
+    assert risposta.json() == {"messaggio": miglioramento_web.NON_SI_APPROVA}
+    assert _di(pronta, riga["id"])["in_sospeso"] is None
 
 
 def test_la_revisione_dice_cosa_perde_la_migliorata(pronta):

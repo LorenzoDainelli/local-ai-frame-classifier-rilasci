@@ -11,10 +11,12 @@ const MOTIVI = {
     batte: "fa meglio di oggi",
     non_batte_sul_totale: "in tutto non fa meglio di oggi",
     non_batte_sui_difficili: "sui difficili non fa meglio di oggi",
+    non_batte_sulle_lontane: "lontano dalle tue sagome non fa meglio di oggi",
     nessun_difficile: "fra le risposte nascoste non ci sono fotogrammi difficili",
+    nessuna_lontana: "fra le risposte nascoste nessuna è lontana dalle tue sagome tenute",
     niente_da_provare: "non c'era niente da provare",
 };
-const GRUPPI = [["totale", "In tutto"], ["difficili", "Sui difficili"]];
+const GRUPPI = [["totale", "In tutto"], ["difficili", "Sui difficili"], ["vicine", "Vicine"], ["lontane", "Lontane"]];
 
 let stato = null;
 let firmaDettagli = "";
@@ -97,7 +99,7 @@ function tabellaDi(cosa, dati) {
     const tabella = elemento("table", null, "tabella pv-tabella");
     const testa = elemento("thead");
     const intestazione = elemento("tr");
-    for (const nome of ["", "Come", "Sovrapposizione", "Trovati", "Persi", "Inventati"]) intestazione.append(elemento("th", nome));
+    for (const nome of ["", "Come", "Sovrapposizione", "Di troppo", "Manca", "Trovati", "Persi", "Inventati"]) intestazione.append(elemento("th", nome));
     testa.append(intestazione);
     const corpo = elemento("tbody");
     for (const [chiave, nome] of GRUPPI) {
@@ -108,6 +110,8 @@ function tabellaDi(cosa, dati) {
             const riga = elemento("tr");
             riga.append(elemento("td", come === "parola" ? nome : ""), elemento("td", titolo),
                 elemento("td", percento(numeri.iou), "numeri"),
+                elemento("td", percento(numeri.troppo), "numeri"),
+                elemento("td", percento(numeri.manca), "numeri"),
                 elemento("td", `${numeri.trovati} di ${numeri.con}`, "numeri"),
                 elemento("td", String(numeri.persi), "numeri"),
                 elemento("td", `${numeri.inventati} di ${numeri.senza}`, "numeri"));
@@ -129,7 +133,7 @@ function scriviRisultati() {
     }
     for (const voce of provate) {
         dove.append(elemento("h3", `Video ${voce.numero} · ${voce.nome || ""}`));
-        dove.append(elemento("p", `Tenute ${voce.esito.tenute}, nascoste ${voce.esito.nascoste}, difficili ${voce.esito.difficili}.`, "ds"));
+        dove.append(elemento("p", `Tenute ${voce.esito.tenute}, nascoste ${voce.esito.nascoste}, difficili ${voce.esito.difficili}, lontane ${voce.esito.lontane}.`, "ds"));
         for (const [cosa, dati] of Object.entries(voce.esito.risultati)) {
             dove.append(elemento("p", `${NOMI[cosa]}: ${MOTIVI[dati.motivo] || dati.motivo}.`, "ds"), tabellaDi(cosa, dati));
         }

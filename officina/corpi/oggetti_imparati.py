@@ -360,6 +360,14 @@ def sovrapposizione(giusta, trovata) -> float:
     return float((giusta & trovata).sum()) / unione if unione else 0.0
 
 
+def di_troppo_e_manca(giusta, trovata) -> tuple[float, float]:
+    quanta = int(giusta.sum())
+    if not quanta:
+        return 0.0, 0.0
+    return (float((trovata & ~giusta).sum()) / quanta,
+            float((giusta & ~trovata).sum()) / quanta)
+
+
 def esito_del_quadro(quadro: Quadro, trovati: list) -> dict:
     visti = [t for t in trovati if t[1] >= SICUREZZA_VISTA]
     if quadro.tipo == ASSENTE:
@@ -374,8 +382,13 @@ def difficile(quadro: Quadro) -> bool:
     return any(quadro.come.get(chiave) for chiave in DIFFICOLTA)
 
 
+GRUPPI = (("totale", lambda quadro: True), ("difficili", difficile))
+MISURE = ("troppo", "manca")
+
+
 def _vuoto() -> dict:
-    return {"con": 0, "iou": 0.0, "trovati": 0, "persi": 0, "senza": 0, "inventati": 0}
+    return {"con": 0, "iou": 0.0, "trovati": 0, "persi": 0, "senza": 0, "inventati": 0,
+            "troppo": 0.0, "manca": 0.0, "misurati": 0}
 
 
 def _somma(gruppo: dict, esito: dict) -> None:
@@ -383,6 +396,10 @@ def _somma(gruppo: dict, esito: dict) -> None:
         gruppo["con"] += 1
         gruppo["iou"] += esito["iou"]
         gruppo["trovati" if esito["trovato"] else "persi"] += 1
+        if all(chiave in esito for chiave in MISURE):
+            gruppo["misurati"] += 1
+            for chiave in MISURE:
+                gruppo[chiave] += esito[chiave]
     else:
         gruppo["senza"] += 1
         gruppo["inventati"] += int(esito["inventato"])
@@ -390,14 +407,17 @@ def _somma(gruppo: dict, esito: dict) -> None:
 
 def _chiudi(gruppo: dict) -> dict:
     fuori = dict(gruppo)
+    misurati = fuori.pop("misurati")
     fuori["iou"] = round(gruppo["iou"] / gruppo["con"], 4) if gruppo["con"] else None
+    for chiave in MISURE:
+        fuori[chiave] = round(gruppo[chiave] / misurati, 4) if misurati else None
     return fuori
 
 
 def conta(quadri: list[Quadro], esiti_parola: dict[int, dict],
-          esiti_imparato: dict[int, dict]) -> dict:
+          esiti_imparato: dict[int, dict], gruppi=GRUPPI) -> dict:
     fuori = {}
-    for nome, scelti in (("totale", lambda q: True), ("difficili", difficile)):
+    for nome, scelti in gruppi:
         parola, imparato = _vuoto(), _vuoto()
         meglio = peggio = 0
         for posto, esito in esiti_parola.items():
@@ -418,9 +438,11 @@ def conta(quadri: list[Quadro], esiti_parola: dict[int, dict],
     return fuori
 
 
-def batte(gruppo: dict) -> bool:
+def batte(gruppo: dict, anche_troppo: bool = False) -> bool:
     parola, imparato = gruppo["parola"], gruppo["imparato"]
     if not parola["con"]:
+        return False
+    if anche_troppo and (imparato.get("troppo") or 0.0) > (parola.get("troppo") or 0.0):
         return False
     return (imparato["iou"] > parola["iou"] and gruppo["meglio"] > gruppo["peggio"]
             and imparato["inventati"] <= parola["inventati"])

@@ -79,6 +79,14 @@
 </li>
 {% endmacro %}
 
+{% macro riga_non_applicata(riga) %}
+<li>
+    <img class="miniatura-coda" src="/miniatura/{{ riga.file_id }}" alt="" loading="lazy">
+    <span class="nome"><b>{{ riga.nome }}</b>
+        <span class="minuscolo tenue">{{ riga.perche }} {{ "La scelta resta segnata." if riga.resta else "È tornata da decidere in Rivedi." }}</span></span>
+</li>
+{% endmacro %}
+
 {% macro spiega_ferme() %}{% call spiega("Cosa vuol dire") %}
     <p>Lo scambio fra l'originale e la migliorata si è fermato a metà, di
     solito perché un file è sparito o è cambiato mentre lo si spostava. Niente
@@ -393,7 +401,23 @@
             {% else %}
             <p class="piccolo tenue">Niente da rivedere. Quando una foto migliorata è pronta, la trovi qui per dire sì o no.</p>
             {% endif %}
-            {% if conti.da_rivedere_ora %}
+            {% if applico.sta_lavorando %}
+            <p class="piccolo" id="mg-applico" role="status">Sto applicando le scelte di Rivedi: <b class="numeri">{{ applico.fatte|numero }} di {{ applico.totale|numero }}</b>.</p>
+            {% elif sospese %}
+            <div class="in-fila" id="mg-sospese">
+                <span class="piccolo"><b class="numeri">{{ sospese|numero }}</b> {{ "scelta da applicare" if sospese == 1 else "scelte da applicare" }}{% call spiega("Cosa vuol dire") %}
+                    <p>In Rivedi, Approva e Rifiuta segnano solo la scelta: così puoi tornare
+                    indietro e cambiare idea. I file si spostano o si cancellano quando premi
+                    «Ho finito» o esci da Rivedi, oppure alla prossima apertura del programma.</p>
+                    <p>Se una scelta aspetta l'Archivio sicuro chiuso, resta segnata e si
+                    applica quando lo riapri e premi qui.</p>
+                {% endcall %}</span>
+                <form method="post" action="/miglioramento/scelte/applica">
+                    <button class="tasto-comando piccolo" type="submit">Applica ora</button>
+                </form>
+            </div>
+            {% endif %}
+            {% if conti.da_rivedere_ora or sospese %}
             <a class="tasto-comando accento" href="/miglioramento/rivedi">Rivedi tutte</a>
             {% endif %}
         </section>
@@ -406,6 +430,12 @@
             </ul>
             {% else %}
             <p class="piccolo tenue">Nessuna.</p>
+            {% endif %}
+            {% if non_applicate %}
+            <h3 class="mg-sotto">Scelte non applicate <span class="tenue numeri">{{ non_applicate|length }}</span></h3>
+            <ul class="righe-coda" id="mg-non-applicate">
+                {% call(riga) a_pezzi(non_applicate, SUBITO_COLONNA) %}{{ riga_non_applicata(riga) }}{% endcall %}
+            </ul>
             {% endif %}
             {% if ferme %}
             <h3 class="mg-sotto">Scambi fermi <span class="tenue numeri">{{ ferme|length }}</span>{{ spiega_ferme() }}</h3>

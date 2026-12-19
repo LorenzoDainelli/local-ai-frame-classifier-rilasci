@@ -191,6 +191,9 @@
 .rv-archivio[hidden] { display: none; }
 .rv-zoom { display: inline-flex; align-items: center; gap: 4px; padding: 3px; border-radius: var(--raggio-pillola); background: var(--pozzo); }
 .rivedi-decidi .tasto-comando .icona { margin-right: 2px; }
+.rivedi-decidi .tasto-comando[aria-pressed="true"] { outline: 2px solid var(--fill); outline-offset: 2px; }
+.rv-scelta { align-items: center; }
+.rv-decise form { margin: 0; }
 @media (max-width: 800px) { .rv-nome { margin-left: 0; max-width: 100%; } }
 .rivedi-due {
     display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3);

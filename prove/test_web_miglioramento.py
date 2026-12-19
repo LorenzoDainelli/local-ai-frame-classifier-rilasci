@@ -45,6 +45,14 @@ def _da_rivedere(importato, genere: str):
                    coda.DA_RIVEDERE, genere)
 
 
+def _applica(cliente) -> dict:
+    from officina.web import scelte_rivedi
+
+    cliente.post("/api/miglioramento/rivedi/applica", headers=JSON)
+    assert scelte_rivedi.lavoro.aspetta_che_finisca(120)
+    return scelte_rivedi.come_va()
+
+
 def test_la_coda_vuota_dice_come_si_comincia(cliente):
     testo = _pagina(cliente, "/miglioramento")
     assert "Niente in coda" in testo
@@ -226,7 +234,10 @@ def test_la_foto_si_rivede_affiancata_e_si_approva(cliente, importato, cartella)
 
     risposta = cliente.post(f"/api/miglioramento/{riga['id']}/approva", headers=JSON)
     assert risposta.status_code == 200
-    assert "Originali" in risposta.json()["detto"]
+    assert "Ho finito" in risposta.json()["detto"]
+    assert not (cartella / "2016" / attesa.ORIGINALI).exists()
+    assert impronta.del_file(originale) == prima
+    _applica(cliente)
     assert impronta.del_file(cartella / "2016" / attesa.ORIGINALI / "piccola.jpg") == prima
     assert cliente.get(f"/miglioramento/{riga['id']}/mostra/prima").status_code == 404
     assert "Non c'è niente da rivedere" in _pagina(cliente, "/miglioramento/rivedi")
@@ -241,7 +252,9 @@ def test_rifiutare_cancella_la_copia_e_basta(cliente, importato, cartella):
 
     risposta = cliente.post(f"/api/miglioramento/{riga['id']}/rifiuta", headers=JSON)
     assert risposta.status_code == 200
-    assert "mai stato toccato" in risposta.json()["detto"]
+    assert "cambiare idea" in risposta.json()["detto"]
+    assert Path(riga["in_revisione"]).exists()
+    _applica(cliente)
     assert not Path(riga["in_revisione"]).exists()
     assert impronta.del_file(originale) == prima
 
@@ -255,9 +268,14 @@ def test_se_l_originale_e_cambiato_l_approvazione_si_ferma_e_lo_dice(
     originale.write_bytes(originale.read_bytes() + b"\0")
 
     risposta = cliente.post(f"/api/miglioramento/{riga['id']}/approva", headers=JSON)
-    assert risposta.status_code == 400
-    assert "Nessun file è stato toccato" in risposta.json()["messaggio"]
+    assert risposta.status_code == 200
+    assert _applica(cliente)["non_riuscite"] == 1
+    adesso = _da_rivedere(importato, "immagine")
+    assert adesso["in_sospeso"] is None
+    assert "Nessun file è stato toccato" in adesso["non_applicata"]
     assert not (cartella / "2016" / attesa.ORIGINALI).exists()
+    pagina = _pagina(cliente, "/miglioramento")
+    assert "Scelte non applicate" in pagina and "Nessun file è stato toccato" in pagina
 
 
 def test_dopo_passa_alla_prossima_e_poi_ricomincia(cliente, importato):
@@ -315,6 +333,8 @@ def test_il_video_che_non_parte_ha_la_sua_copia_da_guardare(cliente, importato):
     assert cliente.get(f"/miglioramento/{riga['id']}/mostra/dopo").status_code == 200
 
     cliente.post(f"/api/miglioramento/{riga['id']}/rifiuta", headers=JSON)
+    assert copia.exists()
+    _applica(cliente)
     assert not copia.exists()
 
 
@@ -433,6 +453,8 @@ def test_la_live_si_approva_tutta_insieme(cliente, importato, cartella):
     risposta = cliente.post(f"/api/miglioramento/{foto['id']}/approva", headers=JSON)
     assert risposta.status_code == 200, risposta.text
     assert "anche l'altra metà" in risposta.json()["detto"]
+    assert sorted(risposta.json()["insieme"]) == sorted([foto["id"], video["id"]])
+    _applica(cliente)
     stati = {riga["id"]: riga["stato"] for riga in _riga(importato)}
     assert stati == {foto["id"]: coda.APPROVATA, video["id"]: coda.APPROVATA}
 
@@ -446,6 +468,8 @@ def test_la_live_si_rifiuta_tutta_insieme(cliente, importato):
     risposta = cliente.post(f"/api/miglioramento/{video['id']}/rifiuta", headers=JSON)
     assert risposta.status_code == 200
     assert "anche l'altra metà" in risposta.json()["detto"]
+    assert {riga["stato"] for riga in _riga(importato)} == {coda.DA_RIVEDERE}
+    _applica(cliente)
     assert {riga["stato"] for riga in _riga(importato)} == {coda.RIFIUTATA}
 
 
