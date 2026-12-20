@@ -269,7 +269,9 @@ class Gara:
                     if self._fermati.is_set():
                         raise pellicola.Fermato()
                     self.lavoro.di(f"provo «{chi}» sul video {numero + 1} di {len(clip)}")
-                    self.lavoro.a_che_punto(indice * len(clip) + numero, totale, "video")
+                    fatti = indice * len(clip) + numero
+                    self.lavoro.numeri.update(prova_n=fatti + 1, prova_di=totale)
+                    self.lavoro.a_che_punto(fatti, totale, "video")
                     suoi["clip"][prova.name] = self._una(motore, prova, fatti_dove, freno)
                     _scrivi_i_voti(self.cartella, voti)
             finally:

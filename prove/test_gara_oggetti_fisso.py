@@ -485,3 +485,25 @@ def test_i_figli_si_misurano_con_piu_esempi_e_sui_difficili(archivio, tmp_path, 
     assert descrittore.chiuso == 1
     testo = gara.dettagli()
     assert "Rosso" not in testo and "figli dagli esempi" in testo
+
+
+def test_lo_stato_dice_a_che_prova_e_con_quanti_passi_mentre_lavora(archivio, tmp_path, rete):
+    telefono, tazza, (si, _, _) = _oggetti(archivio)
+    gara = _gara(archivio, tmp_path, rete)
+    gara.scegli([telefono, tazza])
+    gara.metti_dalla_galleria(tazza, [si], True)
+    viste = []
+    vera = gara._misura
+
+    def guarda(caso, condizione, immagini):
+        viste.append(gara.lavoro.come_va())
+        return vera(caso, condizione, immagini)
+
+    gara._misura = guarda
+    gara._corri(False)
+    totale = viste[0]["prova_di"]
+    assert totale >= 5 * len(conti.CONDIZIONI)
+    assert [v["prova_n"] for v in viste] == list(range(1, len(viste) + 1))
+    assert all(v["prova_di"] == totale and v["passi_totali"] == totale for v in viste)
+    assert all(1 <= v["tutto"] <= 99 and "manca" in v for v in viste)
+    assert "prova_n" not in gara.lavoro.numeri

@@ -496,7 +496,8 @@ class GaraOggetti:
             self.lavoro.di("gara fermata: riprende da qui")
         finally:
             self.lavoro.senza_numeri()
-            self.lavoro.numeri.pop("dove", None)
+            for voce in ("dove", "prova_n", "prova_di"):
+                self.lavoro.numeri.pop(voce, None)
             self.turno.lascia(self.lavoro)
 
     def _al_byte(self, totale: int) -> Callable[[int], None]:
@@ -535,6 +536,8 @@ class GaraOggetti:
         self._prendi_la_scheda()
         self.lavoro.fase("gara")
         self._la_gara(casi)
+        self.lavoro.numeri.pop("prova_n", None)
+        self.lavoro.numeri.pop("prova_di", None)
         self.lavoro.fase("figli")
         self._i_figli()
         self.lavoro.di("gara finita")
@@ -661,6 +664,9 @@ class GaraOggetti:
         fatti = 0
         controllata = False
         per_oggetto = {o: [c for c in da_fare if c["o"] == o] for o in oggetti}
+        if totale:
+            self.lavoro.numeri.update(prova_n=1, prova_di=totale)
+            self.lavoro.a_che_punto_a_pezzi(0, totale)
         try:
             for posto_o, oggetto in enumerate(oggetti, start=1):
                 proprie = per_oggetto[oggetto]
@@ -698,6 +704,7 @@ class GaraOggetti:
                             misure.append((voce["s"], voce["parole"], voce["quadri"]))
                         pronte.append(voce)
                         fatti += 1
+                        self.lavoro.numeri.update(prova_n=min(fatti + 1, totale), prova_di=totale)
                         self.lavoro.a_che_punto_a_pezzi(fatti, totale)
                         if len(pronte) >= SCRIVI_OGNI:
                             self._salva(pronte)

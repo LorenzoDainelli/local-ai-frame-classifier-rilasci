@@ -587,7 +587,8 @@ class ProvaSulVideo:
             self.lavoro.di("prova fermata: non cambia niente")
         finally:
             self.lavoro.senza_numeri()
-            self.lavoro.numeri.pop("dove", None)
+            for voce in ("dove", "prova_n", "prova_di", "prova_cosa"):
+                self.lavoro.numeri.pop(voce, None)
             self.al_clic.lascia_lo_sfondo(self.lavoro)
             self.turno.lascia(self.lavoro)
 
@@ -645,6 +646,8 @@ class ProvaSulVideo:
         from officina.ritocco import memoria_lunga, segui
 
         cartella, percorso, chiave_video, preparato = video
+        self.lavoro.fasi(prepara=20, modi=80)
+        self.lavoro.fase("prepara")
         quanti = int(preparato["quanti"])
         maschere, vuoti = self._risposte(file_id, chiave)
         risposte = {**vuoti, **maschere}
@@ -685,9 +688,11 @@ class ProvaSulVideo:
         esiti_per_modo: dict[str, dict[int, dict]] = {}
         soglie: dict = {}
         dove: dict = {}
+        self.lavoro.fase("modi")
         for numero, (modo, opz) in enumerate(modi.items(), start=1):
             self._controlla()
             self.lavoro.numeri["dove"] = f"modo {numero} di {len(modi)}"
+            self.lavoro.numeri.update(prova_n=numero, prova_di=len(modi), prova_cosa="modo")
             self.lavoro.a_che_punto_a_pezzi(numero - 1, len(modi))
             trovate, alle_soglie = self._segui(cartella, chiave_video, percorso, tenute, tratti,
                                                opz)

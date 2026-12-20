@@ -22,11 +22,20 @@ export function quando(secondi, adesso = new Date()) {
     return `fra ${dopo} giorni verso le ${orario}`;
 }
 
+function davanti(stato) {
+    const n = Number(stato.prova_n);
+    const di = Number(stato.prova_di);
+    if (!Number.isInteger(n) || !Number.isInteger(di) || n < 1 || di < 1) return "";
+    const cosa = typeof stato.prova_cosa === "string" && stato.prova_cosa ? stato.prova_cosa : "prova";
+    return `${cosa} ${Math.min(n, di)} di ${di} · `;
+}
+
 export function frase(stato, inPausa = false, adesso = new Date()) {
     const tutto = Math.max(1, Math.min(99, Number(stato.tutto) || 1));
-    if (inPausa || stato.in_pausa) return `${tutto}% · in pausa`;
-    if (stato.manca == null) return `${tutto}% · sto stimando…`;
-    return `${tutto}% · manca circa ${durata(stato.manca)}, finisce ${quando(stato.manca, adesso)}`;
+    const prova = davanti(stato);
+    if (inPausa || stato.in_pausa) return `${prova}${tutto}% · in pausa`;
+    if (stato.manca == null) return `${prova}${tutto}% · calcolo il tempo…`;
+    return `${prova}${tutto}% · finisce ${quando(stato.manca, adesso)} (circa ${durata(stato.manca)})`;
 }
 
 export function scriviAvanzamento(dove, stato, inPausa = false) {

@@ -198,6 +198,10 @@ def test_nessun_filo_puo_morire_in_silenzio():
         "officina/archivio/riserva.py":
             "`_fai` prende dentro qualunque errore, lo scrive nel registro e lo "
             "tiene per la pagina: quello già copiato resta copiato",
+        "officina/web/strade/banco_prove.py":
+            "`_pesa` prende gli errori del database e del disco e li mostra; "
+            "per qualunque altro errore il `finally` chiude comunque la pesatura "
+            "con «non riuscita» e il filo lo racconta nel registro (`racconta_filo`)",
         "officina/web/strade/galleria.py":
             "`_gli_altri_pezzi` prende dentro qualunque errore, lo scrive nel "
             "registro e lo mostra sotto la barra",

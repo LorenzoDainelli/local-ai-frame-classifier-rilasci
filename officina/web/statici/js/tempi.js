@@ -36,6 +36,42 @@ async function prendiITempi() {
 
 copia?.addEventListener("click", () => copiaDalTasto(copia, testo, { prendi: prendiITempi }));
 
+const pesoTesto = document.getElementById("peso-testo");
+const pesa = document.getElementById("peso-pesa");
+const pesoCopia = document.getElementById("peso-copia");
+const OGNI_QUANTO_MS = 2000;
+
+function mostraIlPeso(dati) {
+    const inCorso = dati.stato === "in corso";
+    pesa.disabled = inCorso;
+    pesa.textContent = inCorso ? "Peso…" : "Pesa tutto il database";
+    pesoCopia.disabled = dati.stato !== "fatto";
+    if (inCorso) pesoTesto.textContent = "Sto leggendo tutto il database…";
+    else if (dati.stato === "fatto") pesoTesto.textContent = dati.testo;
+    if (inCorso) setTimeout(guardaIlPeso, OGNI_QUANTO_MS);
+}
+
+async function guardaIlPeso() {
+    try {
+        mostraIlPeso(await chiedi("/api/peso-database"));
+    } catch (e) {
+        pesoTesto.textContent = e.message;
+        setTimeout(guardaIlPeso, OGNI_QUANTO_MS * 5);
+    }
+}
+
+pesa?.addEventListener("click", async () => {
+    try {
+        mostraIlPeso(await chiedi("/api/peso-database", { method: "POST" }));
+    } catch (e) {
+        pesoTesto.textContent = e.message;
+    }
+});
+
+pesoCopia?.addEventListener("click", () => copiaDalTasto(pesoCopia, pesoTesto));
+
+if (pesa) guardaIlPeso();
+
 azzera?.addEventListener("click", async () => {
     try {
         await chiedi("/api/tempi/azzera", { method: "POST" });

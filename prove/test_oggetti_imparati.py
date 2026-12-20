@@ -417,3 +417,28 @@ def test_pesi_di_misura_diversa_dal_descrittore_non_si_usano():
     assert imp.leggi_i_pesi(buoni) is not None
     assert not imp.misure_giuste(0.5, 0.0, 0.2) and not imp.misure_giuste("x", 1, 1)
     assert imp.misure_giuste(0.5, 0.2, 1.0)
+
+
+def test_lo_stato_dice_a_che_oggetto_e_con_quanti_passi_mentre_lavora(archivio_pieno,
+                                                                      monkeypatch):
+    from officina.web import lavori
+
+    video = _video(archivio_pieno)
+    primo = _con_sagome(archivio_pieno, video, parola="phone")
+    with archivio_pieno.scrittura() as connessione:
+        oggetti.cambia(connessione, primo, "Tazza", "mug")
+    _con_sagome(archivio_pieno, video, parola="phone")
+    prova = prova_imp.ProvaOggettiImparati(archivio_pieno, cercatore=Cercatore(),
+                                           descrittore=Descrittore(), carta=Carta,
+                                           turno=lavori.TurnoDellaScheda(), leggi=_leggi)
+    viste = []
+
+    def guarda(self, oggetto):
+        viste.append(prova.lavoro.come_va())
+
+    monkeypatch.setattr(prova_imp.Misuratore, "misura_oggetto", guarda)
+    prova._corri()
+    assert [(v["prova_n"], v["prova_di"]) for v in viste] == [(1, 2), (2, 2)]
+    assert [v["passi_fatti"] for v in viste] == [0, 1]
+    assert all(v["passi_totali"] == 2 and 1 <= v["tutto"] <= 99 for v in viste)
+    assert viste[0]["tutto"] < viste[1]["tutto"]

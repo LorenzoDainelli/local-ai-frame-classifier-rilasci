@@ -37,3 +37,27 @@ def test_una_tabella_grande_si_ferma_quando_scade_il_tempo():
     assert time.monotonic() - partita < 0.5
     assert (misurate, quante) == ([], 1)
     assert peso_archivio._per_tabella(connessione, 60) == ([("grande", 200_000, 400_000_000)], 1)
+
+
+def test_pesa_tutto_conta_tabelle_e_indici_senza_nomi(archivio):
+    with archivio.scrittura() as connessione:
+        nodi.crea(connessione, "nome_privato_del_nodo")
+    testo = peso_archivio.pesa_tutto(archivio)
+    assert "misurato: pagine vere sul disco" in testo
+    righe = {riga.split(" · ")[0]: riga.split(" · ")[1:] for riga in testo.splitlines()
+             if riga.count(" · ") == 4}
+    assert righe["nodi"][0] == "1"
+    assert all(float(valore) >= 0 for valore in righe["nodi"][1:])
+    assert "tabella" in righe and len(righe) > 50
+    assert "letto per intero in" in testo
+    assert "nome_privato_del_nodo" not in testo
+
+
+def test_senza_dbstat_pesa_i_dati_di_tutte_le_tabelle(archivio, monkeypatch):
+    with archivio.scrittura() as connessione:
+        nodi.crea(connessione, "nome_privato_del_nodo")
+    monkeypatch.setattr(peso_archivio, "_pesi_delle_pagine", lambda connessione: None)
+    testo = peso_archivio.pesa_tutto(archivio)
+    assert "misurato: solo i dati dentro le righe" in testo
+    assert any(riga.startswith("nodi · 1 · ") for riga in testo.splitlines())
+    assert "nome_privato_del_nodo" not in testo

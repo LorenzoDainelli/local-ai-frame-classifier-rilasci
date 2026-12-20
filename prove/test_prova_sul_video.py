@@ -555,3 +555,23 @@ def test_il_seguito_normale_non_riceve_le_soglie():
     assert segui.soglie_in_piu(None) == ()
     assert segui.soglie_in_piu({ml.LONTANE: True}) == ()
     assert segui.soglie_in_piu({segui.SOGLIE_IN_PIU: (1, 2.5)}) == (1.0, 2.5)
+
+
+def test_lo_stato_dice_a_che_prova_e_con_quanti_passi_mentre_lavora(pronto, monkeypatch):
+    prova, al_clic = _prova(pronto, dict.fromkeys(prova_sul_video.MODI, sempre), monkeypatch)
+    viste = []
+    vero = al_clic.segui
+
+    def guarda(*argomenti, **altro):
+        viste.append(prova.come_va())
+        return vero(*argomenti, **altro)
+
+    al_clic.segui = guarda
+    prova._corri(pronto["file_id"], pronto["chiave"], pronto["video"])
+    quanti = len(prova_sul_video.MODI)
+    assert [(v["prova_n"], v["prova_di"]) for v in viste] == [(n, quanti) for n in range(1, quanti + 1)]
+    assert [v["passi_fatti"] for v in viste] == list(range(quanti))
+    assert all(v["prova_cosa"] == "modo" for v in viste)
+    assert all(v["passi_totali"] == quanti and 1 <= v["tutto"] <= 99 for v in viste)
+    assert viste[0]["tutto"] < viste[-1]["tutto"]
+    assert all("passi_secondi" in v and "manca" in v for v in viste)

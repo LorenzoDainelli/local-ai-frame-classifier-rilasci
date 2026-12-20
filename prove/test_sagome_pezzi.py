@@ -204,3 +204,17 @@ def test_la_carta_delle_impronte_dice_le_sagome_da_imparare(archivio_misurabile,
     assert intelligenza._pezzi_che_mancano(archivio) == 2
     pezzi.Pezzi(archivio, "disegnato").esegui()
     assert intelligenza._pezzi_che_mancano(archivio) == 0
+
+
+def test_la_firma_dei_pezzi_non_legge_le_maschere(archivio_misurabile):
+    with archivio_misurabile.lettura() as connessione:
+        piani = [" ".join(riga[3] for riga in connessione.execute(
+            "EXPLAIN QUERY PLAN " + domanda, valori)) for domanda, valori in (
+            (("SELECT count(*) AS q, max(cambiata_il) AS c, total(buona) AS b, "
+              "total(id * buona) AS i, total(id * nodo_id) AS n FROM sagome "
+              "WHERE nodo_id IS NOT NULL"), ()),
+            (("SELECT count(*) AS quante, max(calcolata_il) AS quando FROM impronte_sagome "
+              "WHERE descrittore = ? AND versione = ?"), ("d", "v")))]
+        assert "COVERING INDEX sagome_per_la_firma" in piani[0]
+        assert "COVERING INDEX impronte_sagome_per_la_firma" in piani[1]
+        assert pezzi.firma(connessione, "d", "v")[0] == 0

@@ -44,6 +44,53 @@ def _per_tabella(connessione: sqlite3.Connection,
     return sorted(fuori, key=lambda t: t[2], reverse=True), len(tabelle)
 
 
+def _pesi_delle_pagine(connessione: sqlite3.Connection) -> dict[str, int] | None:
+    try:
+        return {nome: int(byte) for nome, byte in connessione.execute(
+            "SELECT name, sum(pgsize) FROM dbstat GROUP BY name")}
+    except sqlite3.OperationalError:
+        return None
+
+
+def pesa_tutto(archivio) -> str:
+    partita = time.monotonic()
+    with archivio.lettura() as connessione:
+        pagina = connessione.execute("PRAGMA page_size").fetchone()[0]
+        pagine = connessione.execute("PRAGMA page_count").fetchone()[0]
+        libere = connessione.execute("PRAGMA freelist_count").fetchone()[0]
+        di_chi = {nome: (tipo, tabella) for nome, tipo, tabella in connessione.execute(
+            "SELECT name, type, tbl_name FROM sqlite_master WHERE type IN ('table', 'index')")}
+        pesi = _pesi_delle_pagine(connessione)
+        contate = _per_tabella(connessione, float("inf"))[0]
+    righe = {tabella: quante for tabella, quante, _ in contate}
+    dati = {tabella: byte for tabella, _, byte in contate}
+    tabelle = sorted(righe)
+    fuori = ["Peso di tutto il database",
+             (f"pagine {pagine} da {pagina} byte · GB {_gb(pagine * pagina)} · "
+              f"libere {libere} (GB {_gb(libere * pagina)} vuoti dentro il file)")]
+    if pesi is not None:
+        indici: dict[str, int] = {}
+        for nome, byte in pesi.items():
+            tipo, tabella = di_chi.get(nome, ("table", nome))
+            if tipo == "index":
+                indici[tabella] = indici.get(tabella, 0) + byte
+        voci = [(tabella, righe[tabella], pesi.get(tabella, 0), indici.get(tabella, 0),
+                 dati[tabella]) for tabella in tabelle]
+        voci.sort(key=lambda voce: voce[2] + voce[3], reverse=True)
+        fuori.append("misurato: pagine vere sul disco")
+        fuori.append("tabella · righe · MB della tabella · MB dei suoi indici · MB di dati")
+        fuori += [f"{tabella} · {quante} · {byte / MB:.1f} · {indice / MB:.1f} · {dentro / MB:.1f}"
+                  for tabella, quante, byte, indice, dentro in voci]
+    else:
+        voci = sorted(((tabella, righe[tabella], dati[tabella]) for tabella in tabelle),
+                      key=lambda voce: voce[2], reverse=True)
+        fuori.append("misurato: solo i dati dentro le righe (indici e spazio delle pagine esclusi)")
+        fuori.append("tabella · righe · MB di dati")
+        fuori += [f"{tabella} · {quante} · {byte / MB:.1f}" for tabella, quante, byte in voci]
+    fuori.append(f"letto per intero in {time.monotonic() - partita:.0f} s")
+    return "\n".join(fuori)
+
+
 def _copie(posizione) -> list[str]:
     tutte = copie.elenco(posizione)
     if not tutte:

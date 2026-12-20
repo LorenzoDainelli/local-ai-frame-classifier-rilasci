@@ -2434,6 +2434,14 @@ def _versione_117(connessione: sqlite3.Connection) -> None:
     indici_dei_legami(connessione)
 
 
+def _versione_118(connessione: sqlite3.Connection) -> None:
+    connessione.execute(
+        "CREATE INDEX sagome_per_la_firma ON sagome (nodo_id, buona, cambiata_il)")
+    connessione.execute(
+        "CREATE INDEX impronte_sagome_per_la_firma "
+        "ON impronte_sagome (descrittore, versione, calcolata_il)")
+
+
 MIGRAZIONI: list[Migrazione] = [
     Migrazione(1, "schema iniziale: file, scatti, percorsi, nodi, etichette", _versione_1),
     Migrazione(2, "i dispositivi autorizzati sulla rete di casa", _versione_2),
@@ -2648,6 +2656,8 @@ MIGRAZIONI: list[Migrazione] = [
                _versione_116),
     Migrazione(117, "i fotogrammi dove SAM non ha visto niente si ricordano anche dopo la chiusura",
                _versione_117),
+    Migrazione(118, "il controllo delle proposte non legge più tutte le maschere",
+               _versione_118),
 ]
 
 

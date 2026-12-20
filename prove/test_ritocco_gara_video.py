@@ -149,3 +149,24 @@ def test_senza_modelli_installati_non_e_pronta(archivio, tmp_path):
     assert not _gara(archivio, cartella, candidati=("manca", "pigro")).pronta()
     assert _gara(archivio, cartella).pronta()
     assert not gara_video.Gara(archivio, cartella).pronta()
+
+
+def test_lo_stato_dice_a_che_video_e_con_quanti_passi_mentre_lavora(archivio, tmp_path):
+    cartella = tmp_path / "gara"
+    for nome in ("uno", "due"):
+        _clip(cartella, nome)
+    gara = _gara(archivio, cartella, candidati=("pigro", "finto"))
+    vero = gara._una
+    viste = []
+
+    def una_guardata(motore, prova, fatti, freno):
+        viste.append(gara.come_va())
+        return vero(motore, prova, fatti, freno)
+
+    gara._una = una_guardata
+    _corri(gara)
+    assert [(v["prova_n"], v["prova_di"]) for v in viste] == [(n, 4) for n in range(1, 5)]
+    assert [v["passi_fatti"] for v in viste] == [0, 1, 2, 3]
+    assert all(v["passi_totali"] == 4 and v["unita"] == "video" for v in viste)
+    assert all(1 <= v["tutto"] <= 99 and "manca" in v for v in viste)
+    assert viste[0]["tutto"] < viste[-1]["tutto"]

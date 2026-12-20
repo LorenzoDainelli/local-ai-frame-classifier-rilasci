@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import time
 from pathlib import PureWindowsPath
 
 from officina import registro
@@ -17,6 +18,7 @@ from officina.archivio.database import tutti
 from officina.ritocco import elenco as elenco_ritocchi, tagli
 from officina.errori import ErroreOfficina
 from officina.parole import a_parole
+from officina.web import tempi
 
 TASTI = "123456789 0".replace(" ", "")
 
@@ -26,6 +28,13 @@ TROPPO_PROFONDO = 4
 
 _nodi_per_cercare = memoria.Ricordo("i nodi per cercare")
 _sotto_per_cercare = memoria.Ricordi("i nodi sotto per cercare", 16)
+
+
+def _parte(nome, fai):
+    partita = time.perf_counter()
+    fatto = fai()
+    tempi.segna("dentro", f"etichetta: scatto, {nome}", time.perf_counter() - partita, 200)
+    return fatto
 
 
 def stato_dello_scatto(connessione: sqlite3.Connection, bottega, scatto_id: int,
@@ -39,7 +48,7 @@ def stato_dello_scatto(connessione: sqlite3.Connection, bottega, scatto_id: int,
     principale = next((f for f in file_righe if f["ruolo"] == "principale"), None)
     movimento = next((f for f in file_righe if f["ruolo"] == "movimento"), None)
 
-    decise = magazzino.di_scatto(connessione, scatto_id, solo_si=False)
+    decise = _parte("decise", lambda: magazzino.di_scatto(connessione, scatto_id, solo_si=False))
     confermate = []
     gia = set()
     for riga in decise:
@@ -53,10 +62,12 @@ def stato_dello_scatto(connessione: sqlite3.Connection, bottega, scatto_id: int,
             "mia": riga["origine"] == "utente",
         })
 
-    letto = bottega.lettura_dello_scatto(connessione, scatto_id)
+    letto = _parte("controllo e impronta",
+                   lambda: bottega.lettura_dello_scatto(connessione, scatto_id))
+    proposte_fatte = _parte("proposte", lambda: bottega.per_scatto(
+        connessione, scatto_id, quante=quante_proposte, escludi=gia, letto=letto))
     elenco_proposte = []
-    for proposta in bottega.per_scatto(connessione, scatto_id,
-                                       quante=quante_proposte, escludi=gia, letto=letto):
+    for proposta in proposte_fatte:
         if not proposta.ci_crede and not proposta.per_l_oggetto:
             continue
         elenco_proposte.append({
@@ -65,7 +76,8 @@ def stato_dello_scatto(connessione: sqlite3.Connection, bottega, scatto_id: int,
             "percorso": proposta.percorso,
             "ci_crede": proposta.ci_crede,
             "perche": proposta.perche,
-            "simili": _con_la_miniatura(connessione, proposta.simili),
+            "simili": _parte("miniature dei simili",
+                            lambda simili=proposta.simili: _con_la_miniatura(connessione, simili)),
             "esempi": proposta.esempi,
             "perche_il_luogo": proposta.perche_il_luogo,
             "perche_l_oggetto": proposta.perche_l_oggetto,
@@ -73,15 +85,16 @@ def stato_dello_scatto(connessione: sqlite3.Connection, bottega, scatto_id: int,
         })
 
     if cartella_modelli is not None:
-        elenco_proposte.extend(_a_parole(connessione, cartella_modelli, scatto_id,
-                                         gia | {voce["nodo_id"] for voce in elenco_proposte}))
+        escluse = gia | {voce["nodo_id"] for voce in elenco_proposte}
+        elenco_proposte.extend(_parte("a parole", lambda: _a_parole(
+            connessione, cartella_modelli, scatto_id, escluse)))
 
     for indice, pillola in enumerate(confermate + elenco_proposte):
         pillola["tasto"] = TASTI[indice] if indice < len(TASTI) else ""
 
-    intorno = scatti.vicini(connessione, filtro, scatto_id)
+    intorno = _parte("vicini", lambda: scatti.vicini(connessione, filtro, scatto_id))
     luoghi_dello_scatto = posti.di_scatto(connessione, scatto_id)
-    striscia = [
+    striscia = _parte("striscia", lambda: [
         {"numero": riga["fotogramma"], "istante": riga["istante_ms"] or 0,
          "quando": scatti.durata_a_parole(riga["istante_ms"] or 0) or "0s"}
         for riga in tutti(
@@ -89,7 +102,7 @@ def stato_dello_scatto(connessione: sqlite3.Connection, bottega, scatto_id: int,
             "SELECT DISTINCT fotogramma, istante_ms FROM impronte "
             "WHERE scatto_id = ? AND inquadratura = 'intera' "
             "ORDER BY fotogramma", scatto_id)
-    ] if scatto["genere"] == "video" else []
+    ] if scatto["genere"] == "video" else [])
 
     return {
         "scatto": {
@@ -111,20 +124,25 @@ def stato_dello_scatto(connessione: sqlite3.Connection, bottega, scatto_id: int,
         },
         "confermate": confermate,
         "proposte": elenco_proposte,
-        "persone": _chi_c_e(connessione, scatto_id),
-        "volti_senza_nome": persone.volti_senza_nome(connessione, scatto_id),
+        "persone": _parte("persone", lambda: _chi_c_e(connessione, scatto_id)),
+        "volti_senza_nome": _parte("volti senza nome",
+                                   lambda: persone.volti_senza_nome(connessione, scatto_id)),
         "perche_nessun_volto": persone.perche_nessun_volto(connessione, scatto_id),
-        "parti": _parti_in_ordine(connessione, bottega, scatto_id, gia, letto),
+        "parti": _parte("parti", lambda: _parti_in_ordine(connessione, bottega, scatto_id,
+                                                           gia, letto)),
         "luoghi": luoghi_dello_scatto,
-        "oggetti": oggetti.nello_scatto(connessione, scatto_id),
+        "oggetti": _parte("oggetti", lambda: oggetti.nello_scatto(connessione, scatto_id)),
         "proposta_luogo": (None if luoghi_dello_scatto
-                           else posti.proposta(connessione, scatto_id, bottega)),
+                           else _parte("luogo proposto",
+                                       lambda: posti.proposta(connessione, scatto_id, bottega))),
         "tre": posti.stato_delle_tre(connessione, scatto_id),
-        "dettagli": _dettagli(connessione, scatto_id, principale),
+        "dettagli": _parte("dettagli",
+                           lambda: _dettagli(connessione, scatto_id, principale)),
         "striscia": striscia,
-        "sagome": [{**voce, "da_controllare": bool(voce["da_controllare"]),
-                    "buona": bool(voce["buona"])}
-                   for voce in sagome_fatte.di_scatto(connessione, scatto_id)],
+        "sagome": _parte("sagome", lambda: [
+            {**voce, "da_controllare": bool(voce["da_controllare"]),
+             "buona": bool(voce["buona"])}
+            for voce in sagome_fatte.di_scatto(connessione, scatto_id)]),
         "vicini": intorno,
         "descrittore": bottega.descrittore,
         "senza_proposte": _perche_niente_proposte(connessione, bottega),

@@ -67,3 +67,20 @@ def test_nel_menu_il_banco_prove_sta_sotto_lo_stato(monkeypatch):
     stanze = next(s for s in base.barra_di_navigazione("stato", 0, _CONTI) if s["chiave"] == "archivio")["stanze"]
     assert "/banco-prove" not in [st["dove"] for st in stanze]
     assert base.torna_a("/banco-prove#misura", "/") == "/banco-prove#misura"
+
+
+def test_pesa_tutto_il_database_in_sottofondo(cliente):
+    import time
+
+    testo = cliente.get("/banco-prove", headers={"accept": "text/html"}).text
+    assert 'id="peso-pesa"' in testo and 'id="peso-copia"' in testo
+    partito = cliente.post("/api/peso-database").json()
+    assert partito["stato"] in ("in corso", "fatto")
+    scade = time.monotonic() + 30
+    stato = partito
+    while stato["stato"] != "fatto" and time.monotonic() < scade:
+        time.sleep(0.05)
+        stato = cliente.get("/api/peso-database").json()
+    assert stato["stato"] == "fatto"
+    assert stato["testo"].startswith("Peso di tutto il database")
+    assert "letto per intero in" in stato["testo"]

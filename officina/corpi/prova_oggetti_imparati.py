@@ -302,7 +302,8 @@ class ProvaOggettiImparati:
             self.lavoro.di("prova fermata: quello già misurato resta")
         finally:
             self.lavoro.senza_numeri()
-            self.lavoro.numeri.pop("dove", None)
+            for voce in ("dove", "prova_n", "prova_di"):
+                self.lavoro.numeri.pop(voce, None)
             self.turno.lascia(self.lavoro)
 
     def _corri(self) -> None:
@@ -323,8 +324,11 @@ class ProvaOggettiImparati:
             cercatore = cercatore_oggetti.apri_il_cercatore(self.archivio.dove.modelli)
         try:
             descrittore.apri()
+            self.lavoro.fasi(prova=1)
+            self.lavoro.fase("prova")
             for posto, voce in enumerate(da_fare, start=1):
                 self.lavoro.numeri["dove"] = f"oggetto {posto} di {len(da_fare)}"
+                self.lavoro.numeri.update(prova_n=posto, prova_di=len(da_fare))
                 self.lavoro.a_che_punto_a_pezzi(posto - 1, len(da_fare))
 
                 def al_passo(cosa: str, fatti: int, quanti: int, posto=posto) -> None:
