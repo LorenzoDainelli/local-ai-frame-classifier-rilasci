@@ -493,6 +493,7 @@ def test_il_cambio_di_password_porta_tutto_sulla_nuova(casa, porte, fabbrica):
         ponte.apri_il_forziere(PAROLA)
         all_avvio._aspetta_l_apertura()
         assert _aspetta(programma.sicuro) == APERTO
+        assert programma.aspetta_l_avvio(60)
         assert programma.cambia_la_password(PAROLA, NUOVA, NUOVA) == {
             "cambiata": True, "avvisi": [], "chiavetta": True}
         cassa = forziere.per(posizione(REALE))
@@ -520,6 +521,7 @@ def test_senza_archivio_il_cambio_tocca_solo_il_forziere(casa, porte, fabbrica):
         with pytest.raises(PasswordSbagliata):
             programma.cambia_la_password(DI_PRIMA, NUOVA, NUOVA)
         assert forziere.per(posizione(REALE)).la_password_e_giusta(PAROLA)
+        assert programma.aspetta_l_avvio(60)
         assert programma.cambia_la_password(PAROLA, NUOVA, NUOVA) == {
             "cambiata": True, "avvisi": [], "chiavetta": False}
         assert forziere.per(posizione(REALE)).la_password_e_giusta(NUOVA)
