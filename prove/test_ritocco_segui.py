@@ -361,3 +361,45 @@ def test_l_inseguitore_rifa_il_giro_se_arriva_una_correzione(archivio, strumento
     assert stato["stato"] == seguiti.SEGUITO and stato["fatti"] == QUANTI
     assert {da[indice][0] for indice in range(11, QUANTI)} == {15}
     assert len(sceglitore_finto.seguiti(sam3)) >= 2
+
+
+class _Valori:
+
+    def __init__(self, valori):
+        self.valori = numpy.asarray(valori)
+
+    def __getitem__(self, dove):
+        return _Valori(self.valori[dove])
+
+    def float(self):
+        return self
+
+    def cpu(self):
+        return self
+
+    def numpy(self):
+        return self.valori
+
+    def __gt__(self, soglia):
+        return _Valori(self.valori > soglia)
+
+
+def test_alle_soglie_piu_severe_la_sagoma_si_stringe_e_resta_della_stessa_misura():
+    piano = numpy.full((40, 60), -5.0)
+    piano[10:30, 10:50] = 0.5
+    piano[12:28, 12:48] = 1.5
+    piano[15:25, 20:40] = 3.0
+    piena = _Valori(piano[None, None])
+    video = type("Video", (), {"larghezza": 60, "altezza": 40})()
+    uscite = segui._alle_soglie(piena, 0.9, video, (1.0, 2.0, 4.0))
+    aperte = [maschere.apri(dati) for dati in uscite[:2]]
+    assert [int(pezzo.maschera.sum()) for pezzo in aperte] == [16 * 36, 10 * 20]
+    assert all((pezzo.larghezza, pezzo.altezza) == (60, 40) for pezzo in aperte)
+    assert uscite[2] == b""
+    assert segui._alle_soglie(piena, 0.4, video, (1.0,)) == (b"",)
+
+
+def test_le_soglie_in_piu_non_accendono_la_memoria_lunga_e_non_toccano_i_ricordi(tmp_path):
+    chi = segui.Seguitore(tmp_path)
+    assert chi._aiuto(object(), "chiave", {segui.SOGLIE_IN_PIU: (1.0,)}) is None
+    assert chi._ricordi == {}

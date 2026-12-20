@@ -10,7 +10,7 @@ from officina.archivio.database import tutti, uno
 from officina.errori import ErroreOfficina
 
 COSA = "la prova sul video"
-VERSIONE = "2"
+VERSIONE = "3"
 
 VECCHIA = "vecchia"
 LONTANE = "lontane"
@@ -20,6 +20,11 @@ MODI = (VECCHIA, LONTANE, IMPARA, INSIEME)
 NUOVE = (LONTANE, IMPARA)
 GRUPPI = ("totale", "difficili", "vicine", "lontane")
 CHIAVI = ("con", "iou", "trovati", "persi", "senza", "inventati", "troppo", "manca")
+SOGLIE = (1.0, 2.0, 4.0)
+INGRANDIMENTO_DI_SAM = 4
+VICINO = 1.0
+MEDIO = 3.0
+POSTI = ("bordo", "medio", "lontano", "staccati", "sopra", "sotto", "sinistra", "destra")
 ESITI = f"sagome_prova_sul_video:v{VERSIONE}:esiti"
 
 NIENTE_DA_PROVARE = ("Per questa prova servono almeno 2 sagome tue nello stesso video, "
@@ -218,6 +223,118 @@ def esito(giusta: bytes | None, trovata: bytes | None) -> dict:
             "troppo": round(troppo, 4), "manca": round(manca, 4)}
 
 
+def quadretti_di_sam() -> int:
+    from officina.ritocco import memoria_lunga
+
+    return memoria_lunga.LATO_DI_SAM // memoria_lunga.PASSO_DI_SAM * INGRANDIMENTO_DI_SAM
+
+
+def _sulla_stessa_tela(giusta: bytes, trovata: bytes):
+    from officina.descrittori import vettori
+    from officina.ritocco import maschere
+
+    numpy = vettori.numpy_o_spiega()
+    vera, vista = maschere.apri(giusta), maschere.apri(trovata)
+    if vera is None or vista is None or not vera.maschera.any():
+        return None
+    larghezza = max(vera.larghezza, vista.larghezza)
+    altezza = max(vera.altezza, vista.altezza)
+    vera = maschere.per_misura(vera, larghezza, altezza)
+    vista = maschere.per_misura(vista, larghezza, altezza)
+    pezzi = (vera, vista)
+    x0 = min(pezzo.x for pezzo in pezzi)
+    y0 = min(pezzo.y for pezzo in pezzi)
+    x1 = max(pezzo.x + pezzo.maschera.shape[1] for pezzo in pezzi)
+    y1 = max(pezzo.y + pezzo.maschera.shape[0] for pezzo in pezzi)
+    tele = []
+    for pezzo in pezzi:
+        tela = numpy.zeros((y1 - y0, x1 - x0), dtype=bool)
+        alta, larga = pezzo.maschera.shape
+        tela[pezzo.y - y0:pezzo.y - y0 + alta, pezzo.x - x0:pezzo.x - x0 + larga] = pezzo.maschera
+        tele.append(tela)
+    return tele[0], tele[1], larghezza, altezza
+
+
+def dove_sta_il_troppo(giusta: bytes | None, trovata: bytes | None) -> dict | None:
+    import cv2
+
+    from officina.descrittori import vettori
+
+    if not giusta or not trovata:
+        return None
+    tele = _sulla_stessa_tela(giusta, trovata)
+    if tele is None:
+        return None
+    numpy = vettori.numpy_o_spiega()
+    vera, vista, larghezza, altezza = tele
+    di_piu = vista & ~vera
+    fuori = {"giusti": int(vera.sum()), "troppo": int(di_piu.sum()),
+             **{posto: 0 for posto in POSTI}}
+    if not fuori["troppo"]:
+        return fuori
+    _distanze, etichette = cv2.distanceTransformWithLabels(
+        (~vera).astype(numpy.uint8), cv2.DIST_L2, cv2.DIST_MASK_5,
+        labelType=cv2.DIST_LABEL_PIXEL)
+    righe_vere, colonne_vere = numpy.nonzero(vera)
+    etichette_vere = etichette[righe_vere, colonne_vere]
+    riga_di = numpy.zeros(int(etichette.max()) + 1, dtype=numpy.int64)
+    colonna_di = numpy.zeros_like(riga_di)
+    riga_di[etichette_vere] = righe_vere
+    colonna_di[etichette_vere] = colonne_vere
+    righe, colonne = numpy.nonzero(di_piu)
+    vicina = etichette[righe, colonne]
+    quadretti = quadretti_di_sam()
+    giu = (righe - riga_di[vicina]) / (altezza / quadretti)
+    destra = (colonne - colonna_di[vicina]) / (larghezza / quadretti)
+    quanto = numpy.hypot(giu, destra)
+    verticale = numpy.abs(giu) >= numpy.abs(destra)
+    _quanti, pezzi = cv2.connectedComponents(vista.astype(numpy.uint8), connectivity=8)
+    toccano = numpy.zeros(int(pezzi.max()) + 1, dtype=bool)
+    toccano[numpy.unique(pezzi[vera & vista])] = True
+    fuori.update(
+        bordo=int((quanto <= VICINO).sum()),
+        medio=int(((quanto > VICINO) & (quanto <= MEDIO)).sum()),
+        lontano=int((quanto > MEDIO).sum()),
+        staccati=int((~toccano[pezzi[righe, colonne]]).sum()),
+        sopra=int((verticale & (giu < 0)).sum()),
+        sotto=int((verticale & (giu > 0)).sum()),
+        sinistra=int((~verticale & (destra < 0)).sum()),
+        destra=int((~verticale & (destra > 0)).sum()))
+    return fuori
+
+
+def somma_il_dove(quadri: list, dove_per_posto: dict[int, dict]) -> dict:
+    fuori = {}
+    for nome, scelti in gruppi():
+        somme = {"fotogrammi": 0, "giusti": 0, "troppo": 0, **{posto: 0 for posto in POSTI}}
+        for posto, dove in dove_per_posto.items():
+            if not scelti(quadri[posto]):
+                continue
+            somme["fotogrammi"] += 1
+            for chiave in somme:
+                if chiave != "fotogrammi":
+                    somme[chiave] += int(dove[chiave])
+        troppo = somme["troppo"]
+        fuori[nome] = {
+            "fotogrammi": somme["fotogrammi"],
+            "pieno": round(troppo / somme["giusti"], 4) if somme["giusti"] else None,
+            **{posto: round(somme[posto] / troppo, 4) if troppo else None for posto in POSTI}}
+    return fuori
+
+
+def conta_le_soglie(quadri: list, vecchia: dict[int, dict],
+                    esiti_per_soglia: dict[float, dict[int, dict]]) -> dict:
+    from officina.corpi import oggetti_imparati as imp
+
+    fuori = {}
+    for soglia, esiti_ in esiti_per_soglia.items():
+        conti = imp.conta(quadri, vecchia, esiti_, gruppi())
+        fuori[f"{soglia:g}"] = {gruppo: {**conto["imparato"], "meglio": conto["meglio"],
+                                         "peggio": conto["peggio"]}
+                                for gruppo, conto in conti.items()}
+    return fuori
+
+
 def gruppi():
     from officina.corpi import oggetti_imparati as imp
 
@@ -321,7 +438,10 @@ def dettagli(voci: list[dict], esiti_: dict, stato: dict) -> str:
               f"costo guida {memoria_lunga.costo_di_una_guida()} · "
               f"riserva un oggetto {memoria_lunga.riserva(1)} · "
               f"misura troppo diversa {memoria_lunga.TROPPO_DIVERSA} · "
-              f"riallena ogni {_ogni_quante()} · video per accendere {minimo_video()}")]
+              f"riallena ogni {_ogni_quante()} · video per accendere {minimo_video()} · "
+              f"soglie in più {' · '.join(f'{s:g}' for s in SOGLIE)} · "
+              f"quadretti di sam {quadretti_di_sam()} · bordo entro {VICINO:g} · "
+              f"medio entro {MEDIO:g}")]
     for cosa in NUOVE:
         righe.append(f"{cosa}: acceso in generale {'si' if stato.get(cosa) else 'no'}")
     for voce in voci:
@@ -345,6 +465,22 @@ def dettagli(voci: list[dict], esiti_: dict, stato: dict) -> str:
                     numeri = " · ".join(f"{k} {conto[come].get(k)}" for k in CHIAVI)
                     righe.append(f"    {gruppo} {nome}: {numeri}")
                 righe.append(f"    {gruppo} meglio {conto['meglio']} · peggio {conto['peggio']}")
+        for soglia, conti in (esito_.get("soglie") or {}).items():
+            righe.append(f"  soglia {soglia} (solo misura):")
+            for gruppo in GRUPPI:
+                conto = conti.get(gruppo)
+                if conto:
+                    numeri = " · ".join(f"{k} {conto.get(k)}"
+                                        for k in (*CHIAVI, "meglio", "peggio"))
+                    righe.append(f"    {gruppo}: {numeri}")
+        if esito_.get("dove"):
+            righe.append("  dove sta il troppo (vecchia, parti del troppo):")
+            for gruppo in GRUPPI:
+                dove = esito_["dove"].get(gruppo)
+                if dove:
+                    numeri = " · ".join(f"{k} {dove.get(k)}"
+                                        for k in ("fotogrammi", "pieno", *POSTI))
+                    righe.append(f"    {gruppo}: {numeri}")
     return "\n".join(righe)
 
 
@@ -539,7 +675,7 @@ class ProvaSulVideo:
 
                 torcia.libera()
         nome = getattr(carta, "nome", None)
-        modi = {VECCHIA: None}
+        modi = {VECCHIA: {segui.SOGLIE_IN_PIU: SOGLIE}}
         if nome:
             modi[LONTANE] = {memoria_lunga.DESCRITTORE: nome, memoria_lunga.LONTANE: True}
             if imparato is not None:
@@ -547,13 +683,19 @@ class ProvaSulVideo:
                 modi[IMPARA] = {memoria_lunga.DESCRITTORE: nome, memoria_lunga.IMPARATI: spec}
                 modi[INSIEME] = {**modi[LONTANE], memoria_lunga.IMPARATI: spec}
         esiti_per_modo: dict[str, dict[int, dict]] = {}
+        soglie: dict = {}
+        dove: dict = {}
         for numero, (modo, opz) in enumerate(modi.items(), start=1):
             self._controlla()
             self.lavoro.numeri["dove"] = f"modo {numero} di {len(modi)}"
             self.lavoro.a_che_punto_a_pezzi(numero - 1, len(modi))
-            trovate = self._segui(cartella, chiave_video, percorso, tenute, tratti, opz)
+            trovate, alle_soglie = self._segui(cartella, chiave_video, percorso, tenute, tratti,
+                                               opz)
             esiti_per_modo[modo] = {posti[f]: esito(risposte[f], trovate.get(f))
                                     for f in nascoste if f in posti}
+            if modo == VECCHIA:
+                soglie, dove = self._il_troppo(quadri, posti, risposte, trovate, alle_soglie,
+                                               esiti_per_modo[modo])
         risultati = conta(quadri, esiti_per_modo)
         accesi = scegli_chi_accendere(risultati)
         for cosa in NUOVE:
@@ -565,23 +707,44 @@ class ProvaSulVideo:
             "difficili": sum(1 for q in quadri if any(q.come.get(k) for k in
                                                       ("buia", "mossa", "piccola"))),
             "imparato": imparato is not None, "saltati": self.saltati,
-            "risultati": risultati, "accesi": {c: accesi[c] for c in NUOVE if c in risultati}})
+            "risultati": risultati, "accesi": {c: accesi[c] for c in NUOVE if c in risultati},
+            "soglie": soglie, "dove": dove})
         registro.evento("sagome.prova_sul_video", nascoste=len(nascoste),
                         lontane=bool(accesi.get(LONTANE)), impara=bool(accesi.get(IMPARA)))
 
     def _segui(self, cartella, chiave_video: str, percorso, tenute: dict, tratti: list,
                opz: dict | None) -> dict[int, bytes]:
         trovate: dict[int, bytes] = {}
+        alle_soglie: dict[int, tuple] = {}
 
         def al_passo(dati: dict) -> None:
-            for indice, _da, maschera, _sicurezza in dati.get("fotogrammi") or []:
-                trovate[int(indice)] = maschera or b""
+            for voce in dati.get("fotogrammi") or []:
+                trovate[int(voce[0])] = voce[2] or b""
+                if len(voce) > 4:
+                    alle_soglie[int(voce[0])] = tuple(voce[4])
 
         esito_ = self.al_clic.segui(cartella, chiave_video, percorso, dict(tenute), tratti,
                                     al_passo, sfondo=self.lavoro, opzioni=opz)
         if esito_.get("fermato"):
             raise Fermata()
-        return trovate
+        return trovate, alle_soglie
+
+    def _il_troppo(self, quadri: list, posti: dict, risposte: dict, trovate: dict,
+                   alle_soglie: dict, vecchia: dict) -> tuple[dict, dict]:
+        per_soglia: dict[float, dict[int, dict]] = {soglia: {} for soglia in SOGLIE}
+        dove_per_posto: dict[int, dict] = {}
+        for f, posto in posti.items():
+            self._controlla()
+            piu_severe = alle_soglie.get(f)
+            if piu_severe is not None and len(piu_severe) == len(SOGLIE):
+                for soglia, maschera in zip(SOGLIE, piu_severe, strict=True):
+                    per_soglia[soglia][posto] = esito(risposte[f], maschera)
+            dove_ = dove_sta_il_troppo(risposte[f], trovate.get(f))
+            if dove_ is not None:
+                dove_per_posto[posto] = dove_
+        soglie = conta_le_soglie(quadri, vecchia,
+                                 {s: e for s, e in per_soglia.items() if e})
+        return soglie, somma_il_dove(quadri, dove_per_posto)
 
     def _impara_senza(self, descrittore, carta, file_id: int, chiave: int,
                       tenute: set[int]) -> dict | None:

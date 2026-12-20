@@ -177,7 +177,7 @@ def test_nel_controllo_veloce_tenere_premuto_non_vota_alla_cieca(apri, pronto):
         browser.close()
 
 
-def test_tenendo_premuto_scorre_senza_saltare_e_le_ultime_viste_restano_da_controllare(
+def test_tenendo_premuto_scorre_senza_saltare_e_tutte_le_viste_diventano_buone(
         apri, pronto):
     cliente = apri()
     larga, alta = SCHERMI[0]
@@ -218,18 +218,19 @@ def test_tenendo_premuto_scorre_senza_saltare_e_le_ultime_viste_restano_da_contr
         passi = [vecchio for vecchio, _ in mostrati[1:]] + [mostrati[-1][1]]
         assert [mostrati[0][0], *passi] == list(range(quanti)), mostrati
         assert _qui(pagina) == quanti - 1
-        pagina.wait_for_function("() => document.querySelectorAll('.sg-fg.controllata').length > 0")
-        controllati = pagina.locator(".sg-fg.controllata").count()
-        assert 0 < controllati < quanti - 1
+        pagina.wait_for_function(
+            f"() => document.querySelectorAll('.sg-fg.controllata').length === {quanti - 2}",
+            timeout=20000)
+        assert pagina.locator(f".sg-fg:nth-child({quanti}).controllata").count() == 0
         assert not errori, errori
         browser.close()
     with pronto["archivio"].lettura() as connessione:
         righe = {r["fotogramma"]: dict(r) for r in tutti(
             connessione, "SELECT fotogramma, come, buona, controllata FROM sagome")}
     fatti = [f for f in range(1, quanti) if righe[f]["controllata"]]
-    assert fatti == list(range(1, len(fatti) + 1)), fatti
+    assert fatti == list(range(1, quanti - 1)), fatti
     assert all(righe[f]["buona"] for f in fatti)
-    assert not righe[quanti - 1]["controllata"] and not righe[quanti - 2]["controllata"]
+    assert not righe[quanti - 1]["controllata"]
 
 
 @pytest.mark.parametrize("tasto", ["ArrowLeft", "mouse"])

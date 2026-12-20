@@ -2409,6 +2409,31 @@ def _versione_115(connessione: sqlite3.Connection) -> None:
         "WHERE in_sospeso IS NOT NULL")
 
 
+def _versione_116(connessione: sqlite3.Connection) -> None:
+    connessione.execute(
+        "ALTER TABLE sagome_assenti ADD COLUMN conferma INTEGER NOT NULL DEFAULT 0 "
+        "CHECK (conferma IN (0, 1))")
+
+
+def _versione_117(connessione: sqlite3.Connection) -> None:
+    connessione.execute(
+        """
+        CREATE TABLE sagome_vuote (
+            id          INTEGER PRIMARY KEY,
+            file_id     INTEGER NOT NULL REFERENCES file_media(id) ON DELETE CASCADE,
+            fotogramma  INTEGER NOT NULL,
+            nodo_id     INTEGER REFERENCES nodi(id) ON DELETE CASCADE,
+            oggetto_id  INTEGER REFERENCES oggetti(id) ON DELETE CASCADE,
+            chiave      INTEGER GENERATED ALWAYS AS (coalesce(nodo_id, -oggetto_id)) VIRTUAL,
+            origine_id  INTEGER REFERENCES sagome(id) ON DELETE CASCADE,
+            cambiata_il TEXT NOT NULL,
+            CHECK ((nodo_id IS NULL) <> (oggetto_id IS NULL)),
+            UNIQUE (file_id, chiave, fotogramma)
+        )
+        """)
+    indici_dei_legami(connessione)
+
+
 MIGRAZIONI: list[Migrazione] = [
     Migrazione(1, "schema iniziale: file, scatti, percorsi, nodi, etichette", _versione_1),
     Migrazione(2, "i dispositivi autorizzati sulla rete di casa", _versione_2),
@@ -2619,6 +2644,10 @@ MIGRAZIONI: list[Migrazione] = [
                _versione_114),
     Migrazione(115, "in Rivedi del Miglioramento le scelte si segnano e si applicano all'uscita",
                _versione_115),
+    Migrazione(116, "un «non c'è» dove l'IA già non vedeva niente è solo una conferma",
+               _versione_116),
+    Migrazione(117, "i fotogrammi dove SAM non ha visto niente si ricordano anche dopo la chiusura",
+               _versione_117),
 ]
 
 

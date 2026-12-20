@@ -64,6 +64,9 @@ def sposta(connessione, scatto_id: int, da: int, a: int) -> int:
         connessione.execute("UPDATE sagome SET origine_id = ? WHERE origine_id = ?",
                             (al_posto, riga["id"]))
         connessione.execute("DELETE FROM sagome WHERE id = ?", (riga["id"],))
+    connessione.execute(
+        "DELETE FROM sagome_vuote WHERE chiave IN (?, ?) AND file_id IN "
+        "(SELECT id FROM file_media WHERE scatto_id = ?)", (da, a, scatto_id))
     nodo, oggetto = sagome.colonne(a)
     connessione.execute(
         "UPDATE sagome SET nodo_id = ?, oggetto_id = ?, parte_persa = NULL, cambiata_il = ? "

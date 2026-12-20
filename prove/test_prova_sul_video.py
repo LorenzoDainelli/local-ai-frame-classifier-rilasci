@@ -57,6 +57,8 @@ def _leggi(riga):
 
 
 def _modo(opzioni) -> str:
+    opzioni = {nome: voce for nome, voce in (opzioni or {}).items()
+               if nome != segui.SOGLIE_IN_PIU}
     if not opzioni:
         return prova_sul_video.VECCHIA
     if opzioni.get(ml.LONTANE) and opzioni.get(ml.IMPARATI):
@@ -83,11 +85,15 @@ class AlClicFinto:
         self.chiamate.append({"scelte": dict(scelte), "tratti": list(tratti),
                               "opzioni": opzioni, "sfondo": sfondo})
         bravo = self.bravi[_modo(opzioni)]
+        soglie = segui.soglie_in_piu(opzioni)
         arrivati = []
         for tratto in tratti:
             for indice in range(tratto.inizio, tratto.fine + 1):
                 maschera = _giusta(indice) if bravo(indice) else LONTANO
-                arrivati.append((indice, tratto.da, maschera, 0.9))
+                voce = (indice, tratto.da, maschera, 0.9)
+                if soglie:
+                    voce = (*voce, tuple(_giusta(indice) for _ in soglie))
+                arrivati.append(voce)
         al_passo({"fotogrammi": arrivati})
         return {"fatti": len(arrivati)}
 
@@ -228,7 +234,7 @@ def test_confronta_vecchio_1_2_e_1_piu_2_e_accende_solo_chi_batte_su_tutti_e_due
                                      prova_sul_video.INSIEME: sempre}, monkeypatch)
     prova._corri(pronto["file_id"], pronto["chiave"], pronto["video"])
     assert [_modo(c["opzioni"]) for c in al_clic.chiamate] == list(prova_sul_video.MODI)
-    assert al_clic.chiamate[0]["opzioni"] is None
+    assert al_clic.chiamate[0]["opzioni"] == {segui.SOGLIE_IN_PIU: prova_sul_video.SOGLIE}
     assert al_clic.chiamate[1]["opzioni"] == {ml.DESCRITTORE: "disegnato", ml.LONTANE: True}
     assert al_clic.chiamate[2]["opzioni"] == {ml.DESCRITTORE: "disegnato",
                                               ml.IMPARATI: {segui.OGGETTO: SPEC}}
@@ -243,7 +249,7 @@ def test_confronta_vecchio_1_2_e_1_piu_2_e_accende_solo_chi_batte_su_tutti_e_due
         f"{pronto['file_id']}:{pronto['chiave']}"]
     assert esito["tenute"] == len(tenute) and esito["nascoste"] == len(nascoste)
     assert 0 < esito["difficili"] < len(nascoste)
-    assert 0 < esito["lontane"] < len(nascoste) and esito["versione"] == "2"
+    assert 0 < esito["lontane"] < len(nascoste) and esito["versione"] == "3"
     risultati = esito["risultati"]
     assert risultati["lontane"]["motivo"] == "batte"
     assert risultati["impara"]["motivo"] == "non_batte_sui_difficili"
@@ -460,3 +466,92 @@ def test_contano_le_tue_sagome_e_le_seguite_controllate_non_le_proposte(pronto):
         sagome.salva(connessione, fotogramma=3, **comune)
         connessione.execute("UPDATE sagome SET controllata = 1 WHERE id = ?", (controllata,))
         assert prova_sul_video.da_provare(connessione)[0]["quante"] == prima + 1
+
+
+def _rettangolo(x0, y0, x1, y1, larga=576, alta=576, altri=()) -> bytes:
+    from officina.ritocco import maschere
+
+    piena = numpy.zeros((alta, larga), dtype=bool)
+    piena[y0:y1, x0:x1] = True
+    for ax0, ay0, ax1, ay1 in altri:
+        piena[ay0:ay1, ax0:ax1] = True
+    return maschere.comprimi(piena, (0, 0), larga, alta)
+
+
+def test_il_troppo_sopra_si_vede_sopra_e_vicino_al_bordo():
+    giusta = _rettangolo(100, 100, 300, 300)
+    dove = prova_sul_video.dove_sta_il_troppo(giusta, _rettangolo(100, 98, 300, 300))
+    assert dove["giusti"] == 200 * 200 and dove["troppo"] == 2 * 200
+    assert dove["sopra"] == dove["troppo"] and dove["bordo"] == dove["troppo"]
+    assert dove["sotto"] == dove["sinistra"] == dove["destra"] == dove["staccati"] == 0
+
+
+def test_il_troppo_tutto_intorno_si_divide_fra_i_quattro_lati():
+    dove = prova_sul_video.dove_sta_il_troppo(_rettangolo(100, 100, 300, 300),
+                                              _rettangolo(98, 98, 302, 302))
+    lati = [dove[lato] for lato in ("sopra", "sotto", "sinistra", "destra")]
+    assert sum(lati) == dove["troppo"] and min(lati) > 0.2 * dove["troppo"]
+
+
+def test_un_pezzo_staccato_conta_come_staccato_e_lontano():
+    quadretto = 576 // prova_sul_video.quadretti_di_sam()
+    giusta = _rettangolo(100, 100, 300, 300)
+    lontano = 300 + 5 * quadretto
+    trovata = _rettangolo(100, 100, 300, 300, altri=[(lontano, 150, lontano + 10, 160)])
+    dove = prova_sul_video.dove_sta_il_troppo(giusta, trovata)
+    assert dove["troppo"] == 100 and dove["staccati"] == 100
+    assert dove["lontano"] == 100 and dove["destra"] == 100
+
+
+def test_la_distanza_si_misura_in_quadretti_di_sam():
+    quadretto = 576 // prova_sul_video.quadretti_di_sam()
+    giusta = _rettangolo(100, 100, 300, 300)
+    trovata = _rettangolo(100, 100 - 2 * quadretto, 300, 300)
+    dove = prova_sul_video.dove_sta_il_troppo(giusta, trovata)
+    assert dove["bordo"] == quadretto * 200 and dove["medio"] == quadretto * 200
+    assert dove["lontano"] == 0 and dove["sopra"] == dove["troppo"]
+
+
+def test_sagome_di_misure_diverse_si_confrontano_sulla_stessa_tela():
+    giusta = _rettangolo(100, 100, 300, 300)
+    trovata = _rettangolo(50, 49, 150, 150, larga=288, alta=288)
+    dove = prova_sul_video.dove_sta_il_troppo(giusta, trovata)
+    assert dove["troppo"] == 2 * 200 and dove["sopra"] == dove["troppo"]
+
+
+def test_senza_troppo_o_senza_sagome_non_si_inventa_niente():
+    giusta = _rettangolo(100, 100, 300, 300)
+    dove = prova_sul_video.dove_sta_il_troppo(giusta, _rettangolo(110, 110, 290, 290))
+    assert dove["troppo"] == 0 and all(dove[p] == 0 for p in prova_sul_video.POSTI)
+    assert prova_sul_video.dove_sta_il_troppo(giusta, b"") is None
+    assert prova_sul_video.dove_sta_il_troppo(b"", giusta) is None
+
+
+def test_la_prova_misura_le_soglie_e_dove_sta_il_troppo_solo_sulla_vecchia(pronto, monkeypatch):
+    prova, al_clic = _prova(pronto, {prova_sul_video.VECCHIA: mai,
+                                     prova_sul_video.LONTANE: sempre,
+                                     prova_sul_video.IMPARA: solo_facili,
+                                     prova_sul_video.INSIEME: sempre}, monkeypatch)
+    prova._corri(pronto["file_id"], pronto["chiave"], pronto["video"])
+    assert all(segui.SOGLIE_IN_PIU not in (c["opzioni"] or {}) for c in al_clic.chiamate[1:])
+    esito = prova_sul_video.esiti_salvati(pronto["archivio"])[
+        f"{pronto['file_id']}:{pronto['chiave']}"]
+    assert set(esito["soglie"]) == {f"{s:g}" for s in prova_sul_video.SOGLIE}
+    for conti in esito["soglie"].values():
+        assert conti["totale"]["iou"] == 1.0 and conti["totale"]["troppo"] == 0.0
+        assert conti["totale"]["meglio"] > 0 and conti["totale"]["peggio"] == 0
+    dove = esito["dove"]["totale"]
+    assert dove["fotogrammi"] > 0 and dove["pieno"] > 0
+    assert dove["staccati"] == 1.0 and dove["lontano"] == 1.0
+    assert esito["risultati"]["lontane"]["motivo"] == "batte"
+    voce = {"numero": 1, "file_id": pronto["file_id"], "chiave": pronto["chiave"], "quante": 14}
+    testo = prova_sul_video.dettagli([voce], prova_sul_video.esiti_salvati(pronto["archivio"]),
+                                     {})
+    assert "soglia 4 (solo misura):" in testo and "dove sta il troppo" in testo
+    assert "    totale: fotogrammi" in testo and "Telefono" not in testo
+
+
+def test_il_seguito_normale_non_riceve_le_soglie():
+    assert segui.soglie_in_piu(None) == ()
+    assert segui.soglie_in_piu({ml.LONTANE: True}) == ()
+    assert segui.soglie_in_piu({segui.SOGLIE_IN_PIU: (1, 2.5)}) == (1.0, 2.5)

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from officina import registro
 from officina.archivio import accesso
-from officina.archivio.database import adesso, tutti
+from officina.archivio.database import tutti, uno
 from officina.errori import ErroreOfficina
 from officina.modello import sagome
 from officina.ritocco import segui
@@ -93,21 +93,20 @@ def rimetti_il_voto(connessione, sagoma_id: int, maschera: bytes, voto: dict | N
 
 def scrivi(connessione, file_id: int, nodo_id: int, scelte: dict[int, dict], istanti: list,
            inizio: int, arrivati, voti: dict[int, dict] | None = None, solo=None,
-           assenti: dict[int, dict] | None = None) -> int:
+           vuote: bool = False) -> int:
     scritti = 0
     for indice, da, maschera, sicurezza in arrivati:
         indice, da = int(indice), int(da)
         if indice in scelte or da not in scelte or (solo is not None and indice not in solo):
             continue
-        if assenti is not None:
-            assenti.pop(indice, None)
+        if vuote:
+            sagome.togli_vuota(connessione, file_id, nodo_id, indice)
         if not maschera:
             connessione.execute(
                 "DELETE FROM sagome WHERE file_id = ? AND chiave = ? AND fotogramma = ? "
                 "AND come = ?", (file_id, nodo_id, indice, sagome.SEGUITA))
-            if assenti is not None:
-                assenti[indice] = {"id": None, "origine_id": scelte[da]["id"],
-                                   "cambiata_il": adesso()}
+            if vuote:
+                sagome.segna_vuota(connessione, file_id, nodo_id, indice, scelte[da]["id"])
             continue
         try:
             sagoma_id = sagome.salva(
@@ -133,7 +132,8 @@ def _di_un_gruppo(chi) -> bool:
 
 
 def _da_mandare(scelte: dict, progetto, con_tutte: bool = False) -> dict:
-    maschere = {f: b"" for f, riga in scelte.items() if riga.get("assente")}
+    maschere = {f: b"" for f, riga in scelte.items()
+                if riga.get("assente") and not riga.get("conferma")}
     servono = {f for tratto in progetto.tratti for f in (tratto.da, *tratto.guide)}
     if con_tutte:
         servono |= {f for f, riga in scelte.items()
@@ -155,14 +155,14 @@ def opzioni_del_seguito(archivio, file_id: int, nodi: dict) -> dict:
 def scrivi_insieme(connessione, file_id: int, scelte_per: dict, istanti: list, inizio: int,
                    arrivati, voti_per: dict[int, dict] | None = None,
                    solo_per: dict | None = None,
-                   assenti_per: dict[int, dict] | None = None) -> dict[int, int]:
+                   vuote: bool = False) -> dict[int, int]:
     per_nodo: dict[int, list] = {}
     for nodo, *resto in arrivati:
         per_nodo.setdefault(int(nodo), []).append(resto)
     return {nodo: scrivi(connessione, file_id, nodo, scelte_per[nodo], istanti, inizio, righe,
                          (voti_per or {}).get(nodo),
                          None if solo_per is None else solo_per.get(nodo, ()),
-                         None if assenti_per is None else assenti_per.setdefault(nodo, {}))
+                         vuote)
             for nodo, righe in per_nodo.items() if nodo in scelte_per}
 
 
@@ -177,7 +177,6 @@ class SeguitoreDelleSagome:
         self._chi: tuple[int, int] | None = None
         self._lasciati: set[tuple[int, int]] = set()
         self._voti: dict[tuple[int, int], dict[int, dict]] = {}
-        self._assenti: dict[tuple[int, int], dict[int, dict]] = {}
         self._gira = False
 
     @property
@@ -329,10 +328,11 @@ class SeguitoreDelleSagome:
         for fotogramma, riga in sagome.assenti(connessione, file_id, nodo).items():
             if 0 <= fotogramma < quanti and fotogramma not in scelte:
                 scelte[fotogramma] = {"id": None, "fotogramma": fotogramma, "assente": True,
+                                      "conferma": bool(riga.get("conferma")),
                                       "manuale": True, "maschera": b"",
                                       "cambiata_il": riga["segnata_il"],
                                       "scatto_id": riga["scatto_id"]}
-        fatte = {**self._assenti.get((file_id, nodo), {}),
+        fatte = {**sagome.vuote(connessione, file_id, nodo),
                  **seguite_da_rivedere(connessione, file_id, nodo)}
         return scelte, segui.piano(scelte, fatte, quanti, dove, blocco)
 
@@ -353,6 +353,11 @@ class SeguitoreDelleSagome:
         connessione.execute(
             "DELETE FROM sagome WHERE origine_id = ? AND come = ? "
             "AND NOT (controllata = 1 AND buona = 1)", (int(sagoma_id), sagome.SEGUITA))
+
+    def gia_vuoto(self, connessione, file_id: int, nodo_id: int, fotogramma: int) -> bool:
+        return sagome.e_vuota(connessione, file_id, nodo_id, fotogramma) and uno(
+            connessione, "SELECT 1 FROM sagome WHERE file_id = ? AND chiave = ? "
+            "AND fotogramma = ?", file_id, int(nodo_id), int(fotogramma)) is None
 
     def togli_oltre_il_vuoto(self, connessione, file_id: int, nodo_id: int,
                              fotogramma: int) -> None:
@@ -407,14 +412,13 @@ class SeguitoreDelleSagome:
         inizio = int(preparato.get("inizio") or 0)
         scelte_per = {nodo: scelte for nodo, (scelte, _) in attivi.items()}
         solo_per = {nodo: progetto.da_scrivere for nodo, (_, progetto) in attivi.items()}
-        assenti_per = {nodo: self._assenti.setdefault((file_id, nodo), {}) for nodo in attivi}
 
         def al_passo(dati: dict) -> None:
             arrivati = dati.get("fotogrammi") or []
             if arrivati:
                 with archivio.scrittura() as connessione:
                     scrivi_insieme(connessione, file_id, scelte_per, istanti, inizio,
-                                   arrivati, voti_per, solo_per, assenti_per)
+                                   arrivati, voti_per, solo_per, True)
             with self._lucchetto:
                 for nodo, indice, *_ in arrivati:
                     stato = self._stati.get((file_id, int(nodo)))
@@ -489,7 +493,6 @@ class SeguitoreDelleSagome:
                     prossimo=progetto.prossimo, attesa=None)
         istanti = list(preparato.get("istanti") or [])
         inizio = int(preparato.get("inizio") or 0)
-        assenti = self._assenti.setdefault(chi, {})
 
         def al_passo(dati: dict) -> None:
             arrivati = dati.get("fotogrammi")
@@ -497,7 +500,7 @@ class SeguitoreDelleSagome:
                 return
             with archivio.scrittura() as connessione:
                 scrivi(connessione, file_id, nodo_id, scelte, istanti, inizio, arrivati,
-                       voti, progetto.da_scrivere, assenti)
+                       voti, progetto.da_scrivere, True)
             with self._lucchetto:
                 stato = self._stati.get(chi)
                 if stato is not None:

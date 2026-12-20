@@ -180,8 +180,9 @@ def _segui(sceglitore, numero, chiave, percorso, scelte, tratti, salvati, sulla_
 
     pila: list = []
 
-    def al_fotogramma(indice: int, da: int, maschera: bytes, sicurezza: float) -> None:
-        pila.append((int(indice), int(da), maschera, round(float(sicurezza), 4)))
+    def al_fotogramma(indice: int, da: int, maschera: bytes, sicurezza: float,
+                      *in_piu) -> None:
+        pila.append((int(indice), int(da), maschera, round(float(sicurezza), 4), *in_piu))
         if len(pila) >= OGNI_QUANTI:
             notizia(("passo", numero, {"fotogrammi": list(pila)}))
             pila.clear()

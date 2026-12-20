@@ -174,3 +174,114 @@ def _con_la_torcia(monkeypatch) -> None:
     finta = _torcia_finta()
     finta.zeros = lambda forma, dtype=None: numpy.zeros(forma, dtype=bool)
     monkeypatch.setitem(sys.modules, "torch", finta)
+
+
+def _conferma(quando: str = NUOVA) -> dict:
+    return {**_assente(quando), "conferma": True}
+
+
+def test_dopo_un_non_c_e_di_correzione_si_segue_all_indietro_dalla_tua_sagoma_dopo():
+    fatto = segui.piano({0: _manuale(0), 5: _assente(), 15: _manuale(15)}, {}, 20, dove=5,
+                        blocco=None)
+    per_partenza = {(t.da, t.inizio, t.fine) for t in fatto.tratti}
+    assert (0, 1, 4) in per_partenza and (15, 6, 14) in per_partenza
+    assert all(not (t.da < 5 < t.fine) for t in fatto.tratti)
+
+
+def test_senza_una_tua_sagoma_dopo_resta_come_prima():
+    fatto = segui.piano({0: _manuale(0), 5: _assente()}, {}, 20, dove=5, blocco=None)
+    assert [(t.da, t.inizio, t.fine) for t in fatto.tratti] == [(0, 1, 19)]
+
+
+def test_una_conferma_non_ferma_sam_e_non_divide_i_tratti():
+    fatto = segui.piano({0: _manuale(0), 5: _conferma(), 15: _manuale(15)}, {}, 20, dove=5,
+                        blocco=None)
+    assert {(t.da, t.inizio, t.fine) for t in fatto.tratti} == {(0, 1, 14), (15, 16, 19)}
+    assert 5 not in fatto.da_scrivere
+
+
+def test_le_seguite_che_passavano_il_non_c_e_si_rifanno_dalla_tua_sagoma_dopo():
+    fatte = {f: _seguita(f, 0) for f in [*range(1, 5), *range(6, 15)]}
+    fatto = segui.piano({0: _manuale(0), 5: _assente(), 15: _manuale(15, NUOVA)}, fatte, 20,
+                        dove=10, blocco=None)
+    assert set(range(6, 15)) <= fatto.da_scrivere
+    assert not set(range(1, 5)) & fatto.da_scrivere
+    assert {5000 + f for f in range(6, 15)} <= set(fatto.da_togliere)
+    assert any(t.da == 15 and t.inizio == 6 for t in fatto.tratti)
+
+
+def test_sam_non_riceve_le_conferme():
+    scelte = {0: {**_manuale(0), "maschera": b"x"}, 5: _assente(), 9: _conferma()}
+    progetto = segui.piano(scelte, {}, 20, dove=0, blocco=None)
+    mandate = seguire_sagome._da_mandare(scelte, progetto)
+    assert mandate[5] == b"" and 9 not in mandate
+
+
+def test_dalla_pagina_un_non_c_e_dove_l_ia_non_vedeva_niente_e_solo_una_conferma(
+        apri, pronto, sam3):
+    cliente = apri()
+    preparato = _preparato(cliente, pronto["file_id"])
+    cliente.post("/api/sagome/salva", json=_sagoma(pronto, preparato, 0), headers=JSON)
+    assert _aspetta_seguita(cliente, pronto)
+    chiave = (pronto["file_id"], pronto["nodo"])
+    with pronto["archivio"].scrittura() as connessione:
+        connessione.execute("DELETE FROM sagome WHERE file_id = ? AND chiave = ? AND "
+                            "fotogramma = 2", chiave)
+        sagome.segna_vuota(connessione, *chiave, 2, None)
+    prima = {r["fotogramma"] for r in _nel_video(cliente, pronto)["fotogrammi"]}
+    giri = len(sceglitore_finto.seguiti(sam3))
+    dati = cliente.post("/api/sagome/assente", json=_corpo(pronto, 2), headers=JSON).json()
+    assert dati["confermato"] is True and dati["assenti"] == [2]
+    assert "seguita" not in dati or dati["seguita"]["stato"] != seguire_sagome.IN_CODA
+    assert {r["fotogramma"] for r in _nel_video(cliente, pronto)["fotogrammi"]} == prima
+    assert len(sceglitore_finto.seguiti(sam3)) == giri
+    with pronto["archivio"].lettura() as connessione:
+        [riga] = tutti(connessione, "SELECT conferma FROM sagome_assenti WHERE file_id = ? "
+                       "AND chiave = ?", *chiave)
+    assert riga["conferma"] == 1
+    corretto = cliente.post("/api/sagome/assente", json=_corpo(pronto, 3), headers=JSON).json()
+    assert corretto["confermato"] is False
+
+
+def test_i_vuoti_di_sam_restano_dopo_la_chiusura_e_non_si_rifanno(pronto):
+    file_id, nodo = pronto["file_id"], pronto["nodo"]
+    with pronto["archivio"].scrittura() as connessione:
+        partenza = sagome.salva(connessione, scatto_id=pronto["scatto_id"], file_id=file_id,
+                                nodo_id=nodo, maschera=_maschera(2, 2, 8, 8),
+                                come=sagome.MANO, fotogramma=0)
+        scelte = {0: {"id": partenza, "scatto_id": pronto["scatto_id"]}}
+        seguire_sagome.scrivi(connessione, file_id, nodo, scelte, [0] * 6, 0,
+                              [(3, 0, b"", 0.0), (4, 0, _maschera(2, 2, 8, 8), 0.9)],
+                              vuote=True)
+    riaperto = seguire_sagome.SeguitoreDelleSagome()
+    with pronto["archivio"].lettura() as connessione:
+        assert riaperto.gia_vuoto(connessione, file_id, nodo, 3)
+        assert not riaperto.gia_vuoto(connessione, file_id, nodo, 4)
+        assert sagome.vuote(connessione, file_id, nodo)[3]["origine_id"] == partenza
+        progetto = riaperto._piano(connessione, file_id, nodo, 6, 0, None)[1]
+    assert 3 not in progetto.da_scrivere and 4 not in progetto.da_scrivere
+    assert {1, 2, 5} <= progetto.da_scrivere
+    with pronto["archivio"].scrittura() as connessione:
+        seguire_sagome.scrivi(connessione, file_id, nodo, scelte, [0] * 6, 0,
+                              [(3, 0, _maschera(2, 2, 8, 8), 0.9)], vuote=True)
+        assert sagome.vuote(connessione, file_id, nodo) == {}
+        seguire_sagome.scrivi(connessione, file_id, nodo, scelte, [0] * 6, 0,
+                              [(5, 0, b"", 0.0)], vuote=True)
+        connessione.execute("DELETE FROM sagome WHERE id = ?", (partenza,))
+        assert sagome.vuote(connessione, file_id, nodo) == {}
+
+
+def test_i_vuoti_si_dimenticano_con_ho_finito_e_con_lo_spostamento(pronto):
+    file_id, nodo = pronto["file_id"], pronto["nodo"]
+    with pronto["archivio"].scrittura() as connessione:
+        altro = nodi.crea(connessione, "altro_finto")
+        sagome.salva(connessione, scatto_id=pronto["scatto_id"], file_id=file_id, nodo_id=nodo,
+                     maschera=_maschera(2, 2, 8, 8), come=sagome.MANO, fotogramma=0)
+        sagome.segna_vuota(connessione, file_id, nodo, 3, None)
+        sagome.segna_vuota(connessione, file_id, altro, 4, None)
+        sposta_sagome.sposta(connessione, pronto["scatto_id"], nodo, altro)
+        assert sagome.vuote(connessione, file_id, nodo) == {}
+        assert sagome.vuote(connessione, file_id, altro) == {}
+        sagome.segna_vuota(connessione, file_id, altro, 4, None)
+        sagome.dimentica_le_vuote(connessione, file_id)
+        assert sagome.vuote(connessione, file_id, altro) == {}

@@ -205,6 +205,8 @@ def _finito(file_id: int) -> dict:
     impronta = trovato[2] if trovato is not None else None
     seguire.inseguitore.dimentica(file_id)
     proposte_sagome.proponitore.lascia_il_video(file_id)
+    with accesso.aperto().scrittura() as connessione:
+        magazzino.dimentica_le_vuote(connessione, file_id)
     if impronta:
         fotogrammi_in_ram.magazzino.dimentica(impronta)
     return {"buttati": quadri_salvati.butta(accesso.aperto(), chiave, impronta)}
@@ -277,18 +279,22 @@ def _assente(dati: dict, segna: bool) -> dict:
     if fotogramma >= preparato["quanti"]:
         raise ErroreOfficina(FUORI, codice="sagoma_fuori_dal_video")
     proposte_sagome.proponitore.lascia(file_id, nodo_id)
+    conferma = False
     with accesso.aperto().scrittura() as connessione:
         if segna:
+            conferma = seguire_sagome.seguitore.gia_vuoto(connessione, file_id, nodo_id,
+                                                         fotogramma)
             magazzino.segna_assente(connessione, scatto_id=scatto_id, file_id=file_id,
-                                    nodo_id=nodo_id, fotogramma=fotogramma)
-            seguire_sagome.seguitore.togli_oltre_il_vuoto(connessione, file_id, nodo_id,
-                                                          fotogramma)
+                                    nodo_id=nodo_id, fotogramma=fotogramma, conferma=conferma)
+            if not conferma:
+                seguire_sagome.seguitore.togli_oltre_il_vuoto(connessione, file_id, nodo_id,
+                                                              fotogramma)
         else:
             magazzino.togli_assente(connessione, file_id, fotogramma, nodo_id)
     if segna:
         riallena_sagome.riallenatore.conta(file_id, nodo_id)
-    fuori = _nel_video(file_id, nodo_id)
-    if da_seguire:
+    fuori = {**_nel_video(file_id, nodo_id), "confermato": conferma}
+    if da_seguire and not conferma:
         fuori["seguita"] = seguire_sagome.seguitore.parti(file_id, nodo_id, cartella, percorso,
                                                           chiave, preparato, fotogramma)
     return fuori

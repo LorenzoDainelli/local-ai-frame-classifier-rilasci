@@ -11,7 +11,7 @@ from officina.errori import ErroreOfficina
 from officina.modello import etichette, nodi, oggetti, persone, scatti
 from officina.modello import posti as posti_mod
 from officina.ritocco import tagli
-from officina.web import etichettatura, lavori, sosta, vista
+from officina.web import etichettatura, lavori, sosta, tempi, vista
 
 from officina.web.strade import albero, base, comune
 
@@ -20,59 +20,81 @@ strada = APIRouter()
 QUIETE_DOPO_LE_RISPOSTE = 20.0
 
 
+def _a_pezzi(nome, fai):
+    partita = time.perf_counter()
+    fatto = fai()
+    tempi.segna("dentro", f"etichetta: {nome}", time.perf_counter() - partita, 200)
+    return fatto
+
+
+def _primo_scatto(archivio, connessione, filtro, scatto):
+    if scatto is None:
+        salvato = scatto_dove_eri(archivio, filtro.gruppo)
+        if salvato and salvato in scatti.soli_numeri(connessione, filtro):
+            scatto = salvato
+    if scatto is None or scatti.per_id(connessione, scatto) is None:
+        primi = (scatti.pagina(connessione, filtro.copia_con(senza_etichetta=True), 0, 1)
+                 or scatti.pagina(connessione, filtro, 0, 1))
+        scatto = primi[0]["id"] if primi else None
+    return scatto
+
+
 @strada.get("/officina", response_class=HTMLResponse)
 def pagina_officina(richiesta: Request, scatto: int | None = None, da: str = ""):
     archivio = accesso.aperto()
-    filtro = _filtro_della_coda(richiesta)
+    filtro = _a_pezzi("filtro", lambda: _filtro_della_coda(richiesta))
 
     with archivio.lettura() as connessione:
-        filtro = scatti.risolvi_simili(connessione, filtro)
-        quanti = scatti.conta(connessione, filtro)
-        if scatto is None:
-            salvato = scatto_dove_eri(archivio, filtro.gruppo)
-            if salvato and salvato in scatti.soli_numeri(connessione, filtro):
-                scatto = salvato
-        if scatto is None or scatti.per_id(connessione, scatto) is None:
-            primi = (scatti.pagina(connessione, filtro.copia_con(senza_etichetta=True), 0, 1)
-                     or scatti.pagina(connessione, filtro, 0, 1))
-            scatto = primi[0]["id"] if primi else None
+        filtro = _a_pezzi("simili", lambda: scatti.risolvi_simili(connessione, filtro))
+        quanti = _a_pezzi("conta", lambda: scatti.conta(connessione, filtro))
+        scatto = _a_pezzi("primo scatto",
+                          lambda: _primo_scatto(archivio, connessione, filtro, scatto))
 
         partenza = None
         if scatto is not None:
-            partenza = etichettatura.stato_dello_scatto(
+            partenza = _a_pezzi("scatto", lambda: etichettatura.stato_dello_scatto(
                 connessione, comune.bottega, scatto, filtro,
-                _quante_proposte(archivio), cartella_modelli=archivio.dove.modelli)
-        albero_vicino = etichettatura.dintorni(connessione, None)
-        albero_intero = albero.forma_dell_albero(connessione, con_archiviati=False)
-        senza_etichetta = etichette.quanti_senza_etichetta(connessione)
-        luoghi_piatti = [{"id": r["id"], "nome": r["nome"], "genitore": r["genitore_id"]}
-                         for r in posti_mod.attivi(connessione)]
-        tutte_le_persone = _persone_per_la_pagina(connessione)
-        oggetti_piatti = [{"id": r["id"], "nome": r["nome"], "genitore": r["genitore_id"]}
-                          for r in oggetti.elenco(connessione)]
+                _quante_proposte(archivio), cartella_modelli=archivio.dove.modelli))
+        albero_vicino = _a_pezzi("albero vicino",
+                                 lambda: etichettatura.dintorni(connessione, None))
+        albero_intero = _a_pezzi("albero intero", lambda: albero.forma_dell_albero(
+            connessione, con_archiviati=False))
+        senza_etichetta = _a_pezzi("senza etichetta",
+                                   lambda: etichette.quanti_senza_etichetta(connessione))
+        luoghi_piatti = _a_pezzi("luoghi", lambda: [
+            {"id": r["id"], "nome": r["nome"], "genitore": r["genitore_id"]}
+            for r in posti_mod.attivi(connessione)])
+        tutte_le_persone = _a_pezzi("persone", lambda: _persone_per_la_pagina(connessione))
+        oggetti_piatti = _a_pezzi("oggetti", lambda: [
+            {"id": r["id"], "nome": r["nome"], "genitore": r["genitore_id"]}
+            for r in oggetti.elenco(connessione)])
 
-    return base.pagine.TemplateResponse(richiesta, "officina.html", {
-        **base.comune(richiesta, "officina"),
-        **base.ambito_della_pagina(archivio, "etichetta"),
-        "gruppo_ambito": filtro.gruppo,
-        "pieno": True,
-        "torna_scatto": scatto if da == "scatto" and scatto is not None else None,
-        "filtro": filtro,
+    comuni = _a_pezzi("parti comuni", lambda: base.comune(richiesta, "officina"))
+    ambito = _a_pezzi("ambito", lambda: base.ambito_della_pagina(archivio, "etichetta"))
+    dati = _a_pezzi("dati della pagina", lambda: vista.json_per_la_pagina({
+        "partenza": partenza,
+        "albero": albero_vicino,
+        "nodi": albero_intero,
+        "filtro": vista.parametri_da_filtro(filtro),
         "quanti": quanti,
-        "senza_etichetta": senza_etichetta,
-        "solo_da_fare": vista.indirizzo(filtro.copia_con(senza_etichetta=True),
-                                        "/officina"),
-        "dati": vista.json_per_la_pagina({
-            "partenza": partenza,
-            "albero": albero_vicino,
-            "nodi": albero_intero,
-            "filtro": vista.parametri_da_filtro(filtro),
+        "luoghi": luoghi_piatti,
+        "persone": tutte_le_persone,
+        "oggetti": oggetti_piatti,
+    }))
+    return _a_pezzi("pagina scritta", lambda: base.pagine.TemplateResponse(
+        richiesta, "officina.html", {
+            **comuni,
+            **ambito,
+            "gruppo_ambito": filtro.gruppo,
+            "pieno": True,
+            "torna_scatto": scatto if da == "scatto" and scatto is not None else None,
+            "filtro": filtro,
             "quanti": quanti,
-            "luoghi": luoghi_piatti,
-            "persone": tutte_le_persone,
-            "oggetti": oggetti_piatti,
-        }),
-    })
+            "senza_etichetta": senza_etichetta,
+            "solo_da_fare": vista.indirizzo(filtro.copia_con(senza_etichetta=True),
+                                            "/officina"),
+            "dati": dati,
+        }))
 
 
 def _dove_si_ricorda(gruppo: int | None) -> str:

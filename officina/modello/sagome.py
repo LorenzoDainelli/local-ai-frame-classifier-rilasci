@@ -132,7 +132,7 @@ def salva(connessione, *, scatto_id: int, file_id: int, nodo_id: int, maschera: 
 
 
 def segna_assente(connessione, *, scatto_id: int, file_id: int, nodo_id: int,
-                  fotogramma: int) -> None:
+                  fotogramma: int, conferma: bool = False) -> None:
     if fotogramma < 0:
         raise SagomaSbagliata("«Non c'è» si segna solo sui fotogrammi di un video.")
     _controlla(connessione, scatto_id, file_id, nodo_id)
@@ -141,9 +141,9 @@ def segna_assente(connessione, *, scatto_id: int, file_id: int, nodo_id: int,
     nodo, oggetto = colonne(nodo_id)
     connessione.execute(
         "INSERT INTO sagome_assenti (scatto_id, file_id, fotogramma, nodo_id, oggetto_id, "
-        "segnata_il) VALUES (?,?,?,?,?,?) ON CONFLICT (file_id, chiave, fotogramma) "
-        "DO UPDATE SET segnata_il = excluded.segnata_il",
-        (scatto_id, file_id, fotogramma, nodo, oggetto, adesso()))
+        "segnata_il, conferma) VALUES (?,?,?,?,?,?,?) ON CONFLICT (file_id, chiave, fotogramma) "
+        "DO UPDATE SET segnata_il = excluded.segnata_il, conferma = excluded.conferma",
+        (scatto_id, file_id, fotogramma, nodo, oggetto, adesso(), int(bool(conferma))))
 
 
 def togli_assente(connessione, file_id: int, fotogramma: int, nodo_id: int) -> bool:
@@ -155,8 +155,41 @@ def togli_assente(connessione, file_id: int, fotogramma: int, nodo_id: int) -> b
 def assenti(connessione, file_id: int, nodo_id: int) -> dict[int, dict]:
     return {riga["fotogramma"]: dict(riga) for riga in tutti(
         connessione,
-        "SELECT scatto_id, fotogramma, segnata_il FROM sagome_assenti "
+        "SELECT scatto_id, fotogramma, segnata_il, conferma FROM sagome_assenti "
         "WHERE file_id = ? AND chiave = ? ORDER BY fotogramma", file_id, int(nodo_id))}
+
+
+def vuote(connessione, file_id: int, nodo_id: int) -> dict[int, dict]:
+    return {riga["fotogramma"]: {"id": None, "origine_id": riga["origine_id"],
+                                 "cambiata_il": riga["cambiata_il"]} for riga in tutti(
+        connessione,
+        "SELECT fotogramma, origine_id, cambiata_il FROM sagome_vuote "
+        "WHERE file_id = ? AND chiave = ?", file_id, int(nodo_id))}
+
+
+def segna_vuota(connessione, file_id: int, nodo_id: int, fotogramma: int,
+                origine_id: int | None) -> None:
+    nodo, oggetto = colonne(nodo_id)
+    connessione.execute(
+        "INSERT INTO sagome_vuote (file_id, fotogramma, nodo_id, oggetto_id, origine_id, "
+        "cambiata_il) VALUES (?,?,?,?,?,?) ON CONFLICT (file_id, chiave, fotogramma) "
+        "DO UPDATE SET origine_id = excluded.origine_id, cambiata_il = excluded.cambiata_il",
+        (file_id, int(fotogramma), nodo, oggetto, origine_id, adesso()))
+
+
+def togli_vuota(connessione, file_id: int, nodo_id: int, fotogramma: int) -> None:
+    connessione.execute(
+        "DELETE FROM sagome_vuote WHERE file_id = ? AND chiave = ? AND fotogramma = ?",
+        (file_id, int(nodo_id), int(fotogramma)))
+
+
+def e_vuota(connessione, file_id: int, nodo_id: int, fotogramma: int) -> bool:
+    return uno(connessione, "SELECT 1 FROM sagome_vuote WHERE file_id = ? AND chiave = ? "
+               "AND fotogramma = ?", file_id, int(nodo_id), int(fotogramma)) is not None
+
+
+def dimentica_le_vuote(connessione, file_id: int) -> None:
+    connessione.execute("DELETE FROM sagome_vuote WHERE file_id = ?", (file_id,))
 
 
 def per_id(connessione, sagoma_id: int) -> dict | None:

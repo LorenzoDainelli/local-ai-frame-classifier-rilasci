@@ -18,6 +18,7 @@ FINESTRA_GUIDE = BLOCCO // 2
 PUNTINI = 16
 OGGETTO = 1
 SOGLIA = 0.0
+SOGLIE_IN_PIU = "soglie_in_piu"
 SCHEDA = "scheda"
 PROCESSORE = "processore"
 
@@ -107,13 +108,25 @@ def _ancora_buona(ancora: dict, riga: dict) -> bool:
     return ancora["cambiata_il"] <= riga["cambiata_il"]
 
 
+def _verso(indice: int, prima: int | None, dopo: int | None,
+           tagli: list[int]) -> tuple[int, bool]:
+    if prima is None:
+        return dopo, True
+    if dopo is not None and _fra(tagli, prima, indice) and not _fra(tagli, indice, dopo):
+        return dopo, True
+    return prima, False
+
+
 def _da_dove(riga: dict, indice: int, per_id: dict, ancore: dict, manuali: list[int],
-             prima: int | None, dopo: int | None) -> tuple[tuple[int, bool] | None, bool]:
+             prima: int | None, dopo: int | None,
+             tagli: list[int] = ()) -> tuple[tuple[int, bool] | None, bool]:
     origine = per_id.get(riga.get("origine_id"))
+    verso = _verso(indice, prima, dopo, list(tagli))
     valida = (origine is not None and _ancora_buona(ancore[origine], riga)
-              and not _fra(manuali, origine, indice))
+              and not _fra(manuali, origine, indice)
+              and not (origine != verso[0] and _fra(list(tagli), origine, indice)))
     if not valida:
-        return ((prima, False) if prima is not None else (dopo, True)), True
+        return verso, True
     if riga.get("controllata") and not riga.get("buona") and origine < indice \
             and dopo is not None:
         return (dopo, True), False
@@ -142,6 +155,8 @@ def piano(ancore: dict[int, dict], fatte: dict[int, dict], quanti: int, dove: in
         return Piano((), frozenset(), (), 0, None)
     per_id = {ancore[f]["id"]: f for f in fissi}
     manuali = [f for f in fissi if ancore[f].get("manuale")]
+    tagli = sorted(f for f, riga in ancore.items()
+                   if 0 <= f < quanti and riga.get("assente") and not riga.get("conferma"))
     togliere: dict[int, int] = {}
     sbagliate: set[int] = set()
     gruppi: dict[tuple[int, bool], list[int]] = {}
@@ -151,9 +166,9 @@ def piano(ancore: dict[int, dict], fatte: dict[int, dict], quanti: int, dove: in
         prima, dopo = _vicine(fissi, indice)
         riga = fatte.get(indice)
         if riga is None:
-            chi = (prima, False) if prima is not None else (dopo, True)
+            chi = _verso(indice, prima, dopo, tagli)
         else:
-            chi, sbagliata = _da_dove(riga, indice, per_id, ancore, manuali, prima, dopo)
+            chi, sbagliata = _da_dove(riga, indice, per_id, ancore, manuali, prima, dopo, tagli)
             if chi is None:
                 continue
             if riga.get("id") is not None:
@@ -309,6 +324,7 @@ class Seguitore:
         return int(libera) + int(cuda.memory_reserved()) - int(cuda.memory_allocated())
 
     def _aiuto(self, filmato, chiave: str | None, opzioni: dict | None):
+        opzioni = {nome: voce for nome, voce in (opzioni or {}).items() if nome != SOGLIE_IN_PIU}
         if not opzioni:
             return None
         ricordo = self._ricordi.setdefault(str(chiave), {})
@@ -324,13 +340,14 @@ class Seguitore:
               opzioni: dict | None = None) -> int:
         aiuto = self._aiuto(filmato, chiave, opzioni)
         try:
-            return self._segui(filmato, scelte, tratti, al_fotogramma, fermati, chiave, aiuto)
+            return self._segui(filmato, scelte, tratti, al_fotogramma, fermati, chiave, aiuto,
+                               soglie_in_piu(opzioni))
         finally:
             if aiuto is not None:
                 aiuto.chiudi()
 
     def _segui(self, filmato, scelte: dict, tratti: list[Tratto], al_fotogramma,
-               fermati, chiave: str | None, aiuto) -> int:
+               fermati, chiave: str | None, aiuto, soglie: tuple = ()) -> int:
         fatti = 0
         for tratto in tratti:
             if fermati():
@@ -338,7 +355,11 @@ class Seguitore:
 
             def emetti(indice, visti, piena, punteggi, da=tratto.da) -> int:
                 maschera_qui, sicurezza = _leggi(piena, punteggi, filmato)
-                al_fotogramma(int(indice), da, maschera_qui, sicurezza)
+                if soglie:
+                    al_fotogramma(int(indice), da, maschera_qui, sicurezza,
+                                  _alle_soglie(piena, sicurezza, filmato, soglie))
+                else:
+                    al_fotogramma(int(indice), da, maschera_qui, sicurezza)
                 return 1
 
             vuoti = [(OGGETTO, f) for f in vuoti_nel_tratto(scelte, tratto.da, tratto.inizio,
@@ -709,6 +730,22 @@ def _leggi(piena, punteggi, filmato, posto: int = 0) -> tuple[bytes, float]:
     if punteggio < 0.5 or not maschera.any():
         return b"", punteggio
     return maschere.comprimi(maschera, (0, 0), filmato.larghezza, filmato.altezza), punteggio
+
+
+def soglie_in_piu(opzioni: dict | None) -> tuple[float, ...]:
+    return tuple(float(soglia) for soglia in (opzioni or {}).get(SOGLIE_IN_PIU) or ())
+
+
+def _alle_soglie(piena, sicurezza: float, filmato, soglie: tuple,
+                 posto: int = 0) -> tuple[bytes, ...]:
+    fuori = []
+    for soglia in soglie:
+        maschera = (piena[posto, 0].float() > soglia).cpu().numpy()
+        if sicurezza < 0.5 or not maschera.any():
+            fuori.append(b"")
+        else:
+            fuori.append(maschere.comprimi(maschera, (0, 0), filmato.larghezza, filmato.altezza))
+    return tuple(fuori)
 
 
 def _lontano(numero: int, indice: int, da: int) -> bool:

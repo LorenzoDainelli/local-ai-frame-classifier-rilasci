@@ -360,7 +360,7 @@ def _controllate(pronto) -> dict[int, tuple[int, int]]:
             sagome.SEGUITA)}
 
 
-def test_andando_avanti_senza_toccare_quella_guardata_diventa_buona(apri, pronto):  # noqa: F811
+def test_andando_avanti_senza_toccare_anche_quella_vista_di_corsa_diventa_buona(apri, pronto):  # noqa: F811
     cliente = apri()
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente, *SCHERMI[0])
@@ -388,5 +388,5 @@ def test_andando_avanti_senza_toccare_quella_guardata_diventa_buona(apri, pronto
         browser.close()
     controllate = _controllate(pronto)
     assert controllate[1] == (1, 1)
-    assert controllate[2][0] == 0
+    assert controllate[2] == (1, 1)
     assert 3 not in controllate

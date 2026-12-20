@@ -27,12 +27,10 @@ const MARGINE_DI_PARTENZA = 50;
 const ALTRI_PIENI = "40";
 const ALTRI_BORDI = "B3";
 const FIGURE_TENUTE = 240;
-const GUARDATO_MS = 100;
 const TENUTO_MS = 400;
 const SCORRE_DA_FPS = 8;
 const SCORRE_ACCELERA_MS = 2000;
 const FPS_SE_NON_SO = 30;
-const RIPENSAMENTO_MS = 700;
 const VOTI_OGNI_MS = 500;
 const VOTI_INSIEME = 500;
 const ASPETTA_AL_MASSIMO_MS = 1000;
@@ -301,8 +299,90 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         g.restore();
     }
 
+    const tele = new Map();
+    let strato = null;
+    let ferma = null;
+
+    function riusa(nome, larga, alta) {
+        let c = tele.get(nome);
+        if (!c) {
+            c = tela(larga, alta);
+            tele.set(nome, c);
+        } else if (c.width !== larga || c.height !== alta) {
+            c.width = larga;
+            c.height = alta;
+        } else {
+            const g = c.getContext("2d");
+            g.globalCompositeOperation = "source-over";
+            g.clearRect(0, 0, larga, alta);
+        }
+        return c;
+    }
+
+    function mascheraFerma() {
+        const firma = [s.griglia[0], s.griglia[1], s.base, s.sam, ...s.gesti];
+        if (ferma && ferma.firma.length === firma.length && ferma.firma.every((v, i) => v === firma[i])) return ferma.m;
+        ferma = { firma, m: maschera({ base: s.base, sam: s.sam, gesti: s.gesti, inCorso: null }) };
+        return ferma.m;
+    }
+
+    function mascheraDaVedere() {
+        const fondo = mascheraFerma();
+        if (!s.inCorso) return fondo;
+        const [larga, alta] = s.griglia;
+        const m = riusa("lavoro", larga, alta);
+        const g = m.getContext("2d");
+        g.imageSmoothingEnabled = false;
+        g.drawImage(fondo, 0, 0);
+        disegnaGesto(g, s.inCorso, larga, alta);
+        return m;
+    }
+
+    function visibile() {
+        const tutta = { x: 0, y: 0, w: vista.width, h: vista.height };
+        if (VISTA.zoom <= 1) return tutta;
+        const v = vista.getBoundingClientRect();
+        const p = $("sg-palco").getBoundingClientRect();
+        if (!v.width || !v.height) return tutta;
+        const k = vista.width / v.width;
+        const margine = 32;
+        const x0 = Math.max(0, Math.floor((Math.max(v.left, p.left) - v.left - margine) * k));
+        const y0 = Math.max(0, Math.floor((Math.max(v.top, p.top) - v.top - margine) * k));
+        const x1 = Math.min(vista.width, Math.ceil((Math.min(v.right, p.right) - v.left + margine) * k));
+        const y1 = Math.min(vista.height, Math.ceil((Math.min(v.bottom, p.bottom) - v.top + margine) * k));
+        return { x: x0, y: y0, w: Math.max(0, x1 - x0), h: Math.max(0, y1 - y0) };
+    }
+
+    function colora(nome, m, zona, pieno, bordo, passo) {
+        const scalata = riusa(`${nome}-scalata`, zona.w, zona.h);
+        const sc = scalata.getContext("2d");
+        sc.imageSmoothingEnabled = true;
+        sc.drawImage(m, -zona.x, -zona.y, vista.width, vista.height);
+        const tinta = riusa(`${nome}-tinta`, zona.w, zona.h);
+        const t = tinta.getContext("2d");
+        t.drawImage(scalata, 0, 0);
+        t.globalCompositeOperation = "source-in";
+        t.fillStyle = pieno;
+        t.fillRect(0, 0, zona.w, zona.h);
+        if (!s.mostraBordo) return { tinta, fascia: null };
+        const fascia = riusa(`${nome}-bordo`, zona.w, zona.h);
+        const b = fascia.getContext("2d");
+        [[passo, 0], [-passo, 0], [0, passo], [0, -passo]].forEach(([dx, dy]) => b.drawImage(scalata, dx, dy));
+        b.globalCompositeOperation = "destination-out";
+        b.drawImage(scalata, 0, 0);
+        b.globalCompositeOperation = "source-in";
+        b.fillStyle = bordo;
+        b.fillRect(0, 0, zona.w, zona.h);
+        return { tinta, fascia };
+    }
+
     function ridisegna() {
         if (!s.vivo || !s.griglia) return;
+        strato = null;
+        if (impagina()) dipingi();
+    }
+
+    function impagina() {
         const quadro = $("sg-quadro");
         const palco = $("sg-palco");
         const spazio = [palco.clientWidth - 24, palco.clientHeight - 24];
@@ -320,10 +400,12 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         immagine.style.height = `${Math.floor(naturale[1] * adatta)}px`;
         const larga = immagine.clientWidth;
         const alta = immagine.clientHeight;
-        if (!larga || !alta) return;
+        if (!larga || !alta) return false;
         const scala = window.devicePixelRatio || 1;
-        vista.width = Math.round(larga * scala);
-        vista.height = Math.round(alta * scala);
+        const w = Math.round(larga * scala);
+        const h = Math.round(alta * scala);
+        if (vista.width !== w) vista.width = w;
+        if (vista.height !== h) vista.height = h;
         vista.style.width = `${larga}px`;
         vista.style.height = `${alta}px`;
         quadro.style.setProperty("--sg-larga", `${larga}px`);
@@ -333,31 +415,26 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
             palco.scrollLeft = q.left - p.left + palco.scrollLeft + VISTA.cx * larga - palco.clientWidth / 2;
             palco.scrollTop = q.top - p.top + palco.scrollTop + VISTA.cy * alta - palco.clientHeight / 2;
         }
+        return true;
+    }
+
+    function dipingi() {
         const g = vista.getContext("2d");
         g.clearRect(0, 0, vista.width, vista.height);
-        if (s.multi) segnaLInsieme();
-        if (insieme()) disegnaGliAltri(g, scala);
-        const m = maschera();
-        const tinta = tela(vista.width, vista.height);
-        const t = tinta.getContext("2d");
-        t.imageSmoothingEnabled = true;
-        t.drawImage(m, 0, 0, vista.width, vista.height);
-        t.globalCompositeOperation = "source-in";
-        t.fillStyle = COLORE(tintaDi(nodo));
-        t.fillRect(0, 0, tinta.width, tinta.height);
-        if (s.mostraBordo) {
-            const bordo = tela(vista.width, vista.height);
-            const b = bordo.getContext("2d");
-            const passo = Math.max(1, Math.round(1.5 * scala));
-            [[passo, 0], [-passo, 0], [0, passo], [0, -passo]].forEach(([dx, dy]) => b.drawImage(m, dx, dy, vista.width, vista.height));
-            b.globalCompositeOperation = "destination-out";
-            b.drawImage(m, 0, 0, vista.width, vista.height);
-            b.globalCompositeOperation = "source-in";
-            b.fillStyle = BORDO(tintaDi(nodo));
-            b.fillRect(0, 0, bordo.width, bordo.height);
-            g.drawImage(bordo, 0, 0);
+        const zona = visibile();
+        if (!zona.w || !zona.h) return;
+        const scala = window.devicePixelRatio || 1;
+        const chiave = [vista.width, vista.height, zona.x, zona.y, zona.w, zona.h, s.fotogramma, s.mostraBordo].join();
+        if (!(s.inCorso && strato && strato.inCorso === s.inCorso && strato.chiave === chiave)) {
+            if (s.multi) segnaLInsieme();
+            const altri = riusa("altri", zona.w, zona.h);
+            if (insieme()) disegnaGliAltri(altri.getContext("2d"), scala, zona);
+            strato = { inCorso: s.inCorso, chiave, altri };
         }
-        g.drawImage(tinta, 0, 0);
+        g.drawImage(strato.altri, zona.x, zona.y);
+        const { tinta, fascia } = colora("questa", mascheraDaVedere(), zona, COLORE(tintaDi(nodo)), BORDO(tintaDi(nodo)), Math.max(1, Math.round(1.5 * scala)));
+        if (fascia) g.drawImage(fascia, zona.x, zona.y);
+        g.drawImage(tinta, zona.x, zona.y);
         s.punti.forEach((punto) => {
             g.beginPath();
             g.arc(punto.x * vista.width, punto.y * vista.height, 6 * scala, 0, Math.PI * 2);
@@ -368,12 +445,14 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
             g.stroke();
         });
         if (s.inCorso && s.inCorso.tipo === "contorno") {
+            g.save();
             g.beginPath();
             s.inCorso.punti.forEach(([x, y], i) => (i ? g.lineTo : g.moveTo).call(g, x * vista.width, y * vista.height));
             g.setLineDash([6 * scala, 4 * scala]);
             g.lineWidth = 1.5 * scala;
             g.strokeStyle = tono("--su-foto");
             g.stroke();
+            g.restore();
         }
     }
 
@@ -474,6 +553,11 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     const lasciaVista = () => { trascinaVista = null; };
     palcoQui.addEventListener("pointerup", lasciaVista);
     palcoQui.addEventListener("pointercancel", lasciaVista);
+    let daScorrere = 0;
+    palcoQui.addEventListener("scroll", () => {
+        if (VISTA.zoom <= 1 || daScorrere) return;
+        daScorrere = requestAnimationFrame(() => { daScorrere = 0; if (s.vivo && s.griglia) dipingi(); });
+    }, { passive: true });
     vista.addEventListener("pointerdown", (evento) => {
         if (!s.griglia || ![0, 2, 5].includes(evento.button) || !siDisegnaQui()) return;
         evento.preventDefault();
@@ -513,7 +597,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     vista.addEventListener("pointermove", (evento) => {
         if (!s.inCorso) return;
         s.inCorso.punti.push(dove(evento));
-        if (!daRidisegnare) daRidisegnare = requestAnimationFrame(() => { daRidisegnare = 0; ridisegna(); });
+        if (!daRidisegnare) daRidisegnare = requestAnimationFrame(() => { daRidisegnare = 0; if (s.vivo && s.griglia) dipingi(); });
     });
     const finisci = () => {
         cancelAnimationFrame(daRidisegnare);
@@ -917,7 +1001,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         if (vc.acceso || s.cambiata || salvoQui() || s.gesti.length || s.punti.length || s.inCorso) return;
         const riga = rigaQui();
         if (!riga || riga.come !== "seguita" || riga.controllata || vc.votati.has(riga.id) || vuotoQui(s.fotogramma)) return;
-        if (vc.mostrato !== s.fotogramma || performance.now() - vc.mostratoDa < GUARDATO_MS) return;
+        if (vc.mostrato !== s.fotogramma) return;
         votaQui(riga, true);
     }
 
@@ -940,6 +1024,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
             }));
             if (!s.vivo) return;
             scrivi(togli ? `Fotogramma ${f + 1}: tolto il segno «non c'è».`
+                : dati && dati.confermato ? `Fotogramma ${f + 1}: confermato, non c'è. Quelli dopo restano come sono.`
                 : insieme() ? `Fotogramma ${f + 1}: non c'è. Premi «Segui tutti» per far rifare all'IA quelli dopo.`
                 : `Fotogramma ${f + 1}: non c'è. L'IA rifà quelli dopo sapendolo.`);
         } catch (errore) {
@@ -1011,7 +1096,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         const fermo = performance.now();
         sc.verso = 0;
         sc.tasto = false;
-        tieniIVisti(fermo - RIPENSAMENTO_MS);
+        tieniIVisti(fermo);
         sc.visti = [];
         mandaIVoti();
     }
@@ -1032,7 +1117,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
 
     function scorri(ora) {
         if (!sc.verso || !s.vivo) return;
-        tieniIVisti(ora - RIPENSAMENTO_MS);
+        tieniIVisti(ora);
         const prossimo = s.fotogramma + sc.verso;
         if (prossimo < 0 || prossimo >= s.video.quanti) { fermaLoScorrere(); return; }
         if (s.cambiata || s.gesti.length || s.punti.length || s.inCorso) { fermaLoScorrere(); return; }
@@ -1871,29 +1956,16 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         }, () => figure.set(chiave, "rotta"));
     }
 
-    function disegnaGliAltri(g, scala) {
+    function disegnaGliAltri(g, scala, zona) {
         s.multi.scelti.filter((id) => id !== nodo).forEach((id) => {
             const m = mascheraDellAltro(id);
             if (!m) return;
             const colore = tono(tintaDi(id));
-            const tinta = tela(vista.width, vista.height);
-            const t = tinta.getContext("2d");
-            t.drawImage(m, 0, 0, vista.width, vista.height);
-            t.globalCompositeOperation = "source-in";
-            t.fillStyle = colore + ALTRI_PIENI;
-            t.fillRect(0, 0, tinta.width, tinta.height);
-            if (s.mostraBordo) {
-                const passo = Math.max(1, Math.round(scala));
-                const bordo = tela(vista.width, vista.height);
-                const b = bordo.getContext("2d");
-                [[passo, 0], [-passo, 0], [0, passo], [0, -passo]].forEach(([dx, dy]) => b.drawImage(m, dx, dy, vista.width, vista.height));
-                b.globalCompositeOperation = "destination-out";
-                b.drawImage(m, 0, 0, vista.width, vista.height);
-                b.globalCompositeOperation = "source-in";
-                b.fillStyle = colore + ALTRI_BORDI;
-                b.fillRect(0, 0, bordo.width, bordo.height);
+            const { tinta, fascia } = colora("altro", m, zona, colore + ALTRI_PIENI, colore + ALTRI_BORDI, Math.max(1, Math.round(scala)));
+            if (fascia) {
+                const t = tinta.getContext("2d");
                 t.globalCompositeOperation = "source-over";
-                t.drawImage(bordo, 0, 0);
+                t.drawImage(fascia, 0, 0);
             }
             g.drawImage(tinta, 0, 0);
         });
