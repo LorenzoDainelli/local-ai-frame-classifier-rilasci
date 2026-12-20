@@ -33,6 +33,13 @@ VIDEO_NON_PRONTO = "Prima apri il video nella pagina Sagome, così è pronto da 
 STA_GIA_PROVANDO = "Una prova sul video è già in corso."
 
 
+def _cause(cause) -> str:
+    if not isinstance(cause, dict):
+        return ""
+    return (f" (buie {cause.get('buia', 0)} · mosse {cause.get('mossa', 0)} · "
+            f"piccole {cause.get('piccola', 0)})")
+
+
 def minimo_video() -> int:
     from officina.corpi import oggetti_imparati as imp
 
@@ -451,7 +458,8 @@ def dettagli(voci: list[dict], esiti_: dict, stato: dict) -> str:
             righe.append(f"{testa} · da provare")
             continue
         righe.append(f"{testa} · tenute {esito_.get('tenute')} · nascoste "
-                     f"{esito_.get('nascoste')} · difficili {esito_.get('difficili')} · "
+                     f"{esito_.get('nascoste')} · difficili {esito_.get('difficili')}"
+                     f"{_cause(esito_.get('cause'))} · "
                      f"lontane {esito_.get('lontane')} · "
                      f"imparato {esito_.get('imparato')} · saltati {esito_.get('saltati', 0)}")
         for modo, dati in (esito_.get("risultati") or {}).items():
@@ -711,6 +719,8 @@ class ProvaSulVideo:
             "lontane": sum(1 for q in quadri if lontana(q.distanza)),
             "difficili": sum(1 for q in quadri if any(q.come.get(k) for k in
                                                       ("buia", "mossa", "piccola"))),
+            "cause": {k: sum(1 for q in quadri if q.come.get(k))
+                      for k in ("buia", "mossa", "piccola")},
             "imparato": imparato is not None, "saltati": self.saltati,
             "risultati": risultati, "accesi": {c: accesi[c] for c in NUOVE if c in risultati},
             "soglie": soglie, "dove": dove})

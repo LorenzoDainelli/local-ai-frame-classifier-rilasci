@@ -61,3 +61,19 @@ def test_senza_dbstat_pesa_i_dati_di_tutte_le_tabelle(archivio, monkeypatch):
     assert "misurato: solo i dati dentro le righe" in testo
     assert any(riga.startswith("nodi · 1 · ") for riga in testo.splitlines())
     assert "nome_privato_del_nodo" not in testo
+
+
+def test_pesa_tutto_divide_le_impronte_per_modello(archivio_misurabile):
+    from officina.archivio.database import tutti
+
+    with archivio_misurabile.lettura() as connessione:
+        attese = {(r["descrittore"], r["versione"]) for r in tutti(
+            connessione, "SELECT DISTINCT descrittore, versione FROM impronte")}
+    testo = peso_archivio.pesa_tutto(archivio_misurabile)
+    righe = testo.splitlines()
+    inizio = righe.index(next(r for r in righe if r.startswith("impronte divise:")))
+    fine = righe.index(next(r for r in righe if r.startswith("aspetti divisi:")))
+    divise = [r.split(" · ") for r in righe[inizio + 1:fine]]
+    assert attese and {(d[0], d[1]) for d in divise} == attese
+    assert all(d[2] in ("intera", "griglia", "persona", "stretto") and len(d) == 8 for d in divise)
+    assert any("proposte" in d[7] for d in divise)

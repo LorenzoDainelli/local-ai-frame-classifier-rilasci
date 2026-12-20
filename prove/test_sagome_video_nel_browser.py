@@ -390,3 +390,27 @@ def test_andando_avanti_senza_toccare_anche_quella_vista_di_corsa_diventa_buona(
     assert controllate[1] == (1, 1)
     assert controllate[2] == (1, 1)
     assert 3 not in controllate
+
+
+@pytest.mark.parametrize("larga,alta", [(1280, 720), (1100, 560), (960, 540)])
+def test_sul_portatile_niente_si_schiaccia_e_i_tasti_non_vanno_a_capo(apri, pronto, larga,  # noqa: F811
+                                                                      alta):
+    with pronto["archivio"].scrittura() as connessione:
+        for nome in ("seconda_cosa_dal_nome_lungo", "terza_cosa_dal_nome_lungo"):
+            etichette.metti(connessione, pronto["scatto_id"], nodi.crea(connessione, nome))
+    cliente = apri()
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, larga, alta)
+        _apri_le_sagome(pagina, pronto)
+        pagina.locator('button[data-strumento="contorno"]').click()
+        misure = pagina.evaluate("""() => ({
+            schiacciati: [...document.querySelectorAll('.sg-lato > *, .sg-disegno > *')]
+                .filter(e => e.getBoundingClientRect().height + 1 < e.scrollHeight).length,
+            a_capo: [...document.querySelectorAll('.sg-video-riga button')]
+                .filter(b => b.offsetParent && b.scrollHeight > b.clientHeight + 1).map(b => b.textContent),
+            aiuto: document.getElementById('sg-aiuto').textContent.length})""")
+        assert misure["aiuto"] > 0
+        assert misure["schiacciati"] == 0
+        assert misure["a_capo"] == []
+        assert not errori
+        browser.close()

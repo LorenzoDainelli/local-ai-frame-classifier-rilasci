@@ -249,6 +249,13 @@ RACCOLTE = {
         "ogni file alla sua macchina nella tabellina nuova. Deve passare tutti i file "
         "che hanno marca o modello, e un indice su marca e modello costerebbe a ogni "
         "scrittura da lì in avanti.",
+    "SELECT i.descrittore, i.versione, CASE WHEN i.inquadratura = 'intera' THEN 'intera' "
+    "WHEN i.inquadratura GLOB 'griglia_*' THEN 'griglia' ELSE i.inquadratura END, s.genere, "
+    "count(*), total(length(i.valori)), count(DISTINCT i.scatto_id) FROM impronte i JOIN "
+    "scatti s ON s.id = i.scatto_id GROUP BY 1, 2, 3, 4 ORDER BY 6 DESC":
+        "«Pesa tutto il database» di Banco prove, che parte solo quando lo chiedi e "
+        "lavora in sottofondo: deve contare tutte le impronte per modello, tipo e foto "
+        "o video, quindi le legge tutte per scelta.",
 }
 
 QUANTE_NON_SI_LEGGONO = 102

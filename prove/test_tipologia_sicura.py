@@ -70,7 +70,11 @@ def test_propone_solo_i_nodi_che_superano_la_prova(archivio):
         bottega.riaddestra(c)
         assert bottega.tarature[p["grande"]].soglia is not None
         assert bottega.tarature[p["piccolo"]].soglia is None
-        dette = {x.nodo_id: x for x in bottega.per_scatto(c, p["nuovo_grande"], quante=9)}
+        tempi: dict[str, float] = {}
+        dette = {x.nodo_id: x for x in bottega.per_scatto(c, p["nuovo_grande"], quante=9,
+                                                          tempi=tempi)}
+        assert {"lettura", "oggetti", "luogo", "punteggi"} <= set(tempi)
+        assert all(secondi >= 0 for secondi in tempi.values())
         assert dette[p["grande"]].ci_crede
         assert "volte su" not in dette[p["grande"]].perche
         assert not any(x.ci_crede for x in dette.values() if x.nodo_id == p["piccolo"])

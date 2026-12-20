@@ -62,6 +62,8 @@ def pesa_tutto(archivio) -> str:
             "SELECT name, type, tbl_name FROM sqlite_master WHERE type IN ('table', 'index')")}
         pesi = _pesi_delle_pagine(connessione)
         contate = _per_tabella(connessione, float("inf"))[0]
+        divise = _impronte_divise(connessione, getattr(getattr(archivio, "dove", None),
+                                                       "modelli", None))
     righe = {tabella: quante for tabella, quante, _ in contate}
     dati = {tabella: byte for tabella, _, byte in contate}
     tabelle = sorted(righe)
@@ -87,8 +89,56 @@ def pesa_tutto(archivio) -> str:
         fuori.append("misurato: solo i dati dentro le righe (indici e spazio delle pagine esclusi)")
         fuori.append("tabella · righe · MB di dati")
         fuori += [f"{tabella} · {quante} · {byte / MB:.1f}" for tabella, quante, byte in voci]
+    fuori += divise
     fuori.append(f"letto per intero in {time.monotonic() - partita:.0f} s")
     return "\n".join(fuori)
+
+
+def _in_uso(connessione: sqlite3.Connection, cartella_modelli) -> dict[str, list[str]]:
+    from pathlib import Path
+
+    from officina import ricerca
+    from officina.apprendimento import proposte
+
+    usi: dict[str, list[str]] = {}
+    try:
+        nome, versione = proposte.scegli_descrittore(connessione)
+    except (sqlite3.Error, ValueError):
+        nome, versione = None, None
+    if nome:
+        usi.setdefault(f"{nome} {versione}", []).append("proposte")
+    if cartella_modelli is not None:
+        try:
+            parole, _avviso = ricerca.per_le_parole(connessione, Path(cartella_modelli))
+        except (sqlite3.Error, OSError, ValueError):
+            parole = None
+        if parole:
+            usi.setdefault(f"parole:{parole}", []).append("parole")
+    return usi
+
+
+def _impronte_divise(connessione: sqlite3.Connection, cartella_modelli) -> list[str]:
+    usi = _in_uso(connessione, cartella_modelli)
+    righe = connessione.execute(
+        "SELECT i.descrittore, i.versione, "
+        "CASE WHEN i.inquadratura = 'intera' THEN 'intera' "
+        "WHEN i.inquadratura GLOB 'griglia_*' THEN 'griglia' ELSE i.inquadratura END, "
+        "s.genere, count(*), total(length(i.valori)), count(DISTINCT i.scatto_id) "
+        "FROM impronte i JOIN scatti s ON s.id = i.scatto_id "
+        "GROUP BY 1, 2, 3, 4 ORDER BY 6 DESC").fetchall()
+    fuori = [("impronte divise: modello · versione · tipo · foto o video · righe · MB · scatti · "
+              "usato per")]
+    for descrittore, versione, tipo, genere, quante, byte, scatti in righe:
+        uso = usi.get(f"{descrittore} {versione}", []) + usi.get(f"parole:{descrittore}", [])
+        fuori.append(f"{descrittore} · {versione} · {tipo} · {genere} · {quante} · "
+                     f"{byte / MB:.1f} · {scatti} · {', '.join(uso) or '-'}")
+    fuori.append("aspetti divisi: modello · righe · MB")
+    fuori += [f"{modello} · {quante} · {byte / MB:.1f}" for modello, quante, byte in
+              connessione.execute(
+                  "SELECT modello, count(*), total(length(vettore)) + "
+                  "total(coalesce(length(visibili), 0)) FROM aspetti "
+                  "GROUP BY modello ORDER BY 3 DESC").fetchall()]
+    return fuori
 
 
 def _copie(posizione) -> list[str]:

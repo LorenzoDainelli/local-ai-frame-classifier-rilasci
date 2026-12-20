@@ -64,8 +64,12 @@ def stato_dello_scatto(connessione: sqlite3.Connection, bottega, scatto_id: int,
 
     letto = _parte("controllo e impronta",
                    lambda: bottega.lettura_dello_scatto(connessione, scatto_id))
+    dentro: dict[str, float] = {}
     proposte_fatte = _parte("proposte", lambda: bottega.per_scatto(
-        connessione, scatto_id, quante=quante_proposte, escludi=gia, letto=letto))
+        connessione, scatto_id, quante=quante_proposte, escludi=gia, letto=letto,
+        tempi=dentro))
+    for nome, secondi in dentro.items():
+        tempi.segna("dentro", f"etichetta: scatto, proposte, {nome}", secondi, 200)
     elenco_proposte = []
     for proposta in proposte_fatte:
         if not proposta.ci_crede and not proposta.per_l_oggetto:

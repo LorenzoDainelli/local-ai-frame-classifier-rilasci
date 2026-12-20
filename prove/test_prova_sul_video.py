@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import numpy
@@ -249,6 +250,8 @@ def test_confronta_vecchio_1_2_e_1_piu_2_e_accende_solo_chi_batte_su_tutti_e_due
         f"{pronto['file_id']}:{pronto['chiave']}"]
     assert esito["tenute"] == len(tenute) and esito["nascoste"] == len(nascoste)
     assert 0 < esito["difficili"] < len(nascoste)
+    assert set(esito["cause"]) == {"buia", "mossa", "piccola"}
+    assert max(esito["cause"].values()) <= esito["difficili"] <= sum(esito["cause"].values())
     assert 0 < esito["lontane"] < len(nascoste) and esito["versione"] == "3"
     risultati = esito["risultati"]
     assert risultati["lontane"]["motivo"] == "batte"
@@ -549,6 +552,7 @@ def test_la_prova_misura_le_soglie_e_dove_sta_il_troppo_solo_sulla_vecchia(pront
                                      {})
     assert "soglia 4 (solo misura):" in testo and "dove sta il troppo" in testo
     assert "    totale: fotogrammi" in testo and "Telefono" not in testo
+    assert re.search(r"difficili \d+ \(buie \d+ · mosse \d+ · piccole \d+\)", testo)
 
 
 def test_il_seguito_normale_non_riceve_le_soglie():

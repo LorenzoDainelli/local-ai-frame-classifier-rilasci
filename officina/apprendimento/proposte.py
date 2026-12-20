@@ -329,19 +329,31 @@ class Bottega:
 
     def per_scatto(self, connessione: sqlite3.Connection, scatto_id: int,
                    quante: int = 5, escludi: set[int] | None = None,
-                   letto: dict | None = None) -> list[Proposta]:
+                   letto: dict | None = None,
+                   tempi: dict[str, float] | None = None) -> list[Proposta]:
+        orologio = [time.perf_counter()]
+
+        def segna(nome: str) -> None:
+            adesso = time.perf_counter()
+            if tempi is not None:
+                tempi[nome] = tempi.get(nome, 0.0) + adesso - orologio[0]
+            orologio[0] = adesso
+
         letto = self._letto(connessione, scatto_id, letto)
         modelli, descrittore = self.modelli, self.descrittore
         esempi_di, luoghi_di, tarature = self.esempi_di, self.luoghi_di, self.tarature
         impronta = letto["impronta"]
         caselle, come, righe_dei_nodi = letto["caselle"], letto["come"], letto["nodi"]
+        segna("lettura")
         presenze = self.oggetti.prendi(connessione)
         presenti = presenze.nello_scatto(scatto_id)
         gia = escludi or set()
         if not modelli or not descrittore or impronta is None:
             modelli = {}
+        segna("oggetti")
 
         luogo_id, nome_del_luogo = _dove_e_stato_preso(connessione, scatto_id)
+        segna("luogo")
 
         fuori: list[Proposta] = []
         for nodo_id, modello in modelli.items():
@@ -374,13 +386,16 @@ class Bottega:
 
         fuori.sort(key=lambda p: (not p.ci_crede, not p.per_l_oggetto, -p.punteggio))
         fuori = fuori[:quante]
+        segna("punteggi")
 
         for proposta in fuori:
             proposta.percorso = _percorso_del_genitore(
                 connessione, righe_dei_nodi[proposta.nodo_id])
+            segna("percorsi")
             if impronta is not None and not proposta.senza_modello:
                 proposta.simili = self.simili_confermati(
                     connessione, scatto_id, proposta.nodo_id, impronta)
+            segna("simili")
         return fuori
 
     def piu_probabile(self, connessione: sqlite3.Connection, scatto_id: int,

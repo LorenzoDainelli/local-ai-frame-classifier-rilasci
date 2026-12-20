@@ -463,7 +463,7 @@ color:#1F1E1D;font:inherit;cursor:pointer}</style></head><body><main>
 <p id="detto">Resto qui: quando il fisso riparte mi ricollego da solo.</p>
 <div class="barra"><i id="barra"></i></div>
 <ol id="passi"></ol>
-<div id="avviso" hidden><p>Il fisso non risponde ancora. Continuo a provare da solo.</p>
+<div id="avviso" hidden><p>L'aggiornamento sta durando più del solito: con un archivio grande il fisso può metterci qualche minuto a ripartire. Continuo a provare da solo.</p>
 <button type="button" id="riprova">Riprova</button></div>
 </main><script>
 const passi=document.getElementById("passi"),barra=document.getElementById("barra"),avviso=document.getElementById("avviso");
