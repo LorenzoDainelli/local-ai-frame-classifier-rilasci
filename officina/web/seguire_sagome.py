@@ -10,7 +10,7 @@ from officina.archivio.database import tutti, uno
 from officina.errori import ErroreOfficina
 from officina.modello import sagome
 from officina.ritocco import segui
-from officina.web import lavori
+from officina.web import lavori, riallena_sagome
 from officina.web import ritocco as ritocco_web
 
 IN_FILA = "segui la sagoma"
@@ -177,6 +177,8 @@ class SeguitoreDelleSagome:
         self._chi: tuple[int, int] | None = None
         self._lasciati: set[tuple[int, int]] = set()
         self._voti: dict[tuple[int, int], dict[int, dict]] = {}
+        self._aggiunte: dict[tuple[int, int], dict] = {}
+        self._aggiunge: tuple[int, int] | None = None
         self._gira = False
 
     @property
@@ -194,8 +196,35 @@ class SeguitoreDelleSagome:
             self._lasciati.discard(chi)
             self._richieste[chi] = (Path(cartella), percorso, chiave, dict(preparato),
                                     int(dove), bool(tutto))
+            if self._gira and (self._aggiunge == chi or chi in self._aggiunte):
+                return dict(self._stati.get(chi) or {"stato": IN_CODA})
             prima = self._stati.get(chi) or {}
             self._stati[chi] = {"stato": IN_CODA, "fatti": 0, "quanti": preparato["quanti"],
+                                **{chiave_: prima[chiave_] for chiave_ in TENUTI_NELLO_STATO
+                                   if chiave_ in prima}}
+            if self._gira:
+                if self._chi == chi:
+                    self.al_clic.ferma()
+                return dict(self._stati[chi])
+            self._gira = True
+        if not self.lavoro.parti(self._giri, nome="segui la sagoma"):
+            self.lavoro.aspetta_che_finisca(PER_RIPARTIRE)
+            if not self.lavoro.parti(self._giri, nome="segui la sagoma"):
+                with self._lucchetto:
+                    self._gira = False
+        return self.stato(file_id, nodo_id)
+
+    def aggiungi(self, file_id: int, nodo_id: int, cartella: Path, percorso, chiave: str,
+                 preparato: dict, fotogramma: int, maschera: bytes) -> dict:
+        chi = (file_id, nodo_id)
+        with self._lucchetto:
+            self._lasciati.discard(chi)
+            self._aggiunte[chi] = {"richiesta": (Path(cartella), percorso, chiave, dict(preparato)),
+                                   "fotogramma": int(fotogramma), "maschera": maschera,
+                                   "arrivate": {}}
+            prima = self._stati.get(chi) or {}
+            self._stati[chi] = {"stato": IN_CODA, "fatti": 0, "quanti": preparato["quanti"],
+                                "aggiunta": True,
                                 **{chiave_: prima[chiave_] for chiave_ in TENUTI_NELLO_STATO
                                    if chiave_ in prima}}
             if self._gira:
@@ -232,6 +261,7 @@ class SeguitoreDelleSagome:
         with self._lucchetto:
             self._lasciati.add(chi)
             self._richieste.pop(chi, None)
+            self._aggiunte.pop(chi, None)
             for quale in (chi, *self._del_gruppo(chi)):
                 if quale in self._stati and self._stati[quale]["stato"] == IN_CODA:
                     self._stati[quale]["stato"] = FERMATA
@@ -241,7 +271,7 @@ class SeguitoreDelleSagome:
 
     def lascia_tutto(self) -> None:
         with self._lucchetto:
-            chi = [*self._richieste, *([self._chi] if self._chi else [])]
+            chi = [*self._richieste, *self._aggiunte, *([self._chi] if self._chi else [])]
         for file_id, nodo_id in chi:
             self.ferma(file_id, nodo_id)
 
@@ -274,13 +304,21 @@ class SeguitoreDelleSagome:
         try:
             while True:
                 with self._lucchetto:
-                    if not self._richieste:
+                    if not self._richieste and not self._aggiunte:
                         self._gira = False
                         return
-                    chi = next(iter(self._richieste))
-                    richiesta = self._richieste.pop(chi)
+                    if self._aggiunte:
+                        chi = next(iter(self._aggiunte))
+                        richiesta = (self._aggiunte.pop(chi),)
+                        self._aggiunge = chi
+                    else:
+                        chi = next(iter(self._richieste))
+                        richiesta = self._richieste.pop(chi)
                     self._chi = chi
-                fai = self._un_giro_insieme if _di_un_gruppo(chi) else self._un_giro
+                if len(richiesta) == 1:
+                    fai = self._un_aggiunta
+                else:
+                    fai = self._un_giro_insieme if _di_un_gruppo(chi) else self._un_giro
                 ceduto = False
                 try:
                     ceduto = bool(fai(chi, *richiesta))
@@ -298,6 +336,7 @@ class SeguitoreDelleSagome:
                 finally:
                     with self._lucchetto:
                         self._chi = None
+                        self._aggiunge = None
                 if ceduto:
                     self._riprendi(chi, richiesta)
         except BaseException:
@@ -312,7 +351,10 @@ class SeguitoreDelleSagome:
         with self._lucchetto:
             if lasciato():
                 return
-            self._richieste.setdefault(chi, richiesta)
+            if len(richiesta) == 1:
+                self._aggiunte.setdefault(chi, richiesta[0])
+            else:
+                self._richieste.setdefault(chi, richiesta)
 
     def _ha_ceduto(self, esito: dict, lasciato: bool) -> bool:
         return bool(esito.get("fermato")) and not lasciato and self.al_clic.ha_ceduto()
@@ -534,6 +576,57 @@ class SeguitoreDelleSagome:
                     attesa=MENTRE_DISEGNI if ceduto else None, **tempo)
         registro.evento("sagome.seguita", file=file_id, fatti=esito.get("fatti", 0))
         return ceduto
+
+
+    def _un_aggiunta(self, chi, aggiunta: dict) -> bool:
+        file_id, nodo_id = chi
+        cartella, percorso, chiave, preparato = aggiunta["richiesta"]
+        archivio = accesso.aperto()
+        quanti = int(preparato["quanti"])
+        da = aggiunta["fotogramma"]
+        arrivate = aggiunta["arrivate"]
+        self._segna(chi, stato=IN_LAVORO, fatti=len(arrivate), quanti=quanti, aggiunta=True,
+                    guasto=None, dettaglio="", attesa=None)
+
+        def al_passo(dati: dict) -> None:
+            for indice, _, maschera, _ in dati.get("fotogrammi") or ():
+                arrivate[int(indice)] = maschera
+            self._segna(chi, fatti=len(arrivate))
+
+        opzioni = opzioni_del_seguito(archivio, file_id, {segui.OGGETTO: nodo_id})
+        tratti = [segui.Tratto(da, 0, quanti - 1)]
+        maschere = {da: aggiunta["maschera"]}
+        try:
+            esito = self.al_clic.segui(cartella, chiave, percorso, maschere, tratti, al_passo,
+                                       None, None, **_con(opzioni))
+        except ritocco_web.SchedaOccupata:
+            self._segna(chi, stato=IN_CODA, attesa=_chi_ha_la_scheda())
+            if not lavori.turno.prendi(self.al_clic.lavoro, IN_FILA):
+                self._segna(chi, stato=FERMATA)
+                return False
+            esito = self.al_clic.segui(cartella, chiave, percorso, maschere, tratti, al_passo,
+                                       True, None, **_con(opzioni))
+        with self._lucchetto:
+            lasciato = chi in self._lasciati
+        ceduto = self._ha_ceduto(esito, lasciato)
+        if ceduto:
+            self._segna(chi, stato=IN_CODA, attesa=MENTRE_DISEGNI)
+            return True
+        arrivate.setdefault(da, aggiunta["maschera"])
+        with archivio.scrittura() as connessione:
+            esiti = sagome.aggiungi_un_altro(connessione, file_id, nodo_id, arrivate)
+        if any(esito_ == "unita" for esito_ in esiti.values()):
+            riallena_sagome.riallenatore.conta(file_id, nodo_id)
+        fermato = bool(esito.get("fermato") or lasciato)
+        conti = {quale: sum(1 for esito_ in esiti.values() if esito_ == quale)
+                 for quale in ("unita", "gia_dentro", "da_rifare")}
+        resta = self._resta(archivio, file_id, [nodo_id], quanti, da)[nodo_id]
+        self._segna(chi, stato=FERMATA if fermato else SEGUITA, aggiunta=False,
+                    aggiunte=conti, mancano=resta.mancano, prossimo=resta.prossimo,
+                    dove=esito.get("dove"), attesa=None)
+        registro.evento("sagome.aggiunto_un_altro", file=file_id, **conti,
+                        fatti=esito.get("fatti", 0))
+        return False
 
 
 def _con(opzioni: dict) -> dict:

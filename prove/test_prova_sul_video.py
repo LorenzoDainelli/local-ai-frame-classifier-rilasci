@@ -448,7 +448,7 @@ def test_la_pagina_della_prova_sul_video(pronto, monkeypatch):
     rifiuto = cliente.post("/api/prova-sul-video/avvia",
                            json={"file_id": pronto["file_id"], "chiave": pronto["chiave"]})
     assert rifiuto.status_code == 409
-    assert rifiuto.json()["messaggio"] == prova_sul_video.VIDEO_NON_PRONTO
+    assert rifiuto.json()["messaggio"].startswith(prova_sul_video.VIDEO_NON_PRONTO)
     testo = cliente.get("/api/prova-sul-video/dettagli").json()["testo"]
     assert "prova 1: sagome 12 · da provare" in testo and "Telefono" not in testo
     json.dumps(stato)
@@ -579,3 +579,72 @@ def test_lo_stato_dice_a_che_prova_e_con_quanti_passi_mentre_lavora(pronto, monk
     assert all(v["passi_totali"] == quanti and 1 <= v["tutto"] <= 99 for v in viste)
     assert viste[0]["tutto"] < viste[-1]["tutto"]
     assert all("passi_secondi" in v and "manca" in v for v in viste)
+
+
+class _InseguitoreFinto:
+
+    def __init__(self, giri_di_attesa: int, finale: dict):
+        self.preparati: list = []
+        self.giri = giri_di_attesa
+        self.finale = finale
+
+    def prepara(self, file_id, cartella, chiave, percorso):
+        self.preparati.append((file_id, chiave))
+
+    def video(self, file_id):
+        if self.giri > 0:
+            self.giri -= 1
+            return {"stato": "in_preparazione", "chiave": "chiave-video"}
+        return dict(self.finale)
+
+
+def _senza_video_pronto(monkeypatch, inseguitore):
+    from officina.web import seguire
+    from officina.web.strade import prova_sul_video as strada
+    from officina.web.strade import ritocco as ritocco_strade
+    from officina.web.strade import ritocco_video
+    from officina.web.strade import sagome as sagome_strade
+
+    def mai_pronto(file_id):
+        raise ErroreOfficina("non pronto")
+
+    monkeypatch.setattr(sagome_strade, "_video_pronto", mai_pronto)
+    monkeypatch.setattr(ritocco_strade, "_cartella_di_sam3", lambda: Path("cartella"))
+    monkeypatch.setattr(ritocco_video, "_il_video",
+                        lambda file_id: (None, Path("video"), "chiave-video"))
+    monkeypatch.setattr(seguire, "inseguitore", inseguitore)
+    monkeypatch.setattr(strada, "ASPETTA_IL_VIDEO", 0.01)
+    return strada
+
+
+def test_se_il_video_non_e_pronto_la_prova_lo_prepara_da_sola(pronto, monkeypatch):
+    prova, al_clic = _prova(pronto, dict.fromkeys(prova_sul_video.MODI, sempre), monkeypatch)
+    monkeypatch.setattr(prova_sul_video, "_prova", prova)
+    monkeypatch.setattr(prova_sul_video, "la_prova", lambda archivio: prova)
+    from officina.archivio import accesso
+
+    monkeypatch.setattr(accesso, "aperto", lambda: pronto["archivio"])
+    preparato = {"stato": "pronto", "chiave": "chiave-video", **pronto["video"][3]}
+    inseguitore = _InseguitoreFinto(3, preparato)
+    strada = _senza_video_pronto(monkeypatch, inseguitore)
+    strada._avvia({"file_id": pronto["file_id"], "chiave": pronto["chiave"]})
+    assert prova.lavoro.aspetta_che_finisca(10.0)
+    assert inseguitore.preparati == [(pronto["file_id"], "chiave-video")]
+    assert inseguitore.giri == 0
+    righe = prova.lavoro.come_va()["righe"]
+    assert "preparo il video" in righe and "prova finita" in righe
+    assert al_clic.chiamate and prova.turno.chi is None
+
+
+def test_se_la_preparazione_si_rompe_la_prova_lo_dice(pronto, monkeypatch):
+    prova, al_clic = _prova(pronto, dict.fromkeys(prova_sul_video.MODI, sempre), monkeypatch)
+    monkeypatch.setattr(prova_sul_video, "la_prova", lambda archivio: prova)
+    from officina.archivio import accesso
+
+    monkeypatch.setattr(accesso, "aperto", lambda: pronto["archivio"])
+    rotto = {"stato": "non_pronto", "chiave": "chiave-video", "guasto": "Il video è rotto."}
+    strada = _senza_video_pronto(monkeypatch, _InseguitoreFinto(1, rotto))
+    strada._avvia({"file_id": pronto["file_id"], "chiave": pronto["chiave"]})
+    assert prova.lavoro.aspetta_che_finisca(10.0)
+    assert prova.lavoro.guasto == f"{prova_sul_video.VIDEO_NON_PRONTO} Il video è rotto."
+    assert not al_clic.chiamate and prova.turno.chi is None

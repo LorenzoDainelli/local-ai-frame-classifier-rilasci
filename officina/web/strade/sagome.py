@@ -41,6 +41,7 @@ NODI_INSIEME = 64
 DOVE_PER_VOLTA = 40
 ANCORA_SEGUE = ("Sto ancora seguendo questa sagoma nel video: aspetta che finisca o fermala, "
                 "poi spostala.")
+SENZA_IL_PRIMO = ("Prima fai la sagoma del primo nel video, poi aggiungi l'altro uguale.")
 NESSUNA_DA_SEGUIRE = ("Nessuno dei nodi scelti ha ancora una sagoma su un fotogramma: "
                       "disegnala per almeno un nodo, poi premi Segui.")
 
@@ -317,6 +318,23 @@ def _segui_di_nuovo(file_id: int, nodo_id: int, dove: int = 0, tutto: bool = Fal
     return _nel_video(file_id, nodo_id)
 
 
+def _aggiungi_un_altro(file_id: int, nodo_id: int, dati: dict) -> dict:
+    fotogramma = _intero(dati.get("fotogramma"))
+    maschera = leggi_la_maschera(dati)
+    cartella, percorso, chiave, preparato = _video_pronto(file_id)
+    if fotogramma >= preparato["quanti"]:
+        raise ErroreOfficina(FUORI, codice="sagoma_fuori_dal_video")
+    if (dati["larghezza"], dati["altezza"]) != (preparato["larghezza"], preparato["altezza"]):
+        raise ValueError
+    with accesso.aperto().lettura() as connessione:
+        if not striscia(connessione, file_id, nodo_id):
+            raise ErroreOfficina(SENZA_IL_PRIMO, codice="sagoma_senza_il_primo")
+    proposte_sagome.proponitore.lascia(file_id, nodo_id)
+    seguire_sagome.seguitore.aggiungi(file_id, nodo_id, cartella, percorso, chiave, preparato,
+                                      fotogramma, maschera)
+    return _nel_video(file_id, nodo_id)
+
+
 def leggi_i_nodi(valori) -> tuple:
     if not isinstance(valori, list) or not 1 <= len(valori) <= NODI_INSIEME:
         raise ValueError
@@ -430,7 +448,8 @@ def _buone(voti: list[tuple[int, dict]]) -> dict:
     with accesso.aperto().scrittura() as connessione:
         for sagoma_id, vista in voti:
             riga = magazzino.per_id(connessione, sagoma_id)
-            if (riga is None or riga["come"] != magazzino.SEGUITA or riga["controllata"]
+            if (riga is None or riga["come"] != magazzino.SEGUITA
+                    or (riga["controllata"] and not riga["da_controllare"])
                     or any(riga[chiave] != vista[chiave] for chiave in VISTA)):
                 cambiate.append(sagoma_id)
                 continue
@@ -528,6 +547,16 @@ async def _dove_e_tutto(richiesta: Request) -> tuple[int, bool]:
 async def api_segui_di_nuovo(file_id: int, nodo_id: int, richiesta: Request):
     dove, tutto = await _dove_e_tutto(richiesta)
     return await consegna.subito(_segui_di_nuovo, file_id, nodo_id, dove, tutto)
+
+
+@strada.post("/api/sagome/video/{file_id}/{nodo_id}/aggiungi")
+async def api_aggiungi_un_altro(file_id: int, nodo_id: int, richiesta: Request):
+    dati = await _corpo(richiesta)
+    try:
+        nodo = _chiave(nodo_id)
+        return await consegna.subito(_aggiungi_un_altro, file_id, nodo, dati)
+    except (ValueError, TypeError, KeyError, binascii.Error, OSError):
+        raise ErroreOfficina(NON_SI_CAPISCE, codice="sagoma_non_si_capisce") from None
 
 
 @strada.post("/api/sagome/video/{file_id}/{nodo_id}/ferma")

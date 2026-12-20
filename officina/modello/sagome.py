@@ -15,6 +15,7 @@ COME = (CLIC, MANO, MISTO, SEGUITA)
 FATTE_DALL_UTENTE = (CLIC, MANO, MISTO)
 TOCCA_PER_PERSA = 0.1
 LATO_MINIMO = 2
+GIA_DENTRO = 0.5
 
 
 class SagomaSbagliata(ErroreOfficina):
@@ -129,6 +130,69 @@ def salva(connessione, *, scatto_id: int, file_id: int, nodo_id: int, maschera: 
         "creata_il, cambiata_il) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (scatto_id, file_id, fotogramma, istante_ms, nodo, oggetto, maschera, x, y, w, h, area,
          come, sicurezza, int(da_controllare), origine_id, persa, ora, ora)).lastrowid)
+
+
+def unisci_un_altro(vecchia: bytes, altra: bytes) -> bytes | None:
+    prima = maschere.apri(vecchia)
+    pezzo = maschere.apri(altra)
+    if prima is None or pezzo is None or not pezzo.maschera.any():
+        return None
+    piena = maschere.intera(prima)
+    nuova = maschere.intera(maschere.per_misura(pezzo, prima.larghezza, prima.altezza))
+    quanti = int(nuova.sum())
+    if quanti == 0 or int((nuova & piena).sum()) >= GIA_DENTRO * quanti:
+        return None
+    return maschere.comprimi(piena | nuova, (0, 0), prima.larghezza, prima.altezza)
+
+
+def aggiungi_un_altro(connessione, file_id: int, nodo_id: int,
+                      altre: dict[int, bytes]) -> dict[int, str]:
+    ora = adesso()
+    righe = {riga["fotogramma"]: riga for riga in tutti(
+        connessione,
+        "SELECT id, fotogramma, maschera, come, origine_id, cambiata_il FROM sagome "
+        "WHERE file_id = ? AND chiave = ? AND fotogramma >= 0", file_id, int(nodo_id))}
+    esiti: dict[int, str] = {}
+    toccate: dict[int, str] = {}
+    for fotogramma, altra in sorted(altre.items()):
+        if not altra:
+            continue
+        riga = righe.get(fotogramma)
+        if riga is None:
+            if togli_assente(connessione, file_id, fotogramma, nodo_id) or e_vuota(
+                    connessione, file_id, nodo_id, fotogramma):
+                togli_vuota(connessione, file_id, nodo_id, fotogramma)
+                esiti[fotogramma] = "da_rifare"
+            continue
+        unita = unisci_un_altro(riga["maschera"], altra)
+        if unita is None:
+            esiti[fotogramma] = "gia_dentro"
+            continue
+        x, y, w, h, area = misure(unita)
+        connessione.execute(
+            "UPDATE sagome SET maschera = ?, x = ?, y = ?, w = ?, h = ?, area = ?, "
+            "da_controllare = CASE WHEN come = ? THEN 1 ELSE da_controllare END, "
+            "cambiata_il = ? WHERE id = ?",
+            (unita, x, y, w, h, area, SEGUITA, ora, riga["id"]))
+        connessione.execute("DELETE FROM impronte_sagome WHERE sagoma_id = ?", (riga["id"],))
+        toccate[riga["id"]] = riga["cambiata_il"]
+        esiti[fotogramma] = "unita"
+    connessione.executemany(
+        "UPDATE sagome SET cambiata_il = ? WHERE id = ?",
+        [(ora, riga["id"]) for riga in righe.values()
+         if riga["come"] == SEGUITA and riga["id"] not in toccate
+         and _ancora_valida(toccate.get(riga["origine_id"]), riga["cambiata_il"], ora)])
+    connessione.executemany(
+        "UPDATE sagome_vuote SET cambiata_il = ? WHERE file_id = ? AND chiave = ? "
+        "AND fotogramma = ?",
+        [(ora, file_id, int(nodo_id), fotogramma)
+         for fotogramma, vuota in vuote(connessione, file_id, nodo_id).items()
+         if _ancora_valida(toccate.get(vuota["origine_id"]), vuota["cambiata_il"], ora)])
+    return esiti
+
+
+def _ancora_valida(prima: str | None, quando: str | None, ora: str) -> bool:
+    return prima is not None and quando is not None and prima <= quando < ora
 
 
 def segna_assente(connessione, *, scatto_id: int, file_id: int, nodo_id: int,

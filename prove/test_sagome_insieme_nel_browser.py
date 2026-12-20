@@ -163,3 +163,48 @@ def test_piu_nodi_si_disegnano_e_si_seguono_tutti_insieme(apri, pronto, sam3, la
     assert [r["nodo_id"] for r in righe if not r["buona"]] == [primo]
     giri = sceglitore_finto.seguiti(sam3)
     assert len(giri) == 1 and giri[0]["insieme"] and len(giri[0]["passaggi"]) == 1
+
+
+def _fotogrammi_di(pronto, nodo: int) -> set[int]:
+    with pronto["archivio"].lettura() as connessione:
+        return {r["fotogramma"] for r in tutti(
+            connessione, "SELECT fotogramma FROM sagome WHERE nodo_id = ?", nodo)}
+
+
+def test_con_piu_nodi_il_blocco_da_solo_segue_solo_quello_scelto(apri, pronto, monkeypatch):
+    from officina.ritocco import segui
+
+    monkeypatch.setattr(segui, "BLOCCO", 1)
+    cliente = apri()
+    primo, secondo = pronto["nodi"]
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, *SCHERMI[0])
+        pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
+        pagina.locator('#pallino-sagome').click()
+        pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
+        pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
+        assert pagina.locator(".sg-fg").count() >= 4
+        for nodo, dove in ((primo, 0.2), (secondo, 0.75)):
+            pagina.locator(f'[data-sg="attiva-nodo"][data-sg-nodo="{nodo}"]').click()
+            pagina.wait_for_selector(f'.sg-riga-nodo.attivo [data-sg-nodo="{nodo}"]')
+            pagina.mouse.click(*_punto(pagina, dove, 0.45))
+            pagina.wait_for_function(
+                "() => document.querySelector('#sg-stato').textContent.startsWith('Fatto')")
+        pagina.locator("#sg-segui").click()
+        pagina.wait_for_function(
+            "() => document.querySelectorAll('.sg-fg')[1].classList.contains('sicura')",
+            timeout=30000)
+        pagina.wait_for_function(
+            "() => !/sta seguendo|In fila/.test(document.querySelector('#sg-seguita').textContent)",
+            timeout=30000)
+        assert 1 in _fotogrammi_di(pronto, primo) and 1 in _fotogrammi_di(pronto, secondo)
+        assert 2 not in _fotogrammi_di(pronto, primo) | _fotogrammi_di(pronto, secondo)
+        pagina.locator(".sg-fg").nth(2).click()
+        pagina.wait_for_function(
+            "() => document.querySelectorAll('.sg-fg')[2].classList.contains('sicura')",
+            timeout=30000)
+        pagina.wait_for_timeout(1500)
+        assert 2 in _fotogrammi_di(pronto, secondo)
+        assert 2 not in _fotogrammi_di(pronto, primo)
+        assert not errori, errori
+        browser.close()

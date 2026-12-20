@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import time
+
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
@@ -13,6 +15,7 @@ strada = APIRouter()
 
 SENZA_CACHE = {"Cache-Control": "no-store"}
 BASE = "/api/prova-sul-video"
+ASPETTA_IL_VIDEO = 0.5
 
 
 def _la_prova():
@@ -45,11 +48,38 @@ def _avvia(dati: dict) -> dict:
     prova = _la_prova()
     try:
         video = sagome_strade._video_pronto(file_id)
-    except ErroreOfficina as errore:
-        raise ErroreOfficina(prova_sul_video.VIDEO_NON_PRONTO,
-                             codice="prova_sul_video_non_pronto") from errore
+    except ErroreOfficina:
+        video = _da_preparare(file_id)
     prova.parti(file_id, chiave, video)
     return prova.come_va()
+
+
+def _da_preparare(file_id: int):
+    from officina.web import seguire
+    from officina.web.strade import ritocco as ritocco_strade
+    from officina.web.strade import ritocco_video
+
+    try:
+        cartella = ritocco_strade._cartella_di_sam3()
+        _, percorso, chiave = ritocco_video._il_video(file_id)
+        seguire.inseguitore.prepara(file_id, cartella, chiave, percorso)
+    except ErroreOfficina as errore:
+        raise ErroreOfficina(f"{prova_sul_video.VIDEO_NON_PRONTO} {errore.messaggio}",
+                             codice="prova_sul_video_non_pronto") from errore
+
+    def aspetta(controlla) -> tuple:
+        while True:
+            controlla()
+            stato = seguire.inseguitore.video(file_id)
+            if stato.get("chiave") == chiave and stato.get("stato") == seguire.PRONTO:
+                return cartella, percorso, chiave, stato
+            if stato.get("stato") != seguire.IN_PREPARAZIONE or stato.get("chiave") != chiave:
+                raise ErroreOfficina(
+                    f"{prova_sul_video.VIDEO_NON_PRONTO} {stato.get('guasto') or ''}".strip(),
+                    codice="prova_sul_video_non_pronto")
+            time.sleep(ASPETTA_IL_VIDEO)
+
+    return aspetta
 
 
 def _ferma() -> dict:

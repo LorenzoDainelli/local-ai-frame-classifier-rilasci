@@ -179,6 +179,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
                         </div>
                         <div class="sg-striscia" id="sg-striscia" role="listbox" aria-label="Fotogrammi del video"></div>
                         <div class="sg-video-riga">
+                            <button type="button" class="tasto-comando piccolo" data-sg="aggiungi" id="sg-aggiungi" title="Nel video c'è un'altra cosa uguale: disegnala qui e l'IA la segue in tutto il video, aggiungendola alle sagome che hai già">Aggiungi un altro uguale</button>
                             <span class="sg-spazio"></span>
                             <button type="button" class="tasto-comando piccolo" data-sg="finito" id="sg-finito" title="I fotogrammi preparati di questo video restano salvati finché non premi qui">Ho finito con questo video</button>
                         </div>
@@ -205,12 +206,12 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         strumento: "clic", raggio: 18, griglia: null, punti: [], sam: null, base: null,
         gesti: [], inCorso: null, samUsato: false, manoUsata: false, guardata: null,
         chiedendo: 0, vivo: true, cambiata: false, mostraBordo: true, inFila: new Map(), fermi: 0,
-        video: null, fotogramma: -1, righe: [], seguita: null, giro: null, caricando: 0,
+        video: null, fotogramma: -1, righe: [], seguita: null, giro: null, caricando: 0, aggiunta: null,
         multi: null, vuoti: new Map(), proposta: null,
     };
     const vc = { acceso: false, pronti: new Map(), votati: new Map(), daButtare: [], mostrato: -1,
         mostratoDa: 0, caricaMs: CARICA_MS_DI_PARTENZA, passoMs: PASSO_MS_DI_PARTENZA, ultimoPasso: 0, verso: 1,
-        basi: new Map(), striscia: "", inUso: new Map(), buttati: new Set() };
+        basi: new Map(), striscia: "", vistoQui: -1, inUso: new Map(), buttati: new Set() };
     const sc = { verso: 0, inizio: 0, ultimo: 0, giro: 0, attesa: 0, tasto: false, tenuto: false, saltaClic: false,
         visti: [], daMandare: [], mandando: null, ogni: 0 };
     const parole = new Map();
@@ -695,7 +696,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     }
 
     async function salvaDaSolo() {
-        if (!s.cambiata || !s.griglia || !siDisegnaQui() || insiemeInCorso()) return;
+        if (s.aggiunta || !s.cambiata || !s.griglia || !siDisegnaQui() || insiemeInCorso()) return;
         await aspettaSam();
         if (!s.vivo) return;
         const pezzo = ritaglio();
@@ -720,6 +721,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     }
 
     async function salva() {
+        if (s.aggiunta) { await salvaLAggiunta(); return; }
         if (!siDisegnaQui()) return;
         await aspettaSam();
         if (!s.vivo) return;
@@ -787,6 +789,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         else if (b.dataset.sg === "veloce") accendiIlControllo(!vc.acceso);
         else if (b.dataset.sg === "copia") copiaIDettagli();
         else if (b.dataset.sg === "finito") hoFinito(b);
+        else if (b.dataset.sg === "aggiungi") aggiungiUnAltro();
         else if (b.dataset.sg === "rispondi") rispondiAParole(b);
         else if (b.dataset.sg === "di-no") chiediIlPercheNo(b.dataset.sgNodo);
         else if (b.dataset.sg === "proposto") rispondiAlProposto(b);
@@ -796,7 +799,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     const tasti = (evento) => {
         if (!s.vivo) return;
         evento.stopPropagation();
-        if (evento.key === "Escape") { evento.preventDefault(); if (sp.da !== null) chiudiLoSpostamento(); else chiudi(); return; }
+        if (evento.key === "Escape") { evento.preventDefault(); if (s.aggiunta) lasciaLAggiunta("Aggiunta annullata."); else if (sp.da !== null) chiudiLoSpostamento(); else chiudi(); return; }
         if (tastoDi(evento, "sagome.annulla")) { evento.preventDefault(); annulla(); return; }
         if (evento.target.tagName === "INPUT" && evento.target.type !== "range") return;
         if (tastoVeloce(evento)) return;
@@ -870,6 +873,73 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         return !insieme() && !!s.proposta && STATI_IN_CORSO.includes(s.proposta.stato);
     }
 
+    function testoDelleAggiunte(conti) {
+        const unite = conti.unita || 0;
+        const rifare = conti.da_rifare || 0;
+        if (!unite && !rifare) return "L'altro uguale non ha aggiunto niente: forse è già dentro le sagome, o l'IA non l'ha trovato.";
+        return `Altro uguale aggiunto in ${unite} fotogrammi: tornano da controllare, scorrili per confermarli.${rifare ? ` In ${rifare} fotogrammi dove prima non c'era niente l'IA lo cercherà di nuovo.` : ""}`;
+    }
+
+    async function aggiungiUnAltro() {
+        if (s.aggiunta) { lasciaLAggiunta("Aggiunta annullata."); return; }
+        if (!s.video || insieme() || !s.righe.length) { scrivi("Prima fai la sagoma del primo nel video, poi aggiungi l'altro uguale.", true); return; }
+        if (s.cambiata) {
+            try { await inFila(() => salvaDaSolo()); } catch (errore) { return; }
+            if (!s.vivo) return;
+        }
+        s.aggiunta = { fotogramma: s.fotogramma };
+        s.punti = [];
+        s.gesti = [];
+        s.sam = null;
+        s.base = null;
+        s.caricando += 1;
+        s.inCorso = null;
+        s.chiedendo += 1;
+        s.cambiata = false;
+        mostraLAggiunta();
+        ridisegna();
+        scrivi("Disegna l'altro uguale in questo fotogramma (clic, pennello o contorno), poi Salva: l'IA lo segue in tutto il video e lo aggiunge alle sagome che hai già, senza toccare il primo. Esc per annullare.");
+    }
+
+    function lasciaLAggiunta(testo) {
+        s.aggiunta = null;
+        s.punti = [];
+        s.gesti = [];
+        s.sam = null;
+        s.inCorso = null;
+        s.chiedendo += 1;
+        s.cambiata = false;
+        mostraLAggiunta();
+        caricaLaBase(rigaQui()).then(() => { if (s.vivo) ridisegna(); });
+        ridisegna();
+        scrivi(testo || "");
+    }
+
+    function mostraLAggiunta() {
+        const tasto = $("sg-aggiungi");
+        if (!tasto) return;
+        tasto.textContent = s.aggiunta ? "Annulla l'aggiunta" : "Aggiungi un altro uguale";
+        tasto.classList.toggle("acceso", !!s.aggiunta);
+    }
+
+    async function salvaLAggiunta() {
+        await aspettaSam();
+        if (!s.vivo || !s.aggiunta) return;
+        const pezzo = ritaglio();
+        if (!pezzo) { scrivi("Disegna l'altro uguale in questo fotogramma, poi salva.", true); return; }
+        const [larghezza, altezza] = s.griglia;
+        scrivi("Mando l'altro uguale all'IA…");
+        try {
+            const dati = await chiedi(`/api/sagome/video/${foto}/${nodo}/aggiungi`, json({ larghezza, altezza, ...pezzo, fotogramma: s.fotogramma }));
+            if (!s.vivo) return;
+            if (dati.seguita) s.seguita = dati.seguita;
+            lasciaLAggiunta("L'IA segue l'altro uguale in tutto il video e lo aggiunge alle tue sagome.");
+            await aggiorna();
+        } catch (errore) {
+            if (s.vivo) scrivi(errore.message, true);
+        }
+    }
+
     function testoDellaProposta() {
         const p = s.proposta;
         if (!p || insieme()) return "";
@@ -890,6 +960,10 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         if (riga.come !== "seguita") return "utente";
         if (!riga.buona) return "nonbuona";
         return riga.da_controllare ? "dubbia" : "sicura";
+    }
+
+    function giaFatta(riga) {
+        return !!riga.controllata && !riga.da_controllare;
     }
 
     const NOMI = { utente: "tua", sicura: "seguita", dubbia: "da controllare", nonbuona: "non buona", persa: "persa", assente: "non c'è", vuota: "" };
@@ -925,10 +999,11 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         const proposta = riga && riga.proposta ? " · proposta da ciò che hai insegnato" : "";
         $("sg-qui").textContent = `${insieme() ? nome + " · " : ""}${s.fotogramma + 1} di ${s.video.quanti} · ${secondi.toFixed(2)} s${NOMI[quale] ? " · " + NOMI[quale] : ""}${proposta}`;
         const seguita = s.seguita || {};
-        $("sg-seguita").textContent = insieme() ? testoInsieme() : seguita.stato === "in_lavoro" ? `L'IA la sta seguendo… ${seguita.fatti || 0} di ${seguita.quanti || s.video.quanti}`
+        $("sg-seguita").textContent = insieme() ? testoInsieme() : seguita.stato === "in_lavoro" ? `${seguita.aggiunta ? "L'IA segue l'altro uguale…" : "L'IA la sta seguendo…"} ${seguita.fatti || 0} di ${seguita.quanti || s.video.quanti}`
             : seguita.stato === "in_coda" ? testoInFila(seguita)
             : seguita.stato === "guasta" ? (seguita.guasto || "Il seguito non è riuscito.")
             : seguita.stato === "fermata" ? "Seguito fermato."
+            : seguita.stato === "seguita" && seguita.aggiunte ? testoDelleAggiunte(seguita.aggiunte)
             : seguita.stato === "seguita" && seguita.mancano > 0 ? `Seguiti ${BLOCCO_DEL_SEGUITO} alla volta: ne mancano ${seguita.mancano}, partono da soli quando ti avvicini.` : testoDellaProposta();
         const passi = seguita.stato === "guasta" ? (seguita.dettaglio || "") : "";
         $("sg-dettaglio").hidden = !passi;
@@ -950,13 +1025,18 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
                 : `Fai seguire la sagoma per i prossimi ${BLOCCO_DEL_SEGUITO} fotogrammi, da dove sei`;
         }
         $("sg-segui-tutto").hidden = !restano;
+        $("sg-aggiungi").hidden = insieme() || !s.righe.length;
+        $("sg-aggiungi").disabled = !s.aggiunta && inCorso();
         $("sg-segui-tutto").disabled = inCorso();
         $("sg-togli").hidden = !(riga && riga.come !== "seguita");
         const vuoto = vuotoQui(s.fotogramma);
         $("sg-non-ce").textContent = vuoto ? "C'è" : "Non c'è";
         $("sg-non-ce").classList.toggle("acceso", vuoto);
         $("sg-non-ce").title = vuoto ? `Togli il segno «non c'è»${tra("sagome.non_ce")}: qui la cosa c'è, disegnala` : `Qui la cosa non c'è${tra("sagome.non_ce")}: la sagoma sparisce e l'IA impara a non inventarla nei fotogrammi dopo`;
-        ora?.scrollIntoView({ block: "nearest", inline: "nearest" });
+        if (ora && vc.vistoQui !== s.fotogramma) {
+            vc.vistoQui = s.fotogramma;
+            ora.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
         mostraIlControllo();
         segnaLInsieme();
         disegnaISegni();
@@ -1000,7 +1080,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     function buonaDaSola() {
         if (vc.acceso || s.cambiata || salvoQui() || s.gesti.length || s.punti.length || s.inCorso) return;
         const riga = rigaQui();
-        if (!riga || riga.come !== "seguita" || riga.controllata || vc.votati.has(riga.id) || vuotoQui(s.fotogramma)) return;
+        if (!riga || riga.come !== "seguita" || giaFatta(riga) || vc.votati.has(riga.id) || vuotoQui(s.fotogramma)) return;
         if (vc.mostrato !== s.fotogramma) return;
         votaQui(riga, true);
     }
@@ -1134,14 +1214,14 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     function ricordaIlVisto() {
         if (vc.acceso || vc.mostrato !== s.fotogramma) return;
         const riga = rigaQui();
-        if (!riga || riga.come !== "seguita" || riga.controllata || vc.votati.has(riga.id) || vuotoQui(s.fotogramma)) return;
+        if (!riga || riga.come !== "seguita" || giaFatta(riga) || vc.votati.has(riga.id) || vuotoQui(s.fotogramma)) return;
         sc.visti.push({ riga, quando: vc.mostratoDa });
     }
 
     function tieniIVisti(finoA) {
         while (sc.visti.length && sc.visti[0].quando <= finoA) {
             const { riga } = sc.visti.shift();
-            if (riga.controllata || vc.votati.has(riga.id)) continue;
+            if (giaFatta(riga) || vc.votati.has(riga.id)) continue;
             const voto = { buona: true, fotogramma: riga.fotogramma };
             vc.votati.set(riga.id, voto);
             sc.daMandare.push({ riga, voto, prima: { buona: riga.buona, controllata: riga.controllata, da_controllare: riga.da_controllare } });
@@ -1199,12 +1279,21 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     }
 
     function ripartiSeServe() {
-        const giro = giroAttuale();
+        const giro = insieme() ? s.seguita : giroAttuale();
         if (!giro || giro.stato !== "seguita" || !(giro.mancano > 0) || giro.prossimo == null) return;
         if (inCorso() || s.ripartendo) return;
         if (Math.abs(giro.prossimo - s.fotogramma) > margineDelSeguito(giro)) return;
         s.ripartendo = true;
-        seguiDiNuovo().finally(() => { s.ripartendo = false; });
+        (insieme() ? seguiSoloQuesto() : seguiDiNuovo()).finally(() => { s.ripartendo = false; });
+    }
+
+    async function seguiSoloQuesto() {
+        try {
+            await chiedi(`/api/sagome/video/${foto}/${nodo}/segui`, json({ dove: s.fotogramma, tutto: false }));
+            await aggiorna();
+        } catch (errore) {
+            scrivi(errore.message, true);
+        }
     }
 
     async function seguiDiNuovo(tutto = false) {
@@ -1255,6 +1344,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
 
     function vaiA(f) {
         if (!s.video) return;
+        if (s.aggiunta) lasciaLAggiunta("Aggiunta annullata: hai cambiato fotogramma.");
         if (!s.cambiata) { vaiSubito(f); return; }
         if (s.samInCorso) { dopoIlSalvataggio(() => vaiSubito(f)); return; }
         const pacco = fotografa();
@@ -1278,7 +1368,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     }
 
     function fotografa() {
-        if (!s.cambiata || !s.griglia || !siDisegnaQui() || insiemeInCorso()) return null;
+        if (s.aggiunta || !s.cambiata || !s.griglia || !siDisegnaQui() || insiemeInCorso()) return null;
         const pezzo = ritaglio();
         s.cambiata = false;
         if (!pezzo) return null;
@@ -1460,7 +1550,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     }
 
     function daControllare(da, verso) {
-        const quali = s.righe.filter((riga) => riga.come === "seguita" && !riga.controllata && riga.fotogramma !== da)
+        const quali = s.righe.filter((riga) => riga.come === "seguita" && !giaFatta(riga) && riga.fotogramma !== da)
             .map((riga) => riga.fotogramma);
         if (!quali.length) return null;
         if (verso > 0) return quali.find((f) => f > da) ?? quali[0];
@@ -1540,7 +1630,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         }
         scrivi(aiutoVeloce());
         const qui = rigaQui();
-        if (qui && qui.come === "seguita" && !qui.controllata) {
+        if (qui && qui.come === "seguita" && !giaFatta(qui)) {
             mostraIlControllo();
             precaricaIntorno();
         } else vaiAlProssimo(1);

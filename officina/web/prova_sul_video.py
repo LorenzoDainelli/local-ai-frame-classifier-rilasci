@@ -29,7 +29,7 @@ ESITI = f"sagome_prova_sul_video:v{VERSIONE}:esiti"
 
 NIENTE_DA_PROVARE = ("Per questa prova servono almeno 2 sagome tue nello stesso video, "
                      "disegnate o segnate Buona.")
-VIDEO_NON_PRONTO = "Prima apri il video nella pagina Sagome, così è pronto da seguire."
+VIDEO_NON_PRONTO = "Il video non si è preparato."
 STA_GIA_PROVANDO = "Una prova sul video è già in corso."
 
 
@@ -587,6 +587,9 @@ class ProvaSulVideo:
 
     def _gira(self, file_id: int, chiave: int, video: tuple) -> None:
         try:
+            if callable(video):
+                self.lavoro.di("preparo il video")
+                video = video(self._controlla)
             if not self.turno.prendi(self.lavoro, COSA):
                 raise Fermata()
             self._corri(file_id, chiave, video)

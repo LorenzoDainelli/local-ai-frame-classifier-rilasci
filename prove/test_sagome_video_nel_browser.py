@@ -414,3 +414,71 @@ def test_sul_portatile_niente_si_schiaccia_e_i_tasti_non_vanno_a_capo(apri, pron
         assert misure["a_capo"] == []
         assert not errori
         browser.close()
+
+
+def test_mentre_l_ia_segue_la_striscia_resta_dove_l_hai_scorsa(apri, pronto):  # noqa: F811
+    cliente = apri()
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, *SCHERMI[0])
+        _apri_le_sagome(pagina, pronto)
+        quanti = pagina.locator(".sg-fg").count()
+        pagina.add_style_tag(content=".sg-fg { flex: 0 0 600px; }")
+        striscia = "document.getElementById('sg-striscia')"
+        pagina.wait_for_function(f"() => {striscia}.scrollWidth > {striscia}.clientWidth + 600")
+        pagina.mouse.click(*_punto(pagina, 0.3, 0.4))
+        _aspetta_fatto(pagina)
+        fine = pagina.evaluate(f"() => {{ const s = {striscia}; s.scrollLeft = s.scrollWidth; return s.scrollLeft; }}")
+        assert fine > 600
+        pagina.keyboard.press("Enter")
+        pagina.wait_for_function(
+            f"() => document.querySelectorAll('.sg-fg.sicura').length === {quanti - 1}",
+            timeout=30000)
+        assert pagina.evaluate(f"() => {striscia}.scrollLeft") == fine
+        pagina.keyboard.press("ArrowRight")
+        pagina.wait_for_function("() => document.getElementById('sg-quadro').dataset.mostrato === '1'")
+        assert pagina.evaluate(f"() => {striscia}.scrollLeft") < fine
+        assert not errori, errori
+        browser.close()
+
+
+def test_aggiungi_un_altro_uguale_dalla_pagina(apri, pronto):  # noqa: F811
+    cliente = apri()
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, *SCHERMI[0])
+        _apri_le_sagome(pagina, pronto)
+        quanti = pagina.locator(".sg-fg").count()
+        pagina.mouse.click(*_punto(pagina, 0.2, 0.3))
+        _aspetta_fatto(pagina)
+        pagina.keyboard.press("Enter")
+        pagina.wait_for_function(
+            f"() => document.querySelectorAll('.sg-fg.sicura').length === {quanti - 1}",
+            timeout=30000)
+        prima = _aree(pronto)
+        tasto = pagina.locator("#sg-aggiungi")
+        tasto.click()
+        assert tasto.text_content() == "Annulla l'aggiunta"
+        pagina.keyboard.press("Escape")
+        assert tasto.text_content() == "Aggiungi un altro uguale"
+        assert pagina.locator(".sg-velo").count() == 1
+        tasto.click()
+        pagina.mouse.click(*_punto(pagina, 0.7, 0.7))
+        _aspetta_fatto(pagina)
+        pagina.keyboard.press("Enter")
+        pagina.wait_for_function(
+            "() => document.getElementById('sg-seguita').textContent.startsWith('Altro uguale aggiunto')",
+            timeout=30000)
+        pagina.wait_for_function(
+            f"() => document.querySelectorAll('.sg-fg.dubbia').length === {quanti - 1}")
+        assert pagina.locator(".sg-fg.utente").count() == 1
+        assert tasto.text_content() == "Aggiungi un altro uguale"
+        assert not errori, errori
+        browser.close()
+    dopo = _aree(pronto)
+    assert set(dopo) == set(prima)
+    assert all(dopo[f] > prima[f] for f in dopo)
+
+
+def _aree(pronto) -> dict[int, float]:
+    with pronto["archivio"].lettura() as connessione:
+        return {r["fotogramma"]: r["area"] for r in tutti(
+            connessione, "SELECT fotogramma, area FROM sagome")}
