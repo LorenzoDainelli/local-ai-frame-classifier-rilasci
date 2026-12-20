@@ -8,6 +8,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from officina.archivio import accesso
+from officina.errori import ArchivioChiuso
 from officina.miglioria import gara_motori
 from officina.programma import peso_archivio
 from officina import VERSIONE
@@ -45,6 +46,8 @@ def _pesa() -> None:
     testo = "Pesatura non riuscita: errore inatteso, scritto nel registro"
     try:
         testo = peso_archivio.pesa_tutto(accesso.aperto())
+    except ArchivioChiuso:
+        testo = "Pesatura non riuscita: il programma si è chiuso mentre pesava"
     except (sqlite3.Error, OSError) as errore:
         testo = f"Pesatura non riuscita: {type(errore).__name__}"
     finally:

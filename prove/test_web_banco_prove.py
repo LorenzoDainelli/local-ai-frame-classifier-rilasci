@@ -84,3 +84,18 @@ def test_pesa_tutto_il_database_in_sottofondo(cliente):
     assert stato["stato"] == "fatto"
     assert stato["testo"].startswith("Peso di tutto il database")
     assert "letto per intero in" in stato["testo"]
+
+
+def test_la_pesatura_non_cade_se_il_programma_si_chiude(monkeypatch):
+    from officina.errori import ArchivioChiuso
+    from officina.web.strade import banco_prove
+
+    def chiuso(_archivio):
+        raise ArchivioChiuso("chiuso")
+
+    monkeypatch.setattr(banco_prove.peso_archivio, "pesa_tutto", chiuso)
+    monkeypatch.setattr(banco_prove.accesso, "aperto", lambda: None)
+    banco_prove._pesa()
+    stato = banco_prove._stato_del_peso()
+    assert stato["stato"] == "fatto"
+    assert "si è chiuso" in stato["testo"]

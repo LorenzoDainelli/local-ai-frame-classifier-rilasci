@@ -215,6 +215,6 @@ def test_la_firma_dei_pezzi_non_legge_le_maschere(archivio_misurabile):
               "WHERE nodo_id IS NOT NULL"), ()),
             (("SELECT count(*) AS quante, max(calcolata_il) AS quando FROM impronte_sagome "
               "WHERE descrittore = ? AND versione = ?"), ("d", "v")))]
-        assert "COVERING INDEX sagome_per_la_firma" in piani[0]
+        assert "COVERING INDEX sagome_per_nodo" in piani[0]
         assert "COVERING INDEX impronte_sagome_per_la_firma" in piani[1]
         assert pezzi.firma(connessione, "d", "v")[0] == 0

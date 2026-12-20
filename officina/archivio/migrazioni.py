@@ -2435,8 +2435,9 @@ def _versione_117(connessione: sqlite3.Connection) -> None:
 
 
 def _versione_118(connessione: sqlite3.Connection) -> None:
+    connessione.execute("DROP INDEX sagome_per_nodo")
     connessione.execute(
-        "CREATE INDEX sagome_per_la_firma ON sagome (nodo_id, buona, cambiata_il)")
+        "CREATE INDEX sagome_per_nodo ON sagome (nodo_id, buona, cambiata_il)")
     connessione.execute(
         "CREATE INDEX impronte_sagome_per_la_firma "
         "ON impronte_sagome (descrittore, versione, calcolata_il)")
