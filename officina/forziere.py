@@ -385,13 +385,15 @@ def chiave_del_database(percorso: Path) -> bytes | None:
 
 
 def chiave_dei_file(dove, uso: str) -> bytes | None:
-    if not _aperte:
+    if not _aperte or dove is None:
         return None
     aperta = _aperte.get(_dove(dove.radice))
     return None if aperta is None else _figlia_di(aperta, FILE + uso)
 
 
 def chiuso_a_chiave(dove) -> bool:
+    if dove is None:
+        return False
     file = Path(dove.radice).parent / f"{dove.nome}.forziere"
     return versione_del_file(file) == VERSIONE_SEMPRE and _aperta_per(dove.radice) is None
 
