@@ -54,19 +54,26 @@ if (velo) {
         velo.querySelector("[data-ho-capito]")?.focus({ preventScroll: true });
     };
 
-    const chiudi = () => { velo.hidden = true; };
+    let segnata = false;
 
-    const letto = async () => {
-        chiudi();
+    const segna = async () => {
         document.querySelectorAll("[data-apri-novita]").forEach((segno) => segno.remove());
+        if (segnata) return;
+        segnata = true;
         try {
-            await fetch("/api/novita/lette", { method: "POST", headers: { accept: "application/json" } });
-        } catch { }
+            await fetch("/api/novita/lette", { method: "POST", headers: { accept: "application/json" }, keepalive: true });
+        } catch {
+            segnata = false;
+        }
+    };
+
+    const chiudi = () => {
+        velo.hidden = true;
+        segna();
     };
 
     velo.addEventListener("click", (evento) => {
-        if (evento.target === velo || evento.target.closest("[data-chiudi]")) chiudi();
-        else if (evento.target.closest("[data-ho-capito]")) letto();
+        if (evento.target === velo || evento.target.closest("[data-chiudi], [data-ho-capito]")) chiudi();
         else if (evento.target.closest("[data-vai]")) mostra(evento.target.closest("[data-vai]").dataset.vai);
     });
 

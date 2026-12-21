@@ -155,6 +155,16 @@ jobs:
           echo "versione=$VERSIONE" >> "$GITHUB_OUTPUT"
           echo "numerica=2.0.0.$NUMERO" >> "$GITHUB_OUTPUT"
 
+      - name: Controlla che ci sia la voce delle novità
+        if: github.event_name == 'push' || inputs.pubblica == 'si'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPOSITO_RILASCI: ${{ vars.RILASCI_DEPOSITO || github.repository }}
+        run: |
+          gh api "repos/$DEPOSITO_RILASCI/releases?per_page=1" --jq '.[0].body // ""' > "$RUNNER_TEMP/note-dell-ultimo.txt"
+          python strumenti/novita_guardia.py --note-dell-ultimo "$RUNNER_TEMP/note-dell-ultimo.txt"
+
       - name: Prepara Python, librerie e programma
         env:
           VERSIONE: ${{ steps.versione.outputs.versione }}
@@ -404,6 +414,7 @@ jobs:
           PESO=$(wc -c < "uscita/local-ai-frame-classifier-$VERSIONE.exe")
           python3 strumenti/vetrina.py --deposito "$DEPOSITO_RILASCI" --versione "$VERSIONE" \
             --peso "$PESO" --note note-pubbliche.md
+          python3 strumenti/novita_guardia.py --segno >> note-pubbliche.md
           GH_TOKEN="$TOKEN_RILASCI" gh release create "v$VERSIONE" uscita/*.exe uscita/*.sha256 uscita/*.firma $SEGNO \
             --repo "$DEPOSITO_RILASCI" --target main --title "Local AI Frame Classifier $VERSIONE" \
             --notes-file note-pubbliche.md

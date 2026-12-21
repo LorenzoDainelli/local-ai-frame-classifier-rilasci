@@ -3,7 +3,6 @@ from __future__ import annotations
 import ipaddress
 import json
 import re
-import threading
 import time
 from pathlib import Path, PureWindowsPath
 from urllib.parse import urlsplit
@@ -78,7 +77,6 @@ def tasti_di_qui() -> dict[str, list[str]]:
 
 
 pagine.env.globals["tasti_di_qui"] = tasti_di_qui
-_novita_aperte = threading.Event()
 
 
 def laboratorio_visibile() -> bool:
@@ -94,9 +92,6 @@ def comune(richiesta: Request, qui: str = "") -> dict:
     quanti_scatti = conti_barra["totale"]
     scelte = aspetto.leggi()
     da_leggere = novita.da_leggere()
-    apri_le_novita = bool(da_leggere) and not _novita_aperte.is_set()
-    if apri_le_novita:
-        _novita_aperte.set()
     return {
         "request": richiesta,
         "qui": qui,
@@ -105,7 +100,7 @@ def comune(richiesta: Request, qui: str = "") -> dict:
         "attributi_aspetto": aspetto.attributi_html(scelte),
         "novita_da_leggere": len(da_leggere),
         "novita_voci": novita.per_la_pagina(da_leggere),
-        "novita_apri": apri_le_novita,
+        "novita_apri": bool(da_leggere),
         "impostazioni": archivio.tutte_le_impostazioni(),
         "archivio_nome": archivio.dove.nome,
         "dopo_la_chiusura": chiusura.da_dire(archivio.dove),

@@ -23,7 +23,7 @@
 {% set quante = novita_voci|length %}
 <div class="velo-novita" id="velo-novita" {% if not novita_apri %}hidden{% endif %} data-da-sola="{{ '1' if novita_apri }}">
     <div class="foglio-novita" role="dialog" aria-modal="true" aria-labelledby="novita-titolo">
-        <button class="tasto-comando nudo nv-chiudi" type="button" data-chiudi aria-label="Chiudi, le rileggo dopo">{{ icona('x', 20) }}</button>
+        <button class="tasto-comando nudo nv-chiudi" type="button" data-chiudi aria-label="Chiudi">{{ icona('x', 20) }}</button>
         <div class="nv-parte" data-parte="semplice">
             <div class="nv-apre">
                 {{ fotina('grande') }}

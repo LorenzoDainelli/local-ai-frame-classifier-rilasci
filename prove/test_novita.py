@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import re
-import threading
 
 import pytest
 from fastapi.testclient import TestClient
@@ -21,12 +20,10 @@ def carta_pulita():
 
 
 @pytest.fixture
-def cliente(archivio, carta_pulita, monkeypatch, tmp_path):
+def cliente(archivio, carta_pulita, tmp_path):
     from officina.web import server
-    from officina.web.strade import base
 
     carta_pulita.aggiorna(cartella_dati=str(tmp_path))
-    monkeypatch.setattr(base, "_novita_aperte", threading.Event())
     return TestClient(server.app, client=("127.0.0.1", 51000))
 
 
@@ -72,21 +69,48 @@ def test_il_nome_della_versione():
     assert novita.nome_della_versione({"versione": "2.0.3"}) == "2.0.3"
 
 
-def test_la_fotina_si_presenta_una_volta_e_poi_aspetta_nella_barra(cliente):
+def _velo_aperto(pagina: str) -> bool:
+    velo = re.search(r'<div class="velo-novita" id="velo-novita"([^>]*)>', pagina)
+    return bool(velo) and "hidden" not in velo.group(1) and 'data-da-sola="1"' in velo.group(1)
+
+
+def test_la_fotina_si_presenta_su_ogni_pagina_finche_non_la_chiudi(cliente):
     prima = cliente.get("/").text
-    assert 'id="velo-novita"' in prima
-    assert 'data-da-sola="1"' in prima
+    assert _velo_aperto(prima)
     assert "Ciao! Da quando ci siamo visti" in prima
 
-    dopo = cliente.get("/stato").text
-    assert 'id="velo-novita"' in dopo and 'data-da-sola="1"' not in dopo, (
-        "chiusa senza «Ho capito», non si riapre da sola a ogni pagina")
-    assert "novita-carta" in dopo
+    for strada in ("/stato", "/impostazioni", "/", "/novita"):
+        assert _velo_aperto(cliente.get(strada).text), strada
+    assert "novita-carta" in cliente.get("/stato").text
 
     assert cliente.post("/api/novita/lette").json() == {"fatto": True}
-    finita = cliente.get("/").text
-    assert 'id="velo-novita"' not in finita
-    assert "novita-carta" not in finita
+    for strada in ("/", "/stato", "/impostazioni"):
+        finita = cliente.get(strada).text
+        assert 'id="velo-novita"' not in finita, strada
+        assert "novita-carta" not in finita, strada
+
+
+def test_la_fotina_si_apre_anche_sul_portatile_dopo_il_fisso(cliente):
+    from fastapi.testclient import TestClient
+
+    from officina.web import server
+
+    dal_fisso = cliente.get("/").text
+    dal_portatile = TestClient(server.app, client=("127.0.0.1", 51001)).get("/stato").text
+    assert _velo_aperto(dal_fisso) and _velo_aperto(dal_portatile)
+
+
+def test_non_resta_nessuna_memoria_di_novita_aperte_nel_processo():
+    from officina.web.strade import base
+
+    assert not hasattr(base, "_novita_aperte")
+
+
+def test_la_voce_senza_versione_e_sempre_la_piu_nuova():
+    from officina.programma import novita
+
+    senza = [voce["numero"] for voce in novita.tutte() if not voce["versione"]]
+    assert senza in ([], [novita.ultima()])
 
 
 def test_la_pagina_delle_novita_le_tiene_tutte(cliente):

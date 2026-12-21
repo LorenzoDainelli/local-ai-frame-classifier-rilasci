@@ -111,6 +111,7 @@ end;
 
 var
   Finito: Boolean;
+  Spostati: Boolean;
 
 procedure FermaIlProgramma;
 var
@@ -156,6 +157,7 @@ begin
     Exit;
   FermaIlProgramma;
   Sleep(1000);
+  Spostati := True;
   if Sposta(ExpandConstant('{app}\app'), ExpandConstant('{app}\app.vecchia')) then
   begin
     if Sposta(ExpandConstant('{app}\python'), ExpandConstant('{app}\python.vecchia')) then
@@ -466,9 +468,6 @@ var
 begin
   if not Vestita then
     Exit;
-  WizardForm.NextButton.Visible := False;
-  WizardForm.BackButton.Visible := False;
-  WizardForm.CancelButton.Visible := False;
   Cornice.BringToFront;
   if Orologio = 0 then
   begin
@@ -521,7 +520,7 @@ begin
     KillTimer(WizardForm.Handle, 7);
   if CaratterePronto <> '' then
     RemoveFontResourceEx(CaratterePronto, SoloPerQuesto, 0);
-  if not Finito then
+  if Spostati and not Finito then
   begin
     Rimetti('app');
     Rimetti('python');

@@ -1,7 +1,80 @@
 [
   {
-    "numero": 20,
+    "numero": 21,
     "versione": null,
+    "data": "21 dicembre",
+    "titolo": "L'aggiornamento si vede, le novità tornano da sole, e Sagome, Oggetti e Tagli sono più completi",
+    "semplice": [
+      [
+        "scarica",
+        "Dal prossimo aggiornamento si vede cosa succede mentre il programma si aggiorna: una finestra con i colori del programma, i tre passi («Chiudo il programma», «Metto i file nuovi», «Riapro il programma») e una barra vera da 0 a 100%."
+      ],
+      [
+        "scarica",
+        "Gli aggiornamenti beta dicono quanto hanno già scaricato e, se lo scaricamento si rompe, riprovano da soli al controllo dopo."
+      ],
+      [
+        "scintilla",
+        "Le novità si aprono da sole ogni volta che il programma riparte dopo un aggiornamento, su qualunque schermo, e restano lì finché non le chiudi. Prima si aprivano una volta sola."
+      ],
+      [
+        "migliora",
+        "Miglioramento: le foto le fa Kandinsky. Se non c'è, o la scheda video non basta, le fa SeedVR2. I volti non si ritoccano più e LucidFlux è sparito. I video restano a SeedVR2."
+      ],
+      [
+        "migliora",
+        "Miglioramento: scegli gli scatti nella griglia come in Galleria, con i filtri Foto, Video e Live, «Seleziona tutti» e «Metti in coda». La griglia mostra tutti i file e la coda compare subito."
+      ],
+      [
+        "spunta",
+        "In «Rivedi» del Miglioramento segni le scelte e il programma le applica dopo, in sottofondo. Quelle rimaste a metà si applicano da sole al prossimo avvio."
+      ],
+      [
+        "pennello",
+        "Sagome nei video: più nodi insieme in un solo giro, il tasto «Non c'è» per dire che in quel fotogramma la cosa non c'è, «Aggiungi un altro uguale» e «Sposta su…». Le sagome seguono la forma, non il rettangolo."
+      ],
+      [
+        "cubo",
+        "Oggetti: nell'Albero c'è la scheda «Oggetti» per crearli, spostarli e rinominarli. Il programma impara dai tuoi esempi, propone i nodi e li trovi nel filtro della Galleria e nella ricerca a parole."
+      ],
+      [
+        "forbici",
+        "Tagli: tra due pezzi scegli stacco netto o dissolvenza, e due o più tagli si uniscono in un video nuovo senza perdite. C'è la pagina «Tagli» e un editor a tutto schermo. I video Apple non perdono più immagini."
+      ],
+      [
+        "tastiera",
+        "Impostazioni → Tasti: ogni comando si cambia premendo il tasto, anche quelli laterali del mouse. Fisso e portatile hanno i loro tasti."
+      ],
+      [
+        "persone",
+        "Galleria: ogni persona nei filtri ha la sua fotina tonda, e ci sono i filtri Oggetti e Risoluzione. In Persone i volti si propongono solo se somigliano a quelli che hai confermato tu."
+      ],
+      [
+        "fulmine",
+        "Pagine più veloci: la pagina su cui fermi il puntatore si prepara prima del clic, tra una pagina e l'altra non c'è più la dissolvenza, e i lavori pesanti lasciano il passo al programma."
+      ],
+      [
+        "telefono",
+        "Copia col cavo: se il portatile o l'iPhone si staccano, aspetta fino a 2 ore e riprende da sola da dove era. I video dell'iPhone si vedono con i colori veri."
+      ],
+      [
+        "portatile",
+        "Portatile: se il fisso cambia indirizzo o la rete cade un attimo, il collegamento lo ritrova da solo."
+      ]
+    ],
+    "tecnico": [
+      "<code>novita.js</code>: ogni modo di chiudere il riquadro (Ho capito, X, Esc, clic fuori) chiama <code>/api/novita/lette</code> una volta sola, con <code>keepalive</code>. Tolto <code>_novita_aperte</code>: <code>comune()</code> apre il riquadro a ogni pagina finché ci sono voci da leggere.",
+      "<code>installatore/prepara.py</code> scrive la versione in costruzione nella voce con <code>\"versione\": null</code>, solo nella copia impacchettata.",
+      "<code>strumenti/novita_guardia.py</code>: la pubblicazione si ferma se il numero più alto di <code>novita.json</code> non supera quello dell'ultimo tag <code>v*</code>.",
+      "L'installatore dell'aggiornamento (<code>local-ai-frame-classifier.iss</code>) disegna da solo la finestra senza bordi; colori, carattere e versione glieli passa il programma.",
+      "Miglioramento: Kandinsky è il motore delle foto, SeedVR2 resta per i video e per le foto quando Kandinsky non può girare. CodeFormer e FaceMe restano solo per le gare del Banco prove.",
+      "Sagome nei video: SAM 3.1 segue più nodi nello stesso stato (<code>obj_ids</code>); due nodi che si coprono vanno in due giri separati.",
+      "Tagli: la dissolvenza ricomprime solo attorno all'unione e tiene le descrizioni originali (Dolby Vision) e il primo pacchetto del suono."
+    ]
+  },
+  {
+    "numero": 20,
+    "versione": "2.0.0-beta.243",
     "data": "4 novembre",
     "titolo": "Il miglioramento arriva a 4K e a 120 FPS, PE-Core esce e nelle sfide vedi i tempi",
     "tolti": [

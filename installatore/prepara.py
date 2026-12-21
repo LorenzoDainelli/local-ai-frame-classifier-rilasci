@@ -174,10 +174,23 @@ def copia_le_librerie_di_visual_cpp(dove: Path) -> list[str]:
     return copiate
 
 
+def metti_la_versione_nelle_novita(file: Path, versione: str) -> int:
+    voci = json.loads(file.read_text(encoding="utf-8"))
+    messe = 0
+    for voce in voci:
+        if voce.get("versione") is None:
+            voce["versione"] = versione
+            messe += 1
+    if messe:
+        file.write_text(json.dumps(voci, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return messe
+
+
 def copia_il_programma(dove: Path, versione: str, canale: str, commit: str,
                        rilasci: str = "") -> None:
     shutil.copytree(CASA / "officina", dove / "officina",
                     ignore=shutil.ignore_patterns(*NON_SERVONO))
+    metti_la_versione_nelle_novita(dove / "officina" / "programma" / "novita.json", versione)
     for nome in ("requirements.txt", "requirements-modelli.txt", "requirements-programma.txt",
                  "requirements-miglioria.txt"):
         shutil.copy2(CASA / nome, dove / nome)
