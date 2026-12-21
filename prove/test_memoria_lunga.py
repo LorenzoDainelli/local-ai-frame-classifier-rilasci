@@ -244,9 +244,10 @@ def test_con_tutto_spento_il_seguito_passa_gli_stessi_argomenti_di_prima(monkeyp
     chiamate: list[dict] = []
 
     def propaga(filmato, chiave, da, scelte, inizio, fine, emetti, fermati, chi=None,
-                vuoti=None, guide=None, lontane=None, aiuto=None):
+                vuoti=None, guide=None, lontane=None, aiuto=None, pulita=None):
         chiamate.append({"da": da, "inizio": inizio, "fine": fine, "guide": guide,
-                         "lontane": lontane, "aiuto": aiuto, "vuoti": vuoti})
+                         "lontane": lontane, "aiuto": aiuto, "vuoti": vuoti,
+                         "pulita": pulita})
         return fine - inizio + 1
 
     monkeypatch.setattr(seguitore, "_propaga", propaga)
@@ -263,6 +264,7 @@ def test_con_tutto_spento_il_seguito_passa_gli_stessi_argomenti_di_prima(monkeyp
         assert fatti == 26 + 35
         assert [c["lontane"] for c in chiamate] == [[], []]
         assert all(c["aiuto"] is None for c in chiamate)
+        assert all(c["pulita"] is None for c in chiamate)
         assert chiamate[1]["guide"] == [(segui.OGGETTO, 10, maschera)]
     assert seguitore._aiuto(Filmato(), "k", None) is None
 

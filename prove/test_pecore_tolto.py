@@ -155,4 +155,11 @@ def test_l_avvio_non_si_ferma_se_la_pulizia_si_rompe(monkeypatch):
     class Archivio:
         dove = Dove()
 
-    avvio.Programma._togli_pe_core(object(), Archivio())
+    partiti = []
+
+    class Programma:
+        def _parti_all_avvio(self, lavoro, nome, *argomenti):
+            partiti.append(nome)
+
+    avvio.Programma._togli_pe_core(Programma(), Archivio())
+    assert partiti == ["impronte_superate"]

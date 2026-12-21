@@ -81,7 +81,10 @@ def test_il_sigillo_non_calcola_un_costo_esagerato():
 
 
 def test_il_visore_legge_il_costo_dal_pacchetto_e_accetta_quello_nuovo():
-    testo = (RADICE / "iphone" / "VisoreKit" / "Sources" / "VisoreKit"
-             / "Cifratura.swift").read_text(encoding="utf-8")
+    sorgente = (RADICE / "iphone" / "VisoreKit" / "Sources" / "VisoreKit"
+                / "Cifratura.swift")
+    if not sorgente.parent.parent.parent.is_dir():
+        pytest.skip("il codice del Visore non è in questa copia")
+    testo = sorgente.read_text(encoding="utf-8")
     assert "1 << 18].contains(carta.n)" in testo
     assert "n: carta.n" in testo
