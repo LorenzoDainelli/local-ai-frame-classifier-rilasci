@@ -109,22 +109,43 @@ def test_la_seconda_volta_non_dice_di_piu(mondo, tmp_path):
     assert "3 impronte" in sgombero.da_dire_superate("siglip2")
 
 
+def test_si_tolgono_a_pezzi_e_tutte(mondo, tmp_path, monkeypatch):
+    archivio, _ = mondo
+    monkeypatch.setattr(sgombero, "PEZZO_DA_TOGLIERE", 2)
+    tolte = sgombero.togli_le_superate(archivio, tmp_path)
+    assert tolte["siglip2"]["impronte"] == 3
+    assert archivio.quante("siglip2") == 0 and archivio.quante("radio4") == 3
+
+
 class ArchivioSulDisco:
 
     def __init__(self, cartella):
         from types import SimpleNamespace
 
-        self.dove = SimpleNamespace(database=cartella / "archivio.db")
-        self.connessione = sqlite3.connect(self.dove.database, isolation_level=None)
+        self.dove = SimpleNamespace(database=cartella / "archivio.db", copie=cartella / "copie")
+        self.connessione = sqlite3.connect(self.dove.database, isolation_level=None,
+                                           check_same_thread=False)
         self.connessione.execute("PRAGMA journal_mode = WAL")
         self.connessione.execute("CREATE TABLE impronte (dati BLOB)")
-        for _ in range(400):
+        for _ in range(40000):
             self.connessione.execute("INSERT INTO impronte VALUES (?)", (b"x" * 4096,))
         self.connessione.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         self.connessione.execute("DELETE FROM impronte")
         self.compattato = 0
+        self.copie = []
+
+    @contextlib.contextmanager
+    def lettura(self):
+        yield self.connessione
+
+    def copia_adesso(self, motivo):
+        from types import SimpleNamespace
+
+        self.copie.append(motivo)
+        return SimpleNamespace(nome=f"copia.{motivo}.sqlite")
 
     def compatta(self):
+        assert self.copie, "la copia di riserva va fatta prima"
         self.compattato += 1
         self.connessione.execute("VACUUM")
         self.connessione.execute("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -134,41 +155,67 @@ def _spazio(libero):
     return lambda _: type("U", (), {"free": libero})()
 
 
-def test_al_riavvio_compatta_una_volta_e_dice_i_gb_veri(mondo, tmp_path):
+def test_la_stima_non_cambia_niente_e_dice_quanto_si_libera(mondo, tmp_path):
+    sul_disco = ArchivioSulDisco(tmp_path)
+    conti = sgombero.stima(sul_disco, disco=_spazio(10 ** 12))
+    assert conti["vuoti"] > 100 * 2 ** 20 and not conti["manca"]
+    assert conti["dopo"] == conti["prima"] - conti["vuoti"]
+    assert sul_disco.compattato == 0 and sul_disco.copie == []
+    detto = sgombero.compattazione_a_parole(conti)
+    assert "vuoti" in detto and "la prima volta lo misuro" in detto
+
+
+def test_compatta_dopo_la_copia_e_dice_i_gb_veri(mondo, tmp_path):
     archivio, _ = mondo
     sgombero.togli_le_superate(archivio, tmp_path)
     sul_disco = ArchivioSulDisco(tmp_path)
-    liberati = sgombero.compatta_se_serve(sul_disco, ram=lambda: 10 ** 12,
-                                          disco=_spazio(10 ** 12))
-    assert liberati > 1_000_000 and sul_disco.compattato == 1
-    voluto = f"sul disco hai {round(liberati / 2 ** 20)} MB liberi in più"
+    esito = sgombero.compatta_adesso(sul_disco, disco=_spazio(10 ** 12))
+    assert esito["fatto"] and sul_disco.copie == ["prima_compattazione"]
+    assert esito["liberati"] > 100 * 2 ** 20 and sul_disco.compattato == 1
+    voluto = f"sul disco hai {sgombero._gb(esito['liberati'])} liberi in più"
     assert voluto in sgombero.da_dire_superate("siglip2")
-    assert sgombero.compatta_se_serve(sul_disco, ram=lambda: 10 ** 12,
-                                      disco=_spazio(10 ** 12)) == 0
-    assert sul_disco.compattato == 1
+    assert "copia.prima_compattazione.sqlite" in sgombero.compattazione_a_parole(esito)
+    seconda = sgombero.stima(sul_disco, disco=_spazio(10 ** 12))
+    assert seconda["manca"] and seconda["secondi"] is not None
 
 
-@pytest.mark.parametrize("ram, libero", [(None, 10 ** 12), (1000, 10 ** 12),
-                                         (10 ** 12, 10 ** 6)])
-def test_con_poca_ram_o_poco_disco_rimanda(mondo, tmp_path, ram, libero):
-    archivio, _ = mondo
-    sgombero.togli_le_superate(archivio, tmp_path)
+def test_con_poco_disco_non_copia_e_non_compatta(mondo, tmp_path):
     sul_disco = ArchivioSulDisco(tmp_path)
-    assert sgombero.compatta_se_serve(sul_disco, ram=lambda: ram, disco=_spazio(libero)) == 0
-    assert sul_disco.compattato == 0
-    assert "occupavano" in sgombero.da_dire_superate("siglip2")
-    assert sgombero.compatta_se_serve(sul_disco, ram=lambda: 10 ** 12,
-                                      disco=_spazio(10 ** 12)) > 0
+    esito = sgombero.compatta_adesso(sul_disco, disco=_spazio(10 ** 6))
+    assert not esito["fatto"] and "servono almeno" in esito["manca"]
+    assert sul_disco.compattato == 0 and sul_disco.copie == []
 
 
-def test_senza_niente_di_cancellato_non_compatta(mondo, tmp_path):
-    sul_disco = ArchivioSulDisco(tmp_path)
-    assert sgombero.compatta_se_serve(sul_disco, ram=lambda: 10 ** 12,
-                                      disco=_spazio(10 ** 12)) == 0
-    assert sul_disco.compattato == 0
+def test_l_archivio_vero_si_compatta_nella_sua_cartella_e_resta_uguale(archivio):
+    with archivio.scrittura() as connessione:
+        connessione.execute("CREATE TABLE prova_peso (dati BLOB)")
+        for numero in range(3000):
+            connessione.execute("INSERT INTO prova_peso VALUES (?)",
+                                (bytes([numero % 251]) * 4096,))
+        connessione.execute("DELETE FROM prova_peso WHERE rowid % 3 != 0")
+    with archivio.lettura() as connessione:
+        prima = [riga[0] for riga in connessione.execute(
+            "SELECT dati FROM prova_peso ORDER BY rowid").fetchall()]
+        libere = connessione.execute("PRAGMA freelist_count").fetchone()[0]
+    assert libere > 1000
+    archivio.compatta()
+    with archivio.lettura() as connessione:
+        dopo = [riga[0] for riga in connessione.execute(
+            "SELECT dati FROM prova_peso ORDER BY rowid").fetchall()]
+        assert connessione.execute("PRAGMA freelist_count").fetchone()[0] == 0
+        assert connessione.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    assert dopo == prima
+    cartella = archivio.connessione.execute("PRAGMA temp_store_directory").fetchone()[0]
+    from pathlib import Path
+
+    assert Path(cartella).resolve() == Path(archivio.dove.database).parent.resolve()
+    assert archivio.connessione.execute("PRAGMA temp_store").fetchone()[0] == 2
 
 
-def test_l_archivio_vero_si_compatta(tmp_path):
-    from officina.archivio import accesso
-
-    assert callable(getattr(accesso.Archivio, "compatta", None))
+@pytest.mark.parametrize("tabella", ["impronte", "etichette", "file_media"])
+def test_le_tabelle_lette_per_rowid_hanno_un_numero_proprio_che_la_compattazione_non_cambia(
+        archivio, tabella):
+    with archivio.lettura() as connessione:
+        colonne = connessione.execute(f"PRAGMA table_info({tabella})").fetchall()
+    chiavi = [colonna for colonna in colonne if colonna[5]]
+    assert len(chiavi) == 1 and chiavi[0][2].upper() == "INTEGER"

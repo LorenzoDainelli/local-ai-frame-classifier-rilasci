@@ -9,6 +9,10 @@
 - «Intensità della scheda» nelle Impostazioni: 100
 - Monitor del fisso: 60 Hz, senza HDR
 - Portatile: schermo a 120 Hz con HDR (acceso in Windows); l'utente usa quasi sempre il portatile, collegato al fisso con il collegamento del programma
+- Portatile: ASUS Zenbook UX3405CA, Intel Core Ultra 7 255H, 32 GB LPDDR5 7467 MT/s,
+  scheda video integrata Intel Arc 140T (memoria condivisa fino a circa 18 GB, niente CUDA),
+  NPU Intel AI Boost, disco NVMe Samsung da 1 TB; al programma di prova sul portatile si possono
+  dare 100 GB in tutto, con un solo database di prova
 - iPhone: iPhone 15 Pro, 256 GB, iOS 27.2.1 (per il Visore iPhone, versione 3)
 
 Non chiederle di nuovo: se cambiano, l'utente lo dice.

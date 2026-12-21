@@ -13,7 +13,7 @@ from typing import Iterator
 from officina import registro
 from officina import forziere
 from officina.archivio import apertura, copie, database, memoria, migrazioni
-from officina.errori import ArchivioChiuso
+from officina.errori import ArchivioChiuso, ErroreOfficina
 from officina.impostazioni import (PREDEFINITE, REALE, SOLO_QUESTA_MACCHINA,
                                    Posizione, chiave_locale, posizione,
                                    questa_macchina, valore_ammesso)
@@ -24,6 +24,9 @@ RICORDI_OGNI_SECONDI = 60.0
 RIPASSO_OGNI_SECONDI = 4 * 3600.0
 RIPASSO_FRESCO_SECONDI = 3600.0
 _MANCANTE = object()
+CARTELLA_PROVVISORIA_RIFIUTATA = (
+    "Non posso compattare: SQLite non accetta la cartella dell'archivio per il suo lavoro "
+    "provvisorio, e fuori dall'archivio non scrivo. Non ho toccato niente.")
 
 
 _impostazioni_tenute = memoria.Ricordo("le impostazioni")
@@ -467,9 +470,20 @@ class Archivio:
             return database.leggi_stato(connessione, chiave, predefinito)
 
     def compatta(self) -> None:
+        cartella = str(Path(self.dove.database).parent.resolve())
         with self._lucchetto:
-            self.connessione.execute("VACUUM")
-            self.connessione.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            connessione = self.connessione
+            scritta = cartella.replace("'", "''")
+            connessione.execute(f"PRAGMA temp_store_directory = '{scritta}'")
+            letta = connessione.execute("PRAGMA temp_store_directory").fetchone()
+            if not letta or Path(letta[0]).resolve() != Path(cartella):
+                raise ErroreOfficina(CARTELLA_PROVVISORIA_RIFIUTATA)
+            connessione.execute("PRAGMA temp_store = FILE")
+            try:
+                connessione.execute("VACUUM")
+                connessione.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            finally:
+                connessione.execute("PRAGMA temp_store = MEMORY")
 
     def ricorda_presto(self, chiave: str, valore) -> None:
         scritto = json.dumps(valore)

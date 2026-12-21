@@ -29,6 +29,26 @@ def _quadri(percorso: Path) -> list:
     return list(video.dritti(percorso))
 
 
+def _pacchetti(percorso: Path) -> list:
+    av = pytest.importorskip("av")
+
+    with av.open(str(percorso)) as dentro:
+        return [(pacchetto.pts, pacchetto.is_keyframe)
+                for pacchetto in dentro.demux(video=0) if pacchetto.size]
+
+
+def _spia_della_codifica(monkeypatch) -> list:
+    vero = video.da_rgb
+    entrati: list = []
+
+    def da_rgb(av, quadro, *resto):
+        entrati.append(np.array(quadro, copy=True))
+        return vero(av, quadro, *resto)
+
+    monkeypatch.setattr(video, "da_rgb", da_rgb)
+    return entrati
+
+
 class Spento(Exception):
     pass
 
@@ -62,8 +82,11 @@ def test_i_pezzi_si_rileggono_identici_e_solo_di_fila(tmp_path):
 def test_spento_a_meta_riprende_dal_pezzo_dopo_e_viene_uguale(tmp_path, monkeypatch, piccolo):
     originale = _filmato(tmp_path / "a.mp4")
     intero = _lavoro(tmp_path, originale)
+    entrati = _spia_della_codifica(monkeypatch)
     catena.filmato(dict(intero, uscita=str(tmp_path / ".in-revisione" / "2-a.mp4.parziale")))
-    atteso = _quadri(tmp_path / ".in-revisione" / "2-a.mp4.parziale")
+    atteso = list(entrati)
+    tempi_attesi = _pacchetti(tmp_path / ".in-revisione" / "2-a.mp4.parziale")
+    entrati.clear()
 
     vero = motori.Finto.video
     visti = []
@@ -94,9 +117,10 @@ def test_spento_a_meta_riprende_dal_pezzo_dopo_e_viene_uguale(tmp_path, monkeypa
     catena.filmato(intero, al_passo=lambda f, t: passi.append((f, t)))
     assert contati == [10]
     assert passi[0][0] == 10 and passi[-1][0] == 25
-    rifatto = _quadri(Path(intero["uscita"]))
-    assert len(rifatto) == len(atteso) == 25
-    assert all((a == b).all() for a, b in zip(rifatto, atteso))
+    assert len(entrati) == len(atteso) == 25
+    assert all((a == b).all() for a, b in zip(entrati, atteso))
+    assert _pacchetti(Path(intero["uscita"])) == tempi_attesi
+    assert len(_quadri(Path(intero["uscita"]))) == 25
     assert not cantiere.exists()
 
 

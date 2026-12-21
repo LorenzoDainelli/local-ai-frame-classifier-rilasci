@@ -16,3 +16,4 @@ data · compito · livello · finito al primo colpo · rifatto a
 19/12/2026 · ripresa col riassunto (prove mancanti, 3 errori sistemati) · Opus medio · sì (riallenamento girava a vuoto quando cedeva la scheda) · —
 19/12/2026 · Rivedi del Miglioramento: scelte in sospeso e «← Indietro» · Opus medio · riuscito al primo giro; nel controllo trovato e corretto un difetto (ricariche interne e rientro potevano far applicare le scelte dopo 3 secondi) · circa 273.000 token
 20/12/2026 · riga di avanzamento in Banco prove · Sonnet alto · sì (la barra c'era già, estesa; «modo» nella Prova sul video sistemato da me) · —
+21/12/2026 · mappa dei motori dell'intelligenza per l'archivio di prova (solo lettura) · Haiku medio · sì · —

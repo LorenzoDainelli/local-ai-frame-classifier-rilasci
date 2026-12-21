@@ -15,7 +15,7 @@ from officina.importazione import miniature
 from officina.immagini import consegna
 from officina.modello import etichette, nodi, persone, posti, scatti
 from officina.web import conteggi
-from officina.web import vista
+from officina.web import tempi, vista
 
 from officina.web.strade import base, comune, doppioni, importazione
 
@@ -51,32 +51,43 @@ def galleria(richiesta: Request):
                 vista.indirizzo(vista.filtro_da_parametri(salvato)), status_code=303
             )
 
+    segna = tempi.cronometro("galleria")
     filtro = vista.filtro_da_parametri(richiesta.query_params)
     coda = vista.indirizzo(filtro, "")
     base.ricorda_il_filtro(archivio, vista.parametri_da_filtro(
         filtro.copia_con(parole=None, ordine="data_giu") if filtro.parole else filtro))
+    segna("filtro ricordato")
 
     with archivio.lettura() as connessione:
         filtro = scatti.risolvi_simili(connessione, filtro)
+        segna("simili")
         quanti = scatti.conta(connessione, filtro)
+        segna("conta degli scatti")
         primi = doppioni.segna_i_doppioni(connessione, [
             vista.scatto_per_griglia(s)
             for s in scatti.pagina(connessione, filtro, 0, 120)])
         _colora_quelle_senza(primi)
+        segna("primi scatti e doppioni")
 
         elenco_nodi = conteggi.voci_dei_nodi(connessione, filtro, vista.indirizzo)
+        segna("voci dei nodi")
         elenco_persone = conteggi.voci_delle_persone(connessione, filtro,
                                                      vista.indirizzo)
         for voce in elenco_persone:
             voce["tondo"] = f"/tondo/{voce['id']}"
+        segna("voci delle persone")
         elenco_oggetti = conteggi.voci_degli_oggetti(connessione, filtro,
                                                      vista.indirizzo)
+        segna("voci degli oggetti")
         elenco_luoghi = conteggi.voci_dei_luoghi(connessione, filtro,
                                                  vista.indirizzo)
+        segna("voci dei luoghi")
         elenco_fotocamere = conteggi.voci_delle_fotocamere(connessione, filtro,
                                                            vista.indirizzo)
+        segna("voci delle macchine")
 
         elenco_gruppi_archivio = _voci_dei_gruppi(connessione, filtro)
+        segna("gruppi")
 
         generi = [
             {"chiave": genere, "nome": nome,
@@ -98,6 +109,7 @@ def galleria(richiesta: Request):
         pillole = vista.pillole_attive(connessione, filtro)
         frase = vista.frase(connessione, filtro, quanti)
         di_chi = _di_chi(connessione, filtro, quanti)
+        segna("pillole, frase e di chi")
 
         oltre_la_soglia = None
         if filtro.simili_a is not None:
@@ -108,8 +120,10 @@ def galleria(richiesta: Request):
                     simili_larghi=not filtro.simili_larghi, simili_ids=None)),
             }
 
-    return base.pagine.TemplateResponse(richiesta, "galleria.html", {
-        **base.comune(richiesta, "galleria"),
+    insieme = base.comune(richiesta, "galleria")
+    segna("parti comuni")
+    risposta = base.pagine.TemplateResponse(richiesta, "galleria.html", {
+        **insieme,
         "filtro": filtro,
         "gruppi_filtro": [
             _gruppo_di_filtri("nodi", "Nodi", elenco_nodi),
@@ -151,6 +165,8 @@ def galleria(richiesta: Request):
             },
         }),
     })
+    segna("pagina scritta")
+    return risposta
 
 
 QUANTE_VOCI_SUBITO = 6

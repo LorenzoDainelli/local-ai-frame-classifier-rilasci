@@ -37,6 +37,17 @@ def segna(metodo: str, strada: str, secondi: float, stato: int) -> None:
         _nella_finestra[chiave] = _nella_finestra.get(chiave, 0.0) + secondi
 
 
+def cronometro(pagina: str):
+    orologio = [time.perf_counter()]
+
+    def segna_il_pezzo(nome: str) -> None:
+        adesso = time.perf_counter()
+        segna("dentro", f"{pagina}: {nome}", adesso - orologio[0], 200)
+        orologio[0] = adesso
+
+    return segna_il_pezzo
+
+
 def prendi_la_finestra() -> dict[str, float]:
     with _lucchetto:
         presi = dict(_nella_finestra)

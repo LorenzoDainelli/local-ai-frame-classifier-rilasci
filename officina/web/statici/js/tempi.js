@@ -72,6 +72,46 @@ pesoCopia?.addEventListener("click", () => copiaDalTasto(pesoCopia, pesoTesto));
 
 if (pesa) guardaIlPeso();
 
+const compattaTesto = document.getElementById("compatta-testo");
+const compattaStima = document.getElementById("compatta-stima");
+const compattaVai = document.getElementById("compatta-vai");
+
+function mostraLaCompattazione(dati) {
+    const inCorso = dati.stato === "in corso";
+    compattaStima.disabled = inCorso;
+    compattaVai.disabled = inCorso || !dati.si_puo;
+    compattaVai.textContent = inCorso ? "Compatto…" : "Compatta adesso";
+    if (dati.testo) compattaTesto.textContent = dati.testo;
+    if (inCorso) setTimeout(guardaLaCompattazione, OGNI_QUANTO_MS);
+}
+
+async function guardaLaCompattazione() {
+    try {
+        mostraLaCompattazione(await chiedi("/api/compatta"));
+    } catch (e) {
+        compattaTesto.textContent = e.message;
+        setTimeout(guardaLaCompattazione, OGNI_QUANTO_MS * 5);
+    }
+}
+
+compattaStima?.addEventListener("click", async () => {
+    try {
+        mostraLaCompattazione(await chiedi("/api/compatta/stima", { method: "POST" }));
+    } catch (e) {
+        compattaTesto.textContent = e.message;
+    }
+});
+
+compattaVai?.addEventListener("click", async () => {
+    try {
+        mostraLaCompattazione(await chiedi("/api/compatta", { method: "POST" }));
+    } catch (e) {
+        compattaTesto.textContent = e.message;
+    }
+});
+
+if (compattaStima) guardaLaCompattazione();
+
 azzera?.addEventListener("click", async () => {
     try {
         await chiedi("/api/tempi/azzera", { method: "POST" });

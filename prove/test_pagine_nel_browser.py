@@ -225,3 +225,17 @@ def test_con_i_corpi_le_pagine_dell_ia_non_hanno_errori(navigatore, con_i_corpi,
 
     cliente = TestClient(app, client=("127.0.0.1", 51000))
     assert _guarda(navigatore, cliente, dove) == []
+
+
+def test_da_sistemare_manda_la_sua_misura_dallo_schermo(navigatore, cliente):
+    from officina.web import tempi
+
+    tempi.azzera()
+
+    def aspetta_la_misura(pagina):
+        pagina.wait_for_timeout(3600)
+
+    assert _guarda(navigatore, cliente, "/sistemare", aspetta_la_misura) == []
+    testo = tempi.resoconto("prova", quante=99)
+    assert "schermo da sistemare: caricata con " in testo
+    assert "schermo da sistemare: disegno bloccato, " in testo

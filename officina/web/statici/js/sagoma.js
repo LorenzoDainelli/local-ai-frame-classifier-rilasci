@@ -739,7 +739,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
             if (quandoCambia) quandoCambia(dati.sagome);
             if (!s.video && pannello) { rileggiLaFoto("Salvata."); return; }
             if (!s.video) { chiudi(); return; }
-            scrivi(insieme() ? `Salvata la sagoma di ${nome}. Disegna gli altri nodi, poi premi «Segui tutti».`
+            scrivi(insieme() ? `Salvata la sagoma di ${nome}. Premi «Segui» per farla seguire, oppure disegna gli altri nodi.`
                 : "Salvata. L'IA la segue nel resto del video: guarda la striscia sotto.");
             if (dati.seguita) s.seguita = dati.seguita;
             await aggiorna();
@@ -882,7 +882,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
 
     async function aggiungiUnAltro() {
         if (s.aggiunta) { lasciaLAggiunta("Aggiunta annullata."); return; }
-        if (!s.video || insieme() || !s.righe.length) { scrivi("Prima fai la sagoma del primo nel video, poi aggiungi l'altro uguale.", true); return; }
+        if (!s.video || !s.righe.length) { scrivi("Prima fai la sagoma del primo nel video, poi aggiungi l'altro uguale.", true); return; }
         if (s.cambiata) {
             try { await inFila(() => salvaDaSolo()); } catch (errore) { return; }
             if (!s.vivo) return;
@@ -918,7 +918,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     function mostraLAggiunta() {
         const tasto = $("sg-aggiungi");
         if (!tasto) return;
-        tasto.textContent = s.aggiunta ? "Annulla l'aggiunta" : "Aggiungi un altro uguale";
+        tasto.textContent = s.aggiunta ? "Annulla l'aggiunta" : insieme() ? `Aggiungi un altro uguale a ${nome}` : "Aggiungi un altro uguale";
         tasto.classList.toggle("acceso", !!s.aggiunta);
     }
 
@@ -999,12 +999,13 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         const proposta = riga && riga.proposta ? " · proposta da ciò che hai insegnato" : "";
         $("sg-qui").textContent = `${insieme() ? nome + " · " : ""}${s.fotogramma + 1} di ${s.video.quanti} · ${secondi.toFixed(2)} s${NOMI[quale] ? " · " + NOMI[quale] : ""}${proposta}`;
         const seguita = s.seguita || {};
-        $("sg-seguita").textContent = insieme() ? testoInsieme() : seguita.stato === "in_lavoro" ? `${seguita.aggiunta ? "L'IA segue l'altro uguale…" : "L'IA la sta seguendo…"} ${seguita.fatti || 0} di ${seguita.quanti || s.video.quanti}`
+        $("sg-seguita").textContent = insiemeInCorso() ? testoInsieme() : seguita.stato === "in_lavoro" ? `${seguita.aggiunta ? "L'IA segue l'altro uguale…" : "L'IA la sta seguendo…"} ${seguita.fatti || 0} di ${seguita.quanti || s.video.quanti}`
             : seguita.stato === "in_coda" ? testoInFila(seguita)
             : seguita.stato === "guasta" ? (seguita.guasto || "Il seguito non è riuscito.")
             : seguita.stato === "fermata" ? "Seguito fermato."
             : seguita.stato === "seguita" && seguita.aggiunte ? testoDelleAggiunte(seguita.aggiunte)
-            : seguita.stato === "seguita" && seguita.mancano > 0 ? `Seguiti ${BLOCCO_DEL_SEGUITO} alla volta: ne mancano ${seguita.mancano}, partono da soli quando ti avvicini.` : testoDellaProposta();
+            : seguita.stato === "seguita" && seguita.mancano > 0 ? `Seguiti ${BLOCCO_DEL_SEGUITO} alla volta: ne mancano ${seguita.mancano}, partono da soli quando ti avvicini.`
+            : insieme() ? testoInsieme() : testoDellaProposta();
         const passi = seguita.stato === "guasta" ? (seguita.dettaglio || "") : "";
         $("sg-dettaglio").hidden = !passi;
         $("sg-passi").textContent = passi ? `Sagome nel video\n${seguita.guasto || ""}\n${passi}` : "";
@@ -1017,15 +1018,15 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         }
         const giro = giroAttuale();
         const restano = !!giro && giro.mancano > 0;
-        $("sg-segui").disabled = inCorso() || !s.righe.some((x) => x.come !== "seguita" || (x.proposta && x.buona));
         if (!insieme()) {
+            $("sg-segui").disabled = inCorso() || !s.righe.some((x) => x.come !== "seguita" || (x.proposta && x.buona));
             $("sg-segui").textContent = restano ? "Segui ancora" : "Segui di nuovo";
             $("sg-segui").title = $("sg-segui").disabled
                 ? (inCorso() ? perCheAspetta() : "Prima disegna la sagoma in almeno un fotogramma: le seguite partono da una tua")
                 : `Fai seguire la sagoma per i prossimi ${BLOCCO_DEL_SEGUITO} fotogrammi, da dove sei`;
         }
         $("sg-segui-tutto").hidden = !restano;
-        $("sg-aggiungi").hidden = insieme() || !s.righe.length;
+        $("sg-aggiungi").hidden = !s.righe.length;
         $("sg-aggiungi").disabled = !s.aggiunta && inCorso();
         $("sg-segui-tutto").disabled = inCorso();
         $("sg-togli").hidden = !(riga && riga.come !== "seguita");
@@ -1105,7 +1106,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
             if (!s.vivo) return;
             scrivi(togli ? `Fotogramma ${f + 1}: tolto il segno «non c'è».`
                 : dati && dati.confermato ? `Fotogramma ${f + 1}: confermato, non c'è. Quelli dopo restano come sono.`
-                : insieme() ? `Fotogramma ${f + 1}: non c'è. Premi «Segui tutti» per far rifare all'IA quelli dopo.`
+                : insieme() ? `Fotogramma ${f + 1}: non c'è. Premi «Segui» per far rifare all'IA quelli dopo di ${nome}.`
                 : `Fotogramma ${f + 1}: non c'è. L'IA rifà quelli dopo sapendolo.`);
         } catch (errore) {
             if (!s.vivo) return;
@@ -1270,7 +1271,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     }
 
     function giroAttuale() {
-        return insieme() ? s.multi.insieme : s.seguita;
+        return insiemeInCorso() ? s.multi.insieme : s.seguita;
     }
 
     function margineDelSeguito(giro) {
@@ -1279,7 +1280,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     }
 
     function ripartiSeServe() {
-        const giro = insieme() ? s.seguita : giroAttuale();
+        const giro = s.seguita;
         if (!giro || giro.stato !== "seguita" || !(giro.mancano > 0) || giro.prossimo == null) return;
         if (inCorso() || s.ripartendo) return;
         if (Math.abs(giro.prossimo - s.fotogramma) > margineDelSeguito(giro)) return;
@@ -1297,7 +1298,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     }
 
     async function seguiDiNuovo(tutto = false) {
-        if (insieme()) { await seguiInsieme(tutto); return; }
+        if (insieme()) { await seguiQuestoInsieme(tutto); return; }
         try {
             await chiedi(`/api/sagome/video/${foto}/${nodo}/segui`, json({ dove: s.fotogramma, tutto }));
             await aggiorna();
@@ -1814,12 +1815,12 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         const si = insieme();
         riquadro.toggleAttribute("data-insieme", si);
         riquadro.style.setProperty("--sg-tinta", `var(${tintaDi(nodo)})`);
-        const conSagoma = si ? s.multi.scelti.filter(haSagoma).length : 0;
         if (si) {
-            tasto.textContent = pannello ? `Segui tutti (${conSagoma} ${conSagoma === 1 ? "sagoma" : "sagome"})` : "Segui tutti";
-            tasto.title = `Fai seguire insieme, in un solo giro sul video, tutti i nodi scelti, ${BLOCCO_DEL_SEGUITO} fotogrammi alla volta`;
-            tasto.disabled = inCorso() || !conSagoma;
+            tasto.textContent = "Segui";
+            tasto.title = `Fai seguire solo il nodo scelto, ${nome}, per i prossimi ${BLOCCO_DEL_SEGUITO} fotogrammi, da dove sei. Gli altri nodi restano come sono.`;
+            tasto.disabled = inCorso() || !haSagoma(nodo);
         }
+        mostraLAggiunta();
         segnaGliStati();
     }
 
@@ -1976,6 +1977,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
 
     function scambia(id, lascia = false) {
         if (!s.multi || id === nodo || !s.multi.scelti.includes(id)) return Promise.resolve();
+        if (s.aggiunta) lasciaLAggiunta("Aggiunta annullata: hai cambiato nodo.");
         if (!lascia && (s.cambiata || s.salvando)) return dopoIlSalvataggio(() => scambiaSubito(id, lascia));
         scambiaSubito(id, lascia);
         return Promise.resolve();
@@ -2083,34 +2085,29 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         if (giro.stato === "fermata") return "Seguito fermato.";
         if (giro.stato === "seguita" && giro.mancano > 0) return `Seguiti ${BLOCCO_DEL_SEGUITO} alla volta (${quanti} nodi): ne mancano ${giro.mancano}, partono da soli quando ti avvicini.`;
         if (giro.stato === "seguita") return `Fatto: l'IA ha seguito ${quanti} nodi nel video.`;
-        return `${s.multi.scelti.length} nodi scelti: disegna ognuno, poi premi «Segui tutti».`;
+        return `${s.multi.scelti.length} nodi scelti: «Segui» fa seguire solo quello scelto, ${nome}.`;
     }
 
-    async function seguiInsieme(tutto = false) {
-        const scelti = s.multi.scelti.filter(haSagoma);
-        if (!scelti.length) return;
+    async function seguiQuestoInsieme(tutto = false) {
+        if (!haSagoma(nodo)) return;
         await aspettaSam();
         if (!s.vivo) return;
         const [larghezza, altezza] = s.griglia;
         try {
-            for (const id of scelti) {
-                if (!inSospeso(id)) continue;
-                const q = id === nodo ? s : s.multi.stati.get(id);
-                const pezzo = ritaglio(q);
-                if (!pezzo) continue;
-                scrivi(`Salvo la sagoma di ${nomeDi(id)}…`);
+            const pezzo = inSospeso(nodo) ? ritaglio(s) : null;
+            if (pezzo) {
+                scrivi(`Salvo la sagoma di ${nome}…`);
                 const salvata = await chiedi("/api/sagome/salva", json({
-                    scatto_id: scatto, file_id: foto, nodo_id: id, come: come(q),
+                    scatto_id: scatto, file_id: foto, nodo_id: nodo, come: come(s),
                     larghezza, altezza, ...pezzo, fotogramma: s.fotogramma, segui: false,
                 }));
                 if (quandoCambia) quandoCambia(salvata.sagome);
-                if (id !== nodo) s.multi.stati.delete(id);
+                s.cambiata = false;
             }
-            s.cambiata = false;
-            const dati = await chiedi(`/api/sagome/insieme/${foto}/segui`, json({ nodi: scelti, dove: s.fotogramma, tutto }));
             if (!s.vivo) return;
-            s.multi.insieme = dati.insieme;
-            scrivi(`L'IA segue ${scelti.length} nodi insieme nel video: guarda la striscia sotto.`);
+            await chiedi(`/api/sagome/video/${foto}/${nodo}/segui`, json({ dove: s.fotogramma, tutto }));
+            if (!s.vivo) return;
+            scrivi(`L'IA segue ${nome} nel video: guarda la striscia sotto. Gli altri nodi restano come sono.`);
             await aggiorna();
             vaiA(s.fotogramma);
         } catch (errore) {
@@ -2319,7 +2316,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         if (dati.persone > 1) avvisi.push(`Nel video ci sono ${dati.persone} persone: conto quella con la sagoma di questo nodo.`);
         if (dati.conta_le_volte && s.video && !contate) {
             avvisi.push(volte && volte.stato === "troppo_corto" ? "La persona si vede per troppo poco tempo per contare."
-                : insieme() ? "Per contare: clicca sulla persona nel video, premi «Salva sagoma» e poi «Segui tutti». L'IA la segue e conta."
+                : insieme() ? "Per contare: clicca sulla persona nel video, premi «Salva sagoma» e poi «Segui». L'IA la segue e conta."
                     : "Per contare: clicca sulla persona nel video e premi «Salva sagoma». L'IA la segue e conta.");
         }
         const risposta = dati.risposta;

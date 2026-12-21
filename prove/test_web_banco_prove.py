@@ -99,3 +99,55 @@ def test_la_pesatura_non_cade_se_il_programma_si_chiude(monkeypatch):
     stato = banco_prove._stato_del_peso()
     assert stato["stato"] == "fatto"
     assert "si è chiuso" in stato["testo"]
+
+
+def test_da_sistemare_si_misura_a_pezzi_dal_fisso_e_dallo_schermo(cliente):
+    from officina.web import tempi
+
+    tempi.azzera()
+    pagina = cliente.get("/sistemare", headers={"accept": "text/html"})
+    assert pagina.status_code == 200
+    assert 'src="/statici/js/misura_pagina.js' in pagina.text and 'data-misura="sistemare"' in pagina.text
+    misura = {"pagina": "sistemare", "caricata_ms": 1800, "blocchi_ms": 950, "blocchi": 7,
+              "blocco_piu_lungo_ms": 400, "immagini": 312}
+    assert cliente.post("/api/tempi/pagina", json=misura).json() == {"fatto": True}
+    assert cliente.post("/api/tempi/pagina", json={**misura, "pagina": "altro"}).json() == {
+        "fatto": False}
+    assert cliente.post("/api/tempi/pagina", json={**misura, "blocchi": -1}).status_code == 422
+    testo = tempi.resoconto("prova", quante=99)
+    for pezzo in ("dentro da sistemare: doppioni da decidere", "dentro da sistemare: messi da parte",
+                  "dentro da sistemare: elenchi senza data, indovinata e schermate",
+                  "dentro da sistemare: pagina scritta",
+                  "schermo da sistemare: caricata con 312 immagini · 1 · 1800",
+                  "schermo da sistemare: disegno bloccato, 7 volte · 1 · 950",
+                  "schermo da sistemare: il blocco più lungo · 1 · 400"):
+        assert pezzo in testo, pezzo
+
+
+def test_la_galleria_e_il_lavoro_si_misurano_a_pezzi(cliente):
+    from officina.web import tempi
+
+    tempi.azzera()
+    assert cliente.get("/?ordine=data_giu", headers={"accept": "text/html"}).status_code == 200
+    assert cliente.get("/lavoro", headers={"accept": "text/html"}).status_code == 200
+    testo = tempi.resoconto("prova", quante=99)
+    for pezzo in ("dentro galleria: conta degli scatti", "dentro galleria: primi scatti e doppioni",
+                  "dentro galleria: voci dei nodi", "dentro galleria: voci delle persone",
+                  "dentro galleria: gruppi", "dentro galleria: parti comuni",
+                  "dentro galleria: pagina scritta",
+                  "dentro lavoro: parti comuni", "dentro lavoro: conti della barra",
+                  "dentro lavoro: quanti mancano all'intelligenza", "dentro lavoro: modelli in casa",
+                  "dentro lavoro: tappe", "dentro lavoro: pagina scritta"):
+        assert pezzo in testo, pezzo
+
+
+def test_compatta_chiede_prima_la_stima_e_poi_dice_quanto_si_libera(cliente, monkeypatch):
+    from officina.web.strade import banco_prove
+
+    monkeypatch.setattr(banco_prove, "_compatta", {"stato": "mai", "testo": "", "si_puo": False})
+    assert cliente.get("/api/compatta").json()["stato"] == "mai"
+    prima = cliente.post("/api/compatta").json()
+    assert prima["stato"] == "mai" and "Quanto si libera" in prima["testo"]
+    stima = cliente.post("/api/compatta/stima").json()
+    assert stima["stato"] == "stimato" and stima["testo"]
+    assert cliente.get("/api/compatta").json() == stima

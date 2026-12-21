@@ -10,7 +10,7 @@ from officina.descrittori.grandi import Dinov3, Radio4, Siglip2
 TIPI = (Dinov3, Radio4, Siglip2, Disegnato)
 SCHEDE = {tipo.scheda.nome: tipo.scheda for tipo in TIPI}
 PREDEFINITO = "disegnato"
-SUPERATI = {"siglip2": "radio4"}
+SUPERATI = {"siglip2": "radio4", "disegnato": "dinov3"}
 
 
 def scheda(nome: str) -> Scheda:

@@ -540,10 +540,70 @@ def test_cerca_trova_e_rifiuta_resta_in_sospeso(casa, monkeypatch):
     assert aggiornamenti.in_sospeso() is None
 
 
-def test_l_installatore_parte_in_silenzio_e_si_riapre(casa, tmp_path):
+def test_senza_versione_l_installatore_resta_muto_e_si_riapre(casa, tmp_path):
     lanciati = []
     aggiornamenti.installa(tmp_path / "x.exe", lancia=lambda c, **k: lanciati.append(c))
     assert "/VERYSILENT" in lanciati[0] and "/SILENT" not in lanciati[0] and "/RIAPRI=1" in lanciati[0]
+    assert not any(pezzo.startswith(("/COLORI=", "/VERSIONE=")) for pezzo in lanciati[0])
+
+
+def test_l_aggiornamento_mostra_la_finestra_coi_colori_del_programma(casa, tmp_path, monkeypatch):
+    from officina.programma import aspetto, finestre
+
+    monkeypatch.setattr(finestre, "windows_e_chiaro", lambda: False)
+    aspetto.imposta("tema", "sistema")
+    carta.aggiorna(aggiornamento_scaricato={"versione": "2.0.0-beta.321", "file": "x"})
+    lanciati = []
+    aggiornamenti.installa(tmp_path / "x.exe", lancia=lambda c, **k: lanciati.append(c))
+    comando = lanciati[0]
+    assert "/SILENT" in comando and "/VERYSILENT" not in comando and "/RIAPRI=1" in comando
+    assert "/VERSIONE=2.0.0-beta.321" in comando
+    assert "/COLORI=262624,1B1B19,55534D,F5F4EE,A6A49A,D97757,1F1E1D" in comando
+    assert carta.leggi().get("aggiornamento_scaricato") is None
+
+
+def test_l_aggiornamento_a_programma_chiuso_resta_muto(casa, tmp_path):
+    carta.aggiorna(aggiornamento_scaricato={"versione": "2.0.0-beta.321", "file": "x"})
+    lanciati = []
+    aggiornamenti.installa(tmp_path / "x.exe", lancia=lambda c, **k: lanciati.append(c), riapri=False)
+    assert "/VERYSILENT" in lanciati[0] and "/RIAPRI=0" in lanciati[0]
+    assert not any(pezzo.startswith("/COLORI=") for pezzo in lanciati[0])
+
+
+def test_una_versione_strana_non_entra_nel_comando(casa, tmp_path):
+    carta.aggiorna(aggiornamento_scaricato={"versione": "2.0 /LOG=altrove", "file": "x"})
+    lanciati = []
+    aggiornamenti.installa(tmp_path / "x.exe", lancia=lambda c, **k: lanciati.append(c))
+    assert "/VERYSILENT" in lanciati[0]
+    assert not any("altrove" in pezzo for pezzo in lanciati[0])
+
+
+@pytest.mark.parametrize(("tema", "accento", "chiaro_di_sistema", "attesi"), [
+    ("scuro", "arancio", True, "262624,1B1B19,55534D,F5F4EE,A6A49A,D97757,1F1E1D"),
+    ("chiaro", "arancio", False, "FAF9F5,EDEAE0,C9C4B5,141413,6B6962,C2603F,FFFFFF"),
+    ("sistema", "arancio", True, "FAF9F5,EDEAE0,C9C4B5,141413,6B6962,C2603F,FFFFFF"),
+    ("sistema", "bianco", False, "262624,1B1B19,55534D,F5F4EE,A6A49A,F5F4EE,262624"),
+    ("chiaro", "bianco", False, "FAF9F5,EDEAE0,C9C4B5,141413,6B6962,141413,FAF9F5"),
+])
+def test_i_colori_della_finestra_vengono_dalle_pagine(tema, accento, chiaro_di_sistema, attesi):
+    from officina.programma import aspetto
+
+    assert aspetto.colori_per_l_aggiornamento({"tema": tema, "accento": accento},
+                                              chiaro_di_sistema) == attesi
+
+
+def test_l_installatore_porta_il_carattere_e_la_finestra_vestita():
+    radice = Path(__file__).resolve().parent.parent / "installatore"
+    testo = (radice / "local-ai-frame-classifier.iss").read_text(encoding="utf-8")
+    assert (radice / "aggiornamento" / "officina-serif.ttf").stat().st_size > 20000
+    assert "Reserved Font Name" in (radice / "aggiornamento" / "OFL.txt").read_text(encoding="utf-8")
+    assert 'Source: "aggiornamento\\officina-serif.ttf"; Flags: dontcopy' in testo
+    assert "if WizardSilent and LeggiColori then" in testo
+    assert testo.count("procedure DeinitializeSetup") == 1
+    from officina.programma import aspetto
+
+    assert testo.count("ColoreDa(Copy(") == 1 and "for I := 0 to 6 do" in testo
+    assert len(aspetto.PER_L_AGGIORNAMENTO) == 7
 
 
 def test_l_installatore_non_parte_dalla_cartella_del_programma(casa, tmp_path):

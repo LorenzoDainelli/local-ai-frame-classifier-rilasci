@@ -356,13 +356,13 @@ class Bottega:
         segna("luogo")
 
         fuori: list[Proposta] = []
-        for nodo_id, modello in modelli.items():
-            if nodo_id in gia:
-                continue
-            riga = righe_dei_nodi.get(nodo_id)
-            if riga is None or riga["stato"] != "attivo":
-                continue
-            punteggio = _punteggio(modello, impronta, caselle, come)
+        validi = {nodo_id: modello for nodo_id, modello in modelli.items()
+                  if nodo_id not in gia and righe_dei_nodi.get(nodo_id) is not None
+                  and righe_dei_nodi[nodo_id]["stato"] == "attivo"}
+        punteggi = _punteggi(validi, impronta, caselle, come)
+        for nodo_id in validi:
+            riga = righe_dei_nodi[nodo_id]
+            punteggio = punteggi[nodo_id]
             gli_esempi = esempi_di.get(nodo_id)
             proposta = Proposta(
                 nodo_id=nodo_id,
@@ -417,11 +417,14 @@ class Bottega:
             return None
         caselle, come, righe_dei_nodi = letto["caselle"], letto["come"], letto["nodi"]
         margini: dict[int, float] = {}
-        for voce in con_modello:
-            riga = righe_dei_nodi.get(voce["nodo_id"])
-            if riga is None or riga["stato"] != "attivo":
-                continue
-            punteggio = _punteggio(modelli[voce["nodo_id"]], impronta, caselle, come)
+        attivi = [voce for voce in con_modello
+                  if righe_dei_nodi.get(voce["nodo_id"]) is not None
+                  and righe_dei_nodi[voce["nodo_id"]]["stato"] == "attivo"]
+        punteggi = _punteggi({voce["nodo_id"]: modelli[voce["nodo_id"]] for voce in attivi},
+                             impronta, caselle, come)
+        for voce in attivi:
+            riga = righe_dei_nodi[voce["nodo_id"]]
+            punteggio = punteggi[voce["nodo_id"]]
             margini[voce["nodo_id"]] = punteggio - max(
                 float(riga["soglia"]), tarature[voce["nodo_id"]].soglia)
         creduti = {nodo_id for nodo_id, margine in margini.items() if margine >= 0}
@@ -489,6 +492,29 @@ def _punteggio(modello: classificatore.Modello, impronta: bytes, caselle: list[b
         punteggio = griglia.combina(
             [punteggio] + [modello.punteggio_di(c) for c in caselle], come)
     return punteggio
+
+
+def _punteggi(modelli: dict[int, classificatore.Modello], impronta: bytes,
+              caselle: list[bytes], come: str) -> dict[int, float]:
+    if not modelli:
+        return {}
+    numpy = vettori.numpy_o_spiega()
+    quali = list(modelli)
+    pesi = numpy.stack([numpy.asarray(modelli[n].pesi) for n in quali], axis=1)
+    scarti = numpy.asarray([modelli[n].scarto for n in quali], dtype=numpy.float64)
+
+    def calcola(righe: list[bytes]):
+        tabella = numpy.frombuffer(b"".join(righe), dtype="<f4").reshape(len(righe), -1)
+        return 1.0 / (1.0 + numpy.exp(-(tabella @ pesi + scarti)))
+
+    valori = calcola([impronta])[0]
+    if caselle:
+        tutti_i_punteggi = numpy.vstack([valori, calcola(caselle)])
+        if come == griglia.MEDIA:
+            valori = tutti_i_punteggi.mean(axis=0)
+        else:
+            valori = tutti_i_punteggi.max(axis=0)
+    return {n: float(v) for n, v in zip(quali, valori.tolist(), strict=True)}
 
 
 def scegli_descrittore(connessione: sqlite3.Connection,

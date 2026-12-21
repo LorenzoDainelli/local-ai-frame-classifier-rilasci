@@ -33,3 +33,22 @@ def test_radio4_sconosciuto_non_supera(monkeypatch):
     monkeypatch.delitem(descrittori.SCHEDE, "radio4", raising=False)
     monkeypatch.setattr(descrittori, "in_casa", lambda nome, _: True)
     assert descrittori.superato_da("siglip2", Path(".")) is None
+
+
+def test_con_dinov3_in_casa_disegnato_non_fa_piu_impronte(casa):
+    assert descrittori.superato_da("disegnato", Path(".")) == "dinov3"
+    assert "disegnato" not in descrittori.pronti(Path("."))
+    assert "dinov3" in descrittori.pronti(Path("."))
+
+
+def test_senza_dinov3_disegnato_torna(casa):
+    casa.discard("dinov3")
+    assert descrittori.superato_da("disegnato", Path(".")) is None
+    assert "disegnato" in descrittori.pronti(Path("."))
+
+
+def test_di_disegnato_tolto_si_dice_che_torna_se_serve():
+    from officina.descrittori import sgombero
+
+    detto = sgombero.superate_a_parole("disegnato", {"impronte": 5, "da": "dinov3"})
+    assert "DINOv3" in detto and "torna da solo" in detto and "vestiti" not in detto

@@ -6,9 +6,11 @@ import time
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
+from pydantic import BaseModel, Field
 
 from officina.archivio import accesso
-from officina.errori import ArchivioChiuso
+from officina.descrittori import sgombero
+from officina.errori import ArchivioChiuso, ErroreOfficina
 from officina.miglioria import gara_motori
 from officina.programma import peso_archivio
 from officina import VERSIONE
@@ -74,9 +76,90 @@ def api_peso_del_database():
     return _stato_del_peso()
 
 
+_compatta = {"stato": "mai", "testo": "", "si_puo": False}
+_lucchetto_della_compattazione = threading.Lock()
+
+
+def _stato_della_compattazione() -> dict:
+    with _lucchetto_della_compattazione:
+        return dict(_compatta)
+
+
+def _compatta_in_sottofondo() -> None:
+    testo = "Compattazione non riuscita: errore inatteso, scritto nel registro. Il database è com'era."
+    try:
+        esito = sgombero.compatta_adesso(accesso.aperto())
+        testo = sgombero.compattazione_a_parole(esito)
+    except ErroreOfficina as errore:
+        testo = str(errore)
+    except (sqlite3.Error, OSError) as errore:
+        testo = (f"Compattazione non riuscita: {type(errore).__name__}. "
+                 "SQLite non perde niente: il database è com'era.")
+    finally:
+        with _lucchetto_della_compattazione:
+            _compatta.update(stato="fatto", testo=testo, si_puo=False)
+
+
+@strada.get("/api/compatta")
+def api_stato_della_compattazione():
+    return _stato_della_compattazione()
+
+
+@strada.post("/api/compatta/stima")
+def api_stima_della_compattazione():
+    with _lucchetto_della_compattazione:
+        if _compatta["stato"] == "in corso":
+            return dict(_compatta)
+    conti = sgombero.stima(accesso.aperto())
+    with _lucchetto_della_compattazione:
+        _compatta.update(stato="stimato", testo=sgombero.compattazione_a_parole(conti),
+                         si_puo=not conti["manca"])
+        return dict(_compatta)
+
+
+@strada.post("/api/compatta")
+def api_compatta():
+    with _lucchetto_della_compattazione:
+        if _compatta["stato"] == "in corso":
+            return dict(_compatta)
+        if _compatta["stato"] != "stimato" or not _compatta["si_puo"]:
+            return {**_compatta, "testo": "Premi prima «Quanto si libera»."}
+        _compatta.update(stato="in corso", testo="Faccio la copia di riserva e compatto…",
+                         si_puo=False)
+        threading.Thread(target=_compatta_in_sottofondo, name="compatta_database",
+                         daemon=True).start()
+        return dict(_compatta)
+
+
 @strada.get("/api/tempi")
 def api_tempi():
     return {"testo": tempi.resoconto(VERSIONE)}
+
+
+PAGINE_MISURATE = {"sistemare": "da sistemare"}
+
+
+class MisuraDellaPagina(BaseModel):
+    pagina: str
+    caricata_ms: float = Field(ge=0, le=3_600_000)
+    blocchi_ms: float = Field(ge=0, le=3_600_000)
+    blocchi: int = Field(ge=0, le=1_000_000)
+    blocco_piu_lungo_ms: float = Field(ge=0, le=3_600_000)
+    immagini: int = Field(ge=0, le=1_000_000)
+
+
+@strada.post("/api/tempi/pagina")
+def api_tempi_della_pagina(misura: MisuraDellaPagina):
+    nome = PAGINE_MISURATE.get(misura.pagina)
+    if nome is None:
+        return {"fatto": False}
+    tempi.segna("schermo", f"{nome}: caricata con {misura.immagini} immagini",
+                misura.caricata_ms / 1000, 200)
+    tempi.segna("schermo", f"{nome}: disegno bloccato, {misura.blocchi} volte",
+                misura.blocchi_ms / 1000, 200)
+    tempi.segna("schermo", f"{nome}: il blocco più lungo",
+                misura.blocco_piu_lungo_ms / 1000, 200)
+    return {"fatto": True}
 
 
 @strada.post("/api/tempi/azzera")

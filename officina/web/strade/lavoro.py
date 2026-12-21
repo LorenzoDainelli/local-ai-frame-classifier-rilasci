@@ -10,7 +10,7 @@ from officina.modello import scatti
 from officina.volti import rilevatore as volti_rilevatore
 from officina.corpi import rilevatore as corpi_rilevatore
 from officina.modello.scatti import Filtro
-from officina.web import coda_ritocco
+from officina.web import coda_ritocco, tempi
 
 from officina.web.strade import base, comune, intelligenza
 from officina.web.strade.etichetta import scatto_dove_eri
@@ -26,14 +26,19 @@ def casa_del_lavoro(richiesta: Request):
     from officina.miglioria import coda as miglioria_coda
     from officina.ritocco import coda as ritocco_coda
 
+    segna = tempi.cronometro("lavoro")
     insieme = base.comune(richiesta, "lavoro")
+    segna("parti comuni")
     archivio = accesso.aperto()
     conti_barra = _conti_della_barra_aperta(archivio)
+    segna("conti della barra")
     with archivio.lettura() as connessione:
         prossimi = scatti.pagina(
             connessione, Filtro(senza_etichetta=True, senza_evidenziati=True), 0, 16)
+        segna("prossimi scatti")
         conti = miglioria_coda.conteggi(connessione)
         ritocchi = ritocco_coda.conteggi(connessione)
+        segna("conti di miglioramento e ritocco")
         cartelle = len(scansione.cartelle(connessione))
         ultima = uno(connessione,
                      "SELECT finita_il, nuovi_scatti FROM importazioni "
@@ -44,13 +49,16 @@ def casa_del_lavoro(richiesta: Request):
             quello = scatti.per_id(connessione, salvato)
             if quello is not None and quello["data_locale"]:
                 ripartenza = scatti.giorno_a_parole(str(quello["data_locale"])[:10])
+        segna("cartelle, importazione e ripartenza")
 
     totale = conti_barra["totale"]
     mancano = intelligenza.quanti_mancano_ia(archivio)
+    segna("quanti mancano all'intelligenza")
     in_casa = {"impronte": bool(pronti(archivio.dove.modelli)),
                "volti": not volti_rilevatore.cosa_manca(archivio.dove.modelli),
                "corpi": not corpi_rilevatore.cosa_manca(archivio.dove.modelli),
                "scritte": parole_mod.in_casa(archivio.dove.modelli)}
+    segna("modelli in casa")
     ia_mancano = sum(mancano[k] for k in intelligenza.IA_IN_FILA if in_casa[k])
     ia_corre = comune.lavoro_ia.sta_lavorando or any(
         intelligenza.sotto_lavoro_ia(k).sta_lavorando for k in intelligenza.IA_IN_FILA)
@@ -161,13 +169,16 @@ def casa_del_lavoro(richiesta: Request):
     prossimo = next((t for t in tappe if t["stato"] == "tocca"), None)
     if prossimo:
         prossimo["qui"] = True
-    return base.pagine.TemplateResponse(richiesta, "lavoro.html", {
+    segna("tappe")
+    risposta = base.pagine.TemplateResponse(richiesta, "lavoro.html", {
         **insieme,
         "tappe": tappe,
         "prossimo": prossimo,
         "prossimi": [s for s in prossimi if s.get("file_id")][:10] if senza_etichetta else [],
         "ripartenza": ripartenza,
     })
+    segna("pagina scritta")
+    return risposta
 
 
 def _conti_della_barra_aperta(archivio) -> dict:

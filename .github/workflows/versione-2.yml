@@ -308,6 +308,30 @@ jobs:
         if: always()
         run: Get-Content collaudo-installato.json -ErrorAction SilentlyContinue
 
+      - name: Finestra dell'aggiornamento, in scuro e in chiaro
+        timeout-minutes: 25
+        env:
+          VERSIONE: ${{ needs.costruzione.outputs.versione }}
+        run: |
+          $installatore = (Resolve-Path "uscita\local-ai-frame-classifier-$env:VERSIONE.exe").Path
+          Start-Process -Wait -FilePath $installatore -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'
+          $scuro = python -c "from officina.programma import aspetto; print(aspetto.colori_per_l_aggiornamento({'tema': 'scuro', 'accento': 'arancio'}, False))"
+          $chiaro = python -c "from officina.programma import aspetto; print(aspetto.colori_per_l_aggiornamento({'tema': 'chiaro', 'accento': 'arancio'}, True))"
+          python strumenti\collaudo_finestra_aggiornamento.py $installatore finestra-aggiornamento --tavolozza "scuro=$scuro" --tavolozza "chiaro=$chiaro"
+          $esito = $LASTEXITCODE
+          $casa = Join-Path $env:LOCALAPPDATA "Programs\Local AI Frame Classifier"
+          Start-Process -Wait -FilePath "$casa\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'
+          exit $esito
+
+      - name: Foto della finestra dell'aggiornamento
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: finestra-aggiornamento
+          path: finestra-aggiornamento
+          if-no-files-found: ignore
+          retention-days: 7
+
   pubblica:
     name: Pubblica il rilascio firmato
     needs: [prove, falle, costruzione, collaudo]

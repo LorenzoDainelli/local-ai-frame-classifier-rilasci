@@ -75,7 +75,7 @@ def _vista_ha_il_colore(pagina, nome: str) -> bool:
 
 
 @pytest.mark.parametrize("larga,alta", SCHERMI)
-def test_piu_nodi_si_disegnano_e_si_seguono_tutti_insieme(apri, pronto, sam3, larga, alta):
+def test_piu_nodi_si_disegnano_e_segui_segue_solo_quello_scelto(apri, pronto, sam3, larga, alta):
     cliente = apri("Lentissimo")
     primo, secondo = pronto["nodi"]
     with sync_api.sync_playwright() as p:
@@ -89,7 +89,7 @@ def test_piu_nodi_si_disegnano_e_si_seguono_tutti_insieme(apri, pronto, sam3, la
         pagina.wait_for_selector(f'.sg-riga-nodo.attivo [data-sg-nodo="{primo}"]')
         assert pagina.locator("#sg-piu").count() == 0
         assert pagina.locator(".sg-riga-nodo").count() == 2
-        assert pagina.locator("#sg-segui").text_content() == "Segui tutti (0 sagome)"
+        assert pagina.locator("#sg-segui").text_content() == "Segui"
         assert pagina.locator("#sg-segui").is_disabled()
         assert pagina.locator(".sg-scheda").bounding_box()["height"] <= alta
         tinta_primo = _nome_della_tinta(pagina, primo)
@@ -100,7 +100,7 @@ def test_piu_nodi_si_disegnano_e_si_seguono_tutti_insieme(apri, pronto, sam3, la
             "() => document.querySelector('#sg-stato').textContent.startsWith('Fatto')")
         assert _vista_ha_il_colore(pagina, tinta_primo)
 
-        assert pagina.locator("#sg-segui").text_content() == "Segui tutti (1 sagoma)"
+        assert not pagina.locator("#sg-segui").is_disabled()
         pagina.locator(f'[data-sg="attiva-nodo"][data-sg-nodo="{secondo}"]').click()
         pagina.wait_for_selector(f'.sg-riga-nodo.attivo [data-sg-nodo="{secondo}"]')
         assert pagina.locator("#sg-nome").text_content() == "altra_finta"
@@ -115,7 +115,7 @@ def test_piu_nodi_si_disegnano_e_si_seguono_tutti_insieme(apri, pronto, sam3, la
         pagina.wait_for_function(
             "() => document.querySelector('#sg-stato').textContent.startsWith('Fatto')")
         assert _vista_ha_il_colore(pagina, tinta_secondo)
-        assert pagina.locator("#sg-segui").text_content() == "Segui tutti (2 sagome)"
+        assert "altra_finta" in pagina.locator("#sg-segui").get_attribute("title")
         assert pagina.locator(f'[data-sg-stato="{secondo}"]').text_content() == "disegnata"
         assert pagina.locator(f'[data-sg-stato="{primo}"]').text_content() == "disegnata"
         with pronto["archivio"].lettura() as connessione:
@@ -125,17 +125,22 @@ def test_piu_nodi_si_disegnano_e_si_seguono_tutti_insieme(apri, pronto, sam3, la
 
         pagina.locator("#sg-segui").click()
         pagina.wait_for_function(
-            "() => /L'IA li sta seguendo tutti… \\d+ di \\d+ · 2 nodi/"
-            ".test(document.querySelector('#sg-seguita').textContent)", timeout=30000)
-        pagina.wait_for_function(
-            "() => document.querySelector('#sg-seguita').textContent"
-            ".startsWith(\"Fatto: l'IA ha seguito 2 nodi\")", timeout=60000)
-        pagina.wait_for_function(
-            f"() => document.querySelectorAll('.sg-fg.sicura').length === {quanti - 1}")
+            f"() => document.querySelectorAll('.sg-fg.sicura').length === {quanti - 1}",
+            timeout=60000)
         assert pagina.locator(".sg-fg.utente").count() == 1
         pagina.wait_for_function(
+            f"() => document.querySelector('[data-sg-stato=\"{secondo}\"]').textContent === 'seguita'")
+        assert pagina.locator(f'[data-sg-stato="{primo}"]').text_content() == "disegnata"
+        assert len(_fotogrammi_di(pronto, primo)) == 1
+        assert len(_fotogrammi_di(pronto, secondo)) == quanti
+
+        pagina.locator(f'[data-sg="attiva-nodo"][data-sg-nodo="{primo}"]').click()
+        pagina.wait_for_selector(f'.sg-riga-nodo.attivo [data-sg-nodo="{primo}"]')
+        pagina.wait_for_function("() => !document.querySelector('#sg-segui').disabled")
+        pagina.locator("#sg-segui").click()
+        pagina.wait_for_function(
             "() => [...document.querySelectorAll('[data-sg-stato]')]"
-            ".every((v) => v.textContent === 'seguita')")
+            ".every((v) => v.textContent === 'seguita')", timeout=60000)
 
         pagina.locator(f'[data-sg="attiva-nodo"][data-sg-nodo="{primo}"]').click()
         pagina.wait_for_selector(f'.sg-riga-nodo.attivo [data-sg-nodo="{primo}"]')
@@ -162,7 +167,7 @@ def test_piu_nodi_si_disegnano_e_si_seguono_tutti_insieme(apri, pronto, sam3, la
         assert len([r for r in sue if r["come"] != sagome.SEGUITA]) == 1
     assert [r["nodo_id"] for r in righe if not r["buona"]] == [primo]
     giri = sceglitore_finto.seguiti(sam3)
-    assert len(giri) == 1 and giri[0]["insieme"] and len(giri[0]["passaggi"]) == 1
+    assert len(giri) == 2 and not any(giro.get("insieme") for giro in giri)
 
 
 def _fotogrammi_di(pronto, nodo: int) -> set[int]:
@@ -197,7 +202,7 @@ def test_con_piu_nodi_il_blocco_da_solo_segue_solo_quello_scelto(apri, pronto, m
         pagina.wait_for_function(
             "() => !/sta seguendo|In fila/.test(document.querySelector('#sg-seguita').textContent)",
             timeout=30000)
-        assert 1 in _fotogrammi_di(pronto, primo) and 1 in _fotogrammi_di(pronto, secondo)
+        assert 1 in _fotogrammi_di(pronto, secondo) and 1 not in _fotogrammi_di(pronto, primo)
         assert 2 not in _fotogrammi_di(pronto, primo) | _fotogrammi_di(pronto, secondo)
         pagina.locator(".sg-fg").nth(2).click()
         pagina.wait_for_function(
@@ -208,3 +213,51 @@ def test_con_piu_nodi_il_blocco_da_solo_segue_solo_quello_scelto(apri, pronto, m
         assert 2 not in _fotogrammi_di(pronto, primo)
         assert not errori, errori
         browser.close()
+
+
+def _aree_di(pronto, nodo: int) -> dict[int, tuple]:
+    with pronto["archivio"].lettura() as connessione:
+        return {r["fotogramma"]: (r["area"], r["maschera"]) for r in tutti(
+            connessione, "SELECT fotogramma, area, maschera FROM sagome WHERE nodo_id = ?",
+            nodo)}
+
+
+def test_con_piu_nodi_aggiungi_un_altro_uguale_tocca_solo_il_nodo_scelto(apri, pronto):
+    cliente = apri()
+    primo, secondo = pronto["nodi"]
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, *SCHERMI[0])
+        pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
+        pagina.locator('#pallino-sagome').click()
+        pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
+        pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
+        quanti = pagina.locator(".sg-fg").count()
+        for nodo, dove in ((primo, 0.2), (secondo, 0.75)):
+            pagina.locator(f'[data-sg="attiva-nodo"][data-sg-nodo="{nodo}"]').click()
+            pagina.wait_for_selector(f'.sg-riga-nodo.attivo [data-sg-nodo="{nodo}"]')
+            pagina.mouse.click(*_punto(pagina, dove, 0.45))
+            pagina.wait_for_function(
+                "() => document.querySelector('#sg-stato').textContent.startsWith('Fatto')")
+        pagina.locator("#sg-segui").click()
+        pagina.wait_for_function(
+            f"() => document.querySelectorAll('.sg-fg.sicura').length === {quanti - 1}",
+            timeout=60000)
+        prima_primo = _aree_di(pronto, primo)
+        prima_secondo = _aree_di(pronto, secondo)
+        tasto = pagina.locator("#sg-aggiungi")
+        pagina.wait_for_function("() => !document.querySelector('#sg-aggiungi').hidden")
+        assert tasto.text_content() == "Aggiungi un altro uguale a altra_finta"
+        tasto.click()
+        pagina.mouse.click(*_punto(pagina, 0.5, 0.85))
+        pagina.wait_for_function(
+            "() => document.querySelector('#sg-stato').textContent.startsWith('Fatto')")
+        pagina.keyboard.press("Enter")
+        pagina.wait_for_function(
+            "() => document.getElementById('sg-seguita').textContent.startsWith('Altro uguale aggiunto')",
+            timeout=60000)
+        assert not errori, errori
+        browser.close()
+    assert _aree_di(pronto, primo) == prima_primo
+    dopo_secondo = _aree_di(pronto, secondo)
+    assert set(dopo_secondo) == set(prima_secondo)
+    assert all(dopo_secondo[f][0] > prima_secondo[f][0] for f in dopo_secondo)

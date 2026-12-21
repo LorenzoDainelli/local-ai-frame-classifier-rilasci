@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 from officina.errori import ErroreOfficina
-from officina.ritocco import maschere, memoria_lunga
+from officina.ritocco import maschere, memoria_lunga, memoria_pulita
 
 TENUTI = 32
 BLOCCO = 100
@@ -19,6 +19,9 @@ PUNTINI = 16
 OGGETTO = 1
 SOGLIA = 0.0
 SOGLIE_IN_PIU = "soglie_in_piu"
+GUIDA_DAVANTI = "guida_davanti"
+MEMORIA_PULITA = "memoria_pulita"
+SOLO_DEL_SEGUITO = (SOGLIE_IN_PIU, GUIDA_DAVANTI, MEMORIA_PULITA)
 SCHEDA = "scheda"
 PROCESSORE = "processore"
 
@@ -324,7 +327,8 @@ class Seguitore:
         return int(libera) + int(cuda.memory_reserved()) - int(cuda.memory_allocated())
 
     def _aiuto(self, filmato, chiave: str | None, opzioni: dict | None):
-        opzioni = {nome: voce for nome, voce in (opzioni or {}).items() if nome != SOGLIE_IN_PIU}
+        opzioni = {nome: voce for nome, voce in (opzioni or {}).items()
+                   if nome not in SOLO_DEL_SEGUITO}
         if not opzioni:
             return None
         ricordo = self._ricordi.setdefault(str(chiave), {})
@@ -341,13 +345,15 @@ class Seguitore:
         aiuto = self._aiuto(filmato, chiave, opzioni)
         try:
             return self._segui(filmato, scelte, tratti, al_fotogramma, fermati, chiave, aiuto,
-                               soglie_in_piu(opzioni))
+                               soglie_in_piu(opzioni), bool((opzioni or {}).get(GUIDA_DAVANTI)),
+                               (opzioni or {}).get(MEMORIA_PULITA))
         finally:
             if aiuto is not None:
                 aiuto.chiudi()
 
     def _segui(self, filmato, scelte: dict, tratti: list[Tratto], al_fotogramma,
-               fermati, chiave: str | None, aiuto, soglie: tuple = ()) -> int:
+               fermati, chiave: str | None, aiuto, soglie: tuple = (),
+               davanti: bool = False, pulita: dict | None = None) -> int:
         fatti = 0
         for tratto in tratti:
             if fermati():
@@ -367,9 +373,12 @@ class Seguitore:
             guide = [(OGGETTO, f, scelte[f]) for f in tratto.guide
                      if scelte.get(f) is not None]
             lontane = self._lontane(aiuto, {OGGETTO: scelte}, tratto)
+            if davanti:
+                lontane = lontane + [voce for voce in guida_davanti(scelte, tratto)
+                                     if voce[1] not in {f for _, f, _ in lontane}]
             fatti += self._propaga(filmato, chiave, tratto.da, [(OGGETTO, scelte[tratto.da])],
                                    tratto.inizio, tratto.fine, emetti, fermati, vuoti=vuoti,
-                                   guide=guide, lontane=lontane, aiuto=aiuto)
+                                   guide=guide, lontane=lontane, aiuto=aiuto, pulita=pulita)
         return fatti
 
     @staticmethod
@@ -573,16 +582,17 @@ class Seguitore:
     def _propaga(self, filmato, chiave: str | None, da: int, scelte: list, inizio: int,
                  fine: int, emetti, fermati, chi: list | None = None,
                  vuoti: list | None = None, guide: list | None = None,
-                 lontane: list | None = None, aiuto=None) -> int:
+                 lontane: list | None = None, aiuto=None, pulita: dict | None = None) -> int:
         try:
             return self._propaga_dentro(filmato, chiave, da, scelte, inizio, fine, emetti,
-                                        fermati, chi, vuoti, guide, lontane, aiuto)
+                                        fermati, chi, vuoti, guide, lontane, aiuto, pulita)
         finally:
             if aiuto is not None:
                 self._rimetti_le_guide()
 
     def _propaga_dentro(self, filmato, chiave: str | None, da: int, scelte: list, inizio: int,
-                        fine: int, emetti, fermati, chi, vuoti, guide, lontane, aiuto) -> int:
+                        fine: int, emetti, fermati, chi, vuoti, guide, lontane, aiuto,
+                        pulita: dict | None = None) -> int:
         import numpy
         import torch
 
@@ -590,7 +600,7 @@ class Seguitore:
         dispositivo = torch.device(self._dispositivo)
         impronta = _impronta(chiave, filmato, da, scelte, chi, vuoti,
                              [*(guide or ()), *(lontane or ())],
-                             None if aiuto is None else aiuto.segno())
+                             _segno(aiuto, pulita))
         ripresa = self._riprese.pop(impronta, None) if impronta is not None else None
         forma = tuple(numpy.asarray(scelte[0][1]).shape)
         fatti = 0
@@ -613,6 +623,8 @@ class Seguitore:
                                                     indietro, lontane)
                     prossimo, salta = da, da
                 stato = ripresa["stato"]
+                filtro = (None if pulita is None
+                          else memoria_pulita.Filtro(pulita, da, scelte[0][1]))
                 messi = ripresa.setdefault("vuoti_messi", set())
                 fermate: dict[int, list[int]] = {}
                 for oggetto, fotogramma in vuoti or ():
@@ -648,6 +660,9 @@ class Seguitore:
                                     if riquadri:
                                         break
                                     fatti += emetti(indice, visti, piena, punteggi)
+                                    if filtro is not None and not filtro.entra(
+                                            indice, (piena[0, 0].float() > SOGLIA).cpu().numpy()):
+                                        _togli_dalla_memoria(stato, indice)
                                 ripresa[verso] = indice
                                 _sfoltisci(stato, indice, da)
                         finally:
@@ -746,6 +761,37 @@ def _alle_soglie(piena, sicurezza: float, filmato, soglie: tuple,
         else:
             fuori.append(maschere.comprimi(maschera, (0, 0), filmato.larghezza, filmato.altezza))
     return tuple(fuori)
+
+
+def guida_davanti(scelte: dict, tratto: Tratto) -> list[tuple]:
+    if _indietro(tratto):
+        oltre = [f for f, m in scelte.items() if m is not None and int(f) < tratto.inizio]
+        presa = max(oltre) if oltre else None
+    else:
+        oltre = [f for f, m in scelte.items() if m is not None and int(f) > tratto.fine]
+        presa = min(oltre) if oltre else None
+    if presa is None or not _c_e(scelte[presa]):
+        return []
+    return [(OGGETTO, int(presa), scelte[presa])]
+
+
+def _c_e(maschera) -> bool:
+    import numpy
+
+    return bool(numpy.asarray(maschera, dtype=bool).any())
+
+
+def _segno(aiuto, pulita: dict | None):
+    segno = None if aiuto is None else aiuto.segno()
+    if pulita is None:
+        return segno
+    return repr((segno, MEMORIA_PULITA, tuple(pulita[memoria_pulita.TROPPO]),
+                 tuple(pulita[memoria_pulita.MANCA])))
+
+
+def _togli_dalla_memoria(stato: dict, indice: int) -> None:
+    for uscite in [stato["output_dict"], *stato["output_dict_per_obj"].values()]:
+        uscite["non_cond_frame_outputs"].pop(int(indice), None)
 
 
 def _lontano(numero: int, indice: int, da: int) -> bool:

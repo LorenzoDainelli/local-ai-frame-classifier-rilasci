@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Request
@@ -14,6 +15,7 @@ from officina.doppioni import decisioni as doppioni_decisioni
 from officina.modello import file_media, inizi, salute_file, scatti, segnalazioni
 from officina.modello.scatti import Filtro
 
+from officina.web import tempi
 from officina.web.strade import base, comune, importazione
 
 strada = APIRouter()
@@ -45,7 +47,15 @@ def elenchi():
 
 @strada.get("/sistemare", response_class=HTMLResponse)
 def da_sistemare(richiesta: Request):
+    orologio = [time.perf_counter()]
+
+    def segna(nome: str) -> None:
+        adesso = time.perf_counter()
+        tempi.segna("dentro", f"da sistemare: {nome}", adesso - orologio[0], 200)
+        orologio[0] = adesso
+
     with accesso.aperto().lettura() as connessione:
+        segna("apertura")
         conto_doppioni = doppioni_decisioni.il_conto(connessione)
         gruppi_doppioni = doppioni_decisioni.da_decidere(connessione, 0, 3)
         mai_contato = doppioni_decisioni.mai_contato(connessione)
@@ -53,6 +63,7 @@ def da_sistemare(richiesta: Request):
             connessione,
             "SELECT count(*) AS q FROM file_media "
             "WHERE genere = 'immagine' AND impronta_occhio IS NULL")["q"]
+        segna("doppioni da decidere")
         non_importati = [
             {"id": r["id"], "nome": Path(r["percorso"]).name, "dettaglio": r["dettaglio"]}
             for r in tutti(connessione,
@@ -62,15 +73,18 @@ def da_sistemare(richiesta: Request):
             connessione,
             "SELECT * FROM segnalazioni WHERE tipo = 'coppia_incerta' AND risolta = 0 LIMIT 50"
         )
+        segna("non importati e coppie")
         spariti = file_media.non_trovati(connessione)
         rovinati = salute_file.da_riparare(connessione)
         salute_conti = salute_file.conti(connessione)
+        segna("spariti e salute dei file")
         messi_da_parte = [
             {"scatto_id": r["scatto_id"],
              "nome": r["nome"] or f"scatto {r['scatto_id']}",
              "perche": perche_saltato(r["dettaglio"] or "")}
             for r in segnalazioni.non_si_aprono(connessione)
         ]
+        segna("messi da parte")
         doppioni = [dict(r) for r in tutti(
             connessione,
             """
@@ -83,6 +97,7 @@ def da_sistemare(richiesta: Request):
             ORDER BY d.quanti DESC LIMIT 200
             """,
         )]
+        segna("stesso file in più cartelle")
         senza_data_voci = [
             {"id": v["id"], "file_id": v.get("file_id"), "nome": v.get("nome") or ""}
             for v in scatti.pagina(connessione, Filtro(senza_data=True), 0, 300)]
@@ -92,6 +107,7 @@ def da_sistemare(richiesta: Request):
         schermate_voci = [
             {"id": v["id"], "file_id": v.get("file_id"), "nome": v.get("nome") or ""}
             for v in scatti.pagina(connessione, Filtro(solo_schermate=True), 0, 300)]
+        segna("elenchi senza data, indovinata e schermate")
         principali = _principali(connessione, [voce["scatto_id"] for voce in messi_da_parte])
         for numero, voce in enumerate(messi_da_parte):
             voce["file_id"] = principali.get(voce["scatto_id"])
@@ -99,6 +115,7 @@ def da_sistemare(richiesta: Request):
                                  if numero < 50 else None)
             voce["gemello_di"] = (inizi.gemello_probabile(connessione, voce["scatto_id"])
                                   if numero < 50 and not voce["inizio_di"] else None)
+        segna("messi da parte: gemelli e inizi")
         conti = {
             "senza_data": scatti.conta(connessione, Filtro(senza_data=True)),
             "data_indovinata": scatti.conta(connessione, Filtro(data_indovinata=True)),
@@ -116,12 +133,13 @@ def da_sistemare(richiesta: Request):
             cartelle.setdefault(q["file_id"], []).append(_cartella_di(q["percorso"]))
         for riga in doppioni:
             riga["cartelle"] = cartelle.get(riga["file_id"], [])
+        segna("conti e cartelle")
 
     detto_salute = _detto_della_salute.copy()
     _detto_della_salute.clear()
     pila_doppioni = [copia["file_id"] for gruppo in gruppi_doppioni
                      for copia in gruppo["copie"][:1]]
-    return base.pagine.TemplateResponse(richiesta, "sistemare.html", {
+    pagina = base.pagine.TemplateResponse(richiesta, "sistemare.html", {
         **base.comune(richiesta, "sistemare"),
         "conto_doppioni": conto_doppioni,
         "pila_doppioni": pila_doppioni,
@@ -141,6 +159,8 @@ def da_sistemare(richiesta: Request):
         "salute_conti": salute_conti,
         "detto_salute": detto_salute,
     })
+    segna("pagina scritta")
+    return pagina
 
 
 def _riprova_una(riga_id: int) -> None:

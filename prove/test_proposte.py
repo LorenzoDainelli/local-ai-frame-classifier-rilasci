@@ -330,3 +330,28 @@ def test_un_pezzo_della_stessa_raffica_non_impara_mentre_si_prova():
         assert maschere[numero, 7]
         assert maschere[numero, 8]
         assert maschere[numero, 9] == (raffica[11] not in provate)
+
+
+def test_i_punteggi_tutti_insieme_sono_quelli_di_uno_alla_volta():
+    import numpy
+
+    from officina.apprendimento import classificatore
+    from officina.apprendimento import proposte as proposte_mod
+    from officina.descrittori import griglia as griglia_mod
+
+    generatore = numpy.random.default_rng(7)
+    larghezza = 64
+    modelli = {nodo: classificatore.Modello(
+        pesi=generatore.normal(size=larghezza) / 4, scarto=float(generatore.normal()),
+        esempi_si=5, esempi_no=5) for nodo in (3, 11, 42, 7)}
+    impronta = generatore.normal(size=larghezza).astype("<f4").tobytes()
+    for quante in (0, 1, 48, 300):
+        caselle = [generatore.normal(size=larghezza).astype("<f4").tobytes()
+                   for _ in range(quante)]
+        for come in (griglia_mod.MASSIMO, griglia_mod.MEDIA):
+            insieme = proposte_mod._punteggi(modelli, impronta, caselle, come)
+            assert list(insieme) == list(modelli)
+            for nodo, modello in modelli.items():
+                da_solo = proposte_mod._punteggio(modello, impronta, caselle, come)
+                assert abs(insieme[nodo] - da_solo) < 1e-12
+    assert proposte_mod._punteggi({}, impronta, [], griglia_mod.MASSIMO) == {}

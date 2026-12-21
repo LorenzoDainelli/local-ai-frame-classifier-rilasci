@@ -958,16 +958,7 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         except Exception as guasto:
             registro.errore("programma.pe_core_non_tolto",
                             **registro.dove_si_e_rotto(guasto))
-        try:
-            sgombero.togli_le_superate(archivio, archivio.dove.modelli)
-        except Exception as guasto:
-            registro.errore("programma.impronte_superate_non_tolte",
-                            **registro.dove_si_e_rotto(guasto))
-        try:
-            sgombero.compatta_se_serve(archivio)
-        except Exception as guasto:
-            registro.errore("programma.database_non_compattato",
-                            **registro.dove_si_e_rotto(guasto))
+        self._parti_all_avvio(_togli_le_superate, "impronte_superate", archivio)
 
     def _miglioria_in_grande(self, archivio) -> None:
         from officina.miglioria import rifai
@@ -1503,6 +1494,16 @@ SENZA_FINESTRA = (
     "mette da sola quando c'è internet.\n\n"
     "Riapri l'installazione del programma con internet acceso: rimette "
     "quello che manca, e il tuo archivio non si tocca.")
+
+
+def _togli_le_superate(archivio) -> None:
+    from officina.descrittori import sgombero
+
+    try:
+        sgombero.togli_le_superate(archivio, archivio.dove.modelli)
+    except Exception as guasto:
+        registro.errore("programma.impronte_superate_non_tolte",
+                        **registro.dove_si_e_rotto(guasto))
 
 
 def _carica_il_server() -> None:

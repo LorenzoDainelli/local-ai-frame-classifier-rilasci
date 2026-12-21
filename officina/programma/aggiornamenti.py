@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Callable
 
-from officina import VERSIONE
+from officina import VERSIONE, registro
 from officina.errori import ErroreOfficina
 from officina.programma import DEPOSITO_DEI_RILASCI, carta, firma
 
@@ -412,11 +412,25 @@ def dimentica_lo_scaricato() -> None:
     carta.aggiorna(aggiornamento_scaricato=None)
 
 
-def comando_dell_installatore(file: Path, riapri: bool = True) -> list[str]:
+def comando_dell_installatore(file: Path, riapri: bool = True, versione: str = "",
+                              colori: str = "") -> list[str]:
     registro_di_installazione = Path(file).parent / "ultima-installazione.log"
-    return [str(file), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
-            "/CLOSEAPPLICATIONS", f"/RIAPRI={1 if riapri else 0}",
-            f"/LOG={registro_di_installazione}"]
+    comando = [str(file), "/SILENT" if colori else "/VERYSILENT", "/SUPPRESSMSGBOXES",
+               "/NORESTART", "/CLOSEAPPLICATIONS", f"/RIAPRI={1 if riapri else 0}",
+               f"/LOG={registro_di_installazione}"]
+    if colori:
+        comando += [f"/COLORI={colori}", f"/VERSIONE={versione}"]
+    return comando
+
+
+def _colori_della_finestra() -> str:
+    from officina.programma import aspetto, finestre
+
+    try:
+        return aspetto.colori_per_l_aggiornamento(aspetto.leggi(), finestre.windows_e_chiaro())
+    except (OSError, ValueError, ErroreOfficina) as guasto:
+        registro.avviso("aggiornamento.colori_non_letti", **registro.dove_si_e_rotto(guasto))
+        return ""
 
 
 def installa(file: Path, lancia: Callable[..., object] | None = None,
@@ -426,8 +440,12 @@ def installa(file: Path, lancia: Callable[..., object] | None = None,
     if sys.platform == "win32":
         opzioni["creationflags"] = (getattr(subprocess, "DETACHED_PROCESS", 0)
                                     | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+    scritto = carta.leggi().get("aggiornamento_scaricato")
+    versione = str(scritto.get("versione") or "") if isinstance(scritto, dict) else ""
+    colori = _colori_della_finestra() if riapri and re.fullmatch(r"[0-9A-Za-z.+-]{1,40}", versione) \
+        else ""
     carta.aggiorna(aggiornamento_scaricato=None, aggiornamento_in_sospeso=None)
-    esegui(comando_dell_installatore(file, riapri), **opzioni)
+    esegui(comando_dell_installatore(file, riapri, versione, colori), **opzioni)
 
 
 def rifiuta(rilascio: Rilascio) -> None:

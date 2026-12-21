@@ -59,6 +59,8 @@ Name: "desktop"; Description: "Metti un'icona sul desktop"
 Source: "{#Sorgente}\python\*"; DestDir: "{app}\python"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Sorgente}\app\*"; DestDir: "{app}\app"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Sorgente}\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: ServeWebView2
+Source: "aggiornamento\officina-serif.ttf"; Flags: dontcopy
+Source: "aggiornamento\OFL.txt"; Flags: dontcopy
 
 [Icons]
 Name: "{autoprograms}\{#NomeApp}"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m officina.programma"; WorkingDir: "{app}\app"; IconFilename: "{app}\app\officina\web\statici\officina.ico"; Comment: "Le tue foto, sul tuo computer"; AppUserModelID: "{#IdApp}"
@@ -163,18 +165,350 @@ begin
   Result := 'Il programma non si lascia chiudere. Riavvia il computer e apri di nuovo questa installazione: le tue foto e il tuo archivio non sono stati toccati.';
 end;
 
+const
+  SoloPerQuesto = $10;
+  AngoliTondi = 33;
+  Largo = 520;
+  Alto = 340;
+  Colonna = 300;
+  Pallino = 26;
+
+var
+  Vestita: Boolean;
+  Colori: array[0..6] of TColor;
+  Cornice: TPanel;
+  Titolo, Sotto, Marchio, Percento: TNewStaticText;
+  Pallini: array[0..2] of TBitmapImage;
+  Voci: array[0..2] of TNewStaticText;
+  Barra: TBitmapImage;
+  Passo, Respiro, Quota: Integer;
+  Orologio: LongWord;
+  CaratterePronto: String;
+
+function AddFontResourceEx(Nome: String; Modi: DWORD; Riservato: Cardinal): Integer;
+  external 'AddFontResourceExW@gdi32.dll stdcall';
+function RemoveFontResourceEx(Nome: String; Modi: DWORD; Riservato: Cardinal): BOOL;
+  external 'RemoveFontResourceExW@gdi32.dll stdcall';
+function DwmSetWindowAttribute(Finestra: HWND; Attributo: DWORD; var Valore: DWORD; Misura: DWORD): Integer;
+  external 'DwmSetWindowAttribute@dwmapi.dll stdcall delayload';
+function GetSystemMetrics(Indice: Integer): Integer;
+  external 'GetSystemMetrics@user32.dll stdcall';
+function SetTimer(Finestra: HWND; Evento, Ogni: LongWord; Chiamata: LongWord): LongWord;
+  external 'SetTimer@user32.dll stdcall';
+function KillTimer(Finestra: HWND; Evento: LongWord): BOOL;
+  external 'KillTimer@user32.dll stdcall';
+
+function ColoreDa(Testo: String; var Colore: TColor): Boolean;
+var
+  Valore: Integer;
+begin
+  Result := False;
+  if Length(Testo) <> 6 then
+    Exit;
+  Valore := StrToIntDef('$' + Testo, -1);
+  if Valore < 0 then
+    Exit;
+  Colore := ((Valore and $FF) shl 16) or (Valore and $FF00) or ((Valore shr 16) and $FF);
+  Result := True;
+end;
+
+function LeggiColori: Boolean;
+var
+  Testo: String;
+  I, Virgola: Integer;
+begin
+  Result := False;
+  Testo := ExpandConstant('{param:COLORI|}');
+  for I := 0 to 6 do
+  begin
+    Virgola := Pos(',', Testo);
+    if Virgola = 0 then
+      Virgola := Length(Testo) + 1;
+    if not ColoreDa(Copy(Testo, 1, Virgola - 1), Colori[I]) then
+      Exit;
+    Delete(Testo, 1, Virgola);
+  end;
+  Result := Testo = '';
+end;
+
+function Mescola(Sopra, Fondo: TColor; Parte: Integer): TColor;
+var
+  R, G, B: Integer;
+begin
+  R := ((Sopra and $FF) * Parte + (Fondo and $FF) * (100 - Parte)) div 100;
+  G := (((Sopra shr 8) and $FF) * Parte + ((Fondo shr 8) and $FF) * (100 - Parte)) div 100;
+  B := (((Sopra shr 16) and $FF) * Parte + ((Fondo shr 16) and $FF) * (100 - Parte)) div 100;
+  Result := R or (G shl 8) or (B shl 16);
+end;
+
+function NomeDellaVersione: String;
+var
+  Versione: String;
+  Dove: Integer;
+begin
+  Versione := ExpandConstant('{param:VERSIONE|}');
+  Dove := Pos('-beta.', Versione);
+  if Versione = '' then
+    Result := 'Aggiorno il programma'
+  else if Dove > 0 then
+    Result := 'Aggiorno alla beta ' + Copy(Versione, Dove + 6, Length(Versione))
+  else
+    Result := 'Aggiorno alla versione ' + Versione;
+end;
+
+function Scritta(Padre: TWinControl; Testo, Carattere: String; Pixel: Integer; Colore: TColor): TNewStaticText;
+begin
+  Result := TNewStaticText.Create(WizardForm);
+  Result.Parent := Padre;
+  Result.AutoSize := True;
+  Result.Font.Name := Carattere;
+  Result.Font.Height := -ScaleY(Pixel);
+  Result.Font.Color := Colore;
+  Result.Caption := Testo;
+end;
+
+procedure DisegnaPallino(I: Integer);
+var
+  Tela: TCanvas;
+  L, M, Alone: Integer;
+begin
+  L := Pallini[I].Width;
+  M := ScaleX(3);
+  Pallini[I].Bitmap.Width := L;
+  Pallini[I].Bitmap.Height := L;
+  Tela := Pallini[I].Bitmap.Canvas;
+  Tela.Pen.Width := 1;
+  Tela.Brush.Color := Colori[0];
+  Tela.Pen.Color := Colori[0];
+  Tela.Rectangle(0, 0, L, L);
+  if I < Passo then
+  begin
+    Tela.Brush.Color := Colori[5];
+    Tela.Pen.Color := Colori[5];
+    Tela.Ellipse(M, M, L - M, L - M);
+    Tela.Pen.Color := Colori[6];
+    Tela.Pen.Width := ScaleX(2);
+    Tela.MoveTo(L * 9 div 26, L * 13 div 26);
+    Tela.LineTo(L * 12 div 26, L * 16 div 26);
+    Tela.LineTo(L * 17 div 26, L * 10 div 26);
+  end
+  else if I = Passo then
+  begin
+    Alone := Respiro;
+    if Alone > 10 then
+      Alone := 20 - Alone;
+    Tela.Brush.Color := Mescola(Colori[5], Colori[0], 8 + Alone * 2);
+    Tela.Pen.Color := Tela.Brush.Color;
+    Tela.Ellipse(0, 0, L, L);
+    Tela.Brush.Color := Colori[0];
+    Tela.Pen.Color := Colori[5];
+    Tela.Ellipse(M, M, L - M, L - M);
+  end
+  else
+  begin
+    Tela.Brush.Color := Colori[0];
+    Tela.Pen.Color := Colori[2];
+    Tela.Ellipse(M, M, L - M, L - M);
+  end;
+  Pallini[I].Invalidate;
+end;
+
+procedure DisegnaBarra;
+var
+  Tela: TCanvas;
+  Fatto: Integer;
+begin
+  Barra.Bitmap.Width := Barra.Width;
+  Barra.Bitmap.Height := Barra.Height;
+  Tela := Barra.Bitmap.Canvas;
+  Tela.Pen.Width := 1;
+  Tela.Brush.Color := Colori[1];
+  Tela.Pen.Color := Colori[1];
+  Tela.Rectangle(0, 0, Barra.Width, Barra.Height);
+  Fatto := Barra.Width * Quota div 100;
+  if Fatto > 0 then
+  begin
+    Tela.Brush.Color := Colori[5];
+    Tela.Pen.Color := Colori[5];
+    Tela.Rectangle(0, 0, Fatto, Barra.Height);
+  end;
+  Barra.Invalidate;
+  Percento.Caption := IntToStr(Quota) + '%';
+  Percento.Left := Barra.Left + Barra.Width - Percento.Width;
+end;
+
+procedure MostraIlPasso(Nuovo: Integer);
+var
+  I: Integer;
+begin
+  if not Vestita then
+    Exit;
+  Passo := Nuovo;
+  Respiro := 0;
+  for I := 0 to 2 do
+  begin
+    if I <= Passo then
+      Voci[I].Font.Color := Colori[3]
+    else
+      Voci[I].Font.Color := Colori[4];
+    DisegnaPallino(I);
+  end;
+end;
+
+procedure Respira(Finestra: HWND; Messaggio: LongWord; Evento: LongWord; Tempo: LongWord);
+begin
+  if Vestita and (Passo >= 0) and (Passo <= 2) then
+  begin
+    Respiro := (Respiro + 1) mod 20;
+    DisegnaPallino(Passo);
+  end;
+end;
+
+procedure VestiLaFinestra;
+var
+  I, Su, Sinistra: Integer;
+  Carattere: String;
+begin
+  Carattere := 'Georgia';
+  try
+    ExtractTemporaryFile('officina-serif.ttf');
+    CaratterePronto := ExpandConstant('{tmp}\officina-serif.ttf');
+    if AddFontResourceEx(CaratterePronto, SoloPerQuesto, 0) > 0 then
+      Carattere := 'Officina Serif'
+    else
+      CaratterePronto := '';
+  except
+    CaratterePronto := '';
+  end;
+
+  WizardForm.BorderStyle := bsNone;
+  WizardForm.Caption := 'Aggiorno {#NomeApp}';
+  WizardForm.ClientWidth := ScaleX(Largo);
+  WizardForm.ClientHeight := ScaleY(Alto);
+  WizardForm.Left := (GetSystemMetrics(0) - WizardForm.Width) div 2;
+  WizardForm.Top := (GetSystemMetrics(1) - WizardForm.Height) div 2;
+  WizardForm.Color := Colori[2];
+
+  Cornice := TPanel.Create(WizardForm);
+  Cornice.Parent := WizardForm;
+  Cornice.BevelOuter := bvNone;
+  Cornice.ParentBackground := False;
+  Cornice.Color := Colori[0];
+  Cornice.SetBounds(1, 1, WizardForm.ClientWidth - 2, WizardForm.ClientHeight - 2);
+  Cornice.BringToFront;
+
+  Marchio := Scritta(Cornice, '{#NomeApp}', Carattere, 15, Colori[3]);
+  Marchio.Left := ScaleX(24);
+  Marchio.Top := ScaleY(20);
+
+  Titolo := Scritta(Cornice, NomeDellaVersione, Carattere, 26, Colori[3]);
+  Sotto := Scritta(Cornice, 'Il programma si riapre da solo alla fine.', 'Segoe UI', 14, Colori[4]);
+
+  Su := ScaleY(76);
+  Titolo.Top := Su;
+  Titolo.Left := (Cornice.Width - Titolo.Width) div 2;
+  Su := Su + Titolo.Height + ScaleY(8);
+  Sotto.Top := Su;
+  Sotto.Left := (Cornice.Width - Sotto.Width) div 2;
+  Su := Su + Sotto.Height + ScaleY(24);
+
+  Sinistra := (Cornice.Width - ScaleX(Colonna)) div 2;
+  for I := 0 to 2 do
+  begin
+    Pallini[I] := TBitmapImage.Create(WizardForm);
+    Pallini[I].Parent := Cornice;
+    Pallini[I].SetBounds(Sinistra - ScaleX(3), Su, ScaleX(Pallino), ScaleX(Pallino));
+    Voci[I] := Scritta(Cornice, '', 'Segoe UI', 14, Colori[4]);
+    Voci[I].Left := Sinistra + ScaleX(30);
+    Su := Su + ScaleX(Pallino) + ScaleY(4);
+  end;
+  Voci[0].Caption := 'Chiudo il programma';
+  Voci[1].Caption := 'Metto i file nuovi';
+  Voci[2].Caption := 'Riapro il programma';
+  for I := 0 to 2 do
+    Voci[I].Top := Pallini[I].Top + (Pallini[I].Height - Voci[I].Height) div 2;
+
+  Su := Su + ScaleY(16);
+  Barra := TBitmapImage.Create(WizardForm);
+  Barra.Parent := Cornice;
+  Barra.SetBounds(Sinistra, Su, ScaleX(Colonna), ScaleY(3));
+  Percento := Scritta(Cornice, '0%', 'Segoe UI', 12, Colori[4]);
+  Percento.Top := Su + ScaleY(10);
+
+  Vestita := True;
+  Quota := 0;
+  DisegnaBarra;
+  MostraIlPasso(0);
+end;
+
+procedure InitializeWizard;
+begin
+  Passo := -1;
+  if WizardSilent and LeggiColori then
+    VestiLaFinestra;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+var
+  Valore: DWORD;
+begin
+  if not Vestita then
+    Exit;
+  WizardForm.NextButton.Visible := False;
+  WizardForm.BackButton.Visible := False;
+  WizardForm.CancelButton.Visible := False;
+  Cornice.BringToFront;
+  if Orologio = 0 then
+  begin
+    Valore := 2;
+    try
+      DwmSetWindowAttribute(WizardForm.Handle, AngoliTondi, Valore, 4);
+    except
+    end;
+    Orologio := SetTimer(WizardForm.Handle, 7, 80, CreateCallback(@Respira));
+  end;
+end;
+
+procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
+var
+  Nuova: Integer;
+begin
+  if (not Vestita) or (MaxProgress <= 0) then
+    Exit;
+  Nuova := Round(CurProgress / MaxProgress * 100);
+  if Nuova > 100 then
+    Nuova := 100;
+  if Nuova <> Quota then
+  begin
+    Quota := Nuova;
+    DisegnaBarra;
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
+  if CurStep = ssInstall then
+    MostraIlPasso(1);
   if CurStep = ssPostInstall then
   begin
     Finito := True;
     DelTree(ExpandConstant('{app}\app.vecchia'), True, True, True);
     DelTree(ExpandConstant('{app}\python.vecchia'), True, True, True);
+    if Vestita then
+    begin
+      Quota := 100;
+      DisegnaBarra;
+      MostraIlPasso(2);
+    end;
   end;
 end;
 
 procedure DeinitializeSetup;
 begin
+  if Orologio <> 0 then
+    KillTimer(WizardForm.Handle, 7);
+  if CaratterePronto <> '' then
+    RemoveFontResourceEx(CaratterePronto, SoloPerQuesto, 0);
   if not Finito then
   begin
     Rimetti('app');

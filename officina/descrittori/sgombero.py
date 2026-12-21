@@ -9,7 +9,11 @@ NOME = "pecore"
 CHIAVE_IMPRONTE = "pecore_impronte_tolte"
 CHIAVE_CARTA = "modelli_tolti"
 CHIAVE_DA_COMPATTARE = "impronte_da_compattare"
+CHIAVE_VELOCITA = "compattazione_velocita"
+PEZZO_DA_TOGLIERE = 20000
 GB = 1024 ** 3
+ANCORA = {"siglip2": " {vecchio} resta per i vestiti.",
+          "disegnato": " Se un giorno {nuovo} mancasse, {vecchio} torna da solo."}
 
 
 def peso(cartella: Path) -> int:
@@ -83,7 +87,7 @@ def togli_le_superate(archivio, cartella_modelli) -> dict:
             byte = connessione.execute(
                 "SELECT coalesce(sum(dimensione), 0) * 4 FROM impronte "
                 "WHERE descrittore = ?", (vecchio,)).fetchone()[0]
-            quante = magazzino.togli_di(connessione, vecchio)
+        quante = _togli_a_pezzi(archivio, vecchio)
         if not quante:
             continue
         tolte[vecchio] = {"impronte": quante, "byte": int(byte), "da": nuovo}
@@ -113,38 +117,115 @@ def _peso_del_database(file: Path) -> int:
     return totale
 
 
-def _ram_libera() -> int | None:
-    from officina.miglioria.seedvr2_blocchi import ram_libera
+def _togli_a_pezzi(archivio, vecchio: str) -> int:
+    quante = 0
+    while True:
+        with archivio.scrittura() as connessione:
+            tolte = connessione.execute(
+                "DELETE FROM impronte WHERE id IN (SELECT id FROM impronte "
+                "WHERE descrittore = ? LIMIT ?)", (vecchio, PEZZO_DA_TOGLIERE)).rowcount
+        quante += tolte
+        if tolte < PEZZO_DA_TOGLIERE:
+            return quante
 
-    return ram_libera()
+
+def _spazio_libero(cartella: Path, disco) -> int:
+    try:
+        return int(disco(cartella).free)
+    except OSError:
+        return 0
 
 
-def compatta_se_serve(archivio, ram=_ram_libera, disco=shutil.disk_usage) -> int:
+def _vuoti(archivio) -> int:
+    with archivio.lettura() as connessione:
+        pagina = connessione.execute("PRAGMA page_size").fetchone()[0]
+        libere = connessione.execute("PRAGMA freelist_count").fetchone()[0]
+    return int(pagina) * int(libere)
+
+
+def _stesso_disco(una: Path, altra: Path) -> bool:
+    try:
+        return una.stat().st_dev == altra.stat().st_dev
+    except OSError:
+        return True
+
+
+def stima(archivio, disco=shutil.disk_usage) -> dict:
     from officina.programma import carta
 
-    nomi = [nome for nome in (carta.leggi().get(CHIAVE_DA_COMPATTARE) or [])
-            if isinstance(nome, str)]
-    if not nomi:
-        return 0
     file = Path(archivio.dove.database)
+    cartella_copie = Path(archivio.dove.copie)
+    cartella_copie.mkdir(parents=True, exist_ok=True)
     prima = _peso_del_database(file)
-    libera = ram()
-    try:
-        libero = disco(file.parent).free
-    except OSError:
-        libero = 0
-    if libera is None or libera < 2 * prima or libero < prima + GB:
-        registro.avviso("impronte.compattare_rimandato", byte=prima)
-        return 0
+    vuoti = min(_vuoti(archivio), prima)
+    dopo = prima - vuoti
+    serve_qui = 2 * dopo + GB
+    serve_copie = prima + GB
+    if _stesso_disco(file.parent, cartella_copie):
+        serve_qui += serve_copie
+        serve_copie = 0
+    libero_qui = _spazio_libero(file.parent, disco)
+    libero_copie = _spazio_libero(cartella_copie, disco) if serve_copie else 0
+    al_gb = (carta.leggi().get(CHIAVE_VELOCITA) or {}).get("secondi_al_gb")
+    secondi = round(float(al_gb) * prima / GB) if al_gb else None
+    manca = ""
+    if vuoti < GB / 10:
+        manca = "Dentro il database c'è meno di 0,1 GB vuoto: non serve compattare."
+    elif libero_qui < serve_qui or (serve_copie and libero_copie < serve_copie):
+        manca = (f"Sul disco servono almeno {_gb(serve_qui + serve_copie)} liberi "
+                 "(la copia di riserva prima e lo spazio di lavoro): liberane un po' e riprova.")
+    return {"prima": prima, "vuoti": vuoti, "dopo": dopo, "secondi": secondi,
+            "serve": serve_qui + serve_copie, "libero": libero_qui, "manca": manca}
+
+
+def compatta_adesso(archivio, disco=shutil.disk_usage) -> dict:
+    import time
+
+    from officina.programma import carta
+
+    conti = stima(archivio, disco)
+    if conti["manca"]:
+        return {**conti, "fatto": False}
+    copia = archivio.copia_adesso("prima_compattazione")
+    partita = time.monotonic()
     archivio.compatta()
-    liberati = max(0, prima - _peso_del_database(file))
-    scritto = dict(carta.leggi().get(CHIAVE_CARTA) or {})
-    voce = dict(scritto.get(nomi[0]) or {})
-    voce["byte_liberati"] = int(voce.get("byte_liberati") or 0) + liberati
-    scritto[nomi[0]] = voce
-    carta.aggiorna(**{CHIAVE_CARTA: scritto, CHIAVE_DA_COMPATTARE: []})
-    registro.evento("impronte.compattate", byte=liberati)
-    return liberati
+    durata = time.monotonic() - partita
+    file = Path(archivio.dove.database)
+    liberati = max(0, conti["prima"] - _peso_del_database(file))
+    letta = carta.leggi()
+    scritto = dict(letta.get(CHIAVE_CARTA) or {})
+    for nome in [n for n in (letta.get(CHIAVE_DA_COMPATTARE) or []) if isinstance(n, str)][:1]:
+        voce = dict(scritto.get(nome) or {})
+        voce["byte_liberati"] = int(voce.get("byte_liberati") or 0) + liberati
+        scritto[nome] = voce
+    velocita = {"secondi_al_gb": durata / max(conti["prima"] / GB, 0.001)}
+    carta.aggiorna(**{CHIAVE_CARTA: scritto, CHIAVE_DA_COMPATTARE: [],
+                      CHIAVE_VELOCITA: velocita})
+    registro.evento("database.compattato", byte=liberati, secondi=round(durata))
+    return {**conti, "fatto": True, "liberati": liberati, "secondi_veri": round(durata),
+            "copia": copia.nome}
+
+
+def compattazione_a_parole(esito: dict) -> str:
+    if esito.get("fatto"):
+        return (f"Fatto in {_durata(esito['secondi_veri'])}: il database è passato da "
+                f"{_gb(esito['prima'])} a {_gb(esito['prima'] - esito['liberati'])}. "
+                f"Prima ho fatto la copia di riserva {esito['copia']}.")
+    if esito.get("manca"):
+        return esito["manca"]
+    tempo = (f"circa {_durata(esito['secondi'])}" if esito.get("secondi")
+             else "non lo so ancora: la prima volta lo misuro")
+    return (f"Il database pesa {_gb(esito['prima'])}, di cui {_gb(esito['vuoti'])} vuoti. "
+            f"Dopo peserà circa {_gb(esito['dopo'])}. Tempo: {tempo}, più la copia di "
+            "riserva che faccio prima. Nel frattempo il programma resta fermo: non usarlo "
+            "finché non ho finito.")
+
+
+def _durata(secondi) -> str:
+    secondi = int(secondi or 0)
+    if secondi < 90:
+        return f"{max(1, secondi)} secondi"
+    return f"{round(secondi / 60)} minuti"
 
 
 def _gb(byte: int) -> str:
@@ -174,7 +255,7 @@ def superate_a_parole(nome: str, voce: dict | None) -> str:
         detto += f": sul disco hai {_gb(liberati)} liberi in più"
     elif byte:
         detto += f": occupavano {_gb(byte)}"
-    return detto + f". {vecchio} resta per i vestiti."
+    return detto + "." + ANCORA.get(nome, "").format(vecchio=vecchio, nuovo=nuovo)
 
 
 def a_parole(voce: dict | None) -> str:
@@ -209,6 +290,7 @@ def da_dire_superate(nome: str) -> str:
     return superate_a_parole(nome, (carta.leggi().get(CHIAVE_CARTA) or {}).get(nome))
 
 
-__all__ = ["CHIAVE_CARTA", "CHIAVE_DA_COMPATTARE", "CHIAVE_IMPRONTE", "NOME", "a_parole",
-           "compatta_se_serve", "da_dire", "da_dire_superate", "peso", "sgombra",
-           "superate_a_parole", "togli_le_superate"]
+__all__ = ["CHIAVE_CARTA", "CHIAVE_DA_COMPATTARE", "CHIAVE_IMPRONTE", "CHIAVE_VELOCITA", "NOME",
+           "a_parole", "compatta_adesso", "compattazione_a_parole", "da_dire",
+           "da_dire_superate", "peso", "sgombra", "stima", "superate_a_parole",
+           "togli_le_superate"]
