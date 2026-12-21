@@ -3,7 +3,7 @@
 **Le tue foto e i tuoi video, ordinati dall'intelligenza artificiale, tutto
 sul tuo computer.**
 
-**[⬇ Scarica per Windows](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.319/local-ai-frame-classifier-2.0.0-beta.319.exe)** · versione 2.0.0-beta.319 · 85 MB ·
+**[⬇ Scarica per Windows](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.320/local-ai-frame-classifier-2.0.0-beta.320.exe)** · versione 2.0.0-beta.320 · 85 MB ·
 [tutte le versioni](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases) · **[English](README.md)**
 
 > **Beta.** Il programma funziona e si aggiorna da solo, ma è ancora in
@@ -56,7 +56,7 @@ senza connessione.
 
 ## Si installa in tre passi
 
-1. **[Scarica l'installatore](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.319/local-ai-frame-classifier-2.0.0-beta.319.exe)** (85 MB).
+1. **[Scarica l'installatore](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.320/local-ai-frame-classifier-2.0.0-beta.320.exe)** (85 MB).
 2. Doppio clic. Windows può dire *«PC protetto»*, perché il file non è ancora
    firmato: premi **Ulteriori informazioni → Esegui comunque**.
 3. Apri **Local AI Frame Classifier** dal menu Start. Al primo avvio prepara i
@@ -113,4 +113,5 @@ Per segnalare in privato un problema di sicurezza, vedi
 
 Copyright © 2026 Lorenzo Dainelli. Tutti i diritti riservati. Il programma si
 scarica e si usa sui tuoi computer: vedi [LICENSE.md](LICENSE.md). Il
-codice sorgente non è pubblico.
+codice si può leggere nel ramo `prove`, che serve solo a costruire le
+versioni: leggerlo non dà il permesso di copiarlo o usarlo altrove.
