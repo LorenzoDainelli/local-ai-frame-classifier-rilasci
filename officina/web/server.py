@@ -13,6 +13,7 @@ from starlette.exceptions import HTTPException as ErroreDellaStrada
 from officina import VERSIONE, forziere, registro
 from officina.archivio import accesso
 from officina.errori import ErroreOfficina
+from officina.programma import sonno
 from officina.schermo import STRADA as STRADA_AL_PORTATILE
 from officina.schermo import dal_portatile
 from officina.web import blocco, origine
@@ -142,11 +143,21 @@ def _con_le_intestazioni_di_sicurezza(richiesta: Request, risposta) -> None:
     intestazioni["x-content-type-options"] = "nosniff"
     intestazioni["referrer-policy"] = "same-origin"
     tipo = (intestazioni.get("content-type") or "").lower()
-    if tipo.startswith(("text/html", "application/json")):
+    if (tipo.startswith(("text/html", "application/json"))
+            or (not richiesta.url.path.startswith("/statici/") and _c_e_un_forziere())):
         intestazioni["cache-control"] = "no-store"
     elif (not base.e_questo_computer(richiesta)
           and not richiesta.url.path.startswith("/statici/")):
         intestazioni["cache-control"] = "no-store"
+
+
+def _c_e_un_forziere() -> bool:
+    if sonno.dorme():
+        return True
+    try:
+        return forziere.per(accesso.aperto().dove).acceso
+    except ErroreOfficina:
+        return False
 
 
 async def _chi_puo_entrare(richiesta: Request, prosegui):
@@ -171,6 +182,13 @@ async def _chi_puo_entrare(richiesta: Request, prosegui):
         if not origine.e_la_finestra(richiesta.cookies.get(origine.BISCOTTO_DELLA_FINESTRA)):
             registro.avviso("web.senza_la_chiave_della_finestra")
             return _no(richiesta, SOLO_DALLA_FINESTRA)
+
+    if sonno.dorme():
+        if blocco.passa_comunque(percorso):
+            return await prosegui(richiesta)
+        if richiesta.headers.get("accept", "").startswith("application/json"):
+            return JSONResponse({"messaggio": sonno.DORME_GIA}, status_code=403)
+        return RedirectResponse("/blocco", status_code=303)
 
     archivio = accesso.aperto()
 

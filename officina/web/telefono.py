@@ -13,7 +13,7 @@ from officina.errori import ErroreOfficina, PasswordSbagliata
 from officina.modello import luoghi, nodi, persone, scatti, telefoni
 from officina.telefono import cavo as cavo_iphone
 from officina.telefono import cavo_lontano
-from officina.telefono import costruzione, dati, formato, orologio, selezione
+from officina.telefono import costruzione, dati, formato, orologio, segreto, selezione
 from officina.web import lavori
 from officina.web import tempi as tempi_web
 
@@ -413,6 +413,7 @@ class InCorso:
         self.col_cavo = False
         self.lontano = False
         self.cavo: cavo_iphone.EsitoCavo | None = None
+        self._segreto: bytes | None = None
         self.orologio: orologio.Orologio | None = None
         self.dettagli: list[str] = []
         self._partito_il = 0.0
@@ -438,6 +439,7 @@ class InCorso:
         self.col_cavo = col_cavo
         self.lontano = col_cavo and lontano
         self.cavo = None
+        self._segreto = segreto.dell_archivio_aperto(archivio) if col_cavo else None
         self.dettagli = []
         self._partito_il = time.monotonic()
         dimentica_la_cartella(cartella)
@@ -476,7 +478,7 @@ class InCorso:
                 iphone = cavo_iphone.collega()
                 self.lavoro.di(f"Collegato col cavo a «{iphone.nome}».")
             try:
-                cavo_iphone.controlla(iphone, cartella)
+                cavo_iphone.controlla(iphone, cartella, self._segreto)
                 preso = cavo_iphone.prendi_il_ritorno(iphone, cartella)
                 self.lavoro.di(DAL_CAVO[preso])
                 travasa(cavo_iphone.misure_lassu(iphone))
@@ -491,7 +493,8 @@ class InCorso:
                     try:
                         self.cavo = cavo_iphone.manda(iphone, cartella, self._a_che_punto,
                                                       travaso.fermati, aiuto,
-                                                      quanto_pesa=tempi.avanza)
+                                                      quanto_pesa=tempi.avanza,
+                                                      segreto=self._segreto)
                         break
                     except ErroreOfficina as guaio:
                         self._annota("caduto durante la copia", guaio)
@@ -592,7 +595,7 @@ class InCorso:
                 fermati.wait(PAUSA_TRA_LE_PROVE)
                 continue
             try:
-                cavo_iphone.controlla(nuovo, cartella)
+                cavo_iphone.controlla(nuovo, cartella, self._segreto)
             except ErroreOfficina as ancora:
                 if not self.lontano:
                     nuovo.chiudi()

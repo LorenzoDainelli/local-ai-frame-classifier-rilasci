@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+from officina.impostazioni import PREDEFINITE
 from officina.modello import telefoni
 from officina.schermo import porta as porta_mod
 
@@ -158,7 +159,7 @@ def test_un_altro_computer_di_casa_non_cambia_niente(archivio_pieno):
                            ("/dispositivo/attesa", {})):
             assert cliente.post(dove, data=dati, follow_redirects=False).status_code == 403
     assert _quante_cartelle(archivio_pieno) == cartelle_prima
-    assert archivio_pieno.impostazione("blocco_dopo_minuti") == 0
+    assert archivio_pieno.impostazione("blocco_dopo_minuti") == PREDEFINITE["blocco_dopo_minuti"]
 
 
 def test_da_fuori_non_vale_neanche_la_chiave_della_finestra(archivio_pieno):
@@ -209,7 +210,7 @@ def test_il_computer_stesso_comanda_ancora(locale, archivio_pieno, tmp_path):
 
     assert locale.post("/impostazioni/riporta-i-valori",
                        follow_redirects=False).status_code == 303
-    assert archivio_pieno.impostazione("blocco_dopo_minuti") == 0
+    assert archivio_pieno.impostazione("blocco_dopo_minuti") == PREDEFINITE["blocco_dopo_minuti"]
     assert locale.get("/api/schermo").status_code == 200
 
 

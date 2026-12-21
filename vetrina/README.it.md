@@ -113,4 +113,5 @@ Per segnalare in privato un problema di sicurezza, vedi
 
 Copyright © 2026 Lorenzo Dainelli. Tutti i diritti riservati. Il programma si
 scarica e si usa sui tuoi computer: vedi [LICENSE.md](LICENSE.md). Il
-codice sorgente non è pubblico.
+codice si può leggere nel ramo `prove`, che serve solo a costruire le
+versioni: leggerlo non dà il permesso di copiarlo o usarlo altrove.

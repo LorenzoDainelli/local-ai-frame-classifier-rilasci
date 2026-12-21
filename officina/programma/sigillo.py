@@ -20,7 +20,7 @@ WINDOWS = "windows"
 SFIDA = 32
 SALE = 16
 NONCE = 12
-COSTO = 2 ** 15
+COSTO = 2 ** 18
 BLOCCO_SCRYPT = 8
 PARALLELO = 1
 TENTATIVI_WINDOWS = 3
@@ -191,6 +191,9 @@ def _dalla_firma(firma: bytes, sale: bytes, accompagnamento: bytes) -> bytes:
 
 
 def _dalla_password(parola: str, sale: bytes, costo: int, blocco: int, parallelo: int) -> bytes:
+    if not (2 <= costo <= COSTO and costo & (costo - 1) == 0 and blocco == BLOCCO_SCRYPT
+            and parallelo == PARALLELO):
+        raise SigilloRotto(ROTTO)
     return hashlib.scrypt(parola.encode("utf-8"), salt=sale, n=costo, r=blocco, p=parallelo,
                           dklen=32, maxmem=costo * blocco * 200)
 

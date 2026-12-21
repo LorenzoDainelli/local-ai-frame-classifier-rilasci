@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 import types
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Protocol
 
@@ -135,7 +135,8 @@ def collega() -> Telefono:
     return IPhone()
 
 
-def controlla(telefono: Telefono, cartella: Path) -> formato.Carta | None:
+def controlla(telefono: Telefono, cartella: Path,
+              segreto: bytes | None = None) -> dict | None:
     if not telefono.esiste(PACCHETTO):
         raise ErroreOfficina(APRILO, codice="cavo_aprilo")
     lassu = _carta_del_telefono(telefono)
@@ -147,10 +148,11 @@ def controlla(telefono: Telefono, cartella: Path) -> formato.Carta | None:
             "Sull'iPhone c'è il pacchetto di **un altro archivio**: non lo copro. "
             "Se vuoi davvero cambiarlo, prima cancella il Visore dall'iPhone e "
             "reinstallalo.", codice="cavo_altro_archivio")
-    if lassu.get("telefono") != qui.telefono:
+    if not formato.stesso_telefono(lassu, asdict(qui), segreto):
         raise ErroreOfficina(
-            f"Sull'iPhone c'è il pacchetto di «{lassu.get('telefono')}», e questo è "
-            f"quello di «{qui.telefono}». Ogni telefono ha il suo (regola 368).",
+            "Sull'iPhone c'è il pacchetto di un altro telefono. Ogni telefono ha il "
+            "suo (regola 368): collega l'iPhone giusto, oppure scegli la cartella "
+            "del pacchetto di questo.",
             codice="cavo_altro_telefono")
     return lassu
 
@@ -180,7 +182,7 @@ def prendi_il_ritorno(telefono: Telefono, cartella: Path) -> str:
 
 def manda(telefono: Telefono, cartella: Path, quando_cambia=None,
           fermati: threading.Event | None = None, aiuto=None,
-          quanto_pesa=None) -> EsitoCavo:
+          quanto_pesa=None, segreto: bytes | None = None) -> EsitoCavo:
     cartella = Path(cartella)
     avanti = quando_cambia or (lambda *_: None)
     pesa = quanto_pesa or (lambda *_: None)
@@ -191,7 +193,7 @@ def manda(telefono: Telefono, cartella: Path, quando_cambia=None,
     if carta.stato != formato.COMPLETO:
         raise ErroreOfficina("Il pacchetto sul computer non è finito: non lo copio. "
                              "Prima finisci il travaso.", codice="cavo_non_finito")
-    controlla(telefono, cartella)
+    controlla(telefono, cartella, segreto)
 
     avanti("conto", 0, 0)
     locali = _locali(cartella, avanti, fermati, pesa)

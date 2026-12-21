@@ -14,7 +14,7 @@ from officina.archivio.database import tutti
 from officina.errori import ErroreOfficina
 from officina.modello import telefoni
 from officina.schermo import CAVO
-from officina.telefono import cavo_lontano, pulizia
+from officina.telefono import cavo_lontano, cifratura, formato, pulizia, segreto
 from officina.web import esplora
 from officina.web import sincronia as sincronia_web
 from officina.web import telefono as telefono_web
@@ -174,10 +174,12 @@ def _togli_il_pacchetto(archivio, telefono_id: int):
         if riga is None:
             return None
         identificativo = telefoni.identificativo(connessione)
+        segreto_dei_telefoni = segreto.se_c_e(connessione)
     cartella = (riga["cartella"] or "").strip()
     if not cartella:
         return None
-    pulita = pulizia.togli_il_pacchetto(Path(cartella), identificativo, riga["nome"])
+    pulita = pulizia.togli_il_pacchetto(Path(cartella), identificativo, riga["nome"],
+                                        segreto_dei_telefoni)
     telefono_web.dimentica_la_cartella(cartella)
     return pulita
 
@@ -328,6 +330,9 @@ def _parti(richiesta: Request, telefono_id: int, password: str, ancora: str, cav
         dove = telefono_web.cartella_predefinita(archivio, riga["nome"])
         with archivio.scrittura() as connessione:
             telefoni.ricorda_cartella(connessione, telefono_id, str(dove))
+
+    if not archivio.parola_del_forziere and not (dove / formato.CARTA).is_file():
+        cifratura.password_nuova_valida(parola)
 
     col_cavo = cavo == "1" and riga["sistema"] == "ios"
     lontano = base.dal_portatile() and col_cavo

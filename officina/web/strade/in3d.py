@@ -3,6 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
+from officina import forziere
 from officina.archivio import accesso
 from officina.immagini import consegna, lettura
 from officina.sicuro import cache_cifrata
@@ -17,8 +18,11 @@ LATO_MASSIMO_DELLA_FOTO = 16384
 
 
 def _cosa_tenere(uso: str, se_spenta: str) -> str:
-    stato, _ = cache_cifrata.stato(accesso.aperto().dove, uso)
-    return se_spenta if stato == cache_cifrata.SPENTA else scatto_web.NON_SI_TIENE
+    dove = accesso.aperto().dove
+    stato, _ = cache_cifrata.stato(dove, uso)
+    if stato != cache_cifrata.SPENTA or forziere.per(dove).acceso:
+        return scatto_web.NON_SI_TIENE
+    return se_spenta
 
 
 def _scena(scatto_id: int) -> dict | None:

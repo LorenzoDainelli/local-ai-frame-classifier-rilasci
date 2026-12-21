@@ -126,7 +126,8 @@ PREDEFINITE: dict[str, object] = {
 
     "porta_del_portatile": False,
 
-    "blocco_dopo_minuti": 0,
+    "blocco_dopo_minuti": 10,
+    "chiusura_dopo_minuti": 60,
 
     "schermo_del_colore": "",
 
@@ -157,6 +158,7 @@ SOLO_QUESTA_MACCHINA = {
     "filtri_forma",
     "griglia_altezza_riga",
     "blocco_dopo_minuti",
+    "chiusura_dopo_minuti",
     "cartella_raccolta",
     "veloce_acceso",
     "tasti_fisso",
@@ -176,6 +178,7 @@ NUMERI_AMMESSI: dict[str, tuple[int, int]] = {
     "miniatura_lato": (128, 2048),
     "fotogrammi_per_video": (1, 240),
     "blocco_dopo_minuti": (0, 24 * 60),
+    "chiusura_dopo_minuti": (0, 24 * 60),
 }
 
 PAROLE_AMMESSE: dict[str, frozenset[str]] = {

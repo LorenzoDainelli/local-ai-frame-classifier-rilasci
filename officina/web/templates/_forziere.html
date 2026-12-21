@@ -19,6 +19,9 @@
     <p class="minuscolo tenue" style="margin-top:var(--s3)">
         Per cambiare la password si spegne e si riaccende con quella nuova.
     </p>
+    {% if bitlocker_spento %}
+    <p class="piccolo" role="alert" style="margin-top:var(--s3);max-width:62ch">{{ avviso_bitlocker }}</p>
+    {% endif %}
     <form class="in-fila" id="modulo-spegni-forziere" data-solo-nel-programma hidden
           style="margin-top:var(--s3);max-width:520px">
         <input class="campo" type="password" name="password" required

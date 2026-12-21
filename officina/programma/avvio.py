@@ -39,6 +39,10 @@ ATTESA_DELL_ARCHIVIO = 600.0
 
 OGNI_QUANTO_LA_COPIA = 120.0
 OGNI_QUANTO_LA_SALUTE = 60.0
+BITLOCKER_AVVISATO_IL = "bitlocker_avvisato_il"
+OGNI_QUANTO_BITLOCKER = 7 * 24 * 3600.0
+FILI_CHE_SCRIVONO = frozenset({"miniature-cifrate", "in-blocco", "ricordi-della-vista",
+                               "apertura", "chiusura", "spegnimento"})
 ATTESA_DELLA_FINESTRA_VUOTA = 5.0
 
 GB = 2 ** 30
@@ -224,7 +228,7 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         from officina.impostazioni import REALE, posizione
 
         cassa = forziere.per(posizione(REALE))
-        return cassa.acceso and not cassa.aperto
+        return cassa.acceso and not self._c_e_un_archivio_aperto()
 
     def _obblighi_sospesi(self) -> bool:
         return bool(carta.leggi().get("obblighi_sospesi"))
@@ -694,6 +698,9 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         self._parti_il_rifacimento()
         self._parti_le_copie_in_sottofondo()
         self._parti_la_salute_in_sottofondo()
+        self._parti_il_sonno()
+        threading.Thread(target=self._guarda_la_cifratura_del_disco, args=(archivio.dove,),
+                         name="bitlocker", daemon=True).start()
         self._parti_all_avvio(self._prepara_i_conti, "preparazione")
         self._parti_all_avvio(self._ripara_i_ritocchi, "ritocchi")
         registro.evento("programma.acceso",
@@ -1099,6 +1106,141 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
             except Exception as guasto:
                 registro.errore("salute.in_sottofondo_fallita", **registro.dove_si_e_rotto(guasto))
 
+    def _guarda_la_cifratura_del_disco(self, dove) -> None:
+        from officina import forziere
+        from officina.sicuro import bitlocker
+
+        if not forziere.per(dove).acceso:
+            return
+        if bitlocker.stato(dove.radice) != bitlocker.SPENTO:
+            return
+        registro.avviso("bitlocker.spento")
+        ultimo = carta.leggi().get(BITLOCKER_AVVISATO_IL)
+        if isinstance(ultimo, (int, float)) and 0 <= time.time() - ultimo < OGNI_QUANTO_BITLOCKER:
+            return
+        if self.avvisa(bitlocker.TITOLO, bitlocker.AVVISO):
+            carta.aggiorna(**{BITLOCKER_AVVISATO_IL: time.time()})
+
+    def _parti_il_sonno(self) -> None:
+        from officina.programma import sonno
+
+        sonno.imposta_la_sveglia(self._sveglia)
+        if getattr(self, "_sonno", None) is not None:
+            return
+        self._sonno = threading.Thread(target=self._sonno_in_sottofondo, name="sonno",
+                                       daemon=True)
+        self._sonno.start()
+
+    def _sonno_in_sottofondo(self) -> None:
+        import sqlite3
+
+        from officina.programma import sonno
+
+        while not self._sta_chiudendo and not self._spento:
+            time.sleep(sonno.OGNI_QUANTO)
+            try:
+                self.addormenta_se_serve()
+            except (ErroreOfficina, OSError, sqlite3.Error) as guasto:
+                registro.errore("sonno.guasto", **registro.dove_si_e_rotto(guasto))
+
+    def addormenta_se_serve(self) -> bool:
+        from officina import forziere
+        from officina.archivio import accesso
+        from officina.impostazioni import REALE
+        from officina.programma import sonno
+        from officina.web import blocco
+
+        if sonno.dorme() or self._sta_chiudendo or self._spento:
+            return False
+        try:
+            archivio = accesso.vero()
+        except ErroreOfficina:
+            return False
+        if archivio.dove.nome != REALE or not forziere.per(archivio.dove).acceso:
+            return False
+        minuti_blocco = int(archivio.impostazione("blocco_dopo_minuti") or 0)
+        minuti_chiusura = sonno.minuti_di_chiusura(
+            archivio.impostazione("chiusura_dopo_minuti"))
+        if not sonno.e_ora(blocco.guardia.fermi_da(minuti_blocco), minuti_blocco,
+                           minuti_chiusura):
+            sonno.non_piu_rimandato()
+            return False
+        perche = self._cosa_tiene_sveglio()
+        if perche is not None:
+            sonno.rimanda(*perche)
+            return False
+        if not self._lucchetto.acquire(blocking=False):
+            sonno.rimanda("azione", 1)
+            return False
+        try:
+            return self._addormenta()
+        finally:
+            self._lucchetto.release()
+
+    def _cosa_tiene_sveglio(self) -> tuple[str, int] | None:
+        in_corso = self.lavori_in_corso()
+        if in_corso:
+            return "lavori", len(in_corso)
+        dell_archivio = self._lavori_dell_archivio()
+        if dell_archivio:
+            return "archivio_sicuro", len(dell_archivio)
+        if self.sistema_ancora_l_avvio():
+            return "avvio", 1
+        if self._disco_occupato():
+            return "disco", 1
+        vivi = [filo for filo in threading.enumerate()
+                if filo.name in FILI_CHE_SCRIVONO and filo.is_alive()]
+        if vivi:
+            return "sottofondo", len(vivi)
+        return None
+
+    def _addormenta(self) -> bool:
+        import sqlite3
+
+        from officina import forziere
+        from officina.archivio import accesso
+        from officina.programma import sonno
+        from officina.web import blocco, telefono
+
+        dove = accesso.vero().dove
+        sonno.comincia()
+        blocco.guardia.blocca_tutti()
+        registro.evento("sonno.comincia")
+        if self.sicuro is not None:
+            try:
+                self.sicuro.chiudi()
+            except (ErroreOfficina, OSError, sqlite3.Error) as guasto:
+                registro.errore("sonno.sicuro_non_chiuso", **registro.dove_si_e_rotto(guasto))
+        try:
+            accesso.chiudi()
+        except (ErroreOfficina, OSError, sqlite3.Error) as guasto:
+            registro.errore("sonno.archivio_non_chiuso", **registro.dove_si_e_rotto(guasto))
+        if self._c_e_un_archivio_aperto():
+            sonno.finisce()
+            sonno.rimanda("chiusura", 1)
+            return False
+        registro.imposta(registro.Registro(carta.casa() / "registro"))
+        telefono.dimentica_le_cartelle()
+        if forziere.per(dove).aperto:
+            registro.errore("sonno.forziere_resta_aperto")
+        registro.evento("sonno.archivio_chiuso")
+        return True
+
+    def _sveglia(self, password: str) -> None:
+        from officina.archivio import accesso
+        from officina.impostazioni import REALE
+        from officina.programma import sonno
+        from officina.web import telefono
+
+        with self._lucchetto:
+            if not sonno.dorme():
+                return
+            accesso.apri(REALE, password=password)
+            sonno.finisce()
+            telefono.dimentica_le_cartelle()
+            registro.evento("sonno.finito")
+        self._apri_l_archivio_sicuro_in_sottofondo(password)
+
     def lavori_in_corso(self) -> list[str]:
         generale = sys.modules.get("officina.web.strade.generale")
         if generale is None:
@@ -1376,20 +1518,26 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         return {"chiave": segreti.c_e_la_chiave_hf()}
 
     def rientra(self, password: str) -> dict:
-        from officina.archivio import accesso
         from officina.impostazioni import REALE
         from officina.web import blocco
 
-        dove = accesso.aperto().dove
+        dove = self._dove_si_rientra()
         if not blocco.guardia.sblocca("qui", dove, password or ""):
             raise ErroreOfficina("La password non è giusta.")
+        self._sveglia(password or "")
         if dove.nome == REALE:
             self._ricorda_la_password(True)
             self._lega_a_windows(password or "")
         return {"vai": "/"}
 
-    def rientra_con_windows(self) -> dict:
+    def _dove_si_rientra(self):
         from officina.archivio import accesso
+        from officina.impostazioni import REALE, posizione
+        from officina.programma import sonno
+
+        return posizione(REALE) if sonno.dorme() else accesso.aperto().dove
+
+    def rientra_con_windows(self) -> dict:
         from officina.impostazioni import REALE
         from officina.programma import archivio_sicuro, sigillo
         from officina.web import blocco
@@ -1402,10 +1550,11 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         except sigillo.SigilloRotto as errore:
             self._sigillo_da_rifare = True
             raise ErroreOfficina(errore.messaggio, codice=errore.codice) from errore
-        if not blocco.guardia.sblocca("qui", accesso.aperto().dove, password):
+        if not blocco.guardia.sblocca("qui", self._dove_si_rientra(), password):
             registro.avviso("programma.sigillo_vecchio")
             self._sigillo_da_rifare = True
             raise ErroreOfficina(sigillo.ROTTO, codice="sigillo_rotto")
+        self._sveglia(password)
         return {"vai": "/"}
 
     def spegni_il_forziere(self, password: str) -> dict:

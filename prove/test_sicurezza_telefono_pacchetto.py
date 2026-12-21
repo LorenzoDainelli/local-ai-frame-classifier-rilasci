@@ -112,7 +112,7 @@ def test_un_pacchetto_nuovo_usa_i_conti_piu_cari(archivio_pieno, telefono, tmp_p
     dove = tmp_path / "Visore-iPhone"
     _fai(archivio_pieno, telefono, dove)
     carta = formato.Carta.leggi(dove)
-    assert (carta.n, carta.r, carta.p) == (2 ** 16, 8, 1)
+    assert (carta.n, carta.r, carta.p) == (2 ** 18, 8, 1)
     assert carta.versione_formato == 2
 
 

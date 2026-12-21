@@ -7,7 +7,7 @@ import pytest
 from officina.archivio.accesso import Archivio
 from officina.archivio.database import adesso, inserisci, tutti, uno
 from officina.errori import ErroreOfficina
-from officina.impostazioni import Posizione
+from officina.impostazioni import PREDEFINITE, Posizione
 from officina.modello import cambiamenti, etichette, nodi
 from officina.sincronia import costruzione, formato, fusione
 
@@ -448,7 +448,7 @@ def test_quelle_di_questa_macchina_restano_di_questa_macchina(due_pc):
     _manda(fisso, zen, tmp_path, "primo")
 
     assert zen.impostazione("intensita_scheda") == prima
-    assert zen.impostazione("blocco_dopo_minuti") == 0
+    assert zen.impostazione("blocco_dopo_minuti") == PREDEFINITE["blocco_dopo_minuti"]
 
 
 def test_fra_due_valori_decisi_vince_quello_deciso_dopo(due_pc):

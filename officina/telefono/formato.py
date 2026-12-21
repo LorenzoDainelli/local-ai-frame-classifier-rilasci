@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import re
 import secrets
@@ -26,24 +28,52 @@ FINALI_SCOMODI = " ."
 A_CASO = re.compile(r"(?:(?:foto|mini)/[0-9a-f]{2}|volti)/[0-9a-f]{32}")
 
 
+SEGNAPOSTO = {
+    "telefono": "",
+    "quanti_scatti": 0,
+    "quanti_video": 0,
+    "dal_giorno": "",
+    "al_giorno": "",
+}
+
+SEGNO = b"officina-visore-telefono\x00"
+
+
+def segno_del_telefono(segreto: bytes, nome: str) -> str:
+    return hmac.new(segreto, SEGNO + nome.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _segno_della_carta(carta: dict, segreto: bytes | None) -> str:
+    segno = carta.get("segno_telefono")
+    if isinstance(segno, str) and segno:
+        return segno
+    nome = carta.get("telefono")
+    if isinstance(nome, str) and nome and segreto:
+        return segno_del_telefono(segreto, nome)
+    return ""
+
+
+def stesso_telefono(una: dict, altra: dict, segreto: bytes | None) -> bool:
+    segno_una = _segno_della_carta(una, segreto)
+    segno_altra = _segno_della_carta(altra, segreto)
+    if segno_una and segno_altra:
+        return hmac.compare_digest(segno_una, segno_altra)
+    nome_una, nome_altra = una.get("telefono"), altra.get("telefono")
+    if nome_una and nome_altra:
+        return nome_una == nome_altra
+    return bool(una.get("sale")) and una.get("sale") == altra.get("sale")
+
+
 @dataclass
 class Carta:
 
-    telefono: str
     archivio: str
     sale: str
     prova: str
+    telefono: str = ""
+    segno_telefono: str = ""
     versione_formato: int = VERSIONE_FORMATO
-    versione_officina: str = ""
-    versione_vocabolario: str = ""
     stato: str = INTERROTTO
-    fatto_il: str = ""
-    finito_il: str = ""
-    quanti_scatti: int = 0
-    quanti_video: int = 0
-    peso: int = 0
-    dal_giorno: str = ""
-    al_giorno: str = ""
     kdf: str = "scrypt"
     n: int = cifratura.COSTO
     r: int = cifratura.BLOCCO_SCRYPT
@@ -58,7 +88,7 @@ class Carta:
         dove = cartella / CARTA
         provvisorio = dove.with_name(dove.name + ".parziale")
         provvisorio.write_text(
-            json.dumps(asdict(self), ensure_ascii=False, indent=2) + "\n",
+            json.dumps(self.in_chiaro(), ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8")
         provvisorio.replace(dove)
         return dove
@@ -91,6 +121,15 @@ class Carta:
         except TypeError as errore:
             raise ErroreOfficina(ROVINATA, codice="carta_rovinata") from errore
 
+
+    def in_chiaro(self) -> dict:
+        return {**asdict(self), **SEGNAPOSTO}
+
+    def e_del_telefono(self, nome: str, segreto: bytes | None) -> bool:
+        if self.segno_telefono:
+            return bool(segreto) and hmac.compare_digest(
+                self.segno_telefono, segno_del_telefono(segreto, nome))
+        return self.telefono == nome
 
     @property
     def completa(self) -> bool:

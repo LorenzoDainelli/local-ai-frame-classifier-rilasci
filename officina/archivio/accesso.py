@@ -24,6 +24,7 @@ RICORDI_OGNI_SECONDI = 60.0
 RIPASSO_OGNI_SECONDI = 4 * 3600.0
 RIPASSO_FRESCO_SECONDI = 3600.0
 _MANCANTE = object()
+VALORI_DI_SERIE_CAMBIATI = {"blocco_dopo_minuti": 0}
 CARTELLA_PROVVISORIA_RIFIUTATA = (
     "Non posso compattare: SQLite non accetta la cartella dell'archivio per il suo lavoro "
     "provvisorio, e fuori dall'archivio non scrivo. Non ho toccato niente.")
@@ -99,14 +100,13 @@ class Archivio:
             return self
 
         cassa = forziere.per(self.dove)
-        if cassa.acceso and not cassa.aperto:
+        if cassa.acceso:
             if not password:
                 raise forziere.ForziereChiuso(
                     "Questo archivio è dentro un forziere: serve la password. "
                     "Il programma la chiede all'avvio; se stai chiamando "
                     "qualcosa a mano, passala tu.")
             cassa.apri(password)
-        if cassa.acceso:
             self._parola = password
 
         self.dove.prepara()
@@ -154,6 +154,8 @@ class Archivio:
             apertura.finisci()
         if nuovo:
             self._scrivi_valori_di_partenza()
+        else:
+            self._aggiorna_i_valori_di_serie_mai_toccati()
         self._cambiato_all_apertura = nuovo or cambiato
         self._modifiche_all_apertura = self._connessione.total_changes
         self._solo_ricordi = 0
@@ -422,6 +424,20 @@ class Archivio:
         with self._lucchetto:
             for chiave, valore in PREDEFINITE.items():
                 database.scrivi_valore_di_partenza(self.connessione, chiave, valore)
+
+    def _aggiorna_i_valori_di_serie_mai_toccati(self) -> None:
+        for chiave, vecchio in VALORI_DI_SERIE_CAMBIATI.items():
+            with self._lucchetto:
+                toccata = database.uno(
+                    self._connessione,
+                    "SELECT 1 FROM impostazioni WHERE chiave LIKE ? ESCAPE '\\' "
+                    "OR (chiave = ? AND (cambiata_il IS NOT NULL OR valore != ?))",
+                    chiave.replace("_", "\\_") + "@%", chiave, json.dumps(vecchio))
+                if toccata is None:
+                    database.scrivi_valore_di_partenza(self._connessione, chiave,
+                                                       PREDEFINITE[chiave])
+                    registro.evento("impostazioni.valore_di_serie_nuovo",
+                                    chiave=registro.Parola(chiave))
 
     def impostazione(self, chiave: str):
         dove = [chiave_locale(chiave)] if chiave in SOLO_QUESTA_MACCHINA else []

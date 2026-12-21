@@ -21,7 +21,7 @@ SIGILLO = 16
 PREFISSO = 8
 CONTATORE = 4
 
-COSTO = 2 ** 16
+COSTO = 2 ** 18
 COSTI_AMMESSI = (2 ** 15, 2 ** 16, 2 ** 17, 2 ** 18)
 BLOCCO_SCRYPT = 8
 PARALLELO = 1
@@ -29,6 +29,7 @@ LUNGHEZZA_CHIAVE = 32
 SALE = 16
 
 PROVA = b"officina-visore-prova"
+MINIMO_NUOVA = 12
 
 
 class PacchettoRovinato(ErroreOfficina):
@@ -50,6 +51,15 @@ def controlla_i_parametri(costo, blocco, parallelo) -> None:
             "programma non conosce: forse la sua carta d'identità è stata "
             "modificata. Per sicurezza non lo apro: rifallo dal computer.",
             codice="parametri_sconosciuti")
+
+
+def password_nuova_valida(password: str) -> None:
+    if not password or len(password) < MINIMO_NUOVA:
+        raise ErroreOfficina(
+            "La password nuova del pacchetto deve essere lunga almeno dodici "
+            "caratteri. Lunga meglio che complicata: tre parole che ricordi "
+            "valgono più di otto caratteri strani. Non ho toccato niente.",
+            codice="password_corta")
 
 
 def sale_nuovo() -> bytes:

@@ -18,7 +18,7 @@ from officina.errori import DaRifare, ErroreOfficina, FileNonLeggibile, SpazioIn
 from officina.modello import file_media, foto_profilo, persone, telefoni
 from officina.sicuro import dall_archivio
 from officina.sicuro.dall_archivio import DallArchivio
-from officina.telefono import cifratura, dati, formato, ritorno, selezione
+from officina.telefono import cifratura, dati, formato, ritorno, segreto, selezione
 from officina.telefono.orologio import unita
 
 LATO_MINIATURA = 640
@@ -443,6 +443,7 @@ class Travaso:
     def _apri_la_cartella(self, piano: Piano) -> None:
         with self.archivio.scrittura_di_servizio() as connessione:
             identificativo = telefoni.identificativo(connessione)
+            segreto_dei_telefoni = segreto.del_archivio(connessione)
         self.cartella.mkdir(parents=True, exist_ok=True)
 
         vecchia = None
@@ -456,12 +457,12 @@ class Travaso:
                     "combaciano e nessun modo di separarle: scegli una "
                     "cartella vuota, oppure cancella quella che c'è.",
                     codice="archivio_diverso")
-            if vecchia.telefono != piano.telefono:
+            if not vecchia.e_del_telefono(piano.telefono, segreto_dei_telefoni):
+                di_chi = f"«{vecchia.telefono}»" if vecchia.telefono else "un altro telefono"
                 raise ErroreOfficina(
-                    f"In questa cartella c'è il pacchetto di "
-                    f"«{vecchia.telefono}», e stai preparando quello di "
-                    f"«{piano.telefono}». Ogni telefono ha la sua cartella "
-                    "(regola 368).",
+                    f"In questa cartella c'è il pacchetto di {di_chi}, e stai "
+                    f"preparando quello di «{piano.telefono}». Ogni telefono ha "
+                    "la sua cartella (regola 368).",
                     codice="telefono_diverso")
 
         if vecchia:
@@ -475,14 +476,9 @@ class Travaso:
                 self.password, bytes.fromhex(sale), costo, blocco, parallelo)
 
         self._carta = formato.Carta(
-            telefono=piano.telefono, archivio=identificativo, sale=sale,
-            prova=self._chiave.prova(), n=costo, r=blocco, p=parallelo,
-            versione_officina=VERSIONE,
-            stato=formato.INTERROTTO,
-            fatto_il=_adesso(),
-            quanti_scatti=len(piano.posti),
-            quanti_video=piano.stima.quanti_video,
-            dal_giorno=piano.stima.dal_giorno, al_giorno=piano.stima.al_giorno)
+            archivio=identificativo, sale=sale, prova=self._chiave.prova(),
+            segno_telefono=formato.segno_del_telefono(segreto_dei_telefoni, piano.telefono),
+            n=costo, r=blocco, p=parallelo, stato=formato.INTERROTTO)
         self._carta.scrivi(self.cartella)
 
     def _apri_il_registro(self, connessione, piano: Piano) -> int:
@@ -678,6 +674,9 @@ class Travaso:
                 {"versione_officina": VERSIONE,
                  "archivio": telefoni.identificativo(connessione),
                  "telefono": piano.telefono,
+                 "quanti_video": piano.stima.quanti_video,
+                 "dal_giorno": piano.stima.dal_giorno or "",
+                 "al_giorno": piano.stima.al_giorno or "",
                  "fatto_il": _adesso(),
                  "nuove_ultimo_travaso": len({
                      c.scatto_id for c in piano.da_scrivere
@@ -754,13 +753,10 @@ class Travaso:
                 telefoni.chiudi_travaso(connessione, travaso_id, "finito")
                 telefoni.ricorda_cartella(connessione, self.telefono_id,
                                           str(self.cartella))
-            _, peso = telefoni.peso_del_pacchetto(connessione, self.telefono_id)
 
         if self._carta:
             self._carta.stato = (formato.COMPLETO if finito
                                  else formato.INTERROTTO)
-            self._carta.finito_il = _adesso() if finito else ""
-            self._carta.peso = peso
             self._carta.note = _note_in_chiaro(esito.saltati)
             self._carta.scrivi(self.cartella)
         registro.evento("visore.travaso", scritti=esito.scritti,
@@ -818,11 +814,7 @@ def _persona_del_volto(impronta: str) -> int | None:
 def _note_in_chiaro(saltati: list) -> list[str]:
     if not saltati:
         return []
-    quanti = len(saltati)
-    return ["1 file non è entrato nel pacchetto: i dettagli sono sul computer."
-            if quanti == 1 else
-            f"{selezione.a_numero(quanti)} file non sono entrati nel pacchetto: "
-            "i dettagli sono sul computer."]
+    return ["Qualche file non è entrato nel pacchetto: i dettagli sono sul computer."]
 
 
 def _impronta_letta(chiave: cifratura.Chiave, dove: Path, posto: str) -> str:

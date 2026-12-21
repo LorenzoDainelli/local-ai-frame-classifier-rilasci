@@ -77,7 +77,8 @@ def _nella_sottocartella(cartella: Path, esito: Pulita, con_due_lettere: bool) -
     _togli_se_vuota(cartella)
 
 
-def togli_il_pacchetto(cartella: Path | str | None, archivio: str, telefono: str) -> Pulita:
+def togli_il_pacchetto(cartella: Path | str | None, archivio: str, telefono: str,
+                       segreto: bytes | None = None) -> Pulita:
     esito = Pulita()
     if not cartella:
         return esito
@@ -95,7 +96,7 @@ def togli_il_pacchetto(cartella: Path | str | None, archivio: str, telefono: str
         esito.non_toccata = ("La carta del pacchetto nella cartella di prima non si "
                              "legge: per sicurezza non tolgo niente.")
         return esito
-    if letta.archivio != archivio or letta.telefono != telefono:
+    if letta.archivio != archivio or not letta.e_del_telefono(telefono, segreto):
         esito.non_toccata = ("Nella cartella di prima c'è il pacchetto di un altro "
                              "archivio o di un altro telefono: non lo tocco.")
         return esito

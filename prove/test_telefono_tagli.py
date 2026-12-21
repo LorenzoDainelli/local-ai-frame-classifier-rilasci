@@ -95,7 +95,7 @@ def test_la_scelta_si_legge_male_e_torna_da_decidere():
 
 def _parti(cliente, telefono: int, **campi):
     return cliente.post(f"/telefono/{telefono}/parti",
-                        data={"password": "una parola", "ancora": "una parola", **campi},
+                        data={"password": "una parola lunga", "ancora": "una parola lunga", **campi},
                         follow_redirects=False)
 
 

@@ -60,6 +60,26 @@
       [
         "portatile",
         "Portatile: se il fisso cambia indirizzo o la rete cade un attimo, il collegamento lo ritrova da solo."
+      ],
+      [
+        "scudo",
+        "Forziere più sicuro: se il programma si chiude di colpo (batteria, riavvio, guasto), alla riapertura chiede sempre la password e cifra subito l'archivio rimasto aperto. Le modifiche più recenti restano."
+      ],
+      [
+        "orologio",
+        "Il programma si blocca da solo dopo 10 minuti senza toccarlo. Dopo 1 ora di blocco chiude davvero il Forziere: sul disco non resta niente di leggibile. Si riapre con la password o con Windows Hello. Tutti e due i tempi si cambiano in Impostazioni."
+      ],
+      [
+        "chiave",
+        "Le password del Forziere, delle chiavi e del pacchetto per l'iPhone sono protette in modo più forte, come l'Archivio sicuro. Le password nuove hanno almeno 12 caratteri; quelle vecchie aprono ancora."
+      ],
+      [
+        "avviso",
+        "Se BitLocker è spento sul disco dell'archivio, il programma te lo dice (al massimo una volta a settimana)."
+      ],
+      [
+        "telefono",
+        "Il pacchetto per l'iPhone non mostra più in chiaro il nome del telefono, quanti scatti ci sono e le date. Il Visore che hai già continua ad aprirlo."
       ]
     ],
     "tecnico": [
@@ -69,7 +89,12 @@
       "L'installatore dell'aggiornamento (<code>local-ai-frame-classifier.iss</code>) disegna da solo la finestra senza bordi; colori, carattere e versione glieli passa il programma.",
       "Miglioramento: Kandinsky è il motore delle foto, SeedVR2 resta per i video e per le foto quando Kandinsky non può girare. CodeFormer e FaceMe restano solo per le gare del Banco prove.",
       "Sagome nei video: SAM 3.1 segue più nodi nello stesso stato (<code>obj_ids</code>); due nodi che si coprono vanno in due giri separati.",
-      "Tagli: la dissolvenza ricomprime solo attorno all'unione e tiene le descrizioni originali (Dolby Vision) e il primo pacchetto del suono."
+      "Tagli: la dissolvenza ricomprime solo attorno all'unione e tiene le descrizioni originali (Dolby Vision) e il primo pacchetto del suono.",
+      "Forziere: con il segno <code>.forziere-aperto</code> presente si chiede comunque la password (controllata sul <code>.forziere</code>) e si ricifra la copia in chiaro; un segno senza database non sovrascrive più il forziere.",
+      "Nuovo <code>sonno.py</code>: <code>blocco_dopo_minuti</code> di serie 10 (solo se mai cambiato), <code>chiusura_dopo_minuti</code> di serie 60; la chiusura si rimanda se ci sono lavori che scrivono.",
+      "scrypt N=2^18, r=8, p=1 per forziere, <code>chiavi.cifrate</code>, sigillo e pacchetto; i file vecchi si aprono con i parametri dell'intestazione, quelli fuori misura si rifiutano.",
+      "BitLocker letto da <code>System.Volume.BitLockerProtection</code> senza diritti di amministratore; con il Forziere acceso tutte le risposte escono con <code>Cache-Control: no-store</code>.",
+      "<code>visore.json</code>: segnaposto neutri al posto di telefono, conteggi e date (ora in <code>informazioni</code> cifrata) e <code>segno_telefono</code> HMAC-SHA256."
     ]
   },
   {

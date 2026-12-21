@@ -16,7 +16,8 @@ from officina.modello import fotografie, nodi, persone
 from officina.web import blocco
 from officina.web import telefono as telefono_web
 from officina.web import vista
-from officina.programma import aspetto
+from officina.programma import aspetto, sonno
+from officina.sicuro import bitlocker
 
 from officina.web.strade import base, comune, copia_esterna, schermo, tentativi
 
@@ -26,7 +27,7 @@ solo_qui = [Depends(base.solo_da_questo_computer)]
 qui_o_portatile = [Depends(base.solo_qui_o_dal_portatile)]
 
 IMPOSTAZIONI_DEL_COMPUTER = frozenset({
-    "porta_del_portatile", "blocco_dopo_minuti"})
+    "porta_del_portatile", "blocco_dopo_minuti", "chiusura_dopo_minuti"})
 
 IMPOSTAZIONI_ANCHE_DAL_PORTATILE = frozenset({"cartella_raccolta"})
 
@@ -93,6 +94,8 @@ def impostazioni(richiesta: Request):
         "macchina": questa_macchina(),
         "persone_vive": persone.elenco(connessione),
         "forziere_acceso": forziere.per(archivio.dove).acceso,
+        "bitlocker_spento": bitlocker.gia_saputo(archivio.dove.radice) == bitlocker.SPENTO,
+        "avviso_bitlocker": bitlocker.AVVISO,
         "forziere_peso": vista.peso_a_parole(
             forziere.per(archivio.dove).stato().peso),
         "solo_qui": sorted(SOLO_QUESTA_MACCHINA),
@@ -253,15 +256,17 @@ def disdici_copia():
 
 @strada.get("/blocco", response_class=HTMLResponse)
 def pagina_blocco(richiesta: Request):
-    archivio = accesso.aperto()
+    dorme = sonno.dorme()
     chi = blocco.chi_e(richiesta)
-    if not blocco.guardia.e_bloccato(chi):
+    if not dorme and not blocco.guardia.e_bloccato(chi):
         return RedirectResponse("/", status_code=303)
     attesa = tentativi.freno.da_aspettare(chi)
     return base.pagine.TemplateResponse(richiesta, "blocco.html", {
         "request": richiesta,
         "attributi_aspetto": aspetto.attributi_html(aspetto.leggi()),
-        "impostazioni": archivio.tutte_le_impostazioni(),
+        "impostazioni": dict(PREDEFINITE) if dorme
+        else accesso.aperto().tutte_le_impostazioni(),
+        "dorme": dorme,
         "sbagliata": bool(richiesta.query_params.get("sbagliata")),
         "occupato": tentativi.MESSAGGIO_OCCUPATO if richiesta.query_params.get("occupato") else "",
         "aspetta": tentativi.messaggio_di_attesa(attesa) if attesa else "",
@@ -296,14 +301,17 @@ def _password_scritta(dove) -> None:
 
 @strada.post("/blocco/apri")
 def apri_il_blocco(richiesta: Request, password: str = Form("")):
+    from officina.impostazioni import REALE, posizione
+
     chi = blocco.chi_e(richiesta)
-    dove = accesso.aperto().dove
+    dove = posizione(REALE) if sonno.dorme() else accesso.aperto().dove
     giusta, _, occupato = tentativi.freno.prova(
         chi, lambda: blocco.guardia.sblocca(chi, dove, password))
     if occupato:
         return RedirectResponse("/blocco?sbagliata=1&occupato=1", status_code=303)
     if not giusta:
         return RedirectResponse("/blocco?sbagliata=1", status_code=303)
+    sonno.sveglia(password)
     _password_scritta(dove)
     return RedirectResponse("/", status_code=303)
 

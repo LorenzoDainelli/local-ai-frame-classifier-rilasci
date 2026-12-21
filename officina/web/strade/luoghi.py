@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from officina import registro
+from officina import forziere, registro
 from officina.archivio import accesso
 from officina.archivio.database import tutti, uno
 from officina.errori import ErroreOfficina
@@ -439,7 +439,8 @@ async def miniatura_aiuto(aiuto_id: int):
     if fatta is None:
         return Response(status_code=404, headers={"Cache-Control": "no-store"})
     dati, tipo = fatta
-    if aiuti.cifratura(accesso.aperto())[0] != "spenta":
+    archivio = accesso.aperto()
+    if aiuti.cifratura(archivio)[0] != "spenta" or forziere.per(archivio.dove).acceso:
         return Response(dati, media_type=tipo, headers={"Cache-Control": "no-store"})
     return Response(dati, media_type=tipo, headers={"Cache-Control": "private, max-age=86400"})
 

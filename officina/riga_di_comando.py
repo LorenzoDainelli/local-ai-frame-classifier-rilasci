@@ -29,7 +29,7 @@ def _apri(argomenti):
 
     nome = _archivio(argomenti)
     cassa = forziere.per(posizione(nome))
-    if not cassa.acceso or cassa.aperto:
+    if not cassa.acceso:
         return accesso.apri(nome)
 
     parola = os.environ.get("OFFICINA_PASSWORD")

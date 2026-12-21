@@ -244,12 +244,13 @@ def _carta(**cambi) -> formato.Carta:
 
 
 def test_la_carta_va_e_torna(tmp_path):
-    carta = _carta(quanti_scatti=28_740, peso=41 * 1024 ** 3,
-                   dal_giorno="2007-03-01", al_giorno="2026-08-30")
+    segno = formato.segno_del_telefono(b"\x01" * 32, "iPhone")
+    carta = _carta(segno_telefono=segno)
     carta.scrivi(tmp_path)
     riletta = formato.Carta.leggi(tmp_path)
-    assert riletta.quanti_scatti == 28_740
-    assert riletta.telefono == "iPhone"
+    assert riletta.segno_telefono == segno
+    assert riletta.telefono == ""
+    assert riletta.e_del_telefono("iPhone", b"\x01" * 32)
     assert not riletta.completa
 
 
@@ -265,8 +266,9 @@ def test_la_carta_non_dice_niente_dell_archivio(tmp_path):
     carta.scrivi(tmp_path)
     testo = (tmp_path / formato.CARTA).read_text(encoding="utf-8")
     dentro = json.loads(testo)
-    ammessi = set(formato.Carta.__dataclass_fields__)
+    ammessi = set(formato.Carta.__dataclass_fields__) | set(formato.SEGNAPOSTO)
     assert set(dentro) <= ammessi
+    assert {c: dentro[c] for c in formato.SEGNAPOSTO} == formato.SEGNAPOSTO
     assert dentro["note"] == []
 
 

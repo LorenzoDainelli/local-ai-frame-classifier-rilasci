@@ -25,6 +25,7 @@ class _Schermo:
     bloccato: bool = False
     ultimo: float = 0.0
     usato: float | None = None
+    bloccato_dal: float = 0.0
 
 
 class Guardia:
@@ -32,6 +33,7 @@ class Guardia:
     def __init__(self) -> None:
         self._lucchetto = threading.Lock()
         self._schermi: dict[str, _Schermo] = {}
+        self._nata = time.monotonic()
 
     def _suo(self, chi: str) -> _Schermo:
         schermo = self._schermi.get(chi)
@@ -79,6 +81,7 @@ class Guardia:
                 return True
             if time.monotonic() - schermo.ultimo >= dopo_minuti * 60:
                 schermo.bloccato = True
+                schermo.bloccato_dal = time.monotonic()
                 registro.evento("blocco.scattato")
                 return True
             return False
@@ -89,7 +92,26 @@ class Guardia:
             schermo = self._suo(chi)
             if not schermo.bloccato:
                 schermo.bloccato = True
+                schermo.bloccato_dal = time.monotonic()
                 registro.evento("blocco.scattato")
+
+    def blocca_tutti(self) -> None:
+        adesso = time.monotonic()
+        with self._lucchetto:
+            for schermo in self._schermi.values():
+                if not schermo.bloccato:
+                    schermo.bloccato = True
+                    schermo.bloccato_dal = adesso
+
+    def fermi_da(self, dopo_minuti: int) -> float:
+        adesso = time.monotonic()
+        with self._lucchetto:
+            schermi = list(self._schermi.values())
+            if not schermi:
+                return adesso - self._nata - dopo_minuti * 60
+            return min(adesso - schermo.bloccato_dal if schermo.bloccato
+                       else adesso - schermo.ultimo - dopo_minuti * 60
+                       for schermo in schermi)
 
     def sblocca(self, chi: str, posizione, password: str) -> bool:
         if not forziere.per(posizione).la_password_e_giusta(password):

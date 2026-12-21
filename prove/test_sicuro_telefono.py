@@ -173,7 +173,7 @@ def test_una_versione_diversa_resta_fuori_col_motivo(sul_telefono):
     assert [s.perche for s in esito.saltati] == [costruzione.DIVERSA]
     assert _nel_pacchetto(pronta) == ["dati"]
     assert formato.Carta.leggi(pronta.dove).note == [
-        "1 file non è entrato nel pacchetto: i dettagli sono sul computer."]
+        "Qualche file non è entrato nel pacchetto: i dettagli sono sul computer."]
     with lettore.apri(pronta.dove, PAROLA) as pacchetto:
         assert pacchetto.quanti() == 0
 

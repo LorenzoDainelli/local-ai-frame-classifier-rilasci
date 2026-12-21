@@ -612,8 +612,19 @@
                  di casa e il fisso che sta in camera non corrono lo stesso
                  rischio.") %}
             {{ scelte("blocco_dopo_minuti", impostazioni.blocco_dopo_minuti,
-                      [(0, "mai"), (5, "5 minuti"), (15, "15 minuti"),
+                      [(0, "mai"), (5, "5 minuti"), (10, "10 minuti"), (15, "15 minuti"),
                        (30, "30 minuti"), (60, "un'ora")]) }}
+            {% endcall %}
+            {% call riga("Chiudi del tutto il forziere dopo", "chiusura_dopo_minuti", True,
+                "Quanto resta bloccato prima che chiuda davvero il forziere: cifra di
+                 nuovo tutto l'archivio sul disco e toglie la copia in chiaro. Per
+                 rientrare serve la password, o Windows Hello, e riaprire richiede un
+                 po' di tempo: circa un minuto ogni 5-10 GB di archivio. Se in quel
+                 momento sta ancora lavorando, aspetta che finisca: non interrompe
+                 niente.") %}
+            {{ scelte("chiusura_dopo_minuti", impostazioni.chiusura_dopo_minuti,
+                      [(0, "mai"), (15, "15 minuti"), (30, "30 minuti"), (60, "un'ora"),
+                       (120, "due ore"), (240, "quattro ore")]) }}
             {% endcall %}
             {% endif %}
 

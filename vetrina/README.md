@@ -112,4 +112,5 @@ To report a security problem privately, see [SECURITY.md](SECURITY.md).
 
 Copyright © 2026 Lorenzo Dainelli. All rights reserved. You may download and
 use the program on your own computers; see [LICENSE.md](LICENSE.md).
-The source code is not public.
+The code can be read in the `prove` branch, which exists only to build the
+releases: being able to read it gives no permission to copy or reuse it.

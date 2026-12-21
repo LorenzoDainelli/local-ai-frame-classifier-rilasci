@@ -171,7 +171,6 @@ def guarda(dove: Path) -> ArchivioTrovato | None:
         dove = Path(dove)
         database = dove / "reale" / "archivio.sqlite"
         forziere = dove / "reale.forziere"
-        aperto = (dove / "reale" / ".forziere-aperto").exists()
         c_e_il_database = database.is_file()
         c_e_il_forziere = forziere.is_file()
     except OSError:
@@ -179,7 +178,7 @@ def guarda(dove: Path) -> ArchivioTrovato | None:
     if not c_e_il_database and not c_e_il_forziere:
         return None
 
-    if c_e_il_forziere and not aperto:
+    if c_e_il_forziere:
         peso = forziere.stat().st_size
         toccato = forziere.stat().st_mtime
         return ArchivioTrovato(dove=dove, nel_forziere=True, scatti=None,

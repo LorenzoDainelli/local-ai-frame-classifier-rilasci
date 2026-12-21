@@ -18,7 +18,8 @@ from officina.errori import ErroreOfficina
 FIRMA = b"OFFICINA-FORZIERE\x00"
 VERSIONE = 1
 
-COSTO = 2 ** 15
+COSTO = 2 ** 18
+COSTO_MASSIMO = 2 ** 18
 BLOCCO_SCRYPT = 8
 PARALLELO = 1
 LUNGHEZZA_CHIAVE = 32
@@ -91,16 +92,12 @@ class Forziere:
             _password_utile(password)
         except ErroreOfficina:
             return False
-        AESGCM = _aead()
         try:
-            with open(self.file, "rb") as dentro:
-                testa = _leggi_intestazione(dentro)
-                cifratore = AESGCM(_chiave(password, bytes.fromhex(testa["sale"]),
-                                           testa["n"], testa["r"], testa["p"]))
-                _controlla_la_password(cifratore,
-                                       bytes.fromhex(testa["prefisso"]),
-                                       _leggi_un_blocco(dentro))
+            _solo_la_password(self.file, password)
         except PasswordSbagliata:
+            return False
+        except ErroreOfficina:
+            registro.errore("forziere.non_si_capisce")
             return False
         except OSError:
             registro.errore("forziere.non_si_legge")
@@ -142,16 +139,39 @@ class Forziere:
     def apri(self, password: str) -> None:
         if not self.acceso:
             return
-        if self.aperto:
-            registro.avviso("forziere.era_rimasto_aperto")
-            return
         _password_utile(password)
+        if self.aperto and self._riprendi_dopo_una_chiusura_di_colpo(password):
+            return
         _togli(_cestino(self.cartella))
         _leggi(self.file, self.cartella, password)
         (self.cartella / MARCATORE_APERTO).write_text(
             "Questo archivio è aperto. Il file sparisce quando si richiude.\n",
             encoding="utf-8")
         registro.evento("forziere.aperto")
+
+
+    def _riprendi_dopo_una_chiusura_di_colpo(self, password: str) -> bool:
+        _solo_la_password(self.file, password)
+        registro.avviso("forziere.era_rimasto_aperto")
+        if (self.cartella / self.posizione.database.name).is_file():
+            try:
+                _scrivi(self.file, self.cartella, password)
+            except OSError as errore:
+                registro.avviso("forziere.ripresa_non_cifrata", **_motivo(errore))
+                raise ErroreOfficina(perche(errore)) from errore
+            registro.evento("forziere.ripreso_e_ricifrato")
+            return True
+        if _ci_sono_file(self.cartella):
+            avanzo = self.file.with_name(
+                f"{self.file.name}.avanzo-{time.strftime('%Y%m%d-%H%M%S')}")
+            try:
+                _scrivi(avanzo, self.cartella, password)
+            except OSError as errore:
+                registro.avviso("forziere.avanzo_non_cifrato", **_motivo(errore))
+                raise ErroreOfficina(perche(errore)) from errore
+            registro.avviso("forziere.avanzo_messo_da_parte")
+        (self.cartella / MARCATORE_APERTO).unlink(missing_ok=True)
+        return False
 
 
     def chiudi(self, password: str) -> None:
@@ -216,6 +236,10 @@ def _password_nuova(password: str) -> None:
 
 def _chiave(password: str, sale: bytes, costo: int, blocco: int,
             parallelo: int) -> bytes:
+    if not _parametri_noti(costo, blocco, parallelo):
+        raise ErroreOfficina(
+            "Questo file chiede di calcolare la password in un modo che il "
+            "programma non conosce. Per sicurezza non lo apro.")
     return hashlib.scrypt(password.encode("utf-8"), salt=sale, n=costo,
                           r=blocco, p=parallelo, dklen=LUNGHEZZA_CHIAVE,
                           maxmem=costo * blocco * 200)
@@ -245,7 +269,18 @@ def _leggi_intestazione(sorgente) -> dict:
         raise ErroreOfficina(
             "Questo forziere è stato scritto da una versione più nuova del "
             "programma. Aggiorna il programma prima di aprirlo.")
+    if not _parametri_noti(testa.get("n"), testa.get("r"), testa.get("p")):
+        raise ErroreOfficina(
+            "Questo forziere chiede di calcolare la password in un modo che il "
+            "programma non conosce: forse l'inizio del file è stato modificato. "
+            "Per sicurezza non lo apro.")
     return testa
+
+
+def _parametri_noti(costo, blocco, parallelo) -> bool:
+    return (type(costo) is int and type(blocco) is int and type(parallelo) is int
+            and 2 <= costo <= COSTO_MASSIMO and costo & (costo - 1) == 0
+            and blocco == BLOCCO_SCRYPT and parallelo == PARALLELO)
 
 
 def _nonce(prefisso: bytes, numero: int) -> bytes:
@@ -448,6 +483,16 @@ def _estrai_senza_uscire(pacco: tarfile.TarFile, dove: Path) -> None:
             pacco.extract(voce, radice)
 
 
+def _solo_la_password(file: Path, password: str) -> None:
+    AESGCM = _aead()
+    with open(file, "rb") as dentro:
+        testa = _leggi_intestazione(dentro)
+        cifratore = AESGCM(_chiave(password, bytes.fromhex(testa["sale"]),
+                                   testa["n"], testa["r"], testa["p"]))
+        _controlla_la_password(cifratore, bytes.fromhex(testa["prefisso"]),
+                               _leggi_un_blocco(dentro))
+
+
 def _rileggi_per_controllo(file: Path, password: str) -> None:
     AESGCM = _aead()
     with open(file, "rb") as dentro:
@@ -467,6 +512,11 @@ def _rileggi_per_controllo(file: Path, password: str) -> None:
             if finito:
                 return
             numero += 1
+
+
+def _ci_sono_file(cartella: Path) -> bool:
+    return any(roba.name != MARCATORE_APERTO and not roba.is_dir()
+               for roba in cartella.rglob("*"))
 
 
 def _cestino(cartella: Path) -> Path:
