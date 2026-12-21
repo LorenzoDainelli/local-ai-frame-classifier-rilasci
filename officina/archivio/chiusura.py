@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from officina import registro
+from officina.archivio import motore
 from officina.impostazioni import Posizione
 
 SEGNO = "aperto.segno"
@@ -174,7 +175,7 @@ def togli_i_provvisori(dove: Posizione) -> int:
 def _difetti(connessione: sqlite3.Connection) -> list[str]:
     try:
         righe = connessione.execute(f"PRAGMA integrity_check({QUANTI_DIFETTI})").fetchall()
-    except sqlite3.DatabaseError as guasto:
+    except motore.DatabaseError as guasto:
         return [type(guasto).__name__]
     detti = [str(riga[0]) for riga in righe]
     return [] if detti == ["ok"] else detti
@@ -183,7 +184,7 @@ def _difetti(connessione: sqlite3.Connection) -> list[str]:
 def _legami_rotti(connessione: sqlite3.Connection) -> int:
     try:
         return len(connessione.execute("PRAGMA foreign_key_check").fetchall())
-    except sqlite3.DatabaseError:
+    except motore.DatabaseError:
         return -1
 
 

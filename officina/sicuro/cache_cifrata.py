@@ -15,6 +15,7 @@ APERTA = "aperta"
 CHIUSA = "chiusa"
 CODA = ".sicuro"
 FIRMA = b"OFCC1"
+FIRMA_DEL_FORZIERE = b"OFCF1"
 NONCE = 12
 USO = "cache delle miniature"
 AIUTI = "foto di aiuto"
@@ -42,20 +43,45 @@ def _aead():
     return AESGCM
 
 
+class ChiaveDelForziere(bytes):
+    sicuro: bytes | None = None
+
+
+def chiave_del_forziere(chiave: bytes, sicuro: bytes | None = None) -> ChiaveDelForziere:
+    nuova = ChiaveDelForziere(chiave)
+    nuova.sicuro = sicuro
+    return nuova
+
+
 def cifra(chiave: bytes, nome: str, dati: bytes, uso: str = USO) -> bytes:
     numero = secrets.token_bytes(NONCE)
-    return FIRMA + numero + _aead()(chiave).encrypt(numero, bytes(dati), _aad(nome, uso))
+    firma = FIRMA_DEL_FORZIERE if isinstance(chiave, ChiaveDelForziere) else FIRMA
+    return firma + numero + _aead()(bytes(chiave)).encrypt(numero, bytes(dati),
+                                                           _aad(nome, uso))
+
+
+def _chiave_giusta(chiave: bytes, blob: bytes) -> bytes | None:
+    if blob.startswith(FIRMA_DEL_FORZIERE):
+        return chiave if isinstance(chiave, ChiaveDelForziere) else None
+    if blob.startswith(FIRMA):
+        return chiave.sicuro if isinstance(chiave, ChiaveDelForziere) else chiave
+    return None
+
+
+def si_puo_aprire(chiave: bytes, blob: bytes) -> bool:
+    return blob.startswith((FIRMA, FIRMA_DEL_FORZIERE)) and _chiave_giusta(chiave, blob) is not None
 
 
 def decifra(chiave: bytes, nome: str, blob: bytes, uso: str = USO) -> bytes | None:
     from cryptography.exceptions import InvalidTag
 
-    if not blob.startswith(FIRMA) or len(blob) < len(FIRMA) + NONCE + 16:
+    giusta = _chiave_giusta(chiave, blob)
+    if giusta is None or len(blob) < len(FIRMA) + NONCE + 16:
         return None
     inizio = len(FIRMA)
     numero = blob[inizio:inizio + NONCE]
     try:
-        return _aead()(chiave).decrypt(numero, blob[inizio + NONCE:], _aad(nome, uso))
+        return _aead()(bytes(giusta)).decrypt(numero, blob[inizio + NONCE:], _aad(nome, uso))
     except InvalidTag:
         return None
 
@@ -162,10 +188,28 @@ def _vero(dove) -> bool:
     return getattr(dove, "nome", None) == REALE
 
 
-def stato(dove, uso: str = USO) -> tuple[str, bytes | None]:
+def _chiave_del_sicuro(uso: str) -> bytes | None:
     from officina.sicuro import servizio as modulo
     from officina.sicuro import sportello
 
+    if sportello.qui() is not None:
+        return None
+    servizio = modulo.attuale()
+    apertura = servizio.apertura if servizio is not None else None
+    return None if apertura is None else _chiave_di(apertura, uso)
+
+
+def stato(dove, uso: str = USO) -> tuple[str, bytes | None]:
+    from officina import forziere
+    from officina.sicuro import servizio as modulo
+    from officina.sicuro import sportello
+
+    del_forziere = forziere.chiave_dei_file(dove, uso)
+    if del_forziere is not None:
+        sicuro = _chiave_del_sicuro(uso) if _vero(dove) else None
+        return APERTA, chiave_del_forziere(del_forziere, sicuro)
+    if forziere.chiuso_a_chiave(dove):
+        return CHIUSA, None
     if not _vero(dove):
         return SPENTA, None
     if sportello.qui() is None:
@@ -225,9 +269,13 @@ def _leggi_dal_disco(percorso: Path, sicuro: Path, nome: str, chiave: bytes, uso
     if blob is not None:
         dati = decifra(chiave, nome, blob, uso)
         if dati is None:
+            if not si_puo_aprire(chiave, blob):
+                return None
             registro.avviso("miniature.cifrata_rovinata", uso=uso)
             if butta_se_rovinata:
                 sicuro.unlink(missing_ok=True)
+        elif isinstance(chiave, ChiaveDelForziere) and not blob.startswith(FIRMA_DEL_FORZIERE):
+            _ricifra_col_forziere(percorso, nome, dati, chiave, uso)
         return dati
     try:
         dati = percorso.read_bytes()
@@ -239,6 +287,50 @@ def _leggi_dal_disco(percorso: Path, sicuro: Path, nome: str, chiave: bytes, uso
         registro.avviso("miniature.cifratura_rimandata", uso=uso,
                         **registro.dove_si_e_rotto(guasto))
     return dati
+
+
+def _ricifra_col_forziere(percorso: Path, nome: str, dati: bytes, chiave: bytes,
+                          uso: str) -> None:
+    try:
+        scrivi(percorso, nome, dati, chiave, uso)
+    except OSError as guasto:
+        registro.avviso("miniature.cifratura_rimandata", uso=uso,
+                        **registro.dove_si_e_rotto(guasto))
+
+
+def famiglia(radice: Path, percorso: Path) -> tuple[str, str] | None:
+    try:
+        pezzi = Path(percorso).relative_to(radice).parts
+    except ValueError:
+        return None
+    nome = pezzi[-1] if pezzi else ""
+    if (not pezzi or nome.endswith((CODA, ".tmp", ".parziale")) or ".parziale." in nome):
+        return None
+    coda = Path(nome).suffix.lower()
+    if pezzi[0] == "miniature" and len(pezzi) == 3:
+        relativo = "/".join(pezzi[1:])
+        if len(pezzi[1]) == 2 and coda in SOLO_MINIATURE:
+            return relativo, USO
+        if (len(pezzi[1]) == 2 or pezzi[1] in CON_LE_COPIE) and coda == ".mp4":
+            return relativo, COPIE
+        if pezzi[1] == SAGOME and coda == ".pacco":
+            return nome, USO_DELLE_SAGOME
+        return None
+    if len(pezzi) != 2:
+        return None
+    if pezzi[0] == "aiuti" and coda in SOLO_MINIATURE:
+        return nome, AIUTI
+    if pezzi[0] == "stanze" and coda == ".npz":
+        return nome, STANZE
+    if pezzi[0] == "superfici" and coda == ".npz":
+        return nome, SUPERFICI
+    if pezzi[0] == "profili" and coda in CODE_DEI_PROFILI:
+        return nome, PROFILI
+    return None
+
+
+SAGOME = "sagome"
+USO_DELLE_SAGOME = "fotogrammi delle sagome"
 
 
 def c_e(percorso: Path) -> bool:

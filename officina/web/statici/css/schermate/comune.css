@@ -1416,13 +1416,15 @@ button.versione { cursor: pointer; }
 button.versione:hover { border-color: var(--linea-forte); transform: translateY(-1px); }
 button.versione:active { transform: scale(0.98); }
 
-.velo-novita { position: fixed; inset: 0; z-index: 90; display: grid; justify-items: center; align-items: start; padding: 44px 16px; overflow-y: auto; background: var(--velo); backdrop-filter: blur(3px); animation: entra var(--passo) var(--uscita); }
+.velo-novita { position: fixed; inset: 0; z-index: 90; display: grid; justify-items: center; align-items: center; padding: 44px 16px; overflow-y: auto; background: var(--velo); backdrop-filter: blur(3px); animation: entra var(--passo) var(--uscita); }
 .velo-novita[hidden] { display: none; }
-.foglio-novita { position: relative; width: min(640px, 100%); padding: 30px 34px 22px; border-radius: var(--raggio-grande); background: var(--fondo); border: 0.5px solid var(--linea-forte); box-shadow: var(--ombra); animation: nv-sale var(--scena) var(--uscita); }
+.foglio-novita { position: relative; display: flex; flex-direction: column; width: min(640px, 100%); max-height: calc(100dvh - 88px); min-height: 0; padding: 30px 34px 22px; border-radius: var(--raggio-grande); background: var(--fondo); border: 0.5px solid var(--linea-forte); box-shadow: var(--ombra); animation: nv-sale var(--scena) var(--uscita); }
 .foglio-novita:has([data-parte="tecnico"]:not([hidden])) { width: min(760px, 100%); }
 @keyframes nv-sale { from { opacity: 0; transform: translateY(var(--sale, 6px)) scale(.985); } }
 .tasto-comando.nv-chiudi { position: absolute; top: 12px; right: 12px; width: 34px; padding: 0; }
-.nv-parte { display: grid; gap: 22px; }
+.nv-parte { display: flex; flex-direction: column; gap: 22px; flex: 1 1 auto; min-height: 0; }
+.nv-parte > * { flex: none; }
+.nv-parte > :is(.nv-elenco, .nv-tec) { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-inline: -8px; padding-inline: 8px; }
 .nv-parte[hidden] { display: none; }
 .nv-apre { display: flex; gap: 20px; align-items: center; }
 

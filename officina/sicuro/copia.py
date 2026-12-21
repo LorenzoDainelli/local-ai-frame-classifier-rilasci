@@ -3,7 +3,6 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
-import sqlite3
 import stat
 import time
 from collections import Counter
@@ -15,6 +14,7 @@ from officina.sicuro import elenco as registro
 from officina.sicuro import formato, metadati
 from officina.sicuro.diretto import ALLINEA, Lettore
 from officina.sicuro.disco import fissa_cartella, percorso_lungo
+from officina.archivio import motore
 
 
 TENTATIVI = 3
@@ -564,7 +564,7 @@ class Copiatore:
             finale = registro.percorso_contenuto(self.cartella, numero)
             finale.unlink(missing_ok=True)
             fissa_cartella(finale.parent)
-        except (ErroreOfficina, OSError, ValueError, sqlite3.Error):
+        except (ErroreOfficina, OSError, ValueError, *motore.Error):
             return False
         return True
 

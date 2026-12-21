@@ -45,6 +45,7 @@ if (velo) {
     const mostra = (quale) => {
         velo.querySelectorAll("[data-parte]").forEach((parte) => { parte.hidden = parte.dataset.parte !== quale; });
         velo.scrollTop = 0;
+        velo.querySelectorAll(".nv-elenco, .nv-tec").forEach((lista) => { lista.scrollTop = 0; });
     };
 
     const apri = () => {

@@ -173,6 +173,9 @@ def _scrivi_json(file: Path, contenuto) -> None:
     os.replace(provvisorio, file)
 
 
+DATABASE_CIFRATO = "-database"
+
+
 def _copia_l_archivio(archivio, casa: Path, lavoro: Lavoro) -> None:
     from officina import forziere
 
@@ -180,7 +183,15 @@ def _copia_l_archivio(archivio, casa: Path, lavoro: Lavoro) -> None:
     cassa = forziere.per(archivio.dove)
     if cassa.acceso:
         verso = casa / "archivio" / cassa.file.name
-        _copia_controllata(cassa.file, verso)
+        if cassa.sempre_cifrato:
+            fatta = archivio.copia_adesso("esterna")
+            dati = casa / "archivio" / (cassa.file.name + DATABASE_CIFRATO)
+            _copia_controllata(fatta.percorso, dati)
+            _copia_controllata(cassa.file, verso)
+            _metti_al_posto(dati)
+        else:
+            _copia_controllata(cassa.file, verso)
+            (casa / "archivio" / (cassa.file.name + DATABASE_CIFRATO)).unlink(missing_ok=True)
         _metti_al_posto(verso)
         (casa / "archivio" / f"{archivio.dove.nome}.sqlite").unlink(missing_ok=True)
         return

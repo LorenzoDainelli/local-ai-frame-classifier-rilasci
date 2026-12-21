@@ -8,6 +8,7 @@ from itertools import pairwise
 from pathlib import Path
 
 from officina import registro
+from officina.archivio import motore
 from officina.archivio.database import adesso, tutti, uno
 from officina.descrittori import vettori
 from officina.errori import ErroreOfficina, OperazioneNonPermessa
@@ -107,7 +108,7 @@ def prepara_in_disparte(archivio, nodo_id: int) -> bool:
                 calcolati = calcola(archivio.dove.modelli, da_fare)
                 with archivio.scrittura() as connessione:
                     salva_i_vettori(connessione, da_fare, calcolati)
-        except (ErroreOfficina, OSError, RuntimeError, ValueError, sqlite3.Error) as errore:
+        except (ErroreOfficina, OSError, RuntimeError, ValueError, *motore.Error) as errore:
             registro.avviso("parole.frasi_non_in_numeri", tipo=registro.tipo_di(errore))
         finally:
             with _serratura_preparazione:

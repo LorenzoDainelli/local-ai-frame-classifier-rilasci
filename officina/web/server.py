@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as ErroreDellaStrada
 
 from officina import VERSIONE, forziere, registro
-from officina.archivio import accesso
+from officina.archivio import accesso, motore
 from officina.errori import ErroreOfficina
 from officina.programma import sonno
 from officina.schermo import STRADA as STRADA_AL_PORTATILE
@@ -187,7 +187,7 @@ async def _chi_puo_entrare(richiesta: Request, prosegui):
         if blocco.passa_comunque(percorso):
             return await prosegui(richiesta)
         if richiesta.headers.get("accept", "").startswith("application/json"):
-            return JSONResponse({"messaggio": sonno.DORME_GIA}, status_code=403)
+            return JSONResponse({"messaggio": sonno.messaggio()}, status_code=403)
         return RedirectResponse("/blocco", status_code=303)
 
     archivio = accesso.aperto()
@@ -273,6 +273,11 @@ async def roba_che_non_ce_piu(richiesta: Request, errore: sqlite3.IntegrityError
     registro.avviso("web.roba_sparita")
     return await errore_previsto(richiesta, ErroreOfficina(
         "Quello su cui stavi lavorando non c'è più: ricarica la pagina."))
+
+
+for _vincolo in motore.IntegrityError:
+    if _vincolo is not sqlite3.IntegrityError:
+        app.add_exception_handler(_vincolo, roba_che_non_ce_piu)
 
 
 entrate = APIRouter()

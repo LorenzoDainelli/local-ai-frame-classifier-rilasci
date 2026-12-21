@@ -215,6 +215,11 @@ def test_nessun_filo_puo_morire_in_silenzio():
             "`_salva_i_ricordi_in_sottofondo` prende dentro qualunque errore e lo "
             "scrive nel registro; `salva_i_ricordi` rimette in sospeso i ricordi "
             "non scritti, che si riprovano dopo o alla chiusura",
+        "officina/archivio/in_memoria.py":
+            "i fili che caricano l'archivio cifrato in memoria scrivono nel registro "
+            "gli errori del database, dei file e dell'archivio chiuso; se un filo "
+            "muore per altro, le pagine leggono lo stesso dal disco cifrato, solo "
+            "più lente la prima volta",
         "officina/archivio/spazio.py":
             "`_conta_e_ricorda` prende dentro qualunque errore e lo scrive nel "
             "registro: un conto dello spazio mancato non ferma niente",

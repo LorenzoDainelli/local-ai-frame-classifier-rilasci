@@ -18,9 +18,11 @@ python-multipart==0.0.32  # legge i moduli delle pagine (note, date, scelte)
 numpy==2.4.6              # i conti sulle impronte e sul classificatore
 cryptography==50.0.2      # forziere e Archivio sicuro: AES-256-GCM (regole 331, 340, 508)
 spake2==0.9               # abbina il portatile al fisso con un codice di sei cifre
+sqlcipher3-wheels==0.5.7  # archivio sempre cifrato sul disco col forziere acceso (SQLCipher 4)
 
-# «cryptography» serve **solo** se accendi il forziere o l'Archivio sicuro. Senza, tutto il resto
-# del programma funziona e l'archivio resta una cartella in chiaro su un disco
+# «cryptography» e «sqlcipher3-wheels» servono **solo** se accendi il forziere o l'Archivio
+# sicuro; senza «sqlcipher3-wheels» il forziere torna al modo di prima (cifrato solo da
+# chiuso). Senza «cryptography», tutto il resto del programma funziona e l'archivio resta una cartella in chiaro su un disco
 # che Windows cifra comunque (regola 9): il programma se ne accorge e lo dice
 # col nome della libreria, invece di rifiutarsi di partire.
 #

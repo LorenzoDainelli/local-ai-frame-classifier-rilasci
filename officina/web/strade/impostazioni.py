@@ -267,6 +267,7 @@ def pagina_blocco(richiesta: Request):
         "impostazioni": dict(PREDEFINITE) if dorme
         else accesso.aperto().tutte_le_impostazioni(),
         "dorme": dorme,
+        "testo_dorme": sonno.testo_della_pagina() if dorme else "",
         "sbagliata": bool(richiesta.query_params.get("sbagliata")),
         "occupato": tentativi.MESSAGGIO_OCCUPATO if richiesta.query_params.get("occupato") else "",
         "aspetta": tentativi.messaggio_di_attesa(attesa) if attesa else "",

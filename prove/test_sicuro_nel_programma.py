@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sqlite3
 import threading
 import time
 from pathlib import Path
@@ -53,7 +54,11 @@ class Posto:
         self.posizione = Posizione(base / "dati" / "reale", "reale")
         self.radice = Path(self.posizione.radice)
         self.radice.mkdir(parents=True)
-        (self.radice / "archivio.sqlite").write_bytes(b"un archivio finto")
+        finto = sqlite3.connect(self.radice / "archivio.sqlite")
+        with finto:
+            finto.execute("CREATE TABLE finta (testo TEXT)")
+            finto.execute("INSERT INTO finta VALUES ('un archivio finto')")
+        finto.close()
         self.finta, self.fabbrica = _leggero(base)
         self.cassa = forziere.per(self.posizione)
         self.cartella = archivio_sicuro.cartella(self.posizione)

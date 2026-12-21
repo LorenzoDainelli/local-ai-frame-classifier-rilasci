@@ -624,8 +624,12 @@ def _porta_dentro_le_impostazioni(connessione: sqlite3.Connection,
 def fondi(archivio, cartella: Path, password: str,
           avanzamento: Callable[[int, int], None] | None = None) -> Esito:
     esito = Esito()
+    from officina import forziere
+
+    lavoro = (None if forziere.per(archivio.dove).sempre_cifrato
+              else Path(archivio.dove.radice) / "lavoro")
     with lettore.apri(cartella, password, archivio_atteso=archivio.dove.nome,
-                      lavoro=Path(archivio.dove.radice) / "lavoro") as pacchetto:
+                      lavoro=lavoro) as pacchetto:
         controlla_gli_orologi(pacchetto.carta)
         carta = pacchetto.carta
         esito.mittente = carta.mittente_nome

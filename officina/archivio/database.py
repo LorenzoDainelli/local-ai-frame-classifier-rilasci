@@ -64,21 +64,46 @@ def memoria_per(principale: bool, libera: int | None = None) -> int:
     return max(minimo, min(massimo, libera // parte))
 
 
+def memoria_cifrata_per(percorso: Path, principale: bool,
+                        libera: int | None = None) -> int:
+    di_solito = memoria_per(principale, libera)
+    try:
+        peso = Path(percorso).stat().st_size
+    except OSError:
+        peso = 0
+    voluta = int(peso * MARGINE_DELLA_CACHE_CIFRATA) + MINIMO_IN_PIU_CIFRATO
+    if libera is None:
+        libera = _ram_libera_all_avvio()
+    tetto = (libera // PARTE_MASSIMA_CIFRATA) if libera else voluta
+    return max(di_solito, min(voluta, tetto))
+
+
+MARGINE_DELLA_CACHE_CIFRATA = 1.25
+MINIMO_IN_PIU_CIFRATO = 64 * MEGA
+PARTE_MASSIMA_CIFRATA = 2
+
+
 def connetti(percorso: Path, principale: bool = False) -> sqlite3.Connection:
+    from officina.archivio import motore
+
     percorso.parent.mkdir(parents=True, exist_ok=True)
-    connessione = sqlite3.connect(
+    chiave = motore.chiave_per(percorso)
+    connessione = motore.connetti(
         percorso,
+        chiave,
         check_same_thread=False,
         isolation_level=None,
         timeout=30.0,
     )
-    connessione.row_factory = sqlite3.Row
+    connessione.row_factory = motore.riga_per(connessione)
     connessione.execute("PRAGMA journal_mode = WAL")
     connessione.execute("PRAGMA foreign_keys = ON")
     connessione.execute("PRAGMA synchronous = FULL")
     connessione.execute("PRAGMA busy_timeout = 30000")
     connessione.execute("PRAGMA temp_store = MEMORY")
-    connessione.execute(f"PRAGMA cache_size = -{memoria_per(principale) // 1024}")
+    memoria = (memoria_per(principale) if chiave is None
+               else memoria_cifrata_per(percorso, principale))
+    connessione.execute(f"PRAGMA cache_size = -{memoria // 1024}")
     return connessione
 
 

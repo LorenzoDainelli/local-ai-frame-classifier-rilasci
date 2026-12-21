@@ -12,7 +12,7 @@ from typing import Iterator
 
 from officina import registro
 from officina import forziere
-from officina.archivio import apertura, copie, database, memoria, migrazioni
+from officina.archivio import apertura, copie, database, memoria, migrazioni, motore
 from officina.errori import ArchivioChiuso, ErroreOfficina
 from officina.impostazioni import (PREDEFINITE, REALE, SOLO_QUESTA_MACCHINA,
                                    Posizione, chiave_locale, posizione,
@@ -25,6 +25,10 @@ RIPASSO_OGNI_SECONDI = 4 * 3600.0
 RIPASSO_FRESCO_SECONDI = 3600.0
 _MANCANTE = object()
 VALORI_DI_SERIE_CAMBIATI = {"blocco_dopo_minuti": 0}
+POCA_MEMORIA_PER_COMPATTARE = (
+    "Non posso compattare adesso: l'archivio è cifrato e il lavoro si fa tutto in memoria, "
+    "ma la memoria libera è meno del doppio del database. Chiudi qualche programma e "
+    "riprova. Non ho toccato niente.")
 CARTELLA_PROVVISORIA_RIFIUTATA = (
     "Non posso compattare: SQLite non accetta la cartella dell'archivio per il suo lavoro "
     "provvisorio, e fuori dall'archivio non scrivo. Non ho toccato niente.")
@@ -90,6 +94,8 @@ class Archivio:
         self._lettori = threading.local()
         self._tutti_i_lettori: list[sqlite3.Connection] = []
         self._chi_legge: dict[int, threading.Thread] = {}
+        self._lettori_liberi: list = []
+        self._lettori_in_comune = False
 
     def apri(self, password: str | None = None) -> "Archivio":
         with self._lucchetto_delle_copie, self._lucchetto:
@@ -100,6 +106,7 @@ class Archivio:
             return self
 
         cassa = forziere.per(self.dove)
+        cassa.sistema()
         if cassa.acceso:
             if not password:
                 raise forziere.ForziereChiuso(
@@ -162,6 +169,11 @@ class Archivio:
         self._di_servizio = 0
 
         registro.evento("archivio.aperto", nuovo=nuovo)
+        self._lettori_in_comune = motore.e_cifrata(self._connessione)
+        if self._lettori_in_comune:
+            from officina.archivio import in_memoria
+
+            in_memoria.parti(self)
         return self
 
     def _dopo_una_chiusura_di_colpo(self, nuovo: bool) -> None:
@@ -193,6 +205,9 @@ class Archivio:
         _passo("impronte dimenticate")
         self.salva_i_ricordi()
         _passo("ricordi salvati")
+        from officina.archivio import in_memoria
+
+        in_memoria.ferma()
         self._chiudi_i_lettori()
         _passo("lettori chiusi")
         self._fase("statistiche", con_copia)
@@ -354,6 +369,7 @@ class Archivio:
 
     @contextlib.contextmanager
     def lettura(self) -> Iterator[sqlite3.Connection]:
+        lettori = self._lettori
         lettore = self._lettore_a_parte()
         if lettore is not None:
             connessione, suo_lucchetto = lettore
@@ -367,9 +383,19 @@ class Archivio:
                     finally:
                         if mio:
                             self._chi_legge.pop(id(suo_lucchetto), None)
+                            self._rimetti_il_lettore(lettori, lettore)
                     return
+            self._rimetti_il_lettore(lettori, lettore)
         with self._lucchetto:
             yield self.connessione
+
+    def _rimetti_il_lettore(self, lettori, lettore) -> None:
+        if not self._lettori_in_comune or getattr(lettori, "coppia", None) is not lettore:
+            return
+        lettori.coppia = None
+        with self._lucchetto_dei_lettori:
+            if lettori is self._lettori and lettore in self._tutti_i_lettori:
+                self._lettori_liberi.append(lettore)
 
     def _lettore_a_parte(self) -> tuple[sqlite3.Connection, threading.RLock] | None:
         if self._connessione is None or self._lucchetto._is_owned():
@@ -378,9 +404,16 @@ class Archivio:
         lettore = getattr(lettori, "coppia", None)
         if lettore is not None:
             return lettore
+        if self._lettori_in_comune:
+            with self._lucchetto_dei_lettori:
+                if lettori is self._lettori and self._lettori_liberi:
+                    lettore = self._lettori_liberi.pop()
+            if lettore is not None:
+                lettori.coppia = lettore
+                return lettore
         try:
             connessione = database.connetti(self.dove.database)
-        except sqlite3.Error:
+        except motore.Error:
             return None
         lettore = (connessione, threading.RLock())
         with self._lucchetto_dei_lettori:
@@ -391,6 +424,9 @@ class Archivio:
         lettori.coppia = lettore
         return lettore
 
+    def quanti_lettori(self) -> int:
+        return len(self._tutti_i_lettori)
+
     def _chiudi_i_lettori(self) -> None:
         from officina.archivio import memoria
 
@@ -399,6 +435,7 @@ class Archivio:
         with self._lucchetto_dei_lettori:
             lettori, self._tutti_i_lettori = self._tutti_i_lettori, []
             self._lettori = threading.local()
+            self._lettori_liberi = []
         for connessione, suo_lucchetto in lettori:
             libero = suo_lucchetto.acquire(blocking=False)
             if not libero:
@@ -407,7 +444,7 @@ class Archivio:
                 suo_lucchetto.acquire()
                 _passo(f"lettore aspettato: {chi}")
             try:
-                with contextlib.suppress(sqlite3.Error):
+                with contextlib.suppress(*motore.Error):
                     connessione.close()
             finally:
                 suo_lucchetto.release()
@@ -489,6 +526,14 @@ class Archivio:
         cartella = str(Path(self.dove.database).parent.resolve())
         with self._lucchetto:
             connessione = self.connessione
+            if motore.e_cifrata(connessione):
+                libera = database._ram_libera_all_avvio()
+                peso = Path(self.dove.database).stat().st_size
+                if libera is not None and libera < 2 * peso:
+                    raise ErroreOfficina(POCA_MEMORIA_PER_COMPATTARE)
+                connessione.execute("VACUUM")
+                connessione.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                return
             scritta = cartella.replace("'", "''")
             connessione.execute(f"PRAGMA temp_store_directory = '{scritta}'")
             letta = connessione.execute("PRAGMA temp_store_directory").fetchone()

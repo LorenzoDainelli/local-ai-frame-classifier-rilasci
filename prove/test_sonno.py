@@ -75,9 +75,20 @@ def _programma_fermo(monkeypatch):
     return programma
 
 
-def test_dopo_l_ora_di_blocco_il_forziere_si_chiude_davvero_e_si_riapre(casa, monkeypatch):
+def _niente_in_chiaro(database) -> bool:
+    if not database.exists():
+        return True
+    with open(database, "rb") as dentro:
+        return not dentro.read(16).startswith(b"SQLite format 3")
+
+
+@pytest.mark.parametrize("sempre", [False, True])
+def test_dopo_l_ora_di_blocco_il_forziere_si_chiude_davvero_e_si_riapre(casa, monkeypatch,
+                                                                        sempre):
     from officina.archivio import accesso
 
+    if not sempre:
+        monkeypatch.setattr(forziere, "_cifrato_sempre_possibile", lambda: False)
     archivio = _archivio_col_forziere()
     archivio.salva_stato("prova_sonno", 1)
     programma = _programma_fermo(monkeypatch)
@@ -86,7 +97,10 @@ def test_dopo_l_ora_di_blocco_il_forziere_si_chiude_davvero_e_si_riapre(casa, mo
     assert programma.addormenta_se_serve()
     assert sonno.dorme()
     assert not cassa.aperto
-    assert not posizione(REALE).database.exists()
+    if sempre:
+        assert _niente_in_chiaro(posizione(REALE).database)
+    else:
+        assert not posizione(REALE).database.exists()
     with pytest.raises(ErroreOfficina):
         accesso.aperto()
 
@@ -158,11 +172,15 @@ def test_dopo_la_chiusura_vera_si_rientra_con_windows_hello(porte, monkeypatch):
     assert forziere.per(posizione(REALE)).aperto
 
 
-def test_le_pagine_mentre_dorme_portano_al_blocco_senza_toccare_l_archivio(casa, monkeypatch):
+@pytest.mark.parametrize("sempre", [False, True])
+def test_le_pagine_mentre_dorme_portano_al_blocco_senza_toccare_l_archivio(casa, monkeypatch,
+                                                                         sempre):
     from fastapi.testclient import TestClient
 
     from officina.web.server import app
 
+    if not sempre:
+        monkeypatch.setattr(forziere, "_cifrato_sempre_possibile", lambda: False)
     _archivio_col_forziere()
     programma = _programma_fermo(monkeypatch)
     sonno.imposta_la_sveglia(programma._sveglia)
@@ -173,7 +191,8 @@ def test_le_pagine_mentre_dorme_portano_al_blocco_senza_toccare_l_archivio(casa,
     risposta = cliente.get("/api/lavori", headers={"accept": "application/json"})
     assert risposta.status_code == 403
     pagina = cliente.get("/blocco")
-    assert pagina.status_code == 200 and "cifrato di nuovo" in pagina.text
+    atteso = "tolto dalla memoria la chiave" if sempre else "cifrato di nuovo"
+    assert pagina.status_code == 200 and atteso in pagina.text
     sbagliata = cliente.post("/blocco/apri", data={"password": "non è lei, no"},
                              follow_redirects=False)
     assert "sbagliata" in sbagliata.headers["location"] and sonno.dorme()

@@ -10,6 +10,7 @@ from officina.archivio import memoria
 from officina.archivio.database import adesso, tutti, uno
 from officina.descrittori import vettori
 from officina.modello import segnalazioni
+from officina.archivio import motore
 
 CHIUSO = segnalazioni.clausola(segnalazioni.NON_SI_APRE)
 
@@ -111,7 +112,7 @@ def _giri(connessione: sqlite3.Connection) -> tuple | None:
         righe = connessione.execute(
             "SELECT descrittore, versione, giro FROM giri_delle_impronte "
             "ORDER BY descrittore, versione").fetchall()
-    except sqlite3.OperationalError:
+    except motore.OperationalError:
         return None
     archivio = connessione.execute("PRAGMA database_list").fetchone()
     return ((archivio[2] if archivio and archivio[2] else id(connessione)),

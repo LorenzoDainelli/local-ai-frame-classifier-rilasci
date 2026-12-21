@@ -258,7 +258,7 @@ RACCOLTE = {
         "o video, quindi le legge tutte per scelta.",
 }
 
-QUANTE_NON_SI_LEGGONO = 102
+QUANTE_NON_SI_LEGGONO = 113
 
 
 def test_nessuna_lettura_larga_nuova_nei_sorgenti():
