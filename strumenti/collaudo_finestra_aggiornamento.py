@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import argparse
+import base64
+import io
 import json
 import subprocess
 import sys
@@ -28,6 +30,24 @@ def conta(immagine, fondo: tuple[int, int, int], accento: tuple[int, int, int]) 
     return quanti.get(fondo, 0), quanti.get(accento, 0)
 
 
+def ritaglio(immagine, fondo: tuple[int, int, int]) -> str:
+    from PIL import ImageChops
+
+    rgb = immagine.convert("RGB")
+    tinta = rgb.copy()
+    tinta.paste(fondo, (0, 0, rgb.width, rgb.height))
+    uguali = ImageChops.difference(rgb, tinta).convert("L").point(lambda v: 255 if v == 0 else 0)
+    riquadro = uguali.getbbox()
+    if riquadro is None:
+        return ""
+    sinistra, alto, destra, basso = riquadro
+    pezzo = rgb.crop((max(0, sinistra - 12), max(0, alto - 12),
+                      min(rgb.width, destra + 12), min(rgb.height, basso + 12)))
+    uscita = io.BytesIO()
+    pezzo.save(uscita, format="PNG", optimize=True)
+    return base64.b64encode(uscita.getvalue()).decode("ascii")
+
+
 def guarda(installatore: Path, colori: str, nome: str, uscita: Path) -> dict:
     from PIL import ImageGrab
 
@@ -41,12 +61,16 @@ def guarda(installatore: Path, colori: str, nome: str, uscita: Path) -> dict:
     misure: list[dict] = []
     ultima_foto = -FOTO_OGNI
     foto = 0
+    migliore_immagine = None
+    migliore_fondo = -1
     while giro.poll() is None and time.monotonic() - inizio < ATTESA:
         immagine = ImageGrab.grab()
         adesso = time.monotonic() - inizio
         di_fondo, di_accento = conta(immagine, fondo, accento)
         misure.append({"secondi": round(adesso, 2), "fondo": di_fondo, "accento": di_accento})
         vestita = di_fondo >= QUOTA_DEL_FONDO * LARGO * ALTO
+        if vestita and di_fondo >= migliore_fondo and adesso > 2 * FOTO_OGNI:
+            migliore_immagine, migliore_fondo = immagine, di_fondo
         if vestita and adesso - ultima_foto >= FOTO_OGNI and foto < FOTO_MASSIME:
             immagine.save(uscita / f"{nome}-{foto:02d}.png")
             ultima_foto = adesso
@@ -54,6 +78,14 @@ def guarda(installatore: Path, colori: str, nome: str, uscita: Path) -> dict:
         time.sleep(OGNI)
     if giro.poll() is None:
         giro.kill()
+    registro = uscita / (nome + ".log")
+    if registro.is_file():
+        print(f"----- registro dell'installatore, {nome}")
+        print("\n".join(registro.read_text(encoding="utf-8", errors="replace").splitlines()[-40:]))
+    if migliore_immagine is not None:
+        print(f"----- foto {nome} inizio")
+        print(ritaglio(migliore_immagine, fondo))
+        print(f"----- foto {nome} fine")
     migliore = max(misure, key=lambda m: m["fondo"], default={"fondo": 0, "accento": 0})
     return {
         "nome": nome,

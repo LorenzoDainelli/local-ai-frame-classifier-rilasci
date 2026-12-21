@@ -381,6 +381,7 @@ begin
     CaratterePronto := '';
   end;
 
+  Log('Finestra: carattere ' + Carattere);
   WizardForm.BorderStyle := bsNone;
   WizardForm.Caption := 'Aggiorno {#NomeApp}';
   WizardForm.ClientWidth := ScaleX(Largo);
@@ -389,6 +390,7 @@ begin
   WizardForm.Top := (GetSystemMetrics(1) - WizardForm.Height) div 2;
   WizardForm.Color := Colori[2];
 
+  Log('Finestra: misure fatte');
   Cornice := TPanel.Create(WizardForm);
   Cornice.Parent := WizardForm;
   Cornice.BevelOuter := bvNone;
@@ -412,6 +414,7 @@ begin
   Sotto.Left := (Cornice.Width - Sotto.Width) div 2;
   Su := Su + Sotto.Height + ScaleY(24);
 
+  Log('Finestra: scritte fatte');
   Sinistra := (Cornice.Width - ScaleX(Colonna)) div 2;
   for I := 0 to 2 do
   begin
@@ -435,6 +438,7 @@ begin
   Percento := Scritta(Cornice, '0%', 'Segoe UI', 12, Colori[4]);
   Percento.Top := Su + ScaleY(10);
 
+  Log('Finestra: passi fatti');
   Vestita := True;
   Quota := 0;
   DisegnaBarra;
@@ -445,7 +449,15 @@ procedure InitializeWizard;
 begin
   Passo := -1;
   if WizardSilent and LeggiColori then
+  try
     VestiLaFinestra;
+    Log('Finestra vestita.');
+  except
+    Log('Finestra non vestita: ' + GetExceptionMessage);
+    Vestita := False;
+    if Cornice <> nil then
+      Cornice.Visible := False;
+  end;
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
