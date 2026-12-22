@@ -14,7 +14,7 @@ is slower but gives the same results.
 
 ## Install
 
-1. Download the latest installer: **[local-ai-frame-classifier-2.0.0-beta.321.exe](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.321/local-ai-frame-classifier-2.0.0-beta.321.exe)**.
+1. Download the latest installer: **[local-ai-frame-classifier-2.0.0-beta.322.exe](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.322/local-ai-frame-classifier-2.0.0-beta.322.exe)**.
    Older versions are on the [releases page](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases).
 2. Double-click the file.
 3. Windows may show **"Windows protected your PC"**. This happens because the
@@ -32,11 +32,10 @@ Open **Local AI Frame Classifier** from the Start menu.
    suit it: about 2.7 GB to download with an NVIDIA card, about 0.5 GB
    without. This happens once. You can keep the window open and do something
    else meanwhile.
-2. It asks for a **Hugging Face key**. It is optional: you only need it for
-   the few models whose authors require one. You can skip it and add it
-   later from **Impostazioni** (Settings).
-3. The main window opens with a short guided tour: what the program does and
-   doesn't do, which folder your photos are in, and the first import. See
+2. It asks for a **Hugging Face key**: it is needed to download some models.
+   You can skip it and add it later from **Impostazioni** (Settings).
+3. The main window opens with a six-step guided tour: the computer, the key,
+   the models, your photo folder, processing and a tutorial. See
    [First steps](first-steps.md).
 
 ## Checking the download
@@ -45,7 +44,7 @@ Every release also contains a `.sha256` file with the fingerprint of the
 installer. To compare it, open PowerShell in the download folder and run:
 
 ```powershell
-Get-FileHash .\local-ai-frame-classifier-2.0.0-beta.321.exe
+Get-FileHash .\local-ai-frame-classifier-2.0.0-beta.322.exe
 ```
 
 The value must match the one in the `.sha256` file. This step is optional:

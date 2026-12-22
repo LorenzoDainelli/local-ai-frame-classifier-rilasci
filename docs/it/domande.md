@@ -4,8 +4,11 @@
 
 ### Modifica, sposta o cancella le mie foto?
 
-No. Il programma le legge soltanto. Miniature, etichette e tutto quello che
-produce finiscono nella sua cartella dell'archivio. Puoi anche riorganizzare
+Importandole e guardandole il programma le legge soltanto. Miniature,
+etichette e tutto quello che produce finiscono nella sua cartella
+dell'archivio. Un originale cambia posto solo se lo decidi tu: quando approvi
+una foto o un video migliorato, la versione nuova prende il suo posto e
+l'originale va nella cartella `Originali` lì accanto. Puoi anche riorganizzare
 le cartelle dopo: ogni file è riconosciuto da quello che contiene, non da
 dove sta.
 
@@ -23,8 +26,9 @@ sua impronta `.sha256` (vedi
 
 ### Serve una scheda video NVIDIA?
 
-No. Con una NVIDIA il lavoro pesante è molto più veloce; senza lo fa il
-processore, più lentamente, con gli stessi risultati. Il programma riconosce
+No. Con una NVIDIA il lavoro pesante è molto più veloce; senza, il programma
+usa il processore ed è più lento. Qualche funzione però chiede proprio una
+NVIDIA: per esempio leggere le scritte dentro le foto. Il programma riconosce
 la scheda da solo.
 
 ### Funziona senza internet?
@@ -41,21 +45,26 @@ quanto ci prende sulle tue foto.
 
 ### A cosa serve la chiave di Hugging Face?
 
-Alcuni modelli si possono scaricare solo dopo aver accettato le condizioni
-dei loro autori su huggingface.co, e la chiave dimostra che l'hai fatto. È
-facoltativa, sta nel Gestore credenziali di Windows e si usa solo per
-scaricare quei modelli.
+Alcuni modelli (DINOv3, SAM 3, SAM 3.1, SAM 3D Body e VGGT-Omega) si possono
+scaricare solo dopo aver accettato le condizioni dei loro autori su
+huggingface.co, e la chiave dimostra che l'hai fatto. Puoi andare avanti anche
+senza, ma quei modelli non arrivano. Sta nel Gestore credenziali di Windows e
+serve solo per scaricare i modelli.
 
 ### Posso usarlo su due computer?
 
-Sì. Da **Dispositivi › Altro computer** prepari una cartella con solo quello che l'altro PC
-non ha ancora visto, la copi su una chiavetta e la applichi dall'altra
-parte. In rete non passa niente.
+Sì, in due modi. Da **Dispositivi › Altro computer** prepari una cartella con
+solo quello che l'altro PC non ha ancora visto, la copi su una chiavetta e la
+applichi dall'altra parte: in rete non passa niente. Oppure un portatile fa
+da schermo al fisso, con un collegamento cifrato nella rete di casa.
 
 ### C'è un'app per il telefono?
 
-È in costruzione. La parte del PC è pronta: **Dispositivi** prepara già il
-pacchetto cifrato che l'app leggerà.
+Sì, per iPhone: si chiama **Visore** e mostra l'archivio anche senza
+connessione. Si installa con [AltStore](https://altstore.io) e un ID Apple
+gratuito; la firma dura sette giorni e va rinnovata. In **Dispositivi** il
+computer prepara il pacchetto cifrato e lo copia sul telefono col cavo. Per
+Android non c'è ancora un'app.
 
 ### Ho trovato un errore. Come lo segnalo?
 

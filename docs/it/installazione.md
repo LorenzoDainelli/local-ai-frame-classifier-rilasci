@@ -15,7 +15,7 @@ lento, ma i risultati sono gli stessi.
 ## Installa
 
 1. Scarica l'ultimo installatore:
-   **[local-ai-frame-classifier-2.0.0-beta.321.exe](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.321/local-ai-frame-classifier-2.0.0-beta.321.exe)**.
+   **[local-ai-frame-classifier-2.0.0-beta.322.exe](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.322/local-ai-frame-classifier-2.0.0-beta.322.exe)**.
    Le versioni precedenti sono nella [pagina dei rilasci](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases).
 2. Doppio clic sul file.
 3. Windows può mostrare **«PC protetto»**. Succede perché l'installatore non è
@@ -32,12 +32,11 @@ Apri **Local AI Frame Classifier** dal menu Start.
 1. Una finestrina esamina il computer e prepara i **motori** adatti a lui:
    circa 2,7 GB da scaricare con una scheda NVIDIA, circa 0,5 GB senza.
    Succede una volta sola, e intanto puoi fare altro.
-2. Chiede una **chiave di Hugging Face**. È facoltativa: serve solo per i
-   pochi modelli i cui autori la richiedono. Puoi saltarla e aggiungerla dopo
-   da **Impostazioni**.
-3. Si apre la finestra grande con una breve procedura guidata: cosa fa il
-   programma e cosa non fa, in che cartella sono le foto, la prima
-   importazione. Vedi [Primi passi](primi-passi.md).
+2. Chiede una **chiave di Hugging Face**: serve per scaricare alcuni modelli.
+   Puoi saltarla e aggiungerla dopo da **Impostazioni**.
+3. Si apre la finestra grande con una procedura guidata in sei passi: il
+   computer, la chiave, i modelli, la cartella delle foto, l'elaborazione e un
+   tutorial. Vedi [Primi passi](primi-passi.md).
 
 ## Controllare il file scaricato
 
@@ -46,7 +45,7 @@ dell'installatore. Per confrontarla apri PowerShell nella cartella dei file
 scaricati e scrivi:
 
 ```powershell
-Get-FileHash .\local-ai-frame-classifier-2.0.0-beta.321.exe
+Get-FileHash .\local-ai-frame-classifier-2.0.0-beta.322.exe
 ```
 
 Il valore deve essere uguale a quello del file `.sha256`. È un passo
