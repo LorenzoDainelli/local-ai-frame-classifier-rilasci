@@ -246,6 +246,30 @@ def test_il_fisso_si_trova_nella_rete_di_casa(porta):
     assert any(voce["impronta"] == porta.certificato.impronta for voce in trovati)
 
 
+def test_il_nome_del_computer_si_dice_solo_mentre_si_abbina(porta, monkeypatch):
+    monkeypatch.setattr(porta_mod.socket, "gethostname", lambda: "PC-DI-PROVA")
+
+    def nomi() -> set[str]:
+        trovati = {voce["nome"] for voce in collega.cerca(secondi=1.0)
+                   if voce["impronta"] == porta.certificato.impronta}
+        return trovati | {collega.com_e("127.0.0.1", porta.porta_tcp)["nome"]}
+
+    assert nomi() == {porta_mod.NOME_NEUTRO}
+    porta.mostra_il_codice()
+    assert nomi() == {"PC-DI-PROVA"}
+    assert _abbina(porta).nome == "PC-DI-PROVA"
+    porta._togli_il_codice()
+    assert nomi() == {porta_mod.NOME_NEUTRO}
+
+
+def test_il_certificato_nuovo_non_porta_il_nome_del_computer(tmp_path):
+    from cryptography import x509
+
+    fatto = certificato.carica_o_crea(tmp_path)
+    letto = x509.load_pem_x509_certificate(fatto.certificato.read_bytes())
+    assert letto.subject.rfc4514_string() == "CN=Frame Classifier"
+
+
 def test_appena_aperta_la_porta_risponde_anche_se_il_filo_parte_tardi(casa, monkeypatch):
     import threading
 

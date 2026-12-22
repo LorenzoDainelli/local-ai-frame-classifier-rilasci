@@ -20,7 +20,7 @@ resto.
 
 ## Quanto ci mette
 
-Misurato su un archivio finto di 120 scatti a misura vera (4032×3024), su un
+Numeri di quando questa parte è stata costruita. Misurato su un archivio finto di 120 scatti a misura vera (4032×3024), su un
 processore senza scheda video:
 
 | Passo | Tempo | Su 1300 scatti sarebbe |
@@ -40,7 +40,7 @@ poi si lavora sulle impronte e non sulle immagini.
 
 | Domanda | Regole | Cosa si confronta |
 |---|---|---|
-| Servono due descrittori o ne basta uno? | 101, 174, 175 | DINOv3 contro SigLIP 2, e i due insieme |
+| Servono due descrittori o ne basta uno? | 101, 174, 175 | DINOv3 contro C-RADIOv4-H, e i due insieme |
 | Il ritaglio serve davvero? | 37, 38 | foto intera, soggetto, dettaglio, e le tre insieme |
 | Il classificatore leggero regge? | 103 | quattro livelli di prudenza |
 | E la ricerca per somiglianza? | 16, 32 | quanti dei cinque più simili sono giusti |
@@ -76,7 +76,8 @@ python -m officina impronte          # il passo pesante, una volta sola
 python -m officina avvia
 ```
 
-Poi la pagina **Misura**, che ha tre riquadri nell'ordine in cui servono.
+Poi il **Laboratorio di misura**, che sta nel **Banco prove** (ci si arriva
+anche da **Stato**). Ha tre riquadri nell'ordine in cui servono.
 
 **Le impronte.** Ogni scatto diventa una descrizione numerica (regola 16). È il
 passo lento — con i modelli grandi e una scheda video, una notte per un
@@ -99,7 +100,7 @@ la sola mano destra (regola 23):
 |---|---|
 | da **1** a **9** | mette lo scatto in quel mucchio |
 | **0** | «nessuno di questi» — un «no» **detto**, che vale quanto un «sì» (regola 56) |
-| **S** | salta: resta indeciso, che **non** è un «no» (regole 55, 75) |
+| **S** o **Spazio** | salta: resta indeciso, che **non** è un «no» (regole 55, 75) |
 | **← →** | avanti e indietro |
 | **Esc** | torna alla pagina della misura |
 
@@ -140,7 +141,7 @@ abbondantemente.
 Sotto i quaranta scatti decisi il programma **si rifiuta** di misurare. Non è
 prudenza eccessiva: qualunque numero uscisse sarebbe un caso.
 
-La pagina Misura mostra, mucchio per mucchio, quanti gruppi ci sono da una
+Il Laboratorio di misura mostra, mucchio per mucchio, quanti gruppi ci sono da una
 parte e dall'altra e quanti ne mancano per un voto. Serve a non scoprire alla
 fine di aver messo duecento scatti tutti nello stesso mucchio.
 
@@ -203,9 +204,8 @@ Una misura che non si ritrova più non vale niente.
 
 ## Chi gli somiglia
 
-Da ogni scatto si arriva alla pagina **Chi gli somiglia** (regola 16), che
-mostra i più vicini secondo l'impronta scelta, con le pillole per cambiare
-descrittore e inquadratura.
+Da ogni scatto si arriva a **Chi gli somiglia** (regola 16): la galleria
+mostra solo gli scatti più vicini a quello.
 
 Vale la pena guardarla anche senza misurare niente: se i dieci più simili non
 c'entrano niente, nessuna percentuale lo direbbe meglio.

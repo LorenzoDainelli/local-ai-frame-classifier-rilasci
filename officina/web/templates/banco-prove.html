@@ -117,7 +117,9 @@
             <div class="riga">
                 <div class="lato">
                     <div class="nome">Quanto pesa ogni tabella del database</div>
-                    <p class="ds">Legge tutto il database in sottofondo: con un archivio grande può volerci qualche minuto e il disco lavora. Non cambia e non cancella niente. Copia solo i nomi delle tabelle del programma, le righe e i MB: niente foto, nomi o nodi.</p>
+                    <p class="ds">Legge tutto il database in sottofondo. Non cambia e non cancella niente.{% call spiega("Quanto dura e cosa copia") %}
+                        <p>Con un archivio grande può volerci qualche minuto e il disco lavora.</p>
+                        <p>Copia solo i nomi delle tabelle del programma, le righe e i MB: niente foto, nomi o nodi.</p>{% endcall %}</p>
                     <details class="minuscolo"><summary>Cosa copia</summary><pre id="peso-testo" class="numeri">Premi «Pesa tutto il database».</pre></details>
                 </div>
                 <div class="in-fila">
@@ -128,7 +130,9 @@
             <div class="riga">
                 <div class="lato">
                     <div class="nome">Compatta il database</div>
-                    <p class="ds">Toglie lo spazio rimasto vuoto dentro il database dopo le cancellazioni. Prima fa sempre una copia di riserva nuova. Usa solo la cartella dell'archivio. Mentre lavora il programma resta fermo. Se si interrompe, il database resta com'era.</p>
+                    <p class="ds">Toglie lo spazio rimasto vuoto dentro il database dopo le cancellazioni. Mentre lavora il programma resta fermo.{% call spiega("Cosa succede ai dati") %}
+                        <p>Prima fa sempre una copia di riserva nuova. Usa solo la cartella dell'archivio.</p>
+                        <p>Se si interrompe, il database resta com'era.</p>{% endcall %}</p>
                     <p class="minuscolo" id="compatta-testo">Premi «Quanto si libera»: non cambia niente.</p>
                 </div>
                 <div class="in-fila">

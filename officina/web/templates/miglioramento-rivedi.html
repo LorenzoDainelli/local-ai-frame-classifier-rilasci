@@ -32,7 +32,8 @@
         {{ fotina_passa() }}
         <p><b>Hai deciso tutte le {{ decise.quante|numero }}.</b>
         <span class="tenue">{{ decise.approvate|numero }} approvate, {{ decise.rifiutate|numero }} rifiutate.
-        I file si spostano quando premi «Ho finito» o esci da qui: fino ad allora puoi tornare indietro e cambiare idea.</span></p>
+        Finché non premi «Ho finito» puoi cambiare idea.</span>{% call spiega("Quando si spostano i file") %}
+            <p>I file si spostano quando premi «Ho finito» o quando esci da qui. Prima puoi tornare indietro e cambiare le scelte.</p>{% endcall %}</p>
         <a class="tasto-comando nudo" href="/miglioramento/rivedi?quale={{ decise.ultima }}" data-indietro><kbd data-tasto-di="rivedi.prima">&larr;</kbd> Indietro</a>
         <form method="post" action="/miglioramento/scelte/applica" data-ho-finito>
             <button class="tasto-comando principale" type="submit">Ho finito</button>

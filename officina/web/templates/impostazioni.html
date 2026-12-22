@@ -327,6 +327,10 @@
                            ("ldf", "LDF-VFI"),
                            ("fusione", "Fusione")]) }}
                 {% endcall %}
+                {% if not fps120_scaricati %}
+                <p class="piccolo attenuato" id="fps120-mancano">I modelli dei 120 FPS non sono
+                    scaricati: per ora i video si migliorano senza.</p>
+                {% endif %}
 
                 {% if laboratorio %}
                 <div class="riga" data-al-banco-prove>

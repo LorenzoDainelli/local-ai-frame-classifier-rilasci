@@ -178,6 +178,14 @@ def test_nessun_filo_puo_morire_in_silenzio():
     from pathlib import Path
 
     SAPUTI = {
+        "officina/finto/prova_lavoro.py":
+            "`Preparazione._dentro`, solo in «Officina prova»: per qualunque errore il "
+            "`finally` lo scrive nel registro e la pagina dice che si è fermata; quello "
+            "già fatto resta e il tasto riprende da lì",
+        "officina/programma/officina_prova.py":
+            "il filo che chiude «Officina prova» dopo «Butta»: aspetta un momento e "
+            "chiude; se morisse, la finestra resta aperta e la pagina dice di chiuderla "
+            "a mano. La cartella si cancella comunque alla chiusura",
         "officina/web/live_sagome.py":
             "`Riportatore._gira` prende dentro gli errori del riporto e li scrive "
             "nel registro; se il filo si fermasse per altro, la prossima sagoma "

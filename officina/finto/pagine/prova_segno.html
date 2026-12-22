@@ -1,0 +1,14 @@
+<style>
+.senza-password { display: none; }
+.segno-di-prova { position: fixed; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 90;
+  padding: 1px 9px; border-radius: 999px; font: 500 11px/17px var(--sans);
+  color: var(--su-accento); background: var(--accento); text-decoration: none; opacity: .9;
+  white-space: nowrap; }
+.segno-di-prova:hover, .segno-di-prova:focus-visible { opacity: 1; }
+.segno-di-prova:is(body:has(.tg-pagina) *) { top: 9px; bottom: auto; left: 68%; }
+body:has(.nav-a) .segno-di-prova { top: 20px; bottom: auto; left: 180px; transform: none; }
+body:has(.nav-a) .segno-di-prova span { display: none; }
+@media (max-height: 860px) { body:has(.nav-a) .segno-di-prova { top: 15px; } }
+@media (max-width: 900px) { body:has(.nav-a) .segno-di-prova { top: 0; left: 4px; } }
+</style>
+<a class="segno-di-prova" href="/prova" title="Sei nell'archivio di prova: foto e video pubblici, il tuo archivio vero è chiuso" aria-label="Archivio di prova"><span>Archivio di </span>prova</a>

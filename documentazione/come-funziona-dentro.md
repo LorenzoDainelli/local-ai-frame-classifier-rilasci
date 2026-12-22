@@ -10,6 +10,9 @@ Le regole citate sono quelle di [`sviluppo/REGOLE.md`](../sviluppo/REGOLE.md).
 
 ## La forma del programma
 
+Qui sotto ci sono i file da cui è partito il programma. In fondo, le cartelle
+arrivate dopo.
+
 ```
 officina/
 ├── impostazioni.py     dove stanno le cose, e i valori di partenza
@@ -49,9 +52,9 @@ officina/
 │   ├── base.py         cos'è un descrittore, e la sua carta d'identità
 │   ├── preparazione.py le tre inquadrature (regole 37, 38)
 │   ├── disegnato.py    colori e bordi: nessun modello, e il metro di paragone
-│   ├── grandi.py       DINOv3 e SigLIP 2 (regole 174, 175)
+│   ├── grandi.py       DINOv3, C-RADIOv4-H e SigLIP 2 (regole 174, 175, 580)
 │   ├── torcia.py       scheda video, freno, e la rete che resta spenta
-│   ├── scaricamento.py l'unico posto che apre una connessione (regola 74)
+│   ├── scaricamento.py scarica i modelli (regola 74)
 │   └── vettori.py      i byte di un'impronta, e i confronti
 │
 ├── impronte/
@@ -84,9 +87,27 @@ officina/
         └── css/schermate/  comune.css e un foglio per zona, nell'ordine di base.py
 ```
 
-Accanto all'Officina, e non dentro, c'è l'altra metà del progetto — il lettore
-del pacchetto per il telefono, in Kotlin perché quella sarà la lingua dell'app
-Android (regola 386):
+Le cartelle arrivate dopo:
+
+| Cartella | Cosa fa |
+|---|---|
+| `programma/` | la versione installata: finestra, primo avvio, aggiornamenti, novità |
+| `doppioni/` | trova i doppioni |
+| `volti/`, `corpi/` | facce, persone dal corpo, sagome, oggetti, vestiti, figure in 3D |
+| `stanza/` | la stanza in 3D da più foto dello stesso luogo |
+| `parole/` | legge le scritte e descrive le foto |
+| `lingua/` | riscrive la frase cercata (la ricerca della finestra oggi non lo usa) |
+| `miglioria/` | migliora foto e video, stampa veloce |
+| `ritocco/` | pixela, toglie, taglia e unisce |
+| `sicuro/` | cifratura, copia cifrata, chiavetta e recupero |
+| `schermo/` | il portatile come schermo del fisso |
+| `sincronia/` | porta il lavoro su un altro computer |
+| `telefono/` | il pacchetto per il Visore e la copia col cavo |
+
+Accanto, e non dentro `officina/`, c'è il **Visore per iPhone** in
+[`iphone/`](../iphone/LEGGIMI.md), scritto in Swift. La cartella `visore/` è un
+primo tentativo per Android, non finito, con il lettore del pacchetto in Kotlin
+(regola 386):
 
 ```
 visore/
@@ -112,10 +133,9 @@ visore/
 `archivio/accesso.py` è l'unico file che apre il database e scrive le
 miniature. Nessun altro modulo tocca la cartella dell'archivio.
 
-È una disciplina noiosa mentre si scrive e vale esattamente una cosa: il giorno
-in cui si accende il contenitore cifrato (regole 331, 340), **l'unico file che
-cambia è quello**. La firma di `apri(password)` esiste già e la password viene
-già portata in giro; oggi non serve a niente.
+È una disciplina noiosa mentre si scrive, ed è servita il giorno in cui è
+arrivato il contenitore cifrato (regole 331, 340): la password passa da
+`apri(password)`.
 
 ### 2. L'unità è lo scatto, non il file (regola 4)
 
@@ -229,16 +249,11 @@ I «sì» e i «no» pesano uguale in totale anche quando sono tre contro duecen
 senza, il modo più facile per il modello di sbagliare poco sarebbe rispondere
 sempre «no» — e sarebbe anche il più inutile.
 
-### I due modelli grandi non sono mai stati eseguiti qui
+### I modelli grandi nelle prove
 
-Va detto, perché è il limite più onesto di questa tappa: **DINOv3 e SigLIP 2
-non hanno mai girato sulla macchina su cui il programma è stato scritto.**
-Pesano gigabyte, richiedono torch, e la regola 74 vieta di scaricarli se non
-con un comando che l'utente scrive apposta. La prima volta che gireranno
-davvero sarà sul computer di chi usa il programma.
-
-Quello che si è potuto provare è l'impianto intorno, con un modello finto che
-si comporta come quelli veri — la stessa idea dell'archivio finto (regola 111),
+I modelli grandi pesano gigabyte, e le prove di tutti i giorni non li
+scaricano. L'impianto intorno si prova con un modello finto che si comporta come
+quelli veri — la stessa idea dell'archivio finto (regola 111),
 applicata a una libreria invece che ai dati. `test_descrittori_grandi.py`
 verifica che le immagini arrivino a gruppi della misura scelta, che le impronte
 escano normalizzate e della lunghezza dichiarata, che il modello si legga
@@ -292,7 +307,7 @@ nodi sono millisecondi.
 python -m pytest prove
 ```
 
-Girano su foto finte generate al momento (regola 73). Le quattro che contano di
+Girano su foto finte generate al momento (regola 73). Fra quelle che contano di
 più:
 
 | Prova | Cosa protegge |
@@ -302,7 +317,7 @@ più:
 | `test_albero.py` | spostare un nodo non tocca le foto (regola 220) |
 | `test_copie.py` | un backup si riapre davvero (regola 131) |
 | `test_misura.py` | dal rapporto non esce nessun nome (regole 106, 112) |
-| `test_descrittori_grandi.py` | l'impianto dei due modelli, provato senza scaricarli |
+| `test_descrittori_grandi.py` | l'impianto dei modelli grandi, provato senza scaricarli |
 | `test_apprendimento.py` | la divisione fra esempi e verifica non bara (regole 107, 243) |
 | `test_visore_kotlin.py` | il lettore in Kotlin e quello in Python leggono lo stesso pacchetto allo stesso modo (regole 383, 386) |
 
@@ -346,8 +361,7 @@ Dentro: il database, le miniature, quello che il programma ha imparato dalle
 tue etichette, le copie, il registro. Tutto in un file solo, `reale.forziere`,
 accanto alla cartella.
 
-Fuori, e per sempre: **le tue foto.** Restano nella tua cartella, che il
-programma legge e non tocca (regola 8). Perdere la password vuol dire perdere
+Fuori, e per sempre: **le tue foto.** Restano nella tua cartella (regola 8). Perdere la password vuol dire perdere
 il lavoro di catalogazione, mai le fotografie.
 
 Fuori anche i modelli scaricati (regola 74): sono pesi addestrati da altri, non
@@ -356,25 +370,28 @@ riprendono con un comando.
 
 ### Come si accende
 
+Dalla procedura del primo avvio, da **Impostazioni**, oppure:
+
 ```bash
 python -m officina forziere --accendi
 ```
 
-A mano, guardandolo, e mai per sbaglio mentre si cerca qualcos'altro. Il
-comando dice cosa sta per succedere e chiede la password due volte. Poi
+Si chiede la password due volte. Poi
 **scrive, rilegge tutto per controllo, e solo se torna fuori la stessa cosa
 cancella il chiaro**: un controllo in più che costa qualche secondo e che evita
 l'unico incidente qui non rimediabile.
 
-Da quel momento `avvia` chiede la password. `forziere --stato` dice com'è
-messo; `forziere --spegni` torna a una cartella in chiaro.
+Da quel momento il programma chiede la password all'apertura. Mentre è aperto
+l'archivio è **in chiaro** sul disco; si richiude quando il programma si chiude,
+o un'ora dopo che si è bloccato da solo. `forziere --stato` dice com'è messo;
+`forziere --spegni` torna a una cartella in chiaro.
 
 ### Come è fatto
 
-- la chiave nasce dalla password con **scrypt** (n=32768, r=8, p=1), che sta
+- la chiave nasce dalla password con **scrypt** (n=262 144, r=8, p=1), che sta
   nella libreria standard di Python: rendere una password una chiave costa
-  apposta qualche decimo di secondo e qualche decina di megabyte di memoria,
-  così provarne milioni al secondo non è possibile;
+  apposta tempo e memoria, così provarne milioni al secondo non è possibile. I
+  forzieri fatti con i conti di prima si aprono ancora;
 - si cifra con **AES-256-GCM**, a blocchi di 4 MB, perché un archivio di
   miniature pesa gigabyte e tenerlo in memoria è il modo di far fallire questa
   operazione sul portatile invece che sul fisso;
@@ -386,10 +403,6 @@ messo; `forziere --spegni` torna a una cartella in chiaro.
   diversi che portano a due gesti diversi, e dire quello sbagliato manda a
   cercare nel posto sbagliato (regola 279).
 
-L'unico file del programma che è cambiato per tutto questo è
-`officina/archivio/accesso.py`, come la regola 8 aveva promesso: nessun altro
-modulo sa che il forziere esiste.
-
 ### Non c'è nessun «password dimenticata»
 
 E non è una dimenticanza: **se ci fosse una via di recupero, quella via sarebbe
@@ -398,12 +411,12 @@ anche la via di chi non deve entrare** (regola 106).
 ### Se il programma si chiude male
 
 Un blackout mentre l'archivio è aperto lascia la cartella in chiaro sul disco,
-con dentro un file `.forziere-aperto`. Alla riapertura il programma se ne
-accorge, **tiene quella** — è la più recente — e la richiude alla chiusura
-successiva. Il disco intanto è cifrato da Windows (regola 9).
+con dentro un file `.forziere-aperto`. Alla riapertura il programma chiede la
+password, **tiene quella cartella** — è la più recente — e la cifra subito. Fino
+ad allora la protegge solo BitLocker, se è acceso (regola 9).
 
 ### Serve una libreria in più
 
-`cryptography`, e **solo** se il forziere si accende. Senza, tutto il resto
-funziona e il programma lo dice col nome della libreria invece di rifiutarsi di
-partire.
+`cryptography`, e **solo** se il forziere si accende. Il programma installato
+la porta già con sé. Chi lavora dal codice e non ce l'ha lo legge in un
+messaggio col nome della libreria.

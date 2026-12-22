@@ -24,6 +24,13 @@ def _archivio(argomenti) -> str:
     return FINTO if getattr(argomenti, "finto", False) else REALE
 
 
+_dalla_variabile: str | None = None
+
+
+def _password_della_variabile() -> str | None:
+    return _dalla_variabile or os.environ.pop("OFFICINA_PASSWORD", None)
+
+
 def _apri(argomenti):
     from officina import forziere
 
@@ -32,7 +39,7 @@ def _apri(argomenti):
     if not cassa.acceso:
         return accesso.apri(nome)
 
-    parola = os.environ.get("OFFICINA_PASSWORD")
+    parola = _password_della_variabile()
     if not parola:
         import getpass
 
@@ -699,7 +706,7 @@ def comando_forziere(argomenti) -> int:
     if not cassa.acceso:
         print("\n  Questo archivio non ha un forziere.\n")
         return 1
-    parola = os.environ.get("OFFICINA_PASSWORD") or getpass.getpass("  Password: ")
+    parola = _password_della_variabile() or getpass.getpass("  Password: ")
     accesso.chiudi(con_copia=False)
     cassa.spegni(parola)
     print()
@@ -945,7 +952,7 @@ def comando_leggi_pacchetto(argomenti) -> int:
     from officina.telefono import lettore, selezione
 
     dove = Path(argomenti.cartella)
-    parola = os.environ.get("OFFICINA_PASSWORD") or getpass.getpass(
+    parola = _password_della_variabile() or getpass.getpass(
         "  Password del pacchetto: ")
 
     with lettore.apri(dove, parola) as pacchetto:
@@ -1141,7 +1148,7 @@ def _parola_del_pacchetto(archivio, argomenti) -> str:
     gia = archivio.parola_del_forziere
     if gia:
         return gia
-    dalla_variabile = os.environ.get("OFFICINA_PASSWORD")
+    dalla_variabile = _password_della_variabile()
     if dalla_variabile:
         return dalla_variabile
     print()
@@ -1350,6 +1357,8 @@ def costruisci_parser() -> argparse.ArgumentParser:
 def principale(argomenti: list[str] | None = None) -> int:
     parser = costruisci_parser()
     scelte = parser.parse_args(argomenti)
+    global _dalla_variabile
+    _dalla_variabile = os.environ.pop("OFFICINA_PASSWORD", None)
     try:
         return scelte.funzione(scelte)
     except ErroreOfficina as errore:
@@ -1359,3 +1368,5 @@ def principale(argomenti: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         print()
         return 130
+    finally:
+        _dalla_variabile = None

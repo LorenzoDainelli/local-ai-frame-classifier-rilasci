@@ -1,7 +1,31 @@
 [
   {
-    "numero": 21,
+    "numero": 22,
     "versione": null,
+    "data": "21 dicembre",
+    "titolo": "Le novità stanno tutte nello schermo",
+    "semplice": [
+      [
+        "spunta",
+        "Il riquadro delle novità sta tutto nello schermo: l'elenco scorre dentro e «Ho capito» resta sempre visibile in basso."
+      ],
+      [
+        "portatile",
+        "Il fisso dice il suo nome nella rete di casa solo mentre sullo schermo c'è il codice per collegare un portatile. Prima lo diceva sempre."
+      ],
+      [
+        "info",
+        "Banco prove e Rivedi: le spiegazioni lunghe stanno sotto il «?», così la pagina si legge prima."
+      ]
+    ],
+    "tecnico": [
+      "<code>/schermo/chi-sei</code> e la risposta alla ricerca in rete danno «Il fisso» quando non c'è un codice valido; i certificati nuovi non portano più il nome del computer. Quelli già creati restano, per non rompere gli abbinamenti.",
+      "<code>OFFICINA_PASSWORD</code>, usata solo da riga di comando, si toglie dall'ambiente appena letta: i processi figli non la ereditano."
+    ]
+  },
+  {
+    "numero": 21,
+    "versione": "2.0.0-beta.320",
     "data": "21 dicembre",
     "titolo": "L'aggiornamento si vede, le novità tornano da sole, e Sagome, Oggetti e Tagli sono più completi",
     "semplice": [

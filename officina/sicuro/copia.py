@@ -751,7 +751,7 @@ class Copiatore:
                     True) as altro:
                 nuovo = formato.Contenuto(nostro, self._chiave, numero=numero,
                                           testa=scritto.testa)
-                fila = iter(range(nuovo.forma.blocchi))
+                fila = iter(range(nuovo.blocchi))
 
                 def confronta(pezzo: bytes) -> None:
                     if pezzo != nuovo.blocco(next(fila)):

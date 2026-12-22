@@ -387,7 +387,9 @@ def test_una_copia_con_un_altra_misura_non_si_usa(tmp_path):
     giusta, scritta = scrivi("giusta", dati)
     altra, _ = scrivi("altra", _dati(2 * formato.BLOCCO + 1, 4))
     with ExitStack() as pila:
-        fonti = prendi.Fonti(numero.hex(), {"testa": scritta.testa}, chiave, pila)
+        fonti = prendi.Fonti(numero.hex(), {"testa": scritta.testa,
+                                            "dimensione": scritta.dimensione},
+                             chiave, pila)
         fonti.aggiungi(tmp_path / "non-c-e", numero.hex(), scritta.testa)
         fonti.aggiungi(altra, numero.hex(), None)
         assert fonti.blocco(0) is None and fonti.persa

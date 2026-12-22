@@ -41,8 +41,8 @@ installate → Local AI Frame Classifier → Disinstalla*. Il programma se ne va
 ma **l'archivio resta**, così una reinstallazione ritrova tutto. Per togliere
 anche quello si cancella la cartella
 `%LOCALAPPDATA%\Local AI Frame Classifier` e, se c'è, quella della versione 1,
-`%LOCALAPPDATA%\Officina`. Le foto originali non sono mai state toccate e
-restano dove sono.
+`%LOCALAPPDATA%\Officina`. Le foto restano dove sono; se hai approvato dei
+miglioramenti, nelle loro cartelle restano anche le cartelle `Originali`.
 
 ## Dal codice sorgente
 
@@ -50,7 +50,7 @@ Per chi sviluppa, ed è com'era la versione 1.
 
 ### Cosa serve
 
-- **Python 3.11 o più recente.** Su Windows si scarica da python.org; durante
+- **Python 3.13.** Su Windows si scarica da python.org; durante
   l'installazione va spuntato «Add Python to PATH».
 - Nient'altro. Niente Node, niente npm, niente database da installare a parte
   (regola 15/19).
@@ -64,7 +64,7 @@ pip install -r requirements.txt
 python -m officina scorciatoia
 ```
 
-Sette pacchetti, tutti con la versione fissata (regola 1). Si possono leggere
+Pochi pacchetti, tutti con la versione fissata (regola 1). Si possono leggere
 in `requirements.txt`: sono pochi apposta, perché in un progetto la cui base è
 la privacy ogni dipendenza è codice di qualcun altro che gira sulle proprie
 foto.
@@ -98,8 +98,8 @@ Chiudendola, l'Officina si ferma.
 
 #### I modelli, a parte
 
-I due descrittori grandi, il decodificatore dei video e i modelli dei volti
-pesano qualche GB e si installano **solo se si vogliono** (regola 74):
+I modelli grandi pesano molti GB e si scaricano **solo se si vogliono**
+(regola 74). Le loro librerie, da codice:
 
 ```bash
 pip install -r requirements-modelli.txt
@@ -107,11 +107,10 @@ pip install -r requirements-modelli.txt
 
 Le librerie sì, da qui: installare una libreria non si fa da una pagina web.
 I **pesi** dei modelli invece si scaricano dal programma, dalla pagina
-**Salute**: una riga per modello, con scritto da dove arriva, quanto pesa e con
-che licenza, e accanto il tasto. Resta l'unico momento in cui il programma apre
-una connessione, ed è dichiarato quanto lo era il comando: la regola 74 non
-chiede che sia scomodo, chiede che sia voluto e visibile. Dopo, l'Officina
-funziona a scheda di rete spenta.
+**Stato**: una riga per modello, con scritto da dove arriva, quanto pesa e con
+che licenza, e accanto il tasto. La regola 74 non chiede che sia scomodo, chiede
+che sia voluto e visibile. Quando motori e modelli sono al loro posto, si lavora
+anche a rete spenta.
 
 Il comando c'è ancora, per chi preferisce:
 
@@ -125,15 +124,16 @@ misura girano con il descrittore disegnato a mano, che non è intelligenza
 artificiale ma un conto sui colori e sui bordi. I dettagli stanno in
 [I modelli](i-modelli.md).
 
-Su Windows con una scheda NVIDIA, `torch` va preso dall'indice di PyTorch,
-perché quello normale non contiene la versione con CUDA:
+Su Windows con una scheda NVIDIA, `torch` va preso dall'indice di PyTorch
+adatto alla propria scheda, perché quello normale non contiene la versione con
+CUDA. Per esempio:
 
 ```bash
-pip install torch --index-url https://download.pytorch.org/whl/cu124
+pip install torch --index-url https://download.pytorch.org/whl/cu126
 ```
 
-Senza CUDA funziona lo stesso, sul processore, e sarà circa venti volte più
-lento (regola 71).
+Senza CUDA funziona il lavoro di base, sul processore e molto più lentamente
+(regola 71).
 
 ### Controllo
 
@@ -150,7 +150,7 @@ lo rimedia. Le righe che contano davvero:
   AVIF. Funziona lo stesso, si vede appena peggio (regola 327).
 - **numpy** — senza, si può guardare l'archivio ma non calcolare le impronte.
 - **calcolo** — dice se ha trovato una scheda video o se lavorerà con il
-  processore, che è circa venti volte più lento (regola 71).
+  processore, che è molto più lento (regola 71).
 - **i modelli** — quali sono già in casa e quali no.
 
 In fondo dice anche, per ogni archivio, **quante impronte sono state calcolate
@@ -170,8 +170,8 @@ i modelli.
 
 Quanto occupa, per dare un ordine di grandezza su 1300 scatti: il database
 qualche decina di megabyte, le miniature qualche centinaio, le impronte una
-ventina (si conservano intere, quattro byte per numero — regola 172), i modelli
-scaricati circa 5 GB. I modelli sono **l'unica di queste cose che si può
+ventina (si conservano intere, quattro byte per numero — regola 172), i modelli,
+se li scarichi tutti, decine di gigabyte. I modelli sono **l'unica di queste cose che si può
 riscaricare invece che salvare**.
 
 Si può spostare tutto altrove con la variabile d'ambiente `OFFICINA_ARCHIVIO`.
@@ -195,13 +195,12 @@ repository: scriverlo qui sarebbe esattamente la cosa che si vuole impedire.
 
 ### Sui due computer
 
-Il programma gira sul fisso, insieme al database e (più avanti) alla scheda
-video. Lo ZenBook apre la pagina sulla rete di casa ed è solo una finestra
-(regola 187).
+Il programma gira sul fisso, insieme al database e alla scheda video. Il
+portatile fa da schermo sulla rete di casa (regola 187).
 
-Lo ZenBook si collega al fisso col collegamento del programma, da
-*Dispositivi → Portatile*: il fisso apre la porta, lo ZenBook la trova e scrive il
-codice. I passi sono in [come si usa](come-si-usa.md#lavorare-dallo-zenbook).
+Il portatile si collega al fisso col collegamento del programma, da
+**Dispositivi**: il fisso apre la porta, il portatile la trova e scrive il
+codice. I passi sono in [come si usa](come-si-usa.md#lavorare-dal-portatile).
 
 Il server della finestra risponde soltanto al computer su cui gira (regola 190),
 e lì solo alla sua finestra. Nessun altro dispositivo della rete di casa può
@@ -210,7 +209,7 @@ c'è più.
 
 #### Quando lavorano tutti e due per conto loro
 
-Se lo ZenBook esce di casa e si etichetta anche da lì, i due archivi si
+Se il portatile esce di casa e si etichetta anche da lì, i due archivi si
 riallineano con una chiavetta e non con la rete (regola 403). La prima volta
 ogni computer si dà un nome:
 
@@ -222,7 +221,7 @@ Poi, ogni volta che ci si rivede:
 
 ```bash
 python -m officina sincronizza --dove D:\Scambio        # fanne uno da portare
-python -m officina sincronizza --applica D:\Scambio\da-lo-zenbook
+python -m officina sincronizza --applica D:\Scambio\da-il-portatile
 ```
 
 Da **Dispositivi › Altro computer** si fa lo stesso con due tasti, e la cartella

@@ -5,12 +5,10 @@
 > la schermata. Le parti scritte al futuro sono rimaste com'erano, con sotto
 > un riquadro **Fatto** che dice com'è andata davvero e cosa si è scoperto
 > scrivendolo — perché la differenza fra le due cose è la parte che vale.
+> Come si usa oggi sta in [Come si usa](come-si-usa.md).
 >
-> **Quello che resta da fare non è codice.** Nessuno ha ancora fatto girare
-> tutto questo sull'archivio **vero**, su due computer veri, con decine di
-> gigabyte in mezzo. Fino a quel giorno l'archivio vero sta su una macchina
-> sola, e la prima volta la si fa con una copia di sicurezza fresca a
-> portata di mano.
+> **La prima volta sull'archivio vero** conviene farla con una copia di
+> sicurezza fresca a portata di mano.
 
 ---
 
@@ -64,8 +62,8 @@ all'arrivo.
 
 **La regola 69: «fondere due elenchi divergenti non riesce mai bene.»**
 
-Non è una frase buttata lì: è scritta nel codice come motivo per cui iPhone
-e Redmi restano separati invece di essere fusi. Il progetto ha già deciso
+Non è una frase buttata lì: è scritta nel codice come motivo per cui due
+telefoni restano separati invece di essere fusi. Il progetto ha già deciso
 una volta, in un caso più facile di questo, che la fusione automatica non si
 fa.
 
@@ -325,7 +323,7 @@ volti affiancati. È la regola 69 rispettata invece che aggirata.
 ### 7. I cuori dal telefono — viaggiano, col nome del telefono attaccato
 
 La riga del cuore arriva a tutte e due le macchine, ma resta legata al
-telefono che l'ha messo: iPhone e Redmi non si fondono (regola 69). Il travaso
+telefono che l'ha messo: due telefoni non si fondono (regola 69). Il travaso
 vero lo fa sempre e solo la macchina a cui è attaccato il cavo.
 
 ### 8. Gli orologi — si controllano, e se non tornano ci si ferma

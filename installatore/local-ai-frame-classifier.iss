@@ -65,6 +65,7 @@ Source: "aggiornamento\OFL.txt"; Flags: dontcopy
 [Icons]
 Name: "{autoprograms}\{#NomeApp}"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m officina.programma"; WorkingDir: "{app}\app"; IconFilename: "{app}\app\officina\web\statici\officina.ico"; Comment: "Le tue foto, sul tuo computer"; AppUserModelID: "{#IdApp}"
 Name: "{autodesktop}\{#NomeApp}"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m officina.programma"; WorkingDir: "{app}\app"; IconFilename: "{app}\app\officina\web\statici\officina.ico"; Comment: "Le tue foto, sul tuo computer"; AppUserModelID: "{#IdApp}"; Tasks: desktop
+Name: "{autoprograms}\Officina prova"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m officina.programma.officina_prova"; WorkingDir: "{app}\app"; IconFilename: "{app}\app\officina\web\statici\officina.ico"; Comment: "Il programma con foto e video pubblici, separato dal tuo archivio"; AppUserModelID: "{#IdApp}.Prova"
 
 [Run]
 Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "Preparo la finestra del programma..."; Flags: waituntilterminated; Check: ServeWebView2

@@ -1,5 +1,9 @@
 # Come si dismette
 
+> **Questa pagina è in buona parte storia**: è scritta per la prima versione, e
+> le cartelle qui sotto non sono quelle del programma installato di oggi. Per
+> toglierlo vedi [Disinstallazione](../vetrina/docs/it/disinstallazione.md).
+
 Regola 116. Questo capitolo esiste perché il modo classico di lasciarsi dietro
 dei dati è dimenticare i posti che il programma ha creato da solo.
 
@@ -8,13 +12,13 @@ quando si smette di usare il programma.
 
 ## In che ordine
 
-**1. Il pacchetto sul telefono** (quando esisterà, regola 7). Si disinstalla
-l'app: porta via con sé il pacchetto cifrato, i preferiti e il diario dell'uso,
-che vivono tutti nello spazio privato dell'app (regole 367, 381). Non resta
-niente altrove sul telefono, e non c'è niente da cercare su iCloud o su Google:
-il pacchetto è escluso dai backup apposta. **È anche l'unico modo di cancellare
-il diario dell'uso**, che dall'app non si svuota — vedi
-[Il Visore](il-visore.md#il-diario-delluso).
+**1. Il pacchetto sul telefono** (regola 7). Si disinstalla il Visore: porta
+via con sé il pacchetto cifrato, i preferiti e il diario dell'uso, che vivono
+tutti nello spazio dell'app (regole 367, 381). Il pacchetto e il diario sono
+esclusi apposta dal backup di iCloud. **È il modo di cancellare il diario sul
+telefono**, che dall'app non si svuota — vedi
+[Il Visore](il-visore.md#il-diario-delluso). La password salvata per Face ID
+sta nel Portachiavi dell'iPhone, protetta da Face ID.
 
 **2. Le copie di sicurezza esterne.** I due supporti fisici della regola 10.
 Sono cifrati, ma cifrato non vuol dire cancellato: la password è scritta su

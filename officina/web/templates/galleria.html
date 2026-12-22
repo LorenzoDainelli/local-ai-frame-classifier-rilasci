@@ -61,7 +61,7 @@
 
         {% if di_chi and di_chi.altrove %}
         <p class="nota-a-margine sotto-soglia" id="altrove-persona">
-            Qui non ce n'è nessuno, ma {{ di_chi.detto }} compare in altri scatti:
+            Qui non ce n'è, ma {{ di_chi.detto }} compare in altri scatti:
             {% for voce in di_chi.altrove %}<a href="{{ voce.collegamento }}"><span class="numeri">{{ voce.trovati|numero }}</span> {{ voce.dove }}</a>{{ ', ' if not loop.last else '.' }}{% endfor %}
         </p>
         {% endif %}

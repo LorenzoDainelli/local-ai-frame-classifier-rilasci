@@ -12,6 +12,7 @@ from officina.errori import ErroreOfficina
 from officina.impostazioni import (PAROLE_AMMESSE, PREDEFINITE, SOLO_QUESTA_MACCHINA,
                                    questa_macchina, valore_ammesso)
 from officina.apprendimento import proposte
+from officina.miglioria import centoventi
 from officina.modello import fotografie, nodi, persone
 from officina.web import blocco
 from officina.web import telefono as telefono_web
@@ -107,6 +108,7 @@ def impostazioni(richiesta: Request):
         "copia_esterna": copia_esterna.com_e(),
         "nodi_rimessi": _nodi_rimessi(richiesta.query_params.get("rimesso")),
         "versione_programma": _versione_del_programma(),
+        "fps120_scaricati": centoventi.scaricati(archivio),
     })
 
 

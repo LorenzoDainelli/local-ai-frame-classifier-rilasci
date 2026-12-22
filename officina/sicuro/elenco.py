@@ -174,6 +174,12 @@ def fatto_ricordo(informazioni: dict) -> dict:
             "quando": informazioni["scritto"]}
 
 
+def fatto_forma(numero: str, testa: bytes, peso: int,
+                quando: float | None = None) -> dict:
+    return {"fatto": "forma", "numero": numero, "testa": bytes(testa).hex(),
+            "peso": peso, "quando": _adesso(quando)}
+
+
 def fatto_stato(numero: str, stato: str, perche: str | None = None,
                 quando: float | None = None) -> dict:
     return {"fatto": "stato", "numero": numero, "stato": stato,
@@ -293,6 +299,9 @@ def valido(fatto) -> bool:
                 and (fatto.get("perche") is None or _testo(fatto["perche"])))
     if tipo == "ricordo":
         return _identita(fatto)
+    if tipo == "forma":
+        return (_numero(fatto.get("numero")) and _testa(fatto.get("testa"))
+                and _intero(fatto.get("peso")) and _momento(fatto.get("quando")))
     if tipo == "stato":
         return (_numero(fatto.get("numero")) and fatto.get("stato") in STATI
                 and (fatto.get("perche") is None or _testo(fatto["perche"]))
@@ -337,8 +346,12 @@ def valido(fatto) -> bool:
     return False
 
 
+def _testa(valore) -> bool:
+    return (isinstance(valore, str) and len(valore) == 2 * formato.TESTA.size
+            and bool(re.match(r"^[0-9a-f]+$", valore)))
+
+
 def _identita(fatto: dict) -> bool:
-    testa = fatto.get("testa")
     return (_numero(fatto.get("numero"))
             and _intero(fatto.get("dimensione"))
             and isinstance(fatto.get("blake2b"), str)
@@ -346,8 +359,7 @@ def _identita(fatto: dict) -> bool:
             and isinstance(fatto.get("sha256"), str)
             and bool(_IMPRONTA.match(fatto["sha256"]))
             and _intero(fatto.get("peso"))
-            and isinstance(testa, str) and len(testa) == 2 * formato.TESTA.size
-            and bool(re.match(r"^[0-9a-f]+$", testa))
+            and _testa(fatto.get("testa"))
             and _momento(fatto.get("quando")))
 
 
@@ -378,6 +390,7 @@ class Elenco:
         self.ritrovati = 0
         self._aperti = 0
         self._buona: int | None = None
+        self._versione = 0
         self._nel_diario = 0
         self._sospesi: dict[tuple[str, str], dict] = {}
 
@@ -489,6 +502,9 @@ class Elenco:
             return
         if not fotografie and not diari and not da_fissare:
             self._dove.mkdir(parents=True, exist_ok=True)
+            if formato.SCRIVE > formato.PRIMA:
+                self._fotografa(0)
+                self._buona = 0
             principale_, riserva = self._diari(0)
             self._diario = Diario.nuovo(principale_, riserva, self._chiave, 0)
             return
@@ -499,6 +515,16 @@ class Elenco:
         self._diario = ultimo
         if self._nel_diario >= FATTI_PER_FOTOGRAFIA:
             self.fissa()
+        elif formato.SCRIVE > formato.PRIMA:
+            self.ferma_i_programmi_vecchi()
+
+    def ferma_i_programmi_vecchi(self) -> bool:
+        if self._versione < formato.VERSIONE:
+            try:
+                self.fissa()
+            except (ElencoRovinato, OSError):
+                return False
+        return self._versione >= formato.VERSIONE
 
     def _dal_diario(self, righe: list[dict]) -> list[dict]:
         fatti: list[dict] = []
@@ -513,6 +539,7 @@ class Elenco:
     def _da_fotografia(self, generazione: int) -> None:
         with open(self._fotografia(generazione), "rb") as file:
             contenuto = formato.Contenuto(file, self._chiave)
+            del_formato = contenuto.forma.versione
             informazioni = contenuto.dati or {}
             if (informazioni.get("tipo") != "fotografia"
                     or informazioni.get("generazione") != generazione):
@@ -541,6 +568,7 @@ class Elenco:
             raise
         self._db.close()
         self._db = db
+        self._versione = del_formato
 
     def _applica_tutti(self, fatti: list[dict],
                        ritrovati: bool = False) -> list[dict]:
@@ -626,6 +654,9 @@ class Elenco:
                 (fatto["numero"], fatto["dimensione"], fatto["blake2b"],
                  fatto["sha256"], fatto["peso"], bytes.fromhex(fatto["testa"]),
                  fatto["quando"]))
+        elif tipo == "forma":
+            db.execute("UPDATE contenuti SET testa = ?, peso = ? WHERE numero = ?",
+                       (bytes.fromhex(fatto["testa"]), fatto["peso"], fatto["numero"]))
         elif tipo == "stato":
             piu_nuovo = (" AND (controllato IS NULL OR controllato <= ?)"
                          if ritrovato else "")
@@ -824,7 +855,7 @@ class Elenco:
         except (ErroreOfficina, OSError, ValueError):
             return None
         fatti = [{"fatto": "contenuto", "numero": numero,
-                  "dimensione": forma.dimensione,
+                  "dimensione": contenuto.dimensione,
                   "blake2b": impronte.get("blake2b"),
                   "sha256": impronte.get("sha256"), "peso": forma.peso,
                   "testa": forma.testa().hex(), "stato": stato, "perche": perche,
@@ -856,7 +887,7 @@ class Elenco:
             return None
         return [fatto_nota(numero, quando)] + [
             fatto for fatto in portati
-            if valido(fatto) and fatto["fatto"] not in ("contenuto", "nota")]
+            if valido(fatto) and fatto["fatto"] not in ("contenuto", "nota", "forma")]
 
     def _scrivi_verificato(self, finale: Path, dati: bytes,
                            informazioni: dict,
@@ -888,7 +919,7 @@ class Elenco:
     def scrivi_nota(self, fatti: list[dict], quando: float | None = None,
                     riassunto: bool = False) -> str | None:
         fatti = [fatto for fatto in fatti
-                 if fatto.get("fatto") not in ("contenuto", "nota")]
+                 if fatto.get("fatto") not in ("contenuto", "nota", "forma")]
         for fatto in fatti:
             if not valido(fatto):
                 raise ValueError(f"fatto non valido: {fatto!r}")
@@ -921,6 +952,8 @@ class Elenco:
         with self._serratura:
             self._applica_tutti(fatti)
             self._in_attesa.extend(fatti)
+            if self._versione < formato.SCRIVE > formato.PRIMA:
+                self.ferma_i_programmi_vecchi()
             if (len(self._in_attesa) >= FATTI_PER_SALVARE
                     or time.monotonic() - self._salvato >= SECONDI_PER_SALVARE):
                 self.salva()
@@ -944,15 +977,18 @@ class Elenco:
             if self._nel_diario >= FATTI_PER_FOTOGRAFIA:
                 self.fissa()
 
+    def _fotografa(self, generazione: int) -> None:
+        self._scrivi_verificato(
+            self._fotografia(generazione), self._db.serialize(),
+            {"tipo": "fotografia", "generazione": generazione,
+             "schema": SCHEMA, "scritto": time.time()})
+        self._versione = formato.SCRIVE
+
     def fissa(self) -> None:
         self._si_scrive()
         with self._serratura:
-            dati = self._db.serialize()
             generazione = self.generazione + 1
-            self._scrivi_verificato(
-                self._fotografia(generazione), dati,
-                {"tipo": "fotografia", "generazione": generazione,
-                 "schema": SCHEMA, "scritto": time.time()})
+            self._fotografa(generazione)
             principale_, riserva = self._diari(generazione)
             self._diario = Diario.nuovo(principale_, riserva, self._chiave,
                                         generazione)

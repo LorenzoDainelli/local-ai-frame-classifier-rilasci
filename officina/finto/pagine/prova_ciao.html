@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "_icone.html" import fotina %}
+{% block titolo %}Archivio di prova — Local AI Frame Classifier{% endblock %}
+
+{% block corpo %}
+{% include "_prova_stile.html" %}
+<div class="corpo">
+<main class="zona-principale">
+<div class="pagina prova">
+    <section class="carta">
+        {{ fotina('grande') }}
+        <h1 class="titolo-pagina">Butto l'archivio di prova</h1>
+        <p>Il programma si chiude e cancella la cartella di prova. Se la finestra resta aperta, chiudila tu.</p>
+    </section>
+</div>
+</main>
+</div>
+{% endblock %}
