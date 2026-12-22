@@ -423,6 +423,16 @@ def _domanda_da_fare(cosa: str, piu: str = "") -> str:
     """
 
 
+def _domanda_quanti_da_ripuntare(piu: str) -> str:
+    return f"""
+        SELECT count(*) AS q FROM scatti s
+        WHERE s.fuori_archivio = 0{piu}
+          AND +s.id IN (SELECT scatto_id FROM corpi WHERE punti_scala < ?)
+          {segnalazioni.clausola(segnalazioni.CORPI_NON_LETTI)}
+          {segnalazioni.clausola(segnalazioni.NON_SI_APRE)}
+    """
+
+
 def _domanda_da_ripuntare(cosa: str, piu: str = "") -> str:
     return f"""
         SELECT {cosa} FROM scatti s
@@ -435,8 +445,8 @@ def _domanda_da_ripuntare(cosa: str, piu: str = "") -> str:
 
 
 def quanti_da_ripuntare_senza_aprire(connessione) -> int:
-    riga = uno(connessione, _domanda_da_ripuntare(
-        "count(DISTINCT s.id) AS q", gruppi.clausola(connessione, "intelligenza")),
+    riga = uno(connessione, _domanda_quanti_da_ripuntare(
+        gruppi.clausola(connessione, "intelligenza")),
         rilevatore_mod.SCALA_DEI_PUNTI)
     return riga["q"] if riga else 0
 

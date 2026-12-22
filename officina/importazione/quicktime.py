@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import BinaryIO, Iterator
 
 from officina.modello.luoghi import coordinate_valide
-from officina.sicuro.dall_archivio import DallArchivio
+from officina.sicuro.dall_archivio import si_apre_a_parte
 
 SCARTO_1904 = 2082844800
 
@@ -47,7 +47,7 @@ class DatiVideo:
 
 
 def _apri(percorso):
-    if isinstance(percorso, DallArchivio):
+    if si_apre_a_parte(percorso):
         return percorso.apri()
     return open(percorso, "rb")
 

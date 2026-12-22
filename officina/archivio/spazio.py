@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import stat
 import threading
 import time
 from dataclasses import dataclass
@@ -35,11 +36,12 @@ def conta_adesso(miniature: Path, database: Path) -> Spazio:
     try:
         for percorso in miniature.rglob("*"):
             try:
-                if not percorso.is_file():
-                    continue
-                peso = percorso.stat().st_size
+                visto = percorso.stat()
             except OSError:
                 continue
+            if not stat.S_ISREG(visto.st_mode):
+                continue
+            peso = visto.st_size
             if percorso.suffix.lower() == ".mp4":
                 byte_video += peso
             else:

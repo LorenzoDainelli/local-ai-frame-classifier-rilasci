@@ -126,8 +126,10 @@ def _misura(percorso: Path, genere: str) -> tuple[int | None, int | None]:
     from PIL import Image
 
     from officina.immagini import lettura
+    from officina.sicuro.dall_archivio import in_lettura
     try:
-        with Image.open(percorso, formats=lettura.formati_aperti()) as immagine:
+        with in_lettura(percorso) as sorgente, Image.open(
+                sorgente, formats=lettura.formati_aperti()) as immagine:
             larga, alta = immagine.size
             try:
                 girata = immagine.getexif().get(0x0112)

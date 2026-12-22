@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import time
-from pathlib import Path
 
 from officina import registro
 from officina.archivio.database import adesso, tutti
 from officina.modello import segnalazioni
+from officina.sicuro.dall_archivio import in_lettura
+from officina.sicuro.ricevuti import sul_disco
 
 FORMATI = ("heic", "heif", "avif")
 QUANTI_PER_GIRO = 300
@@ -28,10 +29,11 @@ def da_guardare(connessione, quanti: int = QUANTI_PER_GIRO, dopo: int = 0) -> li
         dopo, *FORMATI, quanti)
 
 
-def _guarda(percorso: str) -> int | None:
+def _guarda(percorso) -> int | None:
     from officina.miglioria.heif_scatole import pezzi_mancanti
 
-    esito = pezzi_mancanti(Path(percorso))
+    with in_lettura(percorso) as dentro:
+        esito = pezzi_mancanti(dentro)
     return None if esito is None else esito[0]
 
 
@@ -61,7 +63,7 @@ def un_giro(archivio, secondi: float = 5.0, freno=None) -> int:
             break
         _fin_qui[chiave] = riga["id"]
         try:
-            esiti.append((riga, _guarda(riga["percorso"])))
+            esiti.append((riga, _guarda(sul_disco(riga["percorso"]))))
         except OSError:
             continue
     trovati = 0

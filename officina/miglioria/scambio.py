@@ -10,6 +10,7 @@ from officina.importazione import impronta
 from officina.miglioria import attesa, coda
 from officina.modello import file_media
 from officina.sicuro.dall_archivio import SENZA_ARCHIVIO
+from officina.sicuro.ricevuti import con_la_miglioria, percorsi_della_miglioria, presta
 
 SICURO_CHIUSO = "sicuro_chiuso"
 CAMBIATA = "la copia in attesa è cambiata dopo il sì: non l'ho toccata"
@@ -64,6 +65,7 @@ def _leggi(archivio, miglioria_id: int):
     return riga
 
 
+@con_la_miglioria
 def approva(archivio, miglioria_id: int) -> Path:
     riga = _leggi(archivio, miglioria_id)
     if riga["stato"] == coda.APPROVATA:
@@ -228,6 +230,7 @@ def _non_scritto(archivio, miglioria_id: int, appena: bool, perche: str) -> None
         _ferma(archivio, miglioria_id, perche)
 
 
+@con_la_miglioria
 def butta_la_copia(archivio, miglioria_id: int) -> bool:
     riga = _leggi(archivio, miglioria_id)
     if (riga["stato"] != coda.APPROVATA or not riga["nell_archivio"]
@@ -283,6 +286,7 @@ def butta_le_copie_rimaste(archivio) -> int:
     return sum(1 for riga in righe if butta_la_copia(archivio, riga["id"]))
 
 
+@con_la_miglioria
 def porta_a_termine(archivio, miglioria_id: int) -> Path:
     riga = _leggi(archivio, miglioria_id)
     if riga["stato"] == coda.APPROVATA:
@@ -381,6 +385,7 @@ def _ferma(archivio, miglioria_id: int, perche: str) -> None:
     registro.errore("miglioria.scambio_fermo", miglioria=miglioria_id)
 
 
+@con_la_miglioria
 def rifiuta(archivio, miglioria_id: int) -> None:
     riga = _leggi(archivio, miglioria_id)
     if riga["stato"] == coda.RIFIUTATA:
@@ -413,7 +418,8 @@ def ripara(archivio) -> dict:
                                                 archivio.dove.radice)
                     for riga in interrotte}
     for riga in interrotte:
-        togli_i_parziali(cartelle[riga["id"]], riga["id"])
+        with presta(archivio, percorsi_della_miglioria(archivio, riga["id"])):
+            togli_i_parziali(cartelle[riga["id"]], riga["id"])
     finiti, fermi = 0, 0
     for riga in in_scambio:
         try:

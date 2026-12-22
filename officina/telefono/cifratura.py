@@ -8,7 +8,7 @@ from pathlib import Path
 
 from officina.errori import (ErroreOfficina, FileNonLeggibile,
                              PasswordSbagliata)
-from officina.sicuro.dall_archivio import DallArchivio
+from officina.sicuro.dall_archivio import in_lettura
 
 
 FIRMA = b"VISORE-FILE\x00"
@@ -37,9 +37,7 @@ class PacchettoRovinato(ErroreOfficina):
 
 
 def _apri(sorgente):
-    if isinstance(sorgente, DallArchivio):
-        return sorgente.apri()
-    return open(sorgente, "rb")
+    return in_lettura(sorgente)
 
 
 def controlla_i_parametri(costo, blocco, parallelo) -> None:
@@ -165,7 +163,7 @@ class Chiave:
         return Scritto(dimensione=len(dati), peso=len(chiuso),
                        impronta=hashlib.blake2b(dati, digest_size=32).hexdigest())
 
-    def cifra_file(self, sorgente: Path | DallArchivio, destinazione: Path,
+    def cifra_file(self, sorgente: Path, destinazione: Path,
                    posto: str) -> Scritto:
         dimensione = sorgente.stat().st_size
         impronta = hashlib.blake2b(digest_size=32)
@@ -246,9 +244,13 @@ class Chiave:
         return aperto[scarto:scarto + (fino - da)]
 
     def decifra_file(self, sorgente: Path, destinazione: Path, posto: str) -> str:
-        impronta = hashlib.blake2b(digest_size=32)
         destinazione.parent.mkdir(parents=True, exist_ok=True)
-        with open(sorgente, "rb") as dentro, open(destinazione, "wb") as fuori:
+        with open(destinazione, "wb") as fuori:
+            return self.decifra_in(sorgente, fuori, posto)
+
+    def decifra_in(self, sorgente: Path, fuori, posto: str) -> str:
+        impronta = hashlib.blake2b(digest_size=32)
+        with open(sorgente, "rb") as dentro:
             testa, inizio = _leggi_intestazione(dentro)
             dentro.seek(inizio)
             quanti = quanti_blocchi(testa["dimensione"])

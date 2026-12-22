@@ -16,8 +16,8 @@ from officina.importazione import metadati
 from officina.impronte.motore import _il_file_da_guardare
 from officina.modello import file_media, fotocamere, salute_file, segnalazioni
 from officina.modello.scatti import marca_senza_data
-from officina.sicuro import dall_archivio
-from officina.sicuro.dall_archivio import DallArchivio
+from officina.sicuro import dall_archivio, originali_chiusi, ricevuti
+from officina.sicuro.dall_archivio import DallArchivio, in_lettura
 
 CARTELLA = "giusti-in-arrivo"
 PEZZO = 1024 * 1024
@@ -55,7 +55,7 @@ def rotto(connessione, scatto_id: int) -> dict:
     return {"scatto": scatto_id, "file_id": principale["id"],
             "impronta": principale["impronta"], "dimensione": principale["dimensione"],
             "genere": principale["genere"], "percorso_id": riga["id"],
-            "percorso": Path(riga["percorso"]), "nome": riga["nome"]}
+            "percorso": ricevuti.sul_disco(riga["percorso"]), "nome": riga["nome"]}
 
 
 def _rotto_nell_archivio(connessione, scatto_id: int, principale) -> dict:
@@ -82,9 +82,7 @@ def _rotto_nell_archivio(connessione, scatto_id: int, principale) -> dict:
 
 
 def _aperto(percorso):
-    if isinstance(percorso, DallArchivio):
-        return percorso.apri()
-    return open(percorso, "rb")
+    return in_lettura(percorso)
 
 
 def _impronta_di(percorso) -> str:
@@ -112,7 +110,7 @@ def _gia_noto(connessione, segno: str) -> dict | None:
 
 def primo_byte_diverso(corto, lungo: Path) -> int | None:
     posto = 0
-    with _aperto(corto) as primo, open(lungo, "rb") as secondo:
+    with _aperto(corto) as primo, _aperto(lungo) as secondo:
         while True:
             uno_ = primo.read(PEZZO)
             due = secondo.read(len(uno_)) if uno_ else b""
@@ -208,21 +206,34 @@ def ricevi(archivio, scatto_id: int, nome: str, flusso) -> dict:
         guasto = rotto(connessione, scatto_id)
     file, scheda = _posti(archivio, scatto_id)
     file.parent.mkdir(parents=True, exist_ok=True)
-    parte = file.with_name(file.name + ".parte")
-    try:
-        with open(parte, "wb") as uscita:
-            while pezzo := flusso.read(PEZZO):
-                uscita.write(pezzo)
-        os.replace(parte, file)
-    finally:
-        parte.unlink(missing_ok=True)
+    _scrivi(file, iter(lambda: flusso.read(PEZZO), b""))
+    file = ricevuti.sul_disco(file)
     with archivio.lettura() as connessione:
         esito = giudica(connessione, guasto, file, Path(nome).name)
     if esito["esito"] != GIUSTO:
-        file.unlink(missing_ok=True)
-    scheda.write_text(json.dumps(esito, ensure_ascii=False), encoding="utf-8")
+        ricevuti.butta(Path(str(file)))
+    _scrivi(scheda, [json.dumps(esito, ensure_ascii=False).encode("utf-8")])
     registro.evento("impronte.giusto_ricevuto", esito=registro.Parola(esito["esito"]))
     return esito
+
+
+def _scrivi(dove: Path, pezzi) -> None:
+    ricevuti.butta(dove)
+    chiuso = ricevuti.arrivo_chiuso(dove)
+    if chiuso is not None:
+        with chiuso as uscita:
+            for pezzo in pezzi:
+                uscita.write(pezzo)
+            uscita.finisci()
+        return
+    parte = dove.with_name(dove.name + ".parte")
+    try:
+        with open(parte, "wb") as uscita:
+            for pezzo in pezzi:
+                uscita.write(pezzo)
+        os.replace(parte, dove)
+    finally:
+        parte.unlink(missing_ok=True)
 
 
 def caricati(archivio) -> dict[int, dict]:
@@ -230,9 +241,13 @@ def caricati(archivio) -> dict[int, dict]:
     fuori: dict[int, dict] = {}
     if not casa.is_dir():
         return fuori
-    for scheda in casa.glob("*.json"):
+    nomi = {voce.name.removesuffix(originali_chiusi.CODA) for voce in casa.iterdir()}
+    for nome in sorted(nomi):
+        if not nome.endswith(".json"):
+            continue
         try:
-            fuori[int(scheda.stem)] = json.loads(scheda.read_text(encoding="utf-8"))
+            fuori[int(nome.removesuffix(".json"))] = json.loads(
+                ricevuti.sul_disco(casa / nome).read_bytes().decode("utf-8"))
         except (ValueError, OSError):
             continue
     return fuori
@@ -240,7 +255,7 @@ def caricati(archivio) -> dict[int, dict]:
 
 def togli(archivio, scatto_id: int) -> None:
     for posto in _posti(archivio, scatto_id):
-        posto.unlink(missing_ok=True)
+        ricevuti.butta(posto)
 
 
 def _nome_libero(cartella: Path, nome: str) -> Path:
@@ -253,7 +268,7 @@ def _nome_libero(cartella: Path, nome: str) -> Path:
 
 
 def _copia_controllata(da: Path, a: Path, segno: str) -> None:
-    shutil.copy2(da, a)
+    ricevuti.copia_fuori(da, a)
     if impronta_file.del_file(a) != segno:
         a.unlink(missing_ok=True)
         raise SostituzioneFerma("La copia non è venuta identica: non ho toccato niente. "
@@ -305,7 +320,16 @@ def _aggiorna(connessione, guasto: dict, segno: str, dimensione: int, dati) -> N
 
 
 def sostituisci_uno(archivio, scatto_id: int) -> dict:
-    file, _ = _posti(archivio, scatto_id)
+    try:
+        with (ricevuti.presta_gli_scatti(archivio, [scatto_id]),
+              ricevuti.presta(archivio, [_posti(archivio, scatto_id)[0]])):
+            return _sostituisci_uno(archivio, scatto_id)
+    finally:
+        ricevuti.richiudi(archivio, archivio.dove.rovinati)
+
+
+def _sostituisci_uno(archivio, scatto_id: int) -> dict:
+    file = ricevuti.sul_disco(_posti(archivio, scatto_id)[0])
     if not file.is_file():
         raise SostituzioneFerma("Il file giusto caricato non c'è più: caricalo di nuovo.")
     scheda = caricati(archivio).get(scatto_id) or {}

@@ -6,6 +6,8 @@ import sys
 import threading
 from pathlib import Path
 
+from officina.sicuro import figli
+
 
 def _canale():
     uscita = os.fdopen(os.dup(1), "w", encoding="utf-8", buffering=1)
@@ -64,6 +66,7 @@ def _dall_archivio(lavoro: dict, manda, entrata=None) -> dict:
 
 
 def main() -> int:
+    figli.nella_stanza()
     manda = manda_su(_canale())
     entrata = entrata_tutta_mia()
 

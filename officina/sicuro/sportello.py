@@ -2,13 +2,15 @@ from __future__ import annotations
 
 import functools
 import itertools
+import multiprocessing
 import queue
 import threading
 import time
+from pathlib import Path
 
 from officina import registro
 from officina.errori import ErroreOfficina
-from officina.sicuro import dall_archivio, prendi
+from officina.sicuro import dall_archivio, figli, prendi, ricevuti
 from officina.sicuro.dall_archivio import DallArchivio, Ricerca
 
 
@@ -56,6 +58,8 @@ class Sportello:
         self._legata = None
         self._avviso = None
         self._date: dict[str, bool] = {}
+        self._presi: list[tuple] = []
+        self._nipoti = figli.Nipoti()
 
     def ricevi(self, domanda) -> None:
         numero = None
@@ -85,7 +89,37 @@ class Sportello:
             return self._segnala(*argomenti)
         if cosa == "letta":
             return self._letta(*argomenti)
+        if cosa == "nato":
+            return self._nipoti.nato(*argomenti)
+        if cosa == "presta":
+            return self._presta(*argomenti)
+        if cosa == "rendi":
+            return self._rendi(*argomenti)
+        if cosa == "richiudi":
+            return ricevuti.richiudi(None, Path(str(argomenti[0])))
         raise ValueError(f"domanda sconosciuta: {cosa!r}")
+
+    def _presta(self, radice: str, cima, segno: str) -> None:
+        quale = (str(radice), tuple(cima), str(segno))
+        ricevuti.prendi_qui(*quale)
+        self._presi.append(quale)
+
+    def _rendi(self, radice: str, cima, segno: str, pulito: bool) -> None:
+        quale = (str(radice), tuple(cima), str(segno))
+        if quale in self._presi:
+            self._presi.remove(quale)
+            ricevuti.lascia_qui(None, quale, bool(pulito))
+
+    def finito(self) -> None:
+        self._nipoti.finiscono()
+        presi, self._presi = self._presi, []
+        for quale in presi:
+            registro.avviso("forziere.prestito_ripreso_dal_figlio")
+            try:
+                ricevuti.lascia_qui(None, quale, False)
+            except (OSError, ErroreOfficina) as guasto:
+                registro.errore("forziere.prestito_non_ripreso",
+                                **registro.dove_si_e_rotto(guasto))
 
     def _servizio(self):
         from officina.archivio import accesso
@@ -198,6 +232,11 @@ class Sportello:
         self._lascia()
 
 
+def _il_padre_vive() -> bool:
+    genitore = multiprocessing.parent_process()
+    return genitore is None or genitore.is_alive()
+
+
 class DaLontano:
 
     def __init__(self, notizie, risposte, giro):
@@ -207,21 +246,23 @@ class DaLontano:
         self._serratura = threading.Lock()
         self._contatore = itertools.count(1)
 
-    def _chiedi(self, cosa: str, *argomenti):
+    def _chiedi(self, cosa: str, *argomenti, attesa: float | None = None):
         with self._serratura:
             numero = next(self._contatore)
             try:
                 self._notizie.put(("archivio", None, (numero, cosa, *argomenti)))
             except (OSError, ValueError) as errore:
                 raise _chiuso() from errore
-            scadenza = time.monotonic() + ATTESA
+            scadenza = time.monotonic() + (ATTESA if attesa is None else attesa)
             while True:
                 resta = scadenza - time.monotonic()
                 if resta <= 0:
                     raise _chiuso()
                 try:
-                    arrivato, risposta = self._risposte.get(timeout=resta)
+                    arrivato, risposta = self._risposte.get(timeout=min(resta, ATTESA))
                 except queue.Empty:
+                    if resta > ATTESA and _il_padre_vive():
+                        continue
                     raise _chiuso() from None
                 except (OSError, ValueError, EOFError) as errore:
                     raise _chiuso() from errore
@@ -233,6 +274,18 @@ class DaLontano:
         if codice == prendi.Persa.codice:
             raise prendi.Persa(messaggio)
         raise ErroreOfficina(messaggio, codice=codice)
+
+    def presta(self, radice: str, cima: tuple, segno: str) -> None:
+        self._chiedi("presta", radice, list(cima), segno, attesa=float("inf"))
+
+    def rendi(self, radice: str, cima: tuple, segno: str, pulito: bool) -> None:
+        self._chiedi("rendi", radice, list(cima), segno, pulito, attesa=float("inf"))
+
+    def richiudi(self, cartella) -> None:
+        self._chiedi("richiudi", str(cartella), attesa=float("inf"))
+
+    def nato(self, pid: int) -> None:
+        self._avvisa("nato", int(pid))
 
     def _avvisa(self, cosa: str, *argomenti) -> None:
         try:

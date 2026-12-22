@@ -19,9 +19,9 @@ parole semplici, e anche dove la difesa finisce.
   chiave che vive solo in memoria: un browser aperto a mano su
   `http://localhost:8080`, un altro programma o un altro utente dello stesso
   computer non entrano.
-- Le scelte delicate — le impostazioni, il forziere, il
-  portatile, il telefono, l'altro computer, le cartelle da importare — si fanno
-  solo dal computer stesso, mai da un altro dispositivo.
+- Le scelte che toccano la sicurezza — accendere il forziere, aprire la porta
+  al portatile, abbinarlo, i minuti del blocco — si fanno solo dal computer
+  stesso. Il resto si può fare anche dal portatile collegato.
 - Le pagine viaggiano con le intestazioni di sicurezza del browser: niente
   pagine altrui che incorniciano le nostre, niente codice da fuori, niente
   rimandi verso indirizzi esterni. I nomi scritti da te sono sempre mostrati
@@ -79,8 +79,8 @@ parole semplici, e anche dove la difesa finisce.
 - Un pacchetto fatto da una versione precedente si rifà: quello del telefono si
   riscrive tutto al primo travaso, quello per l'altro computer va rifatto
   sull'altro computer.
-- L'app del telefono è esclusa dai backup di iCloud e di Google e dal passaggio
-  dei dati a un telefono nuovo, e non si lascia fotografare.
+- Sull'iPhone il pacchetto è escluso dal backup di iCloud. Negli screenshot il
+  Visore esce nero: è una difesa parziale.
 
 ## Le password nuove
 

@@ -9,12 +9,15 @@ from collections import OrderedDict
 from pathlib import Path
 
 from officina import registro
+from officina.sicuro import blocchi
+from officina.sicuro.dall_archivio import ChiusoSulDisco, DaScrivere
 
 SPENTA = "spenta"
 APERTA = "aperta"
 CHIUSA = "chiusa"
 CODA = ".sicuro"
 FIRMA = b"OFCC1"
+FIRMA_DEL_FORZIERE = b"OFCF1"
 NONCE = 12
 USO = "cache delle miniature"
 AIUTI = "foto di aiuto"
@@ -42,20 +45,45 @@ def _aead():
     return AESGCM
 
 
+class ChiaveDelForziere(bytes):
+    sicuro: bytes | None = None
+
+
+def chiave_del_forziere(chiave: bytes, sicuro: bytes | None = None) -> ChiaveDelForziere:
+    nuova = ChiaveDelForziere(chiave)
+    nuova.sicuro = sicuro
+    return nuova
+
+
 def cifra(chiave: bytes, nome: str, dati: bytes, uso: str = USO) -> bytes:
     numero = secrets.token_bytes(NONCE)
-    return FIRMA + numero + _aead()(chiave).encrypt(numero, bytes(dati), _aad(nome, uso))
+    firma = FIRMA_DEL_FORZIERE if isinstance(chiave, ChiaveDelForziere) else FIRMA
+    return firma + numero + _aead()(bytes(chiave)).encrypt(numero, bytes(dati),
+                                                           _aad(nome, uso))
+
+
+def _chiave_giusta(chiave: bytes, blob: bytes) -> bytes | None:
+    if blob.startswith((FIRMA_DEL_FORZIERE, blocchi.DEL_FORZIERE)):
+        return chiave if isinstance(chiave, ChiaveDelForziere) else None
+    if blob.startswith((FIRMA, blocchi.DEL_SICURO)):
+        return chiave.sicuro if isinstance(chiave, ChiaveDelForziere) else chiave
+    return None
+
+
+def si_puo_aprire(chiave: bytes, blob: bytes) -> bool:
+    return blob.startswith((FIRMA, FIRMA_DEL_FORZIERE, *blocchi.FIRME)) and _chiave_giusta(chiave, blob) is not None
 
 
 def decifra(chiave: bytes, nome: str, blob: bytes, uso: str = USO) -> bytes | None:
     from cryptography.exceptions import InvalidTag
 
-    if not blob.startswith(FIRMA) or len(blob) < len(FIRMA) + NONCE + 16:
+    giusta = _chiave_giusta(chiave, blob)
+    if giusta is None or len(blob) < len(FIRMA) + NONCE + 16:
         return None
     inizio = len(FIRMA)
     numero = blob[inizio:inizio + NONCE]
     try:
-        return _aead()(chiave).decrypt(numero, blob[inizio + NONCE:], _aad(nome, uso))
+        return _aead()(bytes(giusta)).decrypt(numero, blob[inizio + NONCE:], _aad(nome, uso))
     except InvalidTag:
         return None
 
@@ -162,10 +190,28 @@ def _vero(dove) -> bool:
     return getattr(dove, "nome", None) == REALE
 
 
-def stato(dove, uso: str = USO) -> tuple[str, bytes | None]:
+def _chiave_del_sicuro(uso: str) -> bytes | None:
     from officina.sicuro import servizio as modulo
     from officina.sicuro import sportello
 
+    if sportello.qui() is not None:
+        return None
+    servizio = modulo.attuale()
+    apertura = servizio.apertura if servizio is not None else None
+    return None if apertura is None else _chiave_di(apertura, uso)
+
+
+def stato(dove, uso: str = USO) -> tuple[str, bytes | None]:
+    from officina import forziere
+    from officina.sicuro import servizio as modulo
+    from officina.sicuro import sportello
+
+    del_forziere = forziere.chiave_dei_file(dove, uso)
+    if del_forziere is not None:
+        sicuro = _chiave_del_sicuro(uso) if _vero(dove) else None
+        return APERTA, chiave_del_forziere(del_forziere, sicuro)
+    if forziere.chiuso_a_chiave(dove):
+        return CHIUSA, None
     if not _vero(dove):
         return SPENTA, None
     if sportello.qui() is None:
@@ -186,9 +232,12 @@ def scrivi(percorso: Path, nome: str, dati: bytes, chiave: bytes, uso: str = USO
     temporaneo = destinazione.with_name(
         f"{destinazione.name}.{secrets.token_hex(4)}.parziale")
     try:
-        temporaneo.write_bytes(cifra(chiave, nome, dati, uso))
-        if decifra(chiave, nome, temporaneo.read_bytes(), uso) != bytes(dati):
-            raise OSError("la copia cifrata non si rilegge uguale")
+        if uso == COPIE:
+            blocchi.scrivi_tutto(temporaneo, bytes(chiave), nome, [dati], _firma(chiave))
+        else:
+            temporaneo.write_bytes(cifra(chiave, nome, dati, uso))
+            if decifra(chiave, nome, temporaneo.read_bytes(), uso) != bytes(dati):
+                raise OSError("la copia cifrata non si rilegge uguale")
         os.replace(temporaneo, destinazione)
     except BaseException:
         temporaneo.unlink(missing_ok=True)
@@ -214,8 +263,20 @@ def leggi(percorso: Path, nome: str, chiave: bytes, uso: str = USO,
     return dati
 
 
+def _firma(chiave: bytes) -> bytes:
+    return (blocchi.DEL_FORZIERE if isinstance(chiave, ChiaveDelForziere)
+            else blocchi.DEL_SICURO)
+
+
 def _leggi_dal_disco(percorso: Path, sicuro: Path, nome: str, chiave: bytes, uso: str,
                      butta_se_rovinata: bool) -> bytes | None:
+    if uso == COPIE and blocchi.e_a_blocchi(sicuro):
+        giusta = _chiave_giusta(chiave, blocchi.firma_di(sicuro))
+        try:
+            with blocchi.FileCifrato(sicuro, giusta, nome) as dentro:
+                return dentro.read()
+        except (OSError, TypeError):
+            return None
     try:
         blob = sicuro.read_bytes()
     except FileNotFoundError:
@@ -225,9 +286,13 @@ def _leggi_dal_disco(percorso: Path, sicuro: Path, nome: str, chiave: bytes, uso
     if blob is not None:
         dati = decifra(chiave, nome, blob, uso)
         if dati is None:
+            if not si_puo_aprire(chiave, blob):
+                return None
             registro.avviso("miniature.cifrata_rovinata", uso=uso)
             if butta_se_rovinata:
                 sicuro.unlink(missing_ok=True)
+        elif isinstance(chiave, ChiaveDelForziere) and not blob.startswith(FIRMA_DEL_FORZIERE):
+            _ricifra_col_forziere(percorso, nome, dati, chiave, uso)
         return dati
     try:
         dati = percorso.read_bytes()
@@ -239,6 +304,50 @@ def _leggi_dal_disco(percorso: Path, sicuro: Path, nome: str, chiave: bytes, uso
         registro.avviso("miniature.cifratura_rimandata", uso=uso,
                         **registro.dove_si_e_rotto(guasto))
     return dati
+
+
+def _ricifra_col_forziere(percorso: Path, nome: str, dati: bytes, chiave: bytes,
+                          uso: str) -> None:
+    try:
+        scrivi(percorso, nome, dati, chiave, uso)
+    except OSError as guasto:
+        registro.avviso("miniature.cifratura_rimandata", uso=uso,
+                        **registro.dove_si_e_rotto(guasto))
+
+
+def famiglia(radice: Path, percorso: Path) -> tuple[str, str] | None:
+    try:
+        pezzi = Path(percorso).relative_to(radice).parts
+    except ValueError:
+        return None
+    nome = pezzi[-1] if pezzi else ""
+    if (not pezzi or nome.endswith((CODA, ".tmp", ".parziale")) or ".parziale." in nome):
+        return None
+    coda = Path(nome).suffix.lower()
+    if pezzi[0] == "miniature" and len(pezzi) == 3:
+        relativo = "/".join(pezzi[1:])
+        if len(pezzi[1]) == 2 and coda in SOLO_MINIATURE:
+            return relativo, USO
+        if (len(pezzi[1]) == 2 or pezzi[1] in CON_LE_COPIE) and coda == ".mp4":
+            return relativo, COPIE
+        if pezzi[1] == SAGOME and coda == ".pacco":
+            return nome, USO_DELLE_SAGOME
+        return None
+    if len(pezzi) != 2:
+        return None
+    if pezzi[0] == "aiuti" and coda in SOLO_MINIATURE:
+        return nome, AIUTI
+    if pezzi[0] == "stanze" and coda == ".npz":
+        return nome, STANZE
+    if pezzi[0] == "superfici" and coda == ".npz":
+        return nome, SUPERFICI
+    if pezzi[0] == "profili" and coda in CODE_DEI_PROFILI:
+        return nome, PROFILI
+    return None
+
+
+SAGOME = "sagome"
+USO_DELLE_SAGOME = "fotogrammi delle sagome"
 
 
 def c_e(percorso: Path) -> bool:
@@ -386,7 +495,7 @@ def leggi_file(dove, uso: str, percorso: Path) -> bytes:
 
 COPIE = "copie dei video"
 _si_apre = threading.Lock()
-APERTE = "aperte"
+IN_CORSO = "in-corso"
 
 
 def copie_cifrate(dove) -> bool:
@@ -404,9 +513,9 @@ def _nome_copia(dove, percorso: Path) -> str:
         return Path(percorso).name
 
 
-def copia_aperta_in(dove, percorso: Path) -> Path:
+def _passaggio(dove, percorso: Path) -> Path:
     piatto = _nome_copia(dove, percorso).replace("/", "_")
-    return Path(dove.miniature) / "di_passaggio" / APERTE / piatto
+    return Path(dove.miniature) / "di_passaggio" / IN_CORSO / piatto
 
 
 def copia_c_e(dove, percorso: Path) -> bool:
@@ -415,8 +524,7 @@ def copia_c_e(dove, percorso: Path) -> bool:
         return Path(percorso).is_file()
     if stato_ora == CHIUSA:
         return False
-    return (cifrato(percorso).is_file() or Path(percorso).is_file()
-            or copia_aperta_in(dove, percorso).is_file())
+    return cifrato(percorso).is_file() or Path(percorso).is_file()
 
 
 def copia_da_guardare(dove, percorso: Path) -> Path | None:
@@ -426,42 +534,75 @@ def copia_da_guardare(dove, percorso: Path) -> Path | None:
         return percorso if percorso.is_file() else None
     if stato_ora == CHIUSA:
         return None
-    aperta = copia_aperta_in(dove, percorso)
-    if aperta.is_file():
-        return aperta
-    with _si_apre:
-        return _apri_la_copia(dove, percorso, chiave, aperta)
+    nome, sicuro = _nome_copia(dove, percorso), cifrato(percorso)
+    if not blocchi.e_a_blocchi(sicuro):
+        with _si_apre:
+            if not blocchi.e_a_blocchi(sicuro) and not _porta_a_blocchi(percorso, nome, chiave):
+                return None
+    if _chiave_giusta(chiave, blocchi.firma_di(sicuro)) is None:
+        return None
+
+    def prendi():
+        ora, giusta = stato(dove, COPIE)
+        giusta = _chiave_giusta(giusta, blocchi.firma_di(sicuro)) if ora == APERTA else None
+        if giusta is None:
+            raise FileNotFoundError("archivio chiuso")
+        return blocchi.FileCifrato(sicuro, giusta, nome)
+
+    if not _tutta_buona(sicuro, prendi):
+        return None
+    return ChiusoSulDisco(percorso).con(sicuro, prendi)
 
 
-def _apri_la_copia(dove, percorso: Path, chiave: bytes, aperta: Path) -> Path | None:
-    if aperta.is_file():
-        return aperta
-    if not cifrato(percorso).is_file() and not percorso.is_file():
-        return None
-    dati = leggi(percorso, _nome_copia(dove, percorso), chiave, COPIE,
-                 butta_se_rovinata=False)
-    if dati is None:
-        return None
-    if stato(dove, COPIE)[0] != APERTA:
-        return None
-    aperta.parent.mkdir(parents=True, exist_ok=True)
-    temporaneo = aperta.with_name(f"{aperta.stem}.{secrets.token_hex(4)}.parziale.mp4")
+_buone: OrderedDict[str, tuple] = OrderedDict()
+BUONE = 256
+
+
+def _tutta_buona(sicuro: Path, prendi) -> bool:
+    segno = _impronta_sul_disco(sicuro)
+    with _serratura:
+        if segno is not None and _buone.get(str(sicuro)) == segno:
+            return True
     try:
-        temporaneo.write_bytes(dati)
-        os.replace(temporaneo, aperta)
+        with prendi() as dentro:
+            while dentro.read(4 * blocchi.BLOCCO):
+                pass
     except OSError:
-        temporaneo.unlink(missing_ok=True)
-        return None
-    return aperta
+        registro.avviso("miniature.cifrata_rovinata", uso=COPIE)
+        return False
+    with _serratura:
+        _buone[str(sicuro)] = segno
+        while len(_buone) > BUONE:
+            _buone.popitem(last=False)
+    return True
+
+
+def _porta_a_blocchi(percorso: Path, nome: str, chiave: bytes) -> bool:
+    if not cifrato(percorso).is_file() and not percorso.is_file():
+        return False
+    dati = leggi(percorso, nome, chiave, COPIE, butta_se_rovinata=False)
+    if dati is None:
+        return False
+    if not blocchi.e_a_blocchi(cifrato(percorso)):
+        try:
+            scrivi(percorso, nome, dati, chiave, COPIE)
+        except OSError as guasto:
+            registro.avviso("miniature.cifratura_rimandata", uso=COPIE,
+                            **registro.dove_si_e_rotto(guasto))
+            return False
+    return True
 
 
 def copia_da_fare(dove, percorso: Path) -> Path:
     percorso = Path(percorso)
-    if stato(dove, COPIE)[0] == SPENTA:
-        arrivo = percorso
-    else:
-        arrivo = copia_aperta_in(dove, percorso)
-    return arrivo.with_name(f"{arrivo.stem}.{secrets.token_hex(4)}.parziale.mp4")
+    stato_ora, chiave = stato(dove, COPIE)
+    arrivo = percorso if stato_ora == SPENTA else _passaggio(dove, percorso)
+    arrivo = arrivo.with_name(f"{arrivo.stem}.{secrets.token_hex(4)}.parziale.mp4")
+    if stato_ora != APERTA:
+        return arrivo
+    nome, firma = _nome_copia(dove, percorso), _firma(chiave)
+    return DaScrivere(arrivo).con(lambda posto: blocchi.FileCifrato(
+        posto, bytes(chiave), nome, scrivi=True, firma=firma))
 
 
 def copia_salva(dove, percorso: Path, fatta: Path) -> Path:
@@ -472,26 +613,28 @@ def copia_salva(dove, percorso: Path, fatta: Path) -> Path:
     if stato_ora == CHIUSA:
         Path(fatta).unlink(missing_ok=True)
         raise dall_archivio.da_rifare(dall_archivio.CHIUSO_ADESSO)
+    percorso.parent.mkdir(parents=True, exist_ok=True)
     if stato_ora == SPENTA:
-        percorso.parent.mkdir(parents=True, exist_ok=True)
         os.replace(fatta, percorso)
         cifrato(percorso).unlink(missing_ok=True)
         return percorso
+    nome = _nome_copia(dove, percorso)
     try:
-        scrivi(percorso, _nome_copia(dove, percorso), Path(fatta).read_bytes(),
-               chiave, COPIE)
+        if blocchi.e_a_blocchi(fatta):
+            blocchi.scorri(fatta, bytes(chiave), nome)
+            os.replace(fatta, cifrato(percorso))
+            percorso.unlink(missing_ok=True)
+        else:
+            scrivi(percorso, nome, Path(fatta).read_bytes(), chiave, COPIE)
+            Path(fatta).unlink(missing_ok=True)
     except BaseException:
         Path(fatta).unlink(missing_ok=True)
         raise
-    aperta = copia_aperta_in(dove, percorso)
-    aperta.parent.mkdir(parents=True, exist_ok=True)
-    os.replace(fatta, aperta)
-    return aperta
+    pronta = copia_da_guardare(dove, percorso)
+    if pronta is None:
+        raise OSError("la copia cifrata non si riapre")
+    return pronta
 
 
 def copia_butta(dove, percorso: Path) -> None:
     butta(Path(percorso))
-    try:
-        copia_aperta_in(dove, percorso).unlink(missing_ok=True)
-    except OSError:
-        pass

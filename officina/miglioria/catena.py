@@ -11,7 +11,7 @@ from officina import registro
 from officina.errori import ErroreOfficina
 from officina.miglioria import (centoventi, date, finitura, fluido, heif_scatole, metadati,
                                 misura, motori, pezzi, profonda, veloce, video)
-from officina.sicuro.dall_archivio import DallArchivio
+from officina.sicuro.dall_archivio import DallArchivio, si_apre_a_parte
 
 GIA_GRANDE = "gia_grande"
 PER_VOLTA = 41
@@ -47,7 +47,7 @@ def _col_freno(quadri: Iterator, frenato: Frenato) -> Iterator:
 
 def _originale(lavoro: dict):
     originale = lavoro["originale"]
-    return originale if isinstance(originale, DallArchivio) else Path(originale)
+    return originale if si_apre_a_parte(originale) else Path(originale)
 
 
 def _date(originale, uscita: Path, lavoro: dict) -> None:

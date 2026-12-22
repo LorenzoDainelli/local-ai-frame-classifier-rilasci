@@ -264,7 +264,8 @@ def test_se_l_archivio_non_dice_i_suoi_lavori_si_chiude_lo_stesso(casa, monkeypa
     assert "Archivio sicuro" not in programma.domanda_prima_di_chiudere()
 
 
-def test_spegnendo_si_chiude_anche_l_archivio(casa):
+def test_spegnendo_si_chiude_anche_l_archivio(casa, tmp_path, monkeypatch):
+    monkeypatch.setenv("OFFICINA_ARCHIVIO", str(tmp_path / "archivi"))
     chiusi = []
     programma, _ = finestre._programma()
     programma.sicuro = SimpleNamespace(chiudi=lambda: chiusi.append(True) or True)
@@ -275,7 +276,8 @@ def test_spegnendo_si_chiude_anche_l_archivio(casa):
         accesso.vero()
 
 
-def test_se_l_archivio_non_si_chiude_il_programma_si_spegne_lo_stesso(casa):
+def test_se_l_archivio_non_si_chiude_il_programma_si_spegne_lo_stesso(casa, tmp_path, monkeypatch):
+    monkeypatch.setenv("OFFICINA_ARCHIVIO", str(tmp_path / "archivi"))
     programma, _ = finestre._programma()
 
     def rotto():

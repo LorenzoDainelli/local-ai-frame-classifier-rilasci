@@ -8,6 +8,7 @@ from officina import registro
 from officina.archivio.database import adesso, tutti, uno
 from officina.importazione import impronta
 from officina.miglioria import attesa
+from officina.sicuro.ricevuti import presta, sul_disco
 
 RIMASTA = ("la copia ritoccata è ancora in chiaro nella cartella di attesa: riprovo a "
            "metterla nel Cestino a ogni avvio, o puoi cancellarla tu")
@@ -40,10 +41,11 @@ def butta(archivio, percorso: Path) -> bool:
     if riga is None:
         return True
     try:
-        motivo = _nel_cestino(Path(riga["percorso"]), riga["impronta"])
+        with presta(archivio, [riga["percorso"]]):
+            motivo = _nel_cestino(Path(riga["percorso"]), riga["impronta"])
     except Exception as guasto:
         registro.errore("ritocco.cestino_guasto", **registro.dove_si_e_rotto(guasto))
-        motivo = NON_PRESA if os.path.lexists(riga["percorso"]) else None
+        motivo = NON_PRESA if sul_disco(riga["percorso"]).exists() else None
     with archivio.scrittura() as connessione:
         if motivo is None:
             connessione.execute(

@@ -2,13 +2,15 @@ from __future__ import annotations
 
 import errno
 import hashlib
+import hmac
 import json
 import os
 import secrets
 import shutil
 import tarfile
+import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from officina import registro
@@ -17,6 +19,7 @@ from officina.errori import ErroreOfficina
 
 FIRMA = b"OFFICINA-FORZIERE\x00"
 VERSIONE = 1
+VERSIONE_SEMPRE = 2
 
 COSTO = 2 ** 18
 COSTO_MASSIMO = 2 ** 18
@@ -41,7 +44,19 @@ TENUTO_APERTO = (
     "Esplora file, l'antivirus o una copia in corso). Chiudilo e riprova. Non ho "
     "toccato niente.")
 
+ACCESO_ADESSO = (
+    "Un'accensione del forziere si era fermata a metà e l'ho appena finita: l'archivio è già "
+    "cifrato, con la password scelta quella volta.")
+
 PROVA = b"officina-forziere-prova"
+
+PAROLA_SBAGLIATA = (
+    "La password non è quella. Non c'è nessun altro modo di aprire "
+    "questo archivio: non esiste un «password dimenticata», e non è "
+    "una dimenticanza — se ci fosse una via di recupero, quella via "
+    "sarebbe anche la via di chi non deve entrare (regola 106). Le "
+    "foto originali non sono qui dentro: quelle sono ancora nella tua "
+    "cartella, intatte.")
 
 
 class ForziereChiuso(ErroreOfficina):
@@ -78,12 +93,34 @@ class Forziere:
         return self.file.exists()
 
     @property
+    def versione(self) -> int:
+        return versione_del_file(self.file)
+
+    @property
+    def sempre_cifrato(self) -> bool:
+        versione = self.versione
+        if versione == VERSIONE_SEMPRE:
+            return True
+        return versione == -1 and (self.cartella / SEGNO_SEMPRE).exists()
+
+    @property
     def aperto(self) -> bool:
+        if _aperta_per(self.cartella) is not None:
+            return True
+        if self.sempre_cifrato:
+            return False
         return (self.cartella / MARCATORE_APERTO).exists()
 
     def stato(self) -> Stato:
-        return Stato(acceso=self.acceso, aperto=self.aperto,
-                     peso=self.file.stat().st_size if self.acceso else 0)
+        if not self.acceso:
+            return Stato(acceso=False, aperto=False, peso=0)
+        peso = self.file.stat().st_size
+        if self.sempre_cifrato:
+            try:
+                peso += self.posizione.database.stat().st_size
+            except OSError:
+                pass
+        return Stato(acceso=True, aperto=self.aperto, peso=peso)
 
     def la_password_e_giusta(self, password: str) -> bool:
         if not self.acceso:
@@ -93,7 +130,12 @@ class Forziere:
         except ErroreOfficina:
             return False
         try:
-            _solo_la_password(self.file, password)
+            if self.sempre_cifrato:
+                from officina.sicuro import sempre
+
+                sempre.apri_la_busta(self.file, password)
+            else:
+                _solo_la_password(self.file, password)
         except PasswordSbagliata:
             return False
         except ErroreOfficina:
@@ -111,10 +153,19 @@ class Forziere:
                 "Questo archivio ha già un forziere. Per cambiare la password "
                 "si apre e si richiude con quella nuova.")
         _password_nuova(password)
+        self.sistema()
+        if self.acceso:
+            raise ErroreOfficina(ACCESO_ADESSO)
         if not self.cartella.is_dir():
             raise ErroreOfficina("Questo archivio non esiste ancora.")
+        if _cifrato_sempre_possibile():
+            from officina.sicuro import sempre
 
-        _togli(_cestino(self.cartella))
+            sempre.accendi(self, password)
+            registro.evento("forziere.acceso")
+            return self.stato()
+
+        self._togli_il_cestino()
         try:
             _scrivi(self.file, self.cartella, password)
         except OSError as errore:
@@ -136,13 +187,33 @@ class Forziere:
         return self.stato()
 
 
+    def sistema(self) -> None:
+        from officina.sicuro import sempre
+
+        if sempre.c_e_da_sistemare(self):
+            sempre.finisci_un_lavoro_interrotto(self)
+
+    def _togli_il_cestino(self) -> None:
+        from officina.sicuro import sempre
+
+        sempre.togli_il_cestino(self)
+
     def apri(self, password: str) -> None:
+        self.sistema()
         if not self.acceso:
             return
         _password_utile(password)
+        from officina.sicuro import sempre
+
+        if self.sempre_cifrato:
+            sempre.apri(self, password)
+            return
+        if _cifrato_sempre_possibile():
+            sempre.passa_al_cifrato_sempre(self, password)
+            return
         if self.aperto and self._riprendi_dopo_una_chiusura_di_colpo(password):
             return
-        _togli(_cestino(self.cartella))
+        self._togli_il_cestino()
         _leggi(self.file, self.cartella, password)
         (self.cartella / MARCATORE_APERTO).write_text(
             "Questo archivio è aperto. Il file sparisce quando si richiude.\n",
@@ -161,24 +232,36 @@ class Forziere:
                 raise ErroreOfficina(perche(errore)) from errore
             registro.evento("forziere.ripreso_e_ricifrato")
             return True
-        if _ci_sono_file(self.cartella):
-            avanzo = self.file.with_name(
-                f"{self.file.name}.avanzo-{time.strftime('%Y%m%d-%H%M%S')}")
-            try:
-                _scrivi(avanzo, self.cartella, password)
-            except OSError as errore:
-                registro.avviso("forziere.avanzo_non_cifrato", **_motivo(errore))
-                raise ErroreOfficina(perche(errore)) from errore
-            registro.avviso("forziere.avanzo_messo_da_parte")
+        self._metti_da_parte_gli_avanzi(password)
         (self.cartella / MARCATORE_APERTO).unlink(missing_ok=True)
         return False
+
+    def _metti_da_parte_gli_avanzi(self, password: str) -> None:
+        if not _ci_sono_file(self.cartella):
+            return
+        avanzo = self.file.with_name(
+            f"{self.file.name}.avanzo-{time.strftime('%Y%m%d-%H%M%S')}")
+        try:
+            _scrivi(avanzo, self.cartella, password)
+        except OSError as errore:
+            registro.avviso("forziere.avanzo_non_cifrato", **_motivo(errore))
+            raise ErroreOfficina(perche(errore)) from errore
+        registro.avviso("forziere.avanzo_messo_da_parte")
 
 
     def chiudi(self, password: str) -> None:
         if not self.acceso or not self.aperto:
             return
         _password_utile(password)
-        _togli(_cestino(self.cartella))
+        if self.sempre_cifrato:
+            from officina.sicuro import sempre
+
+            sempre.chiudi(self, password)
+            return
+        from officina.sicuro import sempre
+
+        sempre.niente_in_sospeso(self)
+        self._togli_il_cestino()
         try:
             _scrivi(self.file, self.cartella, password)
             cestino = _metti_da_parte(self.cartella)
@@ -192,16 +275,184 @@ class Forziere:
 
 
     def spegni(self, password: str) -> None:
+        self.sistema()
         if not self.acceso:
+            return
+        if self.sempre_cifrato:
+            from officina.sicuro import sempre
+
+            _password_utile(password)
+            sempre.spegni(self, password)
+            registro.evento("forziere.spento")
             return
         if not self.aperto:
             self.apri(password)
+            if self.sempre_cifrato:
+                self.spegni(password)
+                return
         else:
             _password_utile(password)
             _rileggi_per_controllo(self.file, password)
         (self.cartella / MARCATORE_APERTO).unlink(missing_ok=True)
         self.file.unlink()
         registro.evento("forziere.spento")
+
+
+@dataclass
+class _Aperta:
+    chiave: bytearray
+    parola: bytes
+    file: Path
+    figlie: dict = field(default_factory=dict)
+
+
+_aperte: dict[str, _Aperta] = {}
+_lucchetto_delle_chiavi = threading.Lock()
+_versioni: dict[str, tuple[tuple, int]] = {}
+
+
+def _dove(cartella) -> str:
+    return os.path.normcase(os.path.abspath(str(cartella)))
+
+
+def _aperta_per(cartella) -> _Aperta | None:
+    if not _aperte:
+        return None
+    return _aperte.get(_dove(cartella))
+
+
+def impronta_della_parola(password: str) -> bytes:
+    return hashlib.sha256(b"officina-forziere-parola\x00" + password.encode("utf-8")).digest()
+
+
+def tieni_la_chiave(cartella, chiave: bytes, password: str, file: Path) -> None:
+    with _lucchetto_delle_chiavi:
+        vecchia = _aperte.pop(_dove(cartella), None)
+        if vecchia is not None:
+            _cancella(vecchia)
+        _aperte[_dove(cartella)] = _Aperta(bytearray(chiave),
+                                           impronta_della_parola(password), Path(file))
+
+
+def aggancia_la_chiave(cartella, chiave: bytes, file: Path) -> None:
+    with _lucchetto_delle_chiavi:
+        _aperte[_dove(cartella)] = _Aperta(bytearray(chiave), b"", Path(file))
+
+
+def dimentica_la_chiave(cartella) -> None:
+    with _lucchetto_delle_chiavi:
+        vecchia = _aperte.pop(_dove(cartella), None)
+        if vecchia is not None:
+            _cancella(vecchia)
+    _dimentica_le_decifrate()
+
+
+def dimentica_tutte_le_chiavi() -> None:
+    with _lucchetto_delle_chiavi:
+        for vecchia in _aperte.values():
+            _cancella(vecchia)
+        _aperte.clear()
+    _dimentica_le_decifrate()
+
+
+def _dimentica_le_decifrate() -> None:
+    import sys
+
+    cache = sys.modules.get("officina.sicuro.cache_cifrata")
+    if cache is not None:
+        cache.dimentica_le_decifrate()
+
+
+def _cancella(aperta: _Aperta) -> None:
+    for posto in range(len(aperta.chiave)):
+        aperta.chiave[posto] = 0
+    aperta.figlie.clear()
+
+
+def chiave_aperta(cartella) -> bytes | None:
+    aperta = _aperta_per(cartella)
+    return None if aperta is None else bytes(aperta.chiave)
+
+
+def parola_di_apertura(cartella) -> bytes | None:
+    aperta = _aperta_per(cartella)
+    return None if aperta is None else aperta.parola
+
+
+def figlia(chiave: bytes, uso: str) -> bytes:
+    return hmac.new(bytes(chiave), b"officina-forziere-2\x00" + uso.encode("utf-8"),
+                    hashlib.sha256).digest()
+
+
+def _figlia_di(aperta: _Aperta, uso: str) -> bytes:
+    trovata = aperta.figlie.get(uso)
+    if trovata is None:
+        trovata = figlia(aperta.chiave, uso)
+        aperta.figlie[uso] = trovata
+    return trovata
+
+
+DATABASE = "database"
+FILE = "file:"
+
+
+def chiave_del_database(percorso: Path) -> bytes | None:
+    if not _aperte:
+        return None
+    aperta = _aperte.get(_dove(Path(percorso).parent))
+    if aperta is None:
+        aperta = _aperte.get(_dove(Path(percorso).parent.parent))
+    return None if aperta is None else _figlia_di(aperta, DATABASE)
+
+
+def chiave_dei_file(dove, uso: str) -> bytes | None:
+    if not _aperte or dove is None:
+        return None
+    aperta = _aperte.get(_dove(dove.radice))
+    return None if aperta is None else _figlia_di(aperta, FILE + uso)
+
+
+def chiuso_a_chiave(dove) -> bool:
+    if dove is None:
+        return False
+    file = Path(dove.radice).parent / f"{dove.nome}.forziere"
+    return versione_del_file(file) == VERSIONE_SEMPRE and _aperta_per(dove.radice) is None
+
+
+def versione_del_file(file: Path) -> int:
+    try:
+        visto = os.stat(file)
+    except OSError:
+        return 0
+    segno = (visto.st_size, visto.st_mtime_ns, getattr(visto, "st_ino", 0))
+    chiave = str(file)
+    tenuta = _versioni.get(chiave)
+    if tenuta is not None and tenuta[0] == segno:
+        return tenuta[1]
+    try:
+        with open(file, "rb") as sorgente:
+            if sorgente.read(len(FIRMA)) != FIRMA:
+                return -1
+            quanto = int.from_bytes(sorgente.read(4), "big")
+            if not 0 < quanto <= MASSIMO_DELLA_TESTA:
+                return -1
+            testa = json.loads(sorgente.read(quanto).decode("utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return -1
+    versione = testa.get("versione") if isinstance(testa, dict) else None
+    versione = versione if type(versione) is int else -1
+    _versioni[chiave] = (segno, versione)
+    return versione
+
+
+MASSIMO_DELLA_TESTA = 64 * 1024
+SEGNO_SEMPRE = ".forziere-sempre"
+
+
+def _cifrato_sempre_possibile() -> bool:
+    from officina.archivio import motore
+
+    return motore.c_e_la_cifratura()
 
 
 def _aead():
@@ -416,13 +667,7 @@ def _controlla_la_password(cifratore, prefisso: bytes, chiuso: bytes) -> None:
         aperto = cifratore.decrypt(_nonce(prefisso, 0), chiuso,
                                    _accompagnamento(0, False))
     except Exception as errore:      # noqa: BLE001 — la libreria alza il suo
-        raise PasswordSbagliata(
-            "La password non è quella. Non c'è nessun altro modo di aprire "
-            "questo archivio: non esiste un «password dimenticata», e non è "
-            "una dimenticanza — se ci fosse una via di recupero, quella via "
-            "sarebbe anche la via di chi non deve entrare (regola 106). Le "
-            "foto originali non sono qui dentro: quelle sono ancora nella tua "
-            "cartella, intatte.") from errore
+        raise PasswordSbagliata(PAROLA_SBAGLIATA) from errore
     if aperto != PROVA:
         raise ErroreOfficina("Questo forziere è rovinato all'inizio.")
 

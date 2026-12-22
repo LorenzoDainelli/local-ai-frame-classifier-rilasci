@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from officina import registro
+from officina.archivio import motore
 from officina.archivio.database import ora_a_parole
 from officina.errori import DatabaseIncoerente
 from officina.impostazioni import Posizione
@@ -61,7 +62,7 @@ def _nome_copia(motivo: str, dentro: Path | None = None) -> str:
 def verifica(percorso: Path) -> None:
     if not percorso.exists() or percorso.stat().st_size == 0:
         raise DatabaseIncoerente(f"La copia {percorso.name} è vuota o non esiste.")
-    prova = sqlite3.connect(percorso)
+    prova = motore.apri(percorso)
     try:
         prova.execute(f"PRAGMA cache_size = -{CACHE_DEL_CONTROLLO_KIB}")
         prova.execute(f"PRAGMA mmap_size = "
@@ -77,7 +78,7 @@ def verifica(percorso: Path) -> None:
         ).fetchone()[0]
         if tabelle == 0:
             raise DatabaseIncoerente(f"La copia {percorso.name} non contiene tabelle.")
-    except sqlite3.DatabaseError as errore:
+    except motore.DatabaseError as errore:
         raise DatabaseIncoerente(
             f"La copia {percorso.name} non si riesce nemmeno ad aprire: "
             "non è un backup su cui contare."
@@ -105,7 +106,7 @@ def _file_del_database(da: sqlite3.Connection) -> Path | None:
 
 
 def _copia_dritta(da: sqlite3.Connection, provvisoria: Path) -> bool:
-    if not isinstance(da, sqlite3.Connection):
+    if not isinstance(da, motore.Connessioni):
         return False
     file = _file_del_database(da)
     if file is None or not file.exists():
@@ -138,7 +139,7 @@ def _copia_verificata(da: sqlite3.Connection, destinazione: Path) -> None:
     try:
         if not _copia_dritta(da, provvisoria):
             _togli_con_i_compagni(provvisoria)
-            dentro = sqlite3.connect(provvisoria)
+            dentro = motore.apri(provvisoria)
             try:
                 da.backup(dentro)
             finally:
@@ -188,6 +189,8 @@ PEZZO_DA_CONFRONTARE = 8 * 1024 * 1024
 
 
 def _uguali_tranne_i_contatori(uno: Path, due: Path) -> bool:
+    if motore.chiave_per(uno) is not None or motore.chiave_per(due) is not None:
+        return False
     if uno.stat().st_size != due.stat().st_size:
         return False
     with open(uno, "rb") as a, open(due, "rb") as b:
@@ -291,7 +294,7 @@ def ripristina(posizione: Posizione, nome: str) -> Copia:
 
     if posizione.database.exists():
         rete = posizione.copie / _nome_copia("prima_del_ripristino", posizione.copie)
-        vecchia = sqlite3.connect(posizione.database)
+        vecchia = motore.apri(posizione.database)
         try:
             _copia_verificata(vecchia, rete)
         finally:

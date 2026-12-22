@@ -6,6 +6,7 @@ from pathlib import Path
 from officina import registro
 from officina.importazione import impronta
 from officina.miglioria import coda, scambio
+from officina.sicuro.ricevuti import percorsi_della_miglioria, presta
 
 
 def _perche_no(riga) -> str | None:
@@ -26,6 +27,11 @@ def _perche_no(riga) -> str | None:
 
 
 def _una(archivio, riga) -> str | None:
+    with presta(archivio, percorsi_della_miglioria(archivio, riga["id"])):
+        return _una_prestata(archivio, riga)
+
+
+def _una_prestata(archivio, riga) -> str | None:
     perche = _perche_no(riga)
     if perche is not None:
         return perche

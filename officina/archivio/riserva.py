@@ -12,6 +12,8 @@ from pathlib import Path
 from officina import registro
 from officina.archivio.database import adesso, tutti
 from officina.errori import ErroreOfficina
+from officina.sicuro.dall_archivio import in_lettura
+from officina.sicuro.ricevuti import sul_disco
 
 CARTELLA = "Local AI Frame Classifier"
 ELENCO = "elenco.json"
@@ -23,6 +25,8 @@ QUANTI_ERRORI = 20
 
 NON_C_E = ("Il disco della copia non si trova. Collegalo, oppure scegli di nuovo "
            "la cartella.")
+NON_C_E_LA_COPIA = ("Qui non trovo una copia esterna di questo archivio. Scegli la cartella "
+                    "dove l'avevi fatta. Non ho toccato niente.")
 GIA_IN_CORSO = "Una copia è già in corso: aspetta che finisca."
 DENTRO_GLI_ORIGINALI = ("Questa cartella è dentro una cartella degli originali. Scegline una su "
                         "un altro disco: dentro gli originali il programma non scrive mai.")
@@ -133,7 +137,7 @@ def _copia_controllata(da: Path, verso: Path) -> str:
     provvisorio = verso.with_name(verso.name + IN_ARRIVO)
     calcolo = hashlib.blake2b(digest_size=32)
     try:
-        with open(da, "rb") as dentro, open(provvisorio, "wb") as fuori:
+        with in_lettura(da) as dentro, open(provvisorio, "wb") as fuori:
             while pezzo := dentro.read(PEZZO):
                 if _ferma.is_set():
                     raise _Fermato()
@@ -173,6 +177,53 @@ def _scrivi_json(file: Path, contenuto) -> None:
     os.replace(provvisorio, file)
 
 
+DATABASE_CIFRATO = "-database"
+
+
+def _copia_intera(archivio, cassa, verso: Path) -> None:
+    from officina.sicuro import copia_intera
+
+    def passo() -> None:
+        if _ferma.is_set():
+            raise _Fermato()
+
+    fatta = archivio.copia_adesso("esterna")
+    verso.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        copia_intera.scrivi(cassa, fatta.percorso, verso.with_name(verso.name + IN_ARRIVO), passo)
+    except BaseException:
+        _scarta(verso)
+        raise
+
+
+def la_copia_dell_archivio(destinazione: Path, nome_archivio: str) -> Path | None:
+    destinazione = Path(destinazione)
+    nome = f"{nome_archivio}.forziere"
+    for posto in (destinazione, destinazione / nome,
+                  dove_va(destinazione, nome_archivio) / "archivio" / nome):
+        if posto.is_file():
+            return posto
+    return None
+
+
+def rimetti(posizione, destinazione: Path, password: str) -> list[Path]:
+    from officina import forziere
+    from officina.sicuro import copia_intera, sempre
+
+    copia = la_copia_dell_archivio(destinazione, posizione.nome)
+    if copia is None:
+        raise ErroreOfficina(NON_C_E_LA_COPIA)
+    cassa = forziere.per(posizione)
+    if forziere.versione_del_file(copia) == forziere.VERSIONE:
+        return copia_intera.rimetti_quella_di_prima(cassa, copia, password)
+    if not copia_intera.dove_comincia(copia):
+        dati = copia.with_name(copia.name + DATABASE_CIFRATO)
+        if not dati.is_file():
+            raise ErroreOfficina(sempre.ROVINATO)
+        return copia_intera.rimetti_solo_il_database(cassa, copia, dati, password)
+    return copia_intera.rimetti(cassa, copia, password)
+
+
 def _copia_l_archivio(archivio, casa: Path, lavoro: Lavoro) -> None:
     from officina import forziere
 
@@ -180,9 +231,13 @@ def _copia_l_archivio(archivio, casa: Path, lavoro: Lavoro) -> None:
     cassa = forziere.per(archivio.dove)
     if cassa.acceso:
         verso = casa / "archivio" / cassa.file.name
-        _copia_controllata(cassa.file, verso)
+        if cassa.sempre_cifrato:
+            _copia_intera(archivio, cassa, verso)
+        else:
+            _copia_controllata(cassa.file, verso)
         _metti_al_posto(verso)
-        (casa / "archivio" / f"{archivio.dove.nome}.sqlite").unlink(missing_ok=True)
+        for vecchia in (cassa.file.name + DATABASE_CIFRATO, f"{archivio.dove.nome}.sqlite"):
+            (casa / "archivio" / vecchia).unlink(missing_ok=True)
         return
     fatta = archivio.copia_adesso("esterna")
     verso = casa / "archivio" / f"{archivio.dove.nome}.sqlite"
@@ -204,7 +259,7 @@ def _i_file(archivio) -> list[tuple[str, str]]:
 def _una_foto(sorgente: Path, attesa: str, verso: Path, voce: dict | None,
               lavoro: Lavoro) -> dict | None:
     try:
-        stato = os.stat(sorgente)
+        stato = sorgente.stat()
     except OSError:
         lavoro.mancanti += 1
         return voce
@@ -237,7 +292,7 @@ def _copia_le_foto(archivio, casa: Path, lavoro: Lavoro) -> None:
     for numero, (percorso, attesa) in enumerate(file, start=1):
         chiave = relativo(percorso).as_posix()
         try:
-            nuova = _una_foto(Path(percorso), attesa, foto / chiave, elenco.get(chiave), lavoro)
+            nuova = _una_foto(sul_disco(percorso), attesa, foto / chiave, elenco.get(chiave), lavoro)
         except ErroreOfficina as errore:
             lavoro.sbaglio(errore.messaggio)
             nuova = elenco.get(chiave)

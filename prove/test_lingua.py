@@ -178,6 +178,14 @@ def test_nessun_filo_puo_morire_in_silenzio():
     from pathlib import Path
 
     SAPUTI = {
+        "officina/finto/prova_lavoro.py":
+            "`Preparazione._dentro`, solo in «Officina prova»: per qualunque errore il "
+            "`finally` lo scrive nel registro e la pagina dice che si è fermata; quello "
+            "già fatto resta e il tasto riprende da lì",
+        "officina/programma/officina_prova.py":
+            "il filo che chiude «Officina prova» dopo «Butta»: aspetta un momento e "
+            "chiude; se morisse, la finestra resta aperta e la pagina dice di chiuderla "
+            "a mano. La cartella si cancella comunque alla chiusura",
         "officina/web/live_sagome.py":
             "`Riportatore._gira` prende dentro gli errori del riporto e li scrive "
             "nel registro; se il filo si fermasse per altro, la prossima sagoma "
@@ -215,6 +223,11 @@ def test_nessun_filo_puo_morire_in_silenzio():
             "`_salva_i_ricordi_in_sottofondo` prende dentro qualunque errore e lo "
             "scrive nel registro; `salva_i_ricordi` rimette in sospeso i ricordi "
             "non scritti, che si riprovano dopo o alla chiusura",
+        "officina/archivio/in_memoria.py":
+            "i fili che caricano l'archivio cifrato in memoria scrivono nel registro "
+            "gli errori del database, dei file e dell'archivio chiuso; se un filo "
+            "muore per altro, le pagine leggono lo stesso dal disco cifrato, solo "
+            "più lente la prima volta",
         "officina/archivio/spazio.py":
             "`_conta_e_ricorda` prende dentro qualunque errore e lo scrive nel "
             "registro: un conto dello spazio mancato non ferma niente",
@@ -325,6 +338,10 @@ def test_nessun_filo_puo_morire_in_silenzio():
             "registro gli errori che conosce, gli altri li scrive `racconta_filo` "
             "dell'avvio; comunque vada libera il nodo, e le frasi mancanti si "
             "rifanno alla prima proposta che le chiede",
+        "officina/sicuro/figli.py":
+            "il filo che aspetta la fine del padre, comunque finisca, chiude il "
+            "processo figlio: il padre lo vede caduto, richiude i file prestati e "
+            "scrive il guasto nel registro",
         "officina/programma/partenza.py":
             "il filo che misura i primi minuti dopo l'avvio legge i contatori con "
             "funzioni che prendono dentro gli errori e tornano vuote, e se non può "

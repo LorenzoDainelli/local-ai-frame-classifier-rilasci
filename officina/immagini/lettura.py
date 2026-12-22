@@ -10,7 +10,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 from officina import registro
 from officina.errori import FileNonLeggibile
-from officina.sicuro.dall_archivio import DallArchivio
+from officina.sicuro.dall_archivio import si_apre_a_parte
 
 
 SA_LEGGERE_HEIC = False
@@ -108,7 +108,7 @@ def intestazione(percorso: Path) -> Image.Image:
             codice="file_non_leggibile",
         )
 
-    if not isinstance(percorso, DallArchivio):
+    if not si_apre_a_parte(percorso):
         return _apri_l_intestazione(percorso, percorso)
     sorgente = percorso.apri()
     try:
@@ -189,7 +189,7 @@ def _taglio(percorso) -> FileNonLeggibile:
 def _pezzi_mancanti(percorso) -> tuple[int, int] | None:
     from officina.miglioria.heif_scatole import pezzi_mancanti
 
-    if isinstance(percorso, DallArchivio):
+    if si_apre_a_parte(percorso):
         try:
             sorgente = percorso.apri()
         except Exception:

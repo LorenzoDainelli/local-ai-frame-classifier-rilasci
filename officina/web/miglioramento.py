@@ -12,6 +12,7 @@ from officina.miglioria import (attesa, centoventi, coda, da_guardare, fedelta, 
                                 previsione, rifai, scambio)
 from officina.modello import file_media, scatti
 from officina.sicuro.dall_archivio import CHIUSO, SI_APRE, TROVATA, DallArchivio
+from officina.sicuro.ricevuti import sul_disco
 from officina.web.lavori import Lavoro
 
 QUANTI_IN_CODA = 200
@@ -274,7 +275,7 @@ def dello_scatto(connessione: sqlite3.Connection, scatto_id: int) -> dict | None
 
 
 def il_prima(archivio, riga) -> tuple[Path | DallArchivio | None, str | None]:
-    originale = Path(riga["percorso_originale"])
+    originale = sul_disco(riga["percorso_originale"])
     if originale.is_file():
         return originale, None
     if os.path.lexists(originale):
@@ -298,7 +299,7 @@ def il_prima(archivio, riga) -> tuple[Path | DallArchivio | None, str | None]:
 def _il_lato(archivio, riga, lato: str) -> tuple[Path | DallArchivio | None, str | None]:
     if lato == da_guardare.PRIMA:
         return il_prima(archivio, riga)
-    return Path(riga["in_revisione"] or ""), None
+    return sul_disco(riga["in_revisione"] or ""), None
 
 
 def _da_mostrare(archivio, miglioria_id: int, lato: str, file):
@@ -336,7 +337,7 @@ def perche_non_si_approva(archivio, riga) -> ErroreOfficina | None:
     if archivio_dice == MUTO:
         return ErroreOfficina(MUTO_ADESSO)
     if (prima is None or not prima.is_file() or not riga["in_revisione"]
-            or not Path(riga["in_revisione"]).is_file()):
+            or not sul_disco(riga["in_revisione"]).is_file()):
         return ErroreOfficina(NON_SI_APPROVA)
     return None
 
@@ -370,7 +371,7 @@ def da_rivedere(archivio, saltate: set[int], scelta: int | None = None) -> dict 
         ritoccato = sopra.di(connessione, riga) is not None
         live = bool(coda.compagne(connessione, riga["id"]))
     prima, archivio_dice = il_prima(archivio, riga)
-    lati = {da_guardare.PRIMA: prima, da_guardare.DOPO: Path(riga["in_revisione"] or "")}
+    lati = {da_guardare.PRIMA: prima, da_guardare.DOPO: sul_disco(riga["in_revisione"] or "")}
     ci_sono = all(file is not None and file.is_file() for file in lati.values())
     mancano = []
     if riga["genere"] == "video" and ci_sono:

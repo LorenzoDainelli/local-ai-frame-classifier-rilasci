@@ -651,15 +651,17 @@ class Estrattore:
         try:
             contenuto = formato.Contenuto(blob, self._chiave,
                                           numero=bytes.fromhex(numero),
-                                          testa=informazioni["testa"])
+                                          testa=informazioni["testa"],
+                                          dimensione=informazioni["dimensione"])
         except (ErroreOfficina, OSError, ValueError):
             self._archivio_c_e()
             raise _Perso from None
-        if contenuto.dimensione != informazioni["dimensione"]:
+        if (not contenuto.misurabile()
+                or contenuto.dimensione != informazioni["dimensione"]):
             raise _Perso
         buchi: frozenset[int] | None = frozenset()
         if informazioni.get("salvato"):
-            buchi = buchi_di(contenuto.dati, contenuto.forma.blocchi)
+            buchi = buchi_di(contenuto.dati, contenuto.blocchi)
             if buchi is None:
                 raise _Perso
         return contenuto, buchi
@@ -687,7 +689,7 @@ class Estrattore:
         with ExitStack() as pila:
             contenuto, buchi = self._contenuto(numero, informazioni, pila)
             aperti: dict[str, tuple | None] = {}
-            for blocco in range(contenuto.forma.blocchi):
+            for blocco in range(contenuto.blocchi):
                 if blocco % OGNI_QUANTI_BLOCCHI == 0:
                     self._ferma_se_serve()
                 chiaro = None
@@ -701,10 +703,10 @@ class Estrattore:
                         raise _Perso
                     chiaro = self._da_riserva(blocco, riserve, aperti, pila)
                     if chiaro is None:
-                        chiaro = bytes(contenuto.forma.lunghezza(blocco))
+                        chiaro = bytes(contenuto.lunghezza(blocco))
                         persi += 1
                 fuori.write(chiaro)
-            if persi and persi == contenuto.forma.blocchi:
+            if persi and persi == contenuto.blocchi:
                 raise _Perso
         return persi
 

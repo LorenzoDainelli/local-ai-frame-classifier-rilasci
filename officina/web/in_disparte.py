@@ -12,7 +12,7 @@ import time
 
 from officina import registro
 from officina.errori import ErroreOfficina
-from officina.sicuro import sportello
+from officina.sicuro import figli, sportello
 
 OGNI_QUANTO = 0.5
 TEMPO_PER_CHIUDERSI = 5.0
@@ -123,6 +123,11 @@ def ferma_tutti() -> None:
         ferma(a)
 
 
+def chiudi_se_ce_ne_sono() -> None:
+    if any(sta_girando(a) for a in list(_processi)):
+        chiudi()
+
+
 def chiudi(entro: float = TEMPO_PER_CHIUDERSI) -> None:
     ferma_tutti()
     scadenza = time.monotonic() + max(0.0, entro)
@@ -133,15 +138,32 @@ def chiudi(entro: float = TEMPO_PER_CHIUDERSI) -> None:
         processo.join(timeout=max(0.0, scadenza - time.monotonic()))
         if processo.is_alive():
             registro.avviso("intelligenza.chiusa_per_forza", lavoro=registro.Parola(a))
-            processo.terminate()
-            processo.join(timeout=2.0)
+            _per_forza(processo)
+
+
+def _per_forza(processo) -> None:
+    processo.terminate()
+    processo.join(timeout=2.0)
+    if processo.is_alive():
+        processo.kill()
+        processo.join(timeout=TEMPO_PER_CHIUDERSI)
+
+
+def _il_segno() -> str | None:
+    from officina.archivio import accesso
+
+    try:
+        return figli.segno_nuovo(accesso.aperto().dove.radice)
+    except ErroreOfficina:
+        return None
 
 
 def _avvia(a: str, bersaglio, argomenti: tuple, contesto=None, in_fondo: tuple = ()):
     contesto = contesto or multiprocessing.get_context("spawn")
     comandi, notizie = contesto.Queue(), contesto.Queue()
-    processo = contesto.Process(target=bersaglio,
-                                args=(*argomenti, comandi, notizie, *in_fondo),
+    processo = contesto.Process(target=figli.con_il_segno,
+                                args=(bersaglio, _il_segno(), *argomenti, comandi, notizie,
+                                      *in_fondo),
                                 name=a, daemon=True)
     with _lucchetto:
         processo.start()
@@ -181,8 +203,9 @@ def _ascolta(processo, notizie, ogni_foto, allo_sportello=None) -> dict | None:
             allo_sportello.chiudi()
         processo.join(timeout=TEMPO_PER_CHIUDERSI)
         if processo.is_alive():
-            processo.terminate()
-            processo.join(timeout=2.0)
+            _per_forza(processo)
+        if allo_sportello is not None:
+            allo_sportello.finito()
     return esito
 
 
@@ -290,7 +313,7 @@ def piu_piano() -> None:
         os.nice(GENTILEZZA)
 
 
-def _figlio(nome: str, come: str, scelti: list[str], comandi, notizie,
+def _figlio(legame: figli.Legame, come: str, scelti: list[str], comandi, notizie,
             linea: tuple | None = None) -> None:
     piu_piano()
     from officina.archivio import accesso
@@ -299,7 +322,7 @@ def _figlio(nome: str, come: str, scelti: list[str], comandi, notizie,
     if linea is not None:
         sportello.installa(notizie, *linea)
     try:
-        archivio = accesso.apri(nome)
+        archivio = accesso.aggancia(legame)
         from officina.web.strade import comune
 
         comune.fila_ia.update({"scelti": list(scelti), "adesso": "", "fermata": False,
@@ -371,9 +394,15 @@ def _smetti() -> None:
     comune.fila_ia["adesso"] = ""
 
 
+def _legame(nome: str) -> figli.Legame:
+    from officina.archivio import accesso
+
+    return accesso.legame(nome)
+
+
 def ponte(nome: str, scelti: list[str], come: str = FILA_VERA) -> None:
     processo, notizie, allo_sportello = _avvia_con_lo_sportello(
-        FILA, _figlio, (nome, come, list(scelti)), nome)
+        FILA, _figlio, (_legame(nome), come, list(scelti)), nome)
     try:
         esito = _ascolta(processo, notizie, _applica, allo_sportello)
     finally:
@@ -393,7 +422,7 @@ def lancia(lavoro, a: str, nome: str, avvio: str, argomenti: tuple = (),
 def _ponte_di(lavoro, a: str, nome: str, avvio: str, argomenti: list,
               ferma_con: str, racconta: str, applica: str, ascolta: str = "") -> None:
     processo, notizie, allo_sportello = _avvia_con_lo_sportello(
-        a, _figlio_di, (nome, avvio, argomenti, ferma_con, racconta, ascolta), nome)
+        a, _figlio_di, (_legame(nome), avvio, argomenti, ferma_con, racconta, ascolta), nome)
     metti = _trova(applica) if applica else None
 
     def ogni_foto(foto: dict | None) -> None:
@@ -410,7 +439,7 @@ def _ponte_di(lavoro, a: str, nome: str, avvio: str, argomenti: list,
     _esito_o_guasto(esito, processo)
 
 
-def _figlio_di(nome: str, avvio: str, argomenti: list, ferma_con: str, racconta: str,
+def _figlio_di(legame: figli.Legame, avvio: str, argomenti: list, ferma_con: str, racconta: str,
                ascolta: str, comandi, notizie, linea: tuple | None = None) -> None:
     piu_piano()
     from officina.archivio import accesso
@@ -418,7 +447,7 @@ def _figlio_di(nome: str, avvio: str, argomenti: list, ferma_con: str, racconta:
     if linea is not None:
         sportello.installa(notizie, *linea)
     try:
-        archivio = accesso.apri(nome)
+        archivio = accesso.aggancia(legame)
         lavoro = _trova(avvio)(archivio, *argomenti)
         ferma_qui = _trova(ferma_con) if ferma_con else None
         dimmi = _trova(racconta) if racconta else None

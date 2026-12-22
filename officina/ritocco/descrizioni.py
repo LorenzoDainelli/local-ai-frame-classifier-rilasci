@@ -5,6 +5,8 @@ import struct
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from officina.sicuro.dall_archivio import InCorso, in_lettura
+
 DISCESA = (b"moov", b"trak", b"mdia", b"minf", b"stbl")
 INIZIO_FIGLI_VIDEO = 86
 
@@ -58,14 +60,6 @@ def _leggi(dati: bytes, inizio: int, fine: int, scendi: bool) -> list[Scatola]:
         raise DescrizioneSbagliata(f"avanzo {dati[dove:fine].hex()} dopo "
                                    f"{[f.tipo.decode('latin-1') for f in fuori]}")
     return fuori
-
-
-def in_lettura(percorso):
-    from officina.sicuro.dall_archivio import DallArchivio
-
-    if isinstance(percorso, DallArchivio):
-        return percorso.apri()
-    return open(percorso, "rb")
 
 
 def _cima(percorso: Path) -> list[tuple[bytes, int, int]]:
@@ -290,8 +284,9 @@ def _scrivi_moov(percorso: Path, moov: Scatola, dove: int) -> None:
         file.seek(dove)
         file.write(nuovo)
         file.truncate(dove + len(nuovo))
-        file.flush()
-        os.fsync(file.fileno())
+        if not isinstance(percorso, InCorso):
+            file.flush()
+            os.fsync(file.fileno())
 
 
 def rimetti_le_voci(uscita: Path, fonte: Path, coppie: list[tuple[int, int]]) -> list[int]:

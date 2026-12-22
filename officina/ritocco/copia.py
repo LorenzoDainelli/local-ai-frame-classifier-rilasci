@@ -22,6 +22,7 @@ from officina.sicuro.accoglienza import (AGGIUNGI, MESSAGGI, RIMETTI, SENZA_CASA
 from officina.sicuro.dall_archivio import (CHIUSO, PERSA, SENZA_ARCHIVIO, SI_APRE,
                                            DallArchivio, Ricerca, attento)
 from officina.sicuro.sottofondo import FINITO
+from officina.sicuro.ricevuti import con_il_file, presta, presta_il_file, sul_disco
 
 IN_SCAMBIO = "in_scambio"
 FATTA = "fatta"
@@ -106,7 +107,7 @@ def base_di_adesso(connessione: sqlite3.Connection, file_id: int) -> Base | None
         "SELECT id, percorso_migliorata, impronta_migliorata FROM migliorie "
         "WHERE file_id = ? AND stato = 'approvata' ORDER BY id DESC LIMIT 1", file_id)
     if migliorata is not None and migliorata["percorso_migliorata"]:
-        percorso = Path(migliorata["percorso_migliorata"])
+        percorso = sul_disco(migliorata["percorso_migliorata"])
         if not percorso.is_file():
             return None
         return Base(percorso, migliorata["impronta_migliorata"], MIGLIORATA,
@@ -205,8 +206,8 @@ def _base_nell_archivio(archivio, file_id: int) -> Base:
 
 
 def _base_della_riga(archivio, riga: sqlite3.Row) -> DallArchivio | None:
-    base = Path(riga["percorso_base"])
-    if os.path.lexists(base):
+    base = sul_disco(riga["percorso_base"])
+    if os.path.lexists(base) or base.exists():
         return None
     with archivio.lettura() as connessione:
         try:
@@ -217,7 +218,7 @@ def _base_della_riga(archivio, riga: sqlite3.Row) -> DallArchivio | None:
     if ricerca.perche == SENZA_ARCHIVIO:
         return None
     chiuso = ricerca.perche in (CHIUSO, SI_APRE)
-    if os.path.lexists(riga["percorso_copia"]):
+    if os.path.lexists(riga["percorso_copia"]) or sul_disco(riga["percorso_copia"]).exists():
         if ricerca.trovata is not None:
             raise RitoccoFermato(MESCOLATI)
         if chiuso:
@@ -404,6 +405,12 @@ def _e_una_toppa(percorso: Path, ritocco_id: int) -> bool:
 
 
 def butta_le_toppe(righe, archivio=None) -> None:
+    righe = list(righe)
+    with presta(archivio, [riga["risultato"] for riga in righe]):
+        _butta_le_toppe(righe, archivio)
+
+
+def _butta_le_toppe(righe, archivio) -> None:
     for riga in righe:
         if riga["genere"] != elenco.TOGLI or not riga["risultato"]:
             continue
@@ -577,6 +584,7 @@ def _prepara(file_id: int, sorgente, copia: Path, formato: str, ritocchi,
     return pronta
 
 
+@con_il_file
 def rifai(archivio, file_id: int) -> Path | None:
     with _UNO_ALLA_VOLTA:
         return _rifai(archivio, file_id)
@@ -668,6 +676,7 @@ def _rifai(archivio, file_id: int) -> Path | None:
     return porta_a_termine(archivio, file_id, True)
 
 
+@con_il_file
 def porta_a_termine(archivio, file_id: int, appena: bool = False,
                     tieni: bool = False) -> Path:
     with _UNO_ALLA_VOLTA:
@@ -969,6 +978,7 @@ def _via_la_preparazione(archivio, riga: sqlite3.Row) -> None:
         _togli_la_preparazione(riga)
 
 
+@con_il_file
 def via_la_pronta(archivio, file_id: int, pronta: Path, sua_impronta: str) -> None:
     with archivio.lettura() as connessione:
         if in_chiaro.occupato(connessione, pronta):
@@ -1052,6 +1062,7 @@ def _prima_finisci(archivio, file_id: int) -> None:
         porta_a_termine(archivio, file_id)
 
 
+@con_il_file
 def metti(archivio, file_id: int, nuovi: list[dict]) -> Path | None:
     with _UNO_ALLA_VOLTA:
         _prima_finisci(archivio, file_id)
@@ -1091,7 +1102,10 @@ def _con_le_misure_giuste(nuovo: dict) -> dict:
 
 
 def togli(archivio, ritocco_id: int) -> Path | None:
-    with _UNO_ALLA_VOLTA:
+    with archivio.lettura() as connessione:
+        ritocco = elenco.per_id(connessione, ritocco_id)
+    with presta_il_file(archivio, None if ritocco is None else ritocco["file_id"]), \
+            _UNO_ALLA_VOLTA:
         with archivio.lettura() as connessione:
             ritocco = elenco.per_id(connessione, ritocco_id)
         if ritocco is None or ritocco["stato"] != elenco.FATTO:
@@ -1159,6 +1173,7 @@ def partenza(archivio, file_id: int, anche_nell_archivio: bool = False) -> Parte
     return Partenza(base.percorso, base.impronta, base.percorso)
 
 
+@con_il_file
 def prepara_per_la_coda(archivio, file_id: int, lavoro_id: int, ritocchi,
                         da: Partenza, variante: str = "") -> Path:
     try:
@@ -1172,6 +1187,7 @@ def prepara_per_la_coda(archivio, file_id: int, lavoro_id: int, ritocchi,
                     da.in_attesa(archivio), lavoro_id, variante, quando=quando)
 
 
+@con_il_file
 def scambia(archivio, file_id: int, pronta: Path, impronta_pronta: str,
             impronta_base: str, lavoro_id: int | None = None) -> Path:
     with _UNO_ALLA_VOLTA:
@@ -1233,6 +1249,7 @@ def scambia(archivio, file_id: int, pronta: Path, impronta_pronta: str,
         return porta_a_termine(archivio, file_id, True, tieni=True)
 
 
+@con_il_file
 def torna(archivio, file_id: int) -> Path | None:
     with _UNO_ALLA_VOLTA:
         _prima_finisci(archivio, file_id)

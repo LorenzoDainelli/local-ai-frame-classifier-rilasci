@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 import secrets
 import threading
@@ -21,13 +20,14 @@ from officina.modello import file_media, scatti, segnalazioni
 from officina.miglioria import misura as miglioria_misura
 from officina.ritocco import elenco as elenco_ritocchi, tagli, taglio
 from officina.sicuro import cache_cifrata, dall_archivio
-from officina.sicuro.dall_archivio import DallArchivio
+from officina.sicuro.dall_archivio import DallArchivio, si_apre_a_parte
 from officina.web import miglioramento as miglioramento_web
 from officina.web import fotogrammi_in_ram
 from officina.web import vista
 from officina import istruzioni
 
 from officina.web.strade import base, comune
+from officina.archivio import motore
 
 strada = APIRouter()
 
@@ -69,14 +69,13 @@ def _corpi_da_mostrare(connessione, scatto_id: int) -> list[dict]:
 
 
 def _c_e_in3d(connessione, scatto_id: int) -> bool:
-    import sqlite3
 
     from officina import registro
     from officina.stanza import in3d
 
     try:
         return in3d.c_e(connessione, scatto_id)
-    except sqlite3.Error as guasto:
+    except motore.Error as guasto:
         registro.avviso("scatto.in3d_non_letto", **registro.dove_si_e_rotto(guasto))
         return False
 
@@ -296,8 +295,8 @@ def _chiave_del_codec(percorso) -> tuple | None:
     if isinstance(percorso, DallArchivio):
         return ("archivio", percorso.blake2b, percorso.dimensione)
     try:
-        dati = os.stat(percorso)
-    except (OSError, TypeError, ValueError):
+        dati = Path(percorso).stat() if isinstance(percorso, str) else percorso.stat()
+    except (OSError, AttributeError, TypeError, ValueError):
         return None
     return ("disco", str(percorso), dati.st_size, dati.st_mtime_ns)
 
@@ -692,14 +691,12 @@ def un_originale(richiesta: Request, file_id: int, sotto: int = 0, vero: int = 0
         if not vero:
             copia = copia or compatibile.gia_fatta(archivio, impronta, passaggio=True)
         if copia is not None:
-            return FileResponse(copia, media_type="video/mp4",
-                                headers={"Cache-Control": NON_SI_TIENE})
+            return manda(richiesta, copia, "video/mp4", {"Cache-Control": NON_SI_TIENE})
         return _dall_archivio_a_pezzi(
             richiesta, percorso,
             tipi.get((riga["formato"] or "").lower(), "application/octet-stream"))
     if copia is not None and archivio.cache_delle_miniature()[0] != cache_cifrata.SPENTA:
-        return FileResponse(copia, media_type="video/mp4",
-                            headers={"Cache-Control": NON_SI_TIENE})
+        return manda(richiesta, copia, "video/mp4", {"Cache-Control": NON_SI_TIENE})
     da_mandare = copia or percorso
     tipo = ("video/mp4" if copia is not None
             else tipi.get((riga["formato"] or "").lower(), "application/octet-stream"))
@@ -710,8 +707,8 @@ def un_originale(richiesta: Request, file_id: int, sotto: int = 0, vero: int = 0
     atteso = segno("originale", impronta, copia is not None, stato.st_size, stato.st_mtime_ns)
     if gia_ce_l_ha(richiesta, atteso):
         return non_e_cambiata(atteso)
-    return FileResponse(da_mandare, media_type=tipo,
-                        headers={"ETag": atteso, "Cache-Control": DA_RICONTROLLARE})
+    return manda(richiesta, da_mandare, tipo,
+                 {"ETag": atteso, "Cache-Control": DA_RICONTROLLARE})
 
 
 def il_pezzo_chiesto(chiesto: str | None, quanto: int) -> tuple[int, int] | bool | None:
@@ -750,10 +747,25 @@ def _a_pezzi(lettore, inizio: int, quanti: int):
         lettore.close()
 
 
-def _dall_archivio_a_pezzi(richiesta: Request, trovata: DallArchivio, tipo: str) -> Response:
+def manda(richiesta: Request, file, tipo: str, intestazioni: dict) -> Response:
+    if si_apre_a_parte(file):
+        try:
+            return _dall_archivio_a_pezzi(richiesta, file, tipo, intestazioni)
+        except FileNotFoundError:
+            return Response(status_code=404)
+    return FileResponse(file, media_type=tipo, headers=intestazioni)
+
+
+def _dall_archivio_a_pezzi(richiesta: Request, trovata, tipo: str,
+                           intestazioni: dict | None = None) -> Response:
     quanto = trovata.dimensione
-    pezzo = il_pezzo_chiesto(richiesta.headers.get("range"), quanto)
-    intestazioni = {"Cache-Control": NON_SI_TIENE, "Accept-Ranges": "bytes"}
+    chiesto = richiesta.headers.get("range")
+    intestazioni = {"Cache-Control": NON_SI_TIENE, **(intestazioni or {}),
+                    "Accept-Ranges": "bytes"}
+    se_e_lui = richiesta.headers.get("if-range")
+    if se_e_lui is not None and se_e_lui != intestazioni.get("ETag"):
+        chiesto = None
+    pezzo = il_pezzo_chiesto(chiesto, quanto)
     if pezzo is False:
         return Response(status_code=416,
                         headers={**intestazioni, "Content-Range": f"bytes */{quanto}"})

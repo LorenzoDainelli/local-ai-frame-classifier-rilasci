@@ -15,6 +15,7 @@ from officina.impostazioni import PREDEFINITE, VIAGGIANO, valore_ammesso
 from officina.modello import cambiamenti, persone as modello_persone, telefoni
 from officina.modello.nodi import SEPARATORE
 from officina.sincronia import formato, lettore
+from officina.sicuro.ricevuti import sul_disco
 
 TOLLERANZA_MINUTI = 5
 
@@ -313,8 +314,9 @@ def _tira_fuori_l_originale(archivio, pacchetto: lettore.Aperto, riga,
                             esito: Esito) -> bool:
     impronta = riga["impronta"]
     dove = _dove_va(archivio, impronta, riga["formato"])
-    if dove.is_file() and (not riga["dimensione"]
-                           or dove.stat().st_size == riga["dimensione"]):
+    qui = sul_disco(dove)
+    if qui.is_file() and (not riga["dimensione"]
+                          or qui.stat().st_size == riga["dimensione"]):
         return True
     if pacchetto.tira_fuori(riga["posto"], dove, atteso=impronta) != impronta:
         esito.note.append(
@@ -624,8 +626,12 @@ def _porta_dentro_le_impostazioni(connessione: sqlite3.Connection,
 def fondi(archivio, cartella: Path, password: str,
           avanzamento: Callable[[int, int], None] | None = None) -> Esito:
     esito = Esito()
+    from officina import forziere
+
+    lavoro = (None if forziere.per(archivio.dove).sempre_cifrato
+              else Path(archivio.dove.radice) / "lavoro")
     with lettore.apri(cartella, password, archivio_atteso=archivio.dove.nome,
-                      lavoro=Path(archivio.dove.radice) / "lavoro") as pacchetto:
+                      lavoro=lavoro) as pacchetto:
         controlla_gli_orologi(pacchetto.carta)
         carta = pacchetto.carta
         esito.mittente = carta.mittente_nome

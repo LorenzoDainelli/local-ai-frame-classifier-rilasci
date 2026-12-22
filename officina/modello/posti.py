@@ -6,7 +6,7 @@ import threading
 from collections import Counter
 from datetime import datetime
 
-from officina.archivio import memoria
+from officina.archivio import memoria, motore
 from officina.archivio.database import adesso, esegui, inserisci, tutti, uno
 from officina.errori import OperazioneNonPermessa
 from officina.modello import luoghi, nodi, nomi, stanza_sicura
@@ -425,7 +425,7 @@ def _giro_delle_impronte(connessione: sqlite3.Connection, descrittore: str,
     try:
         riga = uno(connessione, "SELECT giro FROM giri_delle_impronte "
                    "WHERE descrittore = ? AND versione = ?", descrittore, versione)
-    except sqlite3.OperationalError:
+    except motore.OperationalError:
         return None
     return riga["giro"] if riga else 0
 

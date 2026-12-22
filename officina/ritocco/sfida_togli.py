@@ -11,6 +11,7 @@ from officina import tempo_gara
 from officina.errori import ErroreOfficina
 from officina.miglioria import attesa
 from officina.ritocco import togliere
+from officina.sicuro import ricevuti
 
 FOTO, VIDEO = "foto", "video"
 QUANTE = {FOTO: 50, VIDEO: 20}
@@ -193,10 +194,16 @@ def si_butta(voce: DaButtare) -> bool:
 
 
 def butta(file: list) -> None:
+    file = [DaButtare(*voce) if isinstance(voce, tuple) else DaButtare(Path(voce))
+            for voce in file]
+    with ricevuti.presta(None, [voce.percorso for voce in file]):
+        _butta(file)
+
+
+def _butta(file: list) -> None:
     from officina.ritocco import copia
 
     for voce in file:
-        voce = DaButtare(*voce) if isinstance(voce, tuple) else DaButtare(Path(voce))
         if not si_butta(voce):
             continue
         if voce.ritocco_id is None:

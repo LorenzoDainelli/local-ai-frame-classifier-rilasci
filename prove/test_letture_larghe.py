@@ -120,6 +120,10 @@ RACCOLTE = {
         "la copia di sicurezza su un altro disco: deve passare ogni originale, una volta per copia.",
     "UPDATE file_media SET miniatura = NULL WHERE genere = 'video'":
         "una volta sola, nella migrazione 32: ripara le foto live e le copertine dei video già nell'archivio.",
+    "SELECT substr(data_locale, 1, 7) AS mese, count(*) AS quanti FROM scatti "
+    "WHERE +fuori_archivio = 0 AND data_locale IS NOT NULL GROUP BY mese":
+        "i mesi del filtro contano tutti gli scatti con la data: con l'indice si leggevano "
+        "gli stessi scatti a salti, in quasi il doppio del tempo.",
     "SELECT * FROM scatti": "il pacchetto per il telefono: è l'archivio.",
     "SELECT scatto_id FROM volti WHERE impronta IS NOT NULL "
     "GROUP BY scatto_id, fotogramma, modello, versione HAVING count(*) > 1":
@@ -256,9 +260,14 @@ RACCOLTE = {
         "«Pesa tutto il database» di Banco prove, che parte solo quando lo chiedi e "
         "lavora in sottofondo: deve contare tutte le impronte per modello, tipo e foto "
         "o video, quindi le legge tutte per scelta.",
+    "SELECT p.percorso, f.id AS file_id, f.scatto_id, f.genere, s.genere AS tipo, "
+    "s.durata_ms, s.origine_data, s.data_locale, s.latitudine FROM percorsi p JOIN "
+    "file_media f ON f.id = p.file_id JOIN scatti s ON s.id = f.scatto_id":
+        "solo in «Officina prova», una volta sola mentre si prepara l'archivio di prova: "
+        "lega ogni scatto appena importato ai suoi risultati, quindi li passa tutti.",
 }
 
-QUANTE_NON_SI_LEGGONO = 102
+QUANTE_NON_SI_LEGGONO = 113
 
 
 def test_nessuna_lettura_larga_nuova_nei_sorgenti():

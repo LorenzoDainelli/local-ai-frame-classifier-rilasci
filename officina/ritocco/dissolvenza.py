@@ -3,10 +3,10 @@ from __future__ import annotations
 import bisect
 import contextlib
 import hashlib
+import io
 import math
 import os
 import re
-import tempfile
 from dataclasses import dataclass, field
 from fractions import Fraction
 from pathlib import Path
@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy
 
 from officina.ritocco import descrizioni, taglio
+from officina.sicuro.dall_archivio import InMemoria
 
 DURATA = 1.0
 MARGINE = 0.25
@@ -713,19 +714,18 @@ def nal_della_configurazione(configurazione: bytes, codec: str) -> list[bytes]:
 def _scatola_nuova(fonte: Fonte, contesto, primo) -> bytes:
     av = _av()
     extradata = bytes(contesto.extradata or b"")
-    with tempfile.TemporaryDirectory(prefix="officina-dissolvenza-") as cartella:
-        prova = Path(cartella) / "voce.mp4"
-        with taglio.apri(fonte.percorso) as dentro, av.open(str(prova), "w") as fuori:
-            traccia = fuori.add_stream_from_template(dentro.streams[fonte.indice])
-            traccia.codec_context.extradata = extradata
-            if fonte.codec == "hevc":
-                traccia.codec_tag = "hvc1"
-            pacchetto = av.Packet(bytes(primo))
-            pacchetto.pts = pacchetto.dts = 0
-            pacchetto.time_base = Fraction(1, 25)
-            pacchetto.stream = traccia
-            fuori.mux(pacchetto)
-        voce = descrizioni.voci_della_traccia(prova, 0)[0]
+    prova = io.BytesIO()
+    with taglio.apri(fonte.percorso) as dentro, av.open(prova, "w", format="mp4") as fuori:
+        traccia = fuori.add_stream_from_template(dentro.streams[fonte.indice])
+        traccia.codec_context.extradata = extradata
+        if fonte.codec == "hevc":
+            traccia.codec_tag = "hvc1"
+        pacchetto = av.Packet(bytes(primo))
+        pacchetto.pts = pacchetto.dts = 0
+        pacchetto.time_base = Fraction(1, 25)
+        pacchetto.stream = traccia
+        fuori.mux(pacchetto)
+    voce = descrizioni.voci_della_traccia(InMemoria(prova.getvalue()), 0)[0]
     configurazione = _configurazione_della_voce(voce, fonte.codec)
     attese = [n for n in nal_annexb(extradata)
               if tipo_nal(n, fonte.codec) in PARAMETRI[fonte.codec][:-1]]

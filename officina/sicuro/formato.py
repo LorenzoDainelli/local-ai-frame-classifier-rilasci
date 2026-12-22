@@ -12,11 +12,13 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from officina.errori import ErroreOfficina
-from officina.sicuro.chiavi import _aead
+from officina.sicuro.chiavi import _aead, _deriva
 
 
 MAGIA = b"OFSICURO"
-VERSIONE = 1
+VERSIONE = 2
+SCRIVE = 2
+PRIMA = 1
 TESTA = struct.Struct(">8sHH16sIIHHQI8sI")
 NUMERO = 16
 ETICHETTA = 16
@@ -27,6 +29,8 @@ PASSO_MINIMO = 4
 PASSO_MASSIMO = 1024
 TENTATIVI = 4096
 IMPRONTA = 32
+CODA = 8
+MASSIMA = 2 ** 50
 VUOTA = "0" * (2 * IMPRONTA)
 DATI = 0
 META = 1
@@ -44,8 +48,30 @@ def _su(numero: int, passo: int) -> int:
     return -(-numero // passo)
 
 
+def riempita(dimensione: int) -> int:
+    minimo = dimensione + CODA
+    ordine = minimo.bit_length() - 1
+    gradino = 1 << max(0, ordine - ordine.bit_length())
+    chiaro = _su(minimo, gradino) * gradino
+    pezzi = _su(chiaro + ETICHETTA * _su(chiaro, BLOCCO), PEZZO)
+    return pezzi * PEZZO - ETICHETTA * _su(pezzi, (BLOCCO + ETICHETTA) // PEZZO)
+
+
 def _nonce(tipo: int, numero: int) -> bytes:
     return tipo.to_bytes(4, "big") + numero.to_bytes(8, "big")
+
+
+@dataclass(frozen=True)
+class Misura:
+    dimensione: int
+    blocco: int
+
+    @property
+    def blocchi(self) -> int:
+        return max(1, _su(self.dimensione, self.blocco))
+
+    def lunghezza(self, blocco: int) -> int:
+        return max(0, min(self.blocco, self.dimensione - blocco * self.blocco))
 
 
 @dataclass(frozen=True)
@@ -57,9 +83,14 @@ class Forma:
     pezzo: int
     gruppo: int
     passo: int
+    versione: int = PRIMA
 
     @classmethod
-    def nuova(cls, numero: bytes, dimensione: int, chiaro_meta: int) -> Forma:
+    def nuova(cls, numero: bytes, dimensione: int, chiaro_meta: int,
+              versione: int | None = None) -> Forma:
+        versione = SCRIVE if versione is None else versione
+        if versione > PRIMA:
+            dimensione = riempita(dimensione)
         per_blocco = (BLOCCO + ETICHETTA) // PEZZO
         blocchi = max(1, _su(dimensione, BLOCCO))
         pezzi = _su(dimensione + ETICHETTA * blocchi, PEZZO)
@@ -69,7 +100,8 @@ class Forma:
         passo = max(1, min(passo, PASSO_MASSIMO))
         meta = (_su(TESTA.size + ETICHETTA + 4 + chiaro_meta, PEZZO) * PEZZO
                 - TESTA.size)
-        forma = cls(numero, dimensione, meta, BLOCCO, PEZZO, GRUPPO, passo)
+        forma = cls(numero, dimensione, meta, BLOCCO, PEZZO, GRUPPO, passo,
+                    versione)
         if not forma.sensata():
             raise ErroreOfficina("Le misure del formato non stanno insieme.")
         return forma
@@ -89,8 +121,8 @@ class Forma:
                 "Questo file dell'Archivio sicuro è stato scritto da una "
                 "versione più nuova del programma. Aggiorna il programma.",
                 codice="versione_piu_nuova")
-        forma = cls(numero, dimensione, meta, blocco, pezzo, gruppo, passo)
-        if versione != VERSIONE or not forma.sensata():
+        forma = cls(numero, dimensione, meta, blocco, pezzo, gruppo, passo, versione)
+        if versione < PRIMA or not forma.sensata():
             raise ContenutoRovinato("L'intestazione di questo file non torna.")
         return forma
 
@@ -103,11 +135,13 @@ class Forma:
                 and self.gruppo * self.passo * self.pezzo <= 2 ** 28
                 and self.meta >= ETICHETTA + 4
                 and (TESTA.size + self.meta) % self.pezzo == 0
-                and 0 <= self.dimensione < 2 ** 50
+                and 0 <= self.dimensione < MASSIMA
+                and (self.versione == PRIMA
+                     or self.lunghezza(self.blocchi - 1) >= CODA)
                 and (self.fasce == 1 or self.passo % self.per_blocco == 0))
 
     def testa(self) -> bytes:
-        corpo = TESTA.pack(MAGIA, VERSIONE, 0, self.numero, self.blocco,
+        corpo = TESTA.pack(MAGIA, self.versione, 0, self.numero, self.blocco,
                            self.pezzo, self.gruppo, self.passo, self.dimensione,
                            self.meta, bytes(8), 0)[:-4]
         return corpo + zlib.crc32(corpo).to_bytes(4, "big")
@@ -178,9 +212,33 @@ class Forma:
         return range(fascia * quanti, min(self.blocchi, (fascia + 1) * quanti))
 
 
-def _meta_in_byte(impronte: dict, dati: dict) -> bytes:
-    return json.dumps({"impronte": impronte, "dati": dati}, ensure_ascii=False,
+def _cifratore_di(chiave, forma: Forma):
+    propria = chiave.per_contenuto(forma.numero)
+    if forma.versione > PRIMA:
+        propria = _deriva(propria, f"versione {forma.versione}".encode("ascii"))
+    return _aead()(propria)
+
+
+def _meta_in_byte(impronte: dict, dati: dict, dimensione: int | None = None) -> bytes:
+    meta = {"impronte": impronte, "dati": dati}
+    if dimensione is not None:
+        meta["dimensione"] = dimensione
+    return json.dumps(meta, ensure_ascii=False,
                       sort_keys=True, separators=(",", ":")).encode("utf-8", "surrogatepass")
+
+
+def _spazio_per_la_meta(dati: dict, versione: int) -> int:
+    return len(_meta_in_byte({"blake2b": VUOTA, "sha256": VUOTA}, dati,
+                             MASSIMA if versione > PRIMA else None))
+
+
+def _riempimento(forma: Forma, misura: Misura, blocco: int) -> bytes:
+    quanti = forma.lunghezza(blocco) - misura.lunghezza(blocco)
+    if forma.versione == PRIMA or not quanti:
+        return b""
+    if blocco < forma.blocchi - 1:
+        return bytes(quanti)
+    return bytes(quanti - CODA) + misura.dimensione.to_bytes(CODA, "big")
 
 
 def _imbottisci(corpo: bytes, spazio: int) -> bytes:
@@ -211,15 +269,17 @@ class Scritto:
 class Scrittore:
 
     def __init__(self, fuori, chiave, dimensione: int, dati: dict,
-                 numero: bytes | None = None):
+                 numero: bytes | None = None, versione: int | None = None):
         self._fuori = fuori
         self._dati = dict(dati)
         numero = secrets.token_bytes(NUMERO) if numero is None else bytes(numero)
         if len(numero) != NUMERO:
             raise ValueError("il numero di un contenuto è lungo 16 byte")
-        prova = _meta_in_byte({"blake2b": VUOTA, "sha256": VUOTA}, self._dati)
-        self.forma = Forma.nuova(numero, dimensione, len(prova))
-        self._cifratore = _aead()(chiave.per_contenuto(numero))
+        versione = SCRIVE if versione is None else versione
+        self.forma = Forma.nuova(numero, dimensione,
+                                 _spazio_per_la_meta(self._dati, versione), versione)
+        self.dimensione = dimensione
+        self._cifratore = _cifratore_di(chiave, self.forma)
         self._testa = self.forma.testa()
         self._accompagnamento = self._testa[:-4]
         if fuori.tell() != 0:
@@ -240,10 +300,14 @@ class Scrittore:
         vista = memoryview(dati).cast("B")
         quanti = len(vista)
         self._ricevuti += quanti
-        if self._ricevuti > self.forma.dimensione:
+        if self._ricevuti > self.dimensione:
             raise FileCambiato("Il file è cresciuto mentre lo copiavo.")
         self._blake.update(vista)
         self._sha.update(vista)
+        self._accoda(vista)
+        return quanti
+
+    def _accoda(self, vista) -> None:
         self._attesa += vista
         blocco = self.forma.blocco
         fatto = 0
@@ -253,7 +317,17 @@ class Scrittore:
                 self._cifra(attesa[fatto:fatto + blocco])
                 fatto += blocco
         del self._attesa[:fatto]
-        return quanti
+
+    def _riempi(self) -> None:
+        if self.forma.versione == PRIMA:
+            return
+        manca = self.forma.dimensione - self.dimensione - CODA
+        zeri = bytes(min(manca, 16 * self.forma.blocco))
+        while manca:
+            quanti = min(manca, len(zeri))
+            self._accoda(memoryview(zeri)[:quanti])
+            manca -= quanti
+        self._accoda(self.dimensione.to_bytes(CODA, "big"))
 
     def _cifra(self, chiaro: bytes) -> None:
         self._metti(self._cifratore.encrypt(_nonce(DATI, self._fatti), chiaro,
@@ -282,9 +356,10 @@ class Scrittore:
 
     def finisci(self) -> Scritto:
         forma = self.forma
-        if self._ricevuti != forma.dimensione:
+        if self._ricevuti != self.dimensione:
             raise FileCambiato("Il file è diventato più corto mentre lo "
                                "copiavo.")
+        self._riempi()
         self._cifra(bytes(self._attesa))
         self._attesa.clear()
         if self._fatti != forma.blocchi:
@@ -306,7 +381,7 @@ class Scrittore:
                     "sha256": self._sha.hexdigest()}
         meta = self._cifratore.encrypt(
             _nonce(META, 0),
-            _imbottisci(_meta_in_byte(impronte, self._dati),
+            _imbottisci(_meta_in_byte(impronte, self._dati, self._scritta(forma)),
                         forma.meta - ETICHETTA),
             self._accompagnamento)
         self._fuori.write(meta)
@@ -317,9 +392,12 @@ class Scrittore:
         self._fuori.seek(TESTA.size)
         self._fuori.write(meta)
         self._fuori.seek(fine)
-        return Scritto(numero=forma.numero.hex(), dimensione=forma.dimensione,
+        return Scritto(numero=forma.numero.hex(), dimensione=self.dimensione,
                        blake2b=impronte["blake2b"], sha256=impronte["sha256"],
                        peso=forma.peso, testa=self._testa)
+
+    def _scritta(self, forma: Forma) -> int | None:
+        return self.dimensione if forma.versione > PRIMA else None
 
 
 def peso_previsto(dimensione: int, meta: int = 4096) -> int:
@@ -331,8 +409,9 @@ def nuovo_numero() -> bytes:
 
 
 def scrivi_byte(fuori, chiave, dati: bytes, informazioni: dict,
-                numero: bytes | None = None) -> Scritto:
-    scrittore = Scrittore(fuori, chiave, len(dati), informazioni, numero)
+                numero: bytes | None = None,
+                versione: int | None = None) -> Scritto:
+    scrittore = Scrittore(fuori, chiave, len(dati), informazioni, numero, versione)
     scrittore.write(dati)
     return scrittore.finisci()
 
@@ -382,7 +461,7 @@ class _Esito:
 class Contenuto:
 
     def __init__(self, file, chiave, numero: bytes | None = None,
-                 testa: bytes | None = None):
+                 testa: bytes | None = None, dimensione: int | None = None):
         self._file = file
         self._chiave = chiave
         self.peso_sul_disco = file.seek(0, io.SEEK_END)
@@ -408,10 +487,53 @@ class Contenuto:
         self._fasce_provate: set[int] = set()
         self.da_riparare = (self.testa_rovinata or self.meta_rovinata
                             or self.tagliato)
+        self._dichiarata = dimensione
+        self._misurato: Misura | None = None
+        if self.forma.versione == PRIMA:
+            self._misurato = Misura(self.forma.dimensione, self.forma.blocco)
+        elif self.meta is not None:
+            self._misurato = Misura(self.meta["dimensione"], self.forma.blocco)
+
+    @property
+    def _misura(self) -> Misura:
+        if self._misurato is None:
+            self._misurato = Misura(self._dalla_coda(), self.forma.blocco)
+        return self._misurato
+
+    def _dalla_coda(self) -> int:
+        try:
+            quanto = int.from_bytes(self._intero(self.forma.blocchi - 1)[-CODA:], "big")
+        except ContenutoRovinato:
+            quanto = self._dichiarata
+            if quanto is None:
+                raise
+        if not self._ci_sta(quanto):
+            raise ContenutoRovinato("La lunghezza scritta in questo file non torna.")
+        return quanto
+
+    def misurabile(self) -> bool:
+        try:
+            return self.dimensione >= 0
+        except ContenutoRovinato:
+            return False
+
+    def _ci_sta(self, dimensione) -> bool:
+        return (type(dimensione) is int
+                and 0 <= dimensione <= self.forma.dimensione - CODA)
 
     @property
     def dimensione(self) -> int:
-        return self.forma.dimensione
+        return self._misura.dimensione
+
+    @property
+    def blocchi(self) -> int:
+        return self._misura.blocchi
+
+    def lunghezza(self, blocco: int) -> int:
+        return self._misura.lunghezza(blocco)
+
+    def _scritta(self) -> int | None:
+        return self.dimensione if self.forma.versione > PRIMA else None
 
     @property
     def impronte(self) -> dict | None:
@@ -424,10 +546,11 @@ class Contenuto:
     def riscrivibile(self) -> bool:
         if self.meta is None or self.meta_cifrata is None:
             return False
-        prova = _meta_in_byte({"blake2b": VUOTA, "sha256": VUOTA}, self.dati)
         try:
-            forma = Forma.nuova(self.forma.numero, self.forma.dimensione, len(prova))
-            chiaro = _imbottisci(_meta_in_byte(self.impronte, self.dati),
+            forma = Forma.nuova(self.forma.numero, self.dimensione,
+                                _spazio_per_la_meta(self.dati, self.forma.versione),
+                                self.forma.versione)
+            chiaro = _imbottisci(_meta_in_byte(self.impronte, self.dati, self._scritta()),
                                  forma.meta - ETICHETTA)
         except (ErroreOfficina, TypeError, ValueError):
             return False
@@ -436,9 +559,14 @@ class Contenuto:
         return self._cifratore.encrypt(_nonce(META, 0), chiaro,
                                        self._accompagnamento) == self.meta_cifrata
 
+    def testa_come(self, testa: bytes) -> bytes:
+        versione = Forma.da_testa(testa).versione
+        return Forma.nuova(self.forma.numero, self.dimensione,
+                           _spazio_per_la_meta(self.dati, versione), versione).testa()
+
     def _usa(self, forma: Forma) -> None:
         self.forma = forma
-        self._cifratore = _aead()(self._chiave.per_contenuto(forma.numero))
+        self._cifratore = _cifratore_di(self._chiave, forma)
         self._accompagnamento = forma.testa()[:-4]
 
     def _trova_le_forme(self, testa: bytes | None, numero: bytes | None
@@ -474,10 +602,13 @@ class Contenuto:
         if cifrata is None:
             return None
         try:
-            return _sbottisci(self._cifratore.decrypt(
+            meta = _sbottisci(self._cifratore.decrypt(
                 _nonce(META, 0), cifrata, self._accompagnamento))
         except (InvalidTag, ValueError, UnicodeDecodeError):
             return None
+        if self.forma.versione > PRIMA and not self._ci_sta(meta.get("dimensione")):
+            return None
+        return meta
 
     def _trova_la_meta(self) -> tuple[dict | None, bytes | None, bool]:
         forma = self.forma
@@ -505,8 +636,16 @@ class Contenuto:
     def blocco(self, numero: int) -> bytes:
         if self._ultimo[0] == numero:
             return self._ultimo[1]
-        if not 0 <= numero < self.forma.blocchi:
+        if not 0 <= numero < self.blocchi:
             raise IndexError(numero)
+        chiaro = self._intero(numero)
+        lungo = self.lunghezza(numero)
+        if len(chiaro) != lungo:
+            chiaro = chiaro[:lungo]
+        self._ultimo = (numero, chiaro)
+        return chiaro
+
+    def _intero(self, numero: int) -> bytes:
         chiaro = self._riparati.get(numero)
         if chiaro is None:
             chiaro = self._apri(numero, _leggi_esatto(
@@ -528,11 +667,25 @@ class Contenuto:
                     f"{self.forma.blocchi}) è rovinato e i pezzetti di "
                     "riserva non bastano a ripararlo.",
                     codice="pezzo_perso")
-        self._ultimo = (numero, chiaro)
         return chiaro
 
+    def _noto(self, numero: int) -> tuple[bytes, bytes] | None:
+        misura = self._misurato
+        if misura is None or self.forma.versione == PRIMA or misura.lunghezza(numero):
+            return None
+        chiaro = _riempimento(self.forma, misura, numero)
+        return chiaro, self._cifratore.encrypt(_nonce(DATI, numero), chiaro,
+                                               self._accompagnamento)
+
+    def taglia(self, numero: int, chiaro: bytes) -> tuple[bytes, bool]:
+        lungo = self.lunghezza(numero)
+        if len(chiaro) == lungo:
+            return chiaro, False
+        return chiaro[:lungo], chiaro[lungo:] != _riempimento(self.forma, self._misura,
+                                                               numero)
+
     def pezzi(self):
-        for numero in range(self.forma.blocchi):
+        for numero in range(self.blocchi):
             yield self.blocco(numero)
 
     def tutto(self) -> bytes:
@@ -552,14 +705,18 @@ class Contenuto:
         return _Fascia(numero, dati, cattivi, parita, parita_cattive)
 
     def _sistema(self, fascia: _Fascia) -> _Esito:
-        return _Sistemazione(self.forma, self._apri, fascia).fai()
+        return self._sistemazione(fascia).fai()
+
+    def _sistemazione(self, fascia: _Fascia) -> _Sistemazione:
+        return _Sistemazione(self.forma, self._apri, fascia, self._noto)
 
 
 class _Sistemazione:
 
-    def __init__(self, forma: Forma, apri, fascia: _Fascia):
+    def __init__(self, forma: Forma, apri, fascia: _Fascia, noto):
         self.forma = forma
         self.apri = apri
+        self.noto = noto
         self.fascia = fascia
         gruppo, passo, pezzo = forma.gruppo, forma.passo, forma.pezzo
         self.quanti = len(fascia.dati) // pezzo
@@ -674,6 +831,18 @@ class _Sistemazione:
                 self.fascia.cattivi.discard(numero)
         return chiaro
 
+    def _rimetti_il_noto(self, blocco: int, chiari: dict[int, bytes]) -> bool:
+        noto = self.noto(blocco)
+        if noto is None:
+            return False
+        chiaro, cifrato = noto
+        pezzi = self._pezzi_del_blocco(blocco)
+        da = pezzi.start * self.forma.pezzo
+        self.piatta[da:da + len(cifrato)] = np.frombuffer(cifrato, dtype=np.uint8)
+        self.fascia.cattivi.difference_update(pezzi)
+        chiari[blocco] = chiaro
+        return True
+
     def fai(self) -> _Esito:
         chiari: dict[int, bytes] = {}
         rotti = []
@@ -685,6 +854,7 @@ class _Sistemazione:
             else:
                 chiari[blocco] = chiaro
         rovinati = list(rotti)
+        rotti = [blocco for blocco in rotti if not self._rimetti_il_noto(blocco, chiari)]
         storte = self._colonne_storte()
         cambi = 0
         cambiata: dict[int, int] = {}
@@ -772,7 +942,7 @@ class Lettore(io.RawIOBase):
 
     def readinto(self, spazio) -> int:
         forma = self._contenuto.forma
-        if self._dove >= forma.dimensione or not len(spazio):
+        if self._dove >= self._contenuto.dimensione or not len(spazio):
             return 0
         numero = self._dove // forma.blocco
         chiaro = self._contenuto.blocco(numero)
@@ -794,6 +964,9 @@ class Controllo:
     meta_rovinata: bool = False
     tagliato: bool = False
     impronte_tornano: bool = False
+    riempimento_rovinato: bool = False
+    testa: bytes | None = None
+    peso: int | None = None
 
     @property
     def riparabile(self) -> bool:
@@ -818,6 +991,12 @@ class Rilettura:
             self._contenuto = None
             self.controllo = Controllo(buono=False, leggibile=False,
                                        testa_rovinata=True)
+            return
+        if not self._contenuto.misurabile():
+            self.controllo = Controllo(buono=False, leggibile=False,
+                                       testa_rovinata=self._contenuto.testa_rovinata,
+                                       meta_rovinata=True)
+            self._contenuto = None
 
     def __iter__(self):
         contenuto, self._contenuto = self._contenuto, None
@@ -830,6 +1009,7 @@ class Rilettura:
         rovinati: list[int] = []
         persi: list[int] = []
         riserve_rovinate = False
+        riempimento_rovinato = False
         for numero_fascia in range(contenuto.forma.fasce):
             esito = contenuto._sistema(contenuto._leggi_fascia(numero_fascia))
             rovinati += esito.rovinati
@@ -837,7 +1017,10 @@ class Rilettura:
             riserve_rovinate |= not esito.parita_giusta
             if not persi:
                 for blocco in contenuto.forma.blocchi_in(numero_fascia):
-                    pezzo = esito.chiari[blocco]
+                    pezzo, storto = contenuto.taglia(blocco, esito.chiari[blocco])
+                    riempimento_rovinato |= storto
+                    if blocco >= contenuto.blocchi:
+                        continue
                     blake.update(pezzo)
                     sha.update(pezzo)
                     yield pezzo
@@ -847,6 +1030,7 @@ class Rilettura:
             tornano = tornano and _confronta(contenuto.impronte, impronte["blake2b"],
                                              impronte["sha256"])
         buono = (tornano and not rovinati and not riserve_rovinate
+                 and not riempimento_rovinato
                  and not contenuto.testa_rovinata and not contenuto.meta_rovinata
                  and not contenuto.tagliato)
         self.controllo = Controllo(
@@ -854,7 +1038,9 @@ class Rilettura:
             blocchi_persi=persi, riserve_rovinate=riserve_rovinate,
             testa_rovinata=contenuto.testa_rovinata,
             meta_rovinata=contenuto.meta_rovinata,
-            tagliato=contenuto.tagliato, impronte_tornano=tornano)
+            tagliato=contenuto.tagliato, impronte_tornano=tornano,
+            riempimento_rovinato=riempimento_rovinato,
+            testa=contenuto.forma.testa(), peso=contenuto.forma.peso)
 
 
 def controlla(file, chiave, numero: bytes | None = None,
@@ -893,7 +1079,8 @@ def ripara(file, fuori, chiave, numero: bytes | None = None,
                 "le copie.", codice="senza_informazioni")
         meta_cifrata = contenuto._cifratore.encrypt(
             _nonce(META, 0),
-            _imbottisci(_meta_in_byte(attese, dati), forma.meta - ETICHETTA),
+            _imbottisci(_meta_in_byte(attese, dati, contenuto._scritta()),
+                        forma.meta - ETICHETTA),
             contenuto._accompagnamento)
     if fuori.tell() != 0:
         raise ValueError("un contenuto si ripara dall'inizio del file")
@@ -903,16 +1090,16 @@ def ripara(file, fuori, chiave, numero: bytes | None = None,
     blake = hashlib.blake2b(digest_size=IMPRONTA)
     sha = hashlib.sha256()
     for numero_fascia in range(forma.fasce):
-        sistemazione = _Sistemazione(forma, contenuto._apri,
-                                     contenuto._leggi_fascia(numero_fascia))
+        sistemazione = contenuto._sistemazione(contenuto._leggi_fascia(numero_fascia))
         esito = sistemazione.fai()
         if esito.persi:
             raise ContenutoRovinato(
                 f"{len(esito.persi)} pezzi di questo file sono rovinati e i "
                 "pezzetti di riserva non bastano.", codice="pezzo_perso")
         for blocco in forma.blocchi_in(numero_fascia):
-            blake.update(esito.chiari[blocco])
-            sha.update(esito.chiari[blocco])
+            chiaro, _ = contenuto.taglia(blocco, esito.chiari[blocco])
+            blake.update(chiaro)
+            sha.update(chiaro)
         dati_fascia, parita = sistemazione.pulita()
         fuori.write(dati_fascia)
         fuori.write(parita)

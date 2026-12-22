@@ -15,6 +15,7 @@ from officina.modello import file_media
 from officina.sicuro.accoglienza import RIMETTI, RIPORTA
 from officina.sicuro.dall_archivio import SENZA_ARCHIVIO
 from officina.sicuro.elenco import piegato
+from officina.sicuro.ricevuti import sul_disco
 
 DAL = "seedvr2_nuova_dal"
 SALTATE = "seedvr2_nuova_saltate"
@@ -269,7 +270,7 @@ def _sul_disco(riga) -> int:
     if chiave == "percorso_migliorata" and riga["nell_archivio"]:
         return 0
     try:
-        return Path(riga[chiave]).stat().st_size
+        return sul_disco(riga[chiave]).stat().st_size
     except OSError:
         return 0
 

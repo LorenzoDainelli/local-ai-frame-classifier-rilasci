@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 
 from fastapi import APIRouter, Request
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import HTMLResponse, Response
 
 from officina.archivio import accesso
 from officina.errori import ErroreOfficina
@@ -11,6 +11,7 @@ from officina.immagini import consegna
 from officina.modello import scatti
 from officina.ritocco import tagli, taglio
 from officina.web.strade import base
+from officina.web.strade import scatto as scatto_web
 
 strada = APIRouter()
 
@@ -193,11 +194,11 @@ def pagina_anteprima(richiesta: Request, scatti: str = ""):
 
 
 @strada.get("/anteprima-tagli/{chiave}")
-def video_dell_anteprima(chiave: str):
+def video_dell_anteprima(richiesta: Request, chiave: str):
     percorso = tagli.percorso_anteprima(accesso.aperto(), chiave)
     if percorso is None:
         return Response(status_code=404)
-    return FileResponse(percorso, media_type="video/mp4", headers={"Cache-Control": "no-store"})
+    return scatto_web.manda(richiesta, percorso, "video/mp4", {"Cache-Control": "no-store"})
 
 
 @strada.get("/api/taglio/{scatto_id}")

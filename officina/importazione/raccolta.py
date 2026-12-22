@@ -11,6 +11,7 @@ from typing import Iterator
 from officina.archivio.database import tutti
 from officina.errori import ErroreOfficina, FileNonLeggibile
 from officina.importazione import impronta as impronta_file
+from officina.sicuro.ricevuti import copia_fuori, sul_disco
 
 MARGINE = 200 * 1024 * 1024
 
@@ -197,7 +198,7 @@ def prepara(connessione: sqlite3.Connection, importazione_id: int,
         piano.quanti += 1
         piano.byte += riga["dimensione"] or 0
         arrivo = cartella / _come_si_chiamera(riga, presi)
-        if _dove_metterlo(arrivo, Path(riga["percorso"]), riga)[1]:
+        if _dove_metterlo(arrivo, sul_disco(riga["percorso"]), riga)[1]:
             piano.gia_fatti += 1
             piano.byte -= riga["dimensione"] or 0
     try:
@@ -225,7 +226,7 @@ def raccogli(connessione: sqlite3.Connection, importazione_id: int,
             break
         misura = riga["dimensione"] or 0
         arrivo = cartella / _come_si_chiamera(riga, presi)
-        partenza = Path(riga["percorso"])
+        partenza = sul_disco(riga["percorso"])
 
         arrivo, gia_uguale = _dove_metterlo(arrivo, partenza, riga)
 
@@ -247,7 +248,7 @@ def raccogli(connessione: sqlite3.Connection, importazione_id: int,
         temporaneo = arrivo.with_name(arrivo.name + ".parziale")
         try:
             _togli(temporaneo)
-            shutil.copy2(partenza, temporaneo, follow_symlinks=True)
+            copia_fuori(partenza, temporaneo)
             os.replace(temporaneo, arrivo)
             esito.copiati += 1
             esito.byte += misura

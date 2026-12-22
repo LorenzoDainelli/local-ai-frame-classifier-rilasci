@@ -79,15 +79,27 @@ def punti_in_json(connessione: sqlite3.Connection, dal: str | None = None,
         _raggruppa(connessione, dal, al), separators=(",", ":"), allow_nan=False).encode())
 
 
+DI_SEMPRE = (
+    "SELECT latitudine, longitudine FROM scatti WHERE latitudine BETWEEN -90 AND 90 "
+    "AND longitudine BETWEEN -180 AND 180 AND id NOT IN "
+    "(SELECT id FROM scatti WHERE fuori_archivio > 0 "
+    "UNION ALL SELECT id FROM scatti WHERE fuori_archivio < 0 "
+    "UNION ALL SELECT id FROM scatti WHERE evidenziato > 0 "
+    "UNION ALL SELECT id FROM scatti WHERE evidenziato < 0)")
+
+
 def _raggruppa(connessione: sqlite3.Connection, dal: str | None, al: str | None) -> dict:
     cursore = connessione.cursor()
     cursore.row_factory = None
-    posizioni = cursore.execute(
-        "SELECT latitudine, longitudine FROM scatti WHERE fuori_archivio = 0 "
-        "AND evidenziato = 0 "
-        "AND latitudine BETWEEN -90 AND 90 AND longitudine BETWEEN -180 AND 180 "
-        "AND (? IS NULL OR giorno >= ?) AND (? IS NULL OR giorno <= ?)",
-        (dal, dal, al, al)).fetchall()
+    if dal is None and al is None:
+        posizioni = cursore.execute(DI_SEMPRE).fetchall()
+    else:
+        posizioni = cursore.execute(
+            "SELECT latitudine, longitudine FROM scatti WHERE fuori_archivio = 0 "
+            "AND evidenziato = 0 "
+            "AND latitudine BETWEEN -90 AND 90 AND longitudine BETWEEN -180 AND 180 "
+            "AND (? IS NULL OR giorno >= ?) AND (? IS NULL OR giorno <= ?)",
+            (dal, dal, al, al)).fetchall()
     for cifre in (3, 2, 1, 0):
         conti = Counter((round(la, cifre), round(lo, cifre)) for la, lo in posizioni)
         if len(conti) <= PUNTI_AL_MASSIMO:

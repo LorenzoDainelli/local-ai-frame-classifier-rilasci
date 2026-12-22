@@ -24,6 +24,13 @@ def _archivio(argomenti) -> str:
     return FINTO if getattr(argomenti, "finto", False) else REALE
 
 
+_dalla_variabile: str | None = None
+
+
+def _password_della_variabile() -> str | None:
+    return _dalla_variabile or os.environ.pop("OFFICINA_PASSWORD", None)
+
+
 def _apri(argomenti):
     from officina import forziere
 
@@ -32,7 +39,7 @@ def _apri(argomenti):
     if not cassa.acceso:
         return accesso.apri(nome)
 
-    parola = os.environ.get("OFFICINA_PASSWORD")
+    parola = _password_della_variabile()
     if not parola:
         import getpass
 
@@ -644,6 +651,9 @@ def comando_forziere(argomenti) -> int:
     dove = posizione(nome)
     cassa = forziere.per(dove)
 
+    if argomenti.rimetti:
+        return _rimetti_la_copia_esterna(dove, Path(argomenti.rimetti))
+
     if argomenti.stato or not (argomenti.accendi or argomenti.spegni):
         print()
         print(f"  Archivio «{nome}»: {cassa.stato().a_parole()}")
@@ -699,13 +709,30 @@ def comando_forziere(argomenti) -> int:
     if not cassa.acceso:
         print("\n  Questo archivio non ha un forziere.\n")
         return 1
-    parola = os.environ.get("OFFICINA_PASSWORD") or getpass.getpass("  Password: ")
+    parola = _password_della_variabile() or getpass.getpass("  Password: ")
     accesso.chiudi(con_copia=False)
     cassa.spegni(parola)
     print()
     print("  Forziere spento: l'archivio è di nuovo una cartella in chiaro.")
     print("  Il disco resta cifrato da Windows (regola 9), ma chi apre il")
     print("  computer acceso adesso vede tutto.")
+    print()
+    return 0
+
+
+def _rimetti_la_copia_esterna(dove, copia: Path) -> int:
+    import getpass
+
+    from officina.archivio import riserva
+
+    parola = os.environ.get("OFFICINA_PASSWORD") or getpass.getpass(
+        "  Password di quando hai fatto la copia: ")
+    accesso.chiudi(con_copia=False)
+    da_parte = riserva.rimetti(dove, copia, parola)
+    print()
+    print("  Fatto: l'archivio è di nuovo quello della copia esterna, ricontrollato.")
+    for posto in da_parte:
+        print(f"  Quello che c'era prima è ancora qui: {posto}")
     print()
     return 0
 
@@ -945,7 +972,7 @@ def comando_leggi_pacchetto(argomenti) -> int:
     from officina.telefono import lettore, selezione
 
     dove = Path(argomenti.cartella)
-    parola = os.environ.get("OFFICINA_PASSWORD") or getpass.getpass(
+    parola = _password_della_variabile() or getpass.getpass(
         "  Password del pacchetto: ")
 
     with lettore.apri(dove, parola) as pacchetto:
@@ -1141,7 +1168,7 @@ def _parola_del_pacchetto(archivio, argomenti) -> str:
     gia = archivio.parola_del_forziere
     if gia:
         return gia
-    dalla_variabile = os.environ.get("OFFICINA_PASSWORD")
+    dalla_variabile = _password_della_variabile()
     if dalla_variabile:
         return dalla_variabile
     print()
@@ -1287,6 +1314,8 @@ def costruisci_parser() -> argparse.ArgumentParser:
                               help="chiudi l'archivio dentro un forziere (regola 340)")
     forziere_cmd.add_argument("--spegni", action="store_true",
                               help="torna a un archivio in chiaro")
+    forziere_cmd.add_argument("--rimetti", metavar="CARTELLA",
+                              help="rimetti l'archivio dalla copia esterna che sta in CARTELLA")
     forziere_cmd.add_argument("--stato", action="store_true",
                               help="dimmi soltanto com'è messo")
     forziere_cmd.set_defaults(funzione=comando_forziere)
@@ -1350,6 +1379,8 @@ def costruisci_parser() -> argparse.ArgumentParser:
 def principale(argomenti: list[str] | None = None) -> int:
     parser = costruisci_parser()
     scelte = parser.parse_args(argomenti)
+    global _dalla_variabile
+    _dalla_variabile = os.environ.pop("OFFICINA_PASSWORD", None)
     try:
         return scelte.funzione(scelte)
     except ErroreOfficina as errore:
@@ -1359,3 +1390,5 @@ def principale(argomenti: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         print()
         return 130
+    finally:
+        _dalla_variabile = None

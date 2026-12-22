@@ -8,7 +8,7 @@ from officina import registro
 from officina.archivio.accesso import Archivio
 from officina.immagini import colori_video, fotogrammi
 from officina.importazione import quicktime
-from officina.sicuro.dall_archivio import per_av
+from officina.sicuro.dall_archivio import per_av, scrivi_av
 
 LATO_MASSIMO = 1920
 
@@ -72,7 +72,7 @@ def butta_quelle_di_passaggio(dove) -> int:
     for cassetto in sotto:
         try:
             copie = [voce for voce in cassetto.iterdir()
-                     if voce.suffix == ".mp4" and voce.is_file() and not voce.is_symlink()]
+                     if voce.name.endswith((".mp4", ".mp4.sicuro")) and voce.is_file() and not voce.is_symlink()]
         except OSError:
             continue
         for copia in copie:
@@ -165,7 +165,7 @@ def _fai_cifrata(archivio: Archivio, impronta: str, originale: Path,
 def _ricodifica(originale: Path, verso: Path, al_passo=None) -> None:
     av = fotogrammi.decodificatore()
     with (per_av(originale) as sorgente, av.open(sorgente) as dentro,
-          av.open(str(verso), "w") as fuori):
+          scrivi_av(av, verso) as fuori):
         entrata = dentro.streams.video[0]
         entrata.thread_type = "AUTO"
 

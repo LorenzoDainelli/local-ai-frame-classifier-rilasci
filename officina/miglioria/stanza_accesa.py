@@ -79,7 +79,9 @@ class Smistatore:
 
 def main() -> int:
     from officina.miglioria import motori
+    from officina.sicuro import figli
 
+    figli.nella_stanza()
     manda = stanza.manda_su(stanza._canale())
     smistatore = Smistatore(stanza.entrata_tutta_mia())
     motori.tieni_accesi()

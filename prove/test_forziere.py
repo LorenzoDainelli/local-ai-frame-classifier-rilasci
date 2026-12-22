@@ -10,7 +10,8 @@ PAROLA = "tre parole che ricordo"
 
 
 @pytest.fixture
-def cassetto(tmp_path):
+def cassetto(tmp_path, monkeypatch):
+    monkeypatch.setattr(forziere, "_cifrato_sempre_possibile", lambda: False)
     radice = tmp_path / "finto"
     (radice / "miniature").mkdir(parents=True)
     (radice / "archivio.sqlite").write_bytes(b"SQLite format 3\x00" + b"x" * 5000)
@@ -222,6 +223,7 @@ def test_lo_stato_si_dice_a_parole(cassetto):
 
 
 def test_l_archivio_si_apre_e_si_chiude_dentro_il_forziere(tmp_path, monkeypatch):
+    monkeypatch.setattr(forziere, "_cifrato_sempre_possibile", lambda: False)
     from officina.archivio import accesso
     from officina.modello import nodi
 

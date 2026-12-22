@@ -14,13 +14,15 @@ from pathlib import Path
 from officina import registro
 from officina.archivio.database import MESI, adesso, inserisci, ora_di_qui, tutti, uno
 from officina.errori import ErroreOfficina
-from officina.immagini import compatibile
+from officina.immagini import compatibile, fotogrammi
 from officina.importazione import impronta as impronta_file
-from officina.importazione import metadati, miniature, scansione
+from officina.importazione import metadati, miniature, quicktime, scansione
 from officina.miglioria import attesa, date
 from officina.modello import file_media, scatti, tolti
 from officina.ritocco import compatibili, dissolvenza, in_chiaro, taglio
+from officina.sicuro import cache_cifrata
 from officina.sicuro.dall_archivio import CHIUSO, SI_APRE, DallArchivio
+from officina.sicuro.ricevuti import con_gli_scatti, presta_gli_scatti, sul_disco
 
 ARCHIVIO_CHIUSO = ("Questo video c'è solo nell'Archivio sicuro, che è chiuso: aprilo e "
                    "riprova. Il video resta com'è.")
@@ -148,7 +150,6 @@ def sorgente(archivio, scatto_id: int) -> Sorgente:
             fonte = _dall_archivio(connessione, scatto_id, riga)
             taglio.formato_di(fonte.dove)
             return fonte
-    percorso = Path(percorso)
     taglio.formato_di(percorso)
     return Sorgente(scatto_id, riga["id"], percorso, altra or riga["impronta"])
 
@@ -163,7 +164,6 @@ def _l_originale(connessione, scatto_id: int, riga) -> Sorgente:
         fonte = _originale_dall_archivio(connessione, scatto_id, riga)
         taglio.formato_di(fonte.dove)
         return fonte
-    percorso = Path(percorso)
     taglio.formato_di(percorso)
     fonte = Sorgente(scatto_id, riga["id"], percorso, riga["impronta"])
     migliorata = uno(connessione,
@@ -174,7 +174,7 @@ def _l_originale(connessione, scatto_id: int, riga) -> Sorgente:
     if (migliorata is None or not migliorata["percorso_migliorata"]
             or Path(migliorata["percorso_spostato"] or "") != percorso):
         return fonte
-    finale = Path(migliorata["percorso_migliorata"])
+    finale = sul_disco(migliorata["percorso_migliorata"])
     fonte.posto = finale.with_name(finale.stem + percorso.suffix)
     if finale.is_file():
         fonte.migliorata, fonte.miglioria = finale, dict(migliorata)
@@ -797,6 +797,7 @@ def fai(archivio, scatto_id: int, pezzi, come: str = "unico",
         _uno_alla_volta.release()
 
 
+@con_gli_scatti
 def _fai(archivio, scatto_id: int, pezzi, come: str, sostituisci: bool | None,
          giunte: list[dict] | None = None) -> dict:
     fonte = sorgente(archivio, scatto_id)
@@ -1046,6 +1047,16 @@ def annulla(archivio, salvataggio_id: int) -> dict:
 
 def _annulla(archivio, salvataggio_id: int) -> dict:
     with archivio.lettura() as connessione:
+        quali = [riga[0] for riga in tutti(
+            connessione, "SELECT da_scatto_id FROM tagli_salvataggi WHERE id = ? UNION "
+            "SELECT scatto_id FROM tagli WHERE da_scatto_id = (SELECT da_scatto_id FROM "
+            "tagli_salvataggi WHERE id = ?)", salvataggio_id, salvataggio_id)]
+    with presta_gli_scatti(archivio, quali):
+        return _annulla_i_prestati(archivio, salvataggio_id)
+
+
+def _annulla_i_prestati(archivio, salvataggio_id: int) -> dict:
+    with archivio.lettura() as connessione:
         riga = uno(connessione, "SELECT * FROM tagli_salvataggi WHERE id = ?", salvataggio_id)
         if riga is None:
             raise taglio.TaglioFermato(NON_SI_ANNULLA)
@@ -1234,6 +1245,7 @@ def unisci(archivio, scatti_ids: list[int], giunte: list[dict] | None = None) ->
         _uno_alla_volta.release()
 
 
+@con_gli_scatti
 def _unisci(archivio, scatti_ids: list[int], giunte: list[dict] | None = None) -> dict:
     if len(scatti_ids) < 2:
         raise taglio.TaglioFermato(POCHI_DA_UNIRE)
@@ -1331,12 +1343,40 @@ def percorso_anteprima(archivio, chiave: str) -> Path | None:
     if not _CHIAVE_ANTEPRIMA.fullmatch(chiave or ""):
         return None
     percorso = _cartella_anteprime(archivio) / f"{chiave}.mp4"
+    if cache_cifrata.copie_aperte(archivio.dove):
+        return cache_cifrata.copia_da_guardare(archivio.dove, percorso)
     return percorso if percorso.is_file() else None
+
+
+def _fai_l_anteprima(archivio, percorso: Path, scrivi) -> None:
+    dove = archivio.dove
+    percorso.parent.mkdir(parents=True, exist_ok=True)
+    if not cache_cifrata.copie_aperte(dove):
+        scrivi(percorso)
+        compatibile.rendi_guardabile(percorso)
+        return
+    pronta = _una_copia(dove, percorso, scrivi)
+    if compatibile.serve(quicktime.codec_video(pronta)) and compatibile.si_puo_fare():
+        try:
+            _una_copia(dove, percorso, lambda verso: compatibile._ricodifica(pronta, verso))
+        except (OSError, ValueError, fotogrammi.decodificatore().FFmpegError) as errore:
+            registro.avviso("copia_video_non_riuscita", **registro.dove_si_e_rotto(errore))
+
+
+def _una_copia(dove, percorso: Path, scrivi) -> Path:
+    fatta = cache_cifrata.copia_da_fare(dove, percorso)
+    fatta.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        scrivi(fatta)
+        return cache_cifrata.copia_salva(dove, percorso, fatta)
+    finally:
+        fatta.unlink(missing_ok=True)
 
 
 def _sfoltisci(cartella: Path, tieni: Path) -> None:
     try:
-        altre = [v for v in cartella.iterdir() if v.suffix == ".mp4" and v != tieni
+        altre = [v for v in cartella.iterdir() if v.name.endswith((".mp4", ".mp4" + cache_cifrata.CODA))
+                 and v not in (tieni, cache_cifrata.cifrato(tieni))
                  and v.is_file() and not v.is_symlink()]
     except OSError:
         return
@@ -1369,12 +1409,11 @@ def anteprima(archivio, scatti_ids: list[int]) -> dict:
     cartella = _cartella_anteprime(archivio)
     percorso = cartella / f"{chiave}.mp4"
     with _anteprime:
-        if not percorso.is_file():
-            cartella.mkdir(parents=True, exist_ok=True)
-            taglio.unisci([(f.percorso, [(0.0, m.durata)]) for f, m in
-                           zip(fonti, mappe, strict=True)], esito.tracce, percorso)
-            compatibile.rendi_guardabile(percorso)
-        os.utime(percorso)
+        if percorso_anteprima(archivio, chiave) is None:
+            _fai_l_anteprima(archivio, percorso, lambda verso: taglio.unisci(
+                [(f.percorso, [(0.0, m.durata)]) for f, m in zip(fonti, mappe, strict=True)],
+                esito.tracce, verso))
+        os.utime(percorso if percorso.is_file() else cache_cifrata.cifrato(percorso))
         _sfoltisci(cartella, percorso)
     base = _base_dell_unione(archivio, fonti[0])
     persone = []
@@ -1415,6 +1454,7 @@ def dividi(pezzi, inizi: list[float], durate: list[float]) -> list[tuple[int, li
     return fuori
 
 
+@con_gli_scatti
 def salva_dall_anteprima(archivio, scatti_ids: list[int], pezzi,
                          giunte: list[dict] | None = None) -> dict:
     if not _uno_alla_volta.acquire(blocking=False):

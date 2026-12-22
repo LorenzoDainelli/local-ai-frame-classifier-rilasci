@@ -23,7 +23,7 @@ from officina.modello import file_media
 from officina.ritocco import (coda, copia, elenco, maschere, pellicola, ricontrollo, seguiti,
                               sfida_togli, togliere)
 from officina.ritocco.copia import RitoccoFermato
-from officina.sicuro import sportello
+from officina.sicuro import ricevuti, sportello
 from officina.sicuro.dall_archivio import DallArchivio
 from officina.web import in_disparte
 from officina.web.lavori import GUASTO_IMPREVISTO, Lavoro
@@ -247,6 +247,10 @@ class Ritoccatore:
                 raise _Rimanda()
 
     def _un_file(self, lavoro_id: int, file_id: int) -> dict:
+        with ricevuti.presta_il_file(self.archivio, file_id):
+            return self._il_file_prestato(lavoro_id, file_id)
+
+    def _il_file_prestato(self, lavoro_id: int, file_id: int) -> dict:
         with self.archivio.lettura() as connessione:
             media = file_media.per_id(connessione, file_id)
         da = copia.partenza(self.archivio, file_id, media is not None)

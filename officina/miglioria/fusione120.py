@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import math
+import secrets
 import shutil
 import tempfile
 import zlib
@@ -138,12 +139,30 @@ def fondi(g, l, prima, dopo, lato: int = LATO):
     return np.clip(np.rint(uscita), 0, 255).astype(np.uint8)
 
 
+class _SenzaCifra:
+
+    def encrypt(self, segno: bytes, dati: bytes, nome: bytes) -> bytes:
+        return dati
+
+    def decrypt(self, segno: bytes, dati: bytes, nome: bytes) -> bytes:
+        return dati
+
+
+def _cifra_di_passaggio():
+    try:
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    except ImportError:
+        return _SenzaCifra()
+    return AESGCM(AESGCM.generate_key(256))
+
+
 class Deposito:
 
     def __init__(self, cartella: str | Path | None = None) -> None:
         self.casa = Path(tempfile.mkdtemp(prefix="fusione120-",
                                           dir=None if cartella is None else str(cartella)))
         self._vicini: dict[int, object] = {}
+        self._cifra = _cifra_di_passaggio()
 
     def _posto(self, numero: int) -> Path:
         return self.casa / f"{int(numero):08d}.npz"
@@ -161,15 +180,18 @@ class Deposito:
                 "Libera spazio e rimetti il video in coda.")
         uscita = io.BytesIO()
         np.save(uscita, dato, allow_pickle=False)
-        self._posto(numero).write_bytes(zlib.compress(uscita.getvalue(), 1))
+        segno = secrets.token_bytes(12)
+        self._posto(numero).write_bytes(segno + self._cifra.encrypt(
+            segno, zlib.compress(uscita.getvalue(), 1), str(int(numero)).encode()))
 
     def prendi(self, numero: int):
         import numpy as np
 
         if numero in self._vicini:
             return self._vicini[numero]
-        dato = np.load(io.BytesIO(zlib.decompress(self._posto(numero).read_bytes())),
-                       allow_pickle=False)
+        chiuso = self._posto(numero).read_bytes()
+        dato = np.load(io.BytesIO(zlib.decompress(self._cifra.decrypt(
+            chiuso[:12], chiuso[12:], str(int(numero)).encode()))), allow_pickle=False)
         self._vicini[numero] = dato
         while len(self._vicini) > VICINI_TENUTI:
             self._vicini.pop(min(self._vicini))

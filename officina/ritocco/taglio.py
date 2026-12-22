@@ -12,6 +12,7 @@ from fractions import Fraction
 from pathlib import Path
 
 from officina.errori import ErroreOfficina
+from officina.sicuro.dall_archivio import DaScrivere, InCorso
 
 FORMATI = {".mov": "mov", ".mp4": "mp4", ".m4v": "mp4", ".3gp": "3gp",
            ".mkv": "matroska", ".webm": "webm"}
@@ -271,11 +272,14 @@ def tempo_del_film(sorgenti) -> int:
 
 def _scrivi(fonti, formato: str, uscita: Path, tracce, tutte: bool) -> list[str]:
     av = _av()
-    parziale = uscita.with_name(uscita.name + PARZIALE)
+    chiusa = isinstance(uscita, DaScrivere)
+    parziale = (InCorso(uscita.nuovo()) if chiusa
+                else uscita.with_name(uscita.name + PARZIALE))
     lasciate: list[str] = []
     opzioni = opzioni_del_contenitore(formato, [sorgente for sorgente, _ in fonti])
     try:
-        with av.open(str(parziale), "w", format=formato, options=opzioni) as fuori:
+        with av.open(parziale.apri() if chiusa else str(parziale), "w", format=formato,
+                     options=opzioni) as fuori:
             uscite: dict[int, object] = {}
             ultimi: dict[int, int] = {}
             fini: dict[int, Fraction] = {}
@@ -296,11 +300,17 @@ def _scrivi(fonti, formato: str, uscita: Path, tracce, tutte: bool) -> list[str]
                     _copia(dentro, copiate, immagini, pezzi, spostamenti, ultimi, fini, fuori)
                     fatto += sum(a - da for da, a in pezzi)
         rimetti_le_descrizioni(parziale, fonti[0][0], formato, uscite)
-        os.replace(parziale, uscita)
+        if chiusa:
+            parziale.finisci()
+        else:
+            os.replace(parziale, uscita)
     except BaseException:
         if parziale.exists():
             parziale.unlink()
         raise
+    finally:
+        if chiusa:
+            parziale.chiudi()
     return lasciate
 
 

@@ -10,6 +10,7 @@ from officina.modello import segnalazioni
 from officina.modello.luoghi import coordinate_valide
 from officina.sicuro.dall_archivio import (CHIUSO, CHIUSO_ADESSO, DIVERSA, NON_C_E, SI_APRE,
                                            TROVATA, DallArchivio, Ricerca, da_rifare)
+from officina.sicuro.ricevuti import sul_disco
 
 
 def per_impronta(connessione: sqlite3.Connection, impronta: str) -> sqlite3.Row | None:
@@ -95,7 +96,7 @@ def percorsi_di(connessione: sqlite3.Connection, file_id: int) -> list[sqlite3.R
 def percorso_migliore(connessione: sqlite3.Connection, file_id: int, *,
                       anche_dall_archivio: bool = False) -> Path | DallArchivio | None:
     for riga in percorsi_di(connessione, file_id):
-        percorso = Path(riga["percorso"])
+        percorso = sul_disco(riga["percorso"])
         if percorso.exists():
             return percorso
     if anche_dall_archivio:
@@ -157,7 +158,7 @@ def date_nell_archivio(connessione: sqlite3.Connection, file_id: int,
 def da_guardare(connessione: sqlite3.Connection,
                 file_id: int) -> Path | DallArchivio | None:
     for riga in percorsi_di(connessione, file_id):
-        percorso = Path(riga["percorso"])
+        percorso = sul_disco(riga["percorso"])
         if percorso.exists():
             return percorso
     try:
@@ -186,7 +187,7 @@ def da_mostrare(connessione: sqlite3.Connection, file_id: int, *,
         return senza_ritocchi(connessione, file_id,
                               anche_dall_archivio=anche_dall_archivio)
     if ritoccata["stato"] == "fatta" and ritoccata["impronta_copia"]:
-        percorso = Path(ritoccata["percorso_copia"])
+        percorso = sul_disco(ritoccata["percorso_copia"])
         if percorso.exists():
             return percorso, ritoccata["impronta_copia"]
         if anche_dall_archivio:
@@ -225,7 +226,7 @@ def da_mostrare_sotto(connessione: sqlite3.Connection, file_id: int, *,
                     "SELECT percorso_base, impronta_base FROM ritoccate "
                     "WHERE file_id = ? AND stato = 'fatta'", file_id)
     if ritoccata is not None:
-        percorso = Path(ritoccata["percorso_base"])
+        percorso = sul_disco(ritoccata["percorso_base"])
         if percorso.exists():
             return percorso, ritoccata["impronta_base"]
         if anche_dall_archivio:
@@ -241,7 +242,7 @@ def senza_ritocchi(connessione: sqlite3.Connection, file_id: int, *,
                                                                str | None]:
     migliorata = la_migliorata(connessione, file_id)
     if migliorata is not None and migliorata["percorso_migliorata"]:
-        percorso = Path(migliorata["percorso_migliorata"])
+        percorso = sul_disco(migliorata["percorso_migliorata"])
         if percorso.exists():
             return percorso, migliorata["impronta_migliorata"]
         if migliorata["nell_archivio"]:
@@ -249,9 +250,9 @@ def senza_ritocchi(connessione: sqlite3.Connection, file_id: int, *,
                 return None, None
             ricerca, impronta = cerca_la_versione(connessione, file_id)
             return ricerca.trovata, impronta
-    sul_disco = percorso_migliore(connessione, file_id)
-    if sul_disco is not None or not anche_dall_archivio:
-        return sul_disco, None
+    trovato = percorso_migliore(connessione, file_id)
+    if trovato is not None or not anche_dall_archivio:
+        return trovato, None
     ricerca, impronta = cerca_la_versione(connessione, file_id)
     return ricerca.trovata, impronta
 
@@ -341,7 +342,7 @@ def _sul_disco(righe) -> list[tuple]:
     visti = []
     for riga in righe:
         try:
-            misura = Path(riga["percorso"]).stat().st_size
+            misura = sul_disco(riga["percorso"]).stat().st_size
         except OSError:
             misura = None
         visti.append((riga, misura))

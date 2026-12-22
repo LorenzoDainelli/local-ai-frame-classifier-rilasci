@@ -13,6 +13,7 @@ from officina.archivio.database import adesso, tutti, uno
 from officina.impostazioni import VIAGGIANO
 from officina.errori import ErroreOfficina
 from officina.modello import cambiamenti, nodi
+from officina.sicuro.ricevuti import sul_disco
 from officina.sincronia import formato
 from officina.telefono import cifratura
 
@@ -174,7 +175,7 @@ def _percorso_sul_disco(percorsi: list[tuple[str, str]]) -> tuple[Path | None, s
     nome = ""
     for percorso, suo_nome in percorsi:
         nome = nome or suo_nome
-        dove = Path(percorso)
+        dove = sul_disco(percorso)
         if dove.is_file():
             return dove, suo_nome
     return None, nome
@@ -246,14 +247,18 @@ def costruisci(archivio, dove: Path, password: str,
     )
     carta.scrivi(cartella)
 
-    appoggio = _appoggio(archivio)
+    appoggio = None if _sempre_cifrato(archivio) else _appoggio(archivio)
     try:
-        note, quanti, quante_mini, peso = _riempi(
+        note, quanti, quante_mini, peso, dati = _riempi(
             archivio, appoggio, cartella, chiave, carta, righe, destinataria,
             avanzamento)
-        peso += chiave.cifra_file(appoggio, cartella / formato.DATI, formato.DATI).peso
+        if appoggio is None:
+            peso += chiave.scrivi_byte(dati, cartella / formato.DATI, formato.DATI).peso
+        else:
+            peso += chiave.cifra_file(appoggio, cartella / formato.DATI, formato.DATI).peso
     finally:
-        appoggio.unlink(missing_ok=True)
+        if appoggio is not None:
+            appoggio.unlink(missing_ok=True)
 
     carta.stato = formato.COMPLETO
     carta.finito_il = adesso()
@@ -265,10 +270,18 @@ def costruisci(archivio, dove: Path, password: str,
     return Fatto(cartella=cartella, carta=carta, note=note)
 
 
-def _riempi(archivio, appoggio: Path, cartella: Path, chiave: cifratura.Chiave,
+def _sempre_cifrato(archivio) -> bool:
+    from officina import forziere
+
+    return forziere.per(archivio.dove).sempre_cifrato
+
+
+def _riempi(archivio, appoggio: Path | None, cartella: Path, chiave: cifratura.Chiave,
             carta: formato.Carta, righe: list, destinataria,
-            avanzamento: Callable[[int, int], None] | None) -> tuple[list[str], int, int, int]:
-    viaggiante = sqlite3.connect(appoggio)
+            avanzamento: Callable[[int, int], None] | None
+            ) -> tuple[list[str], int, int, int, bytes | None]:
+    viaggiante = sqlite3.connect(":memory:" if appoggio is None else appoggio)
+    dati = None
     try:
         viaggiante.execute("PRAGMA journal_mode = OFF")
         viaggiante.execute("PRAGMA synchronous = OFF")
@@ -290,9 +303,11 @@ def _riempi(archivio, appoggio: Path, cartella: Path, chiave: cifratura.Chiave,
             [(nome, json.dumps(valore, ensure_ascii=False))
              for nome, valore in garantiti.items()])
         viaggiante.commit()
+        if appoggio is None:
+            dati = viaggiante.serialize()
     finally:
         viaggiante.close()
-    return note, quanti, quante_mini, peso
+    return note, quanti, quante_mini, peso, dati
 
 
 def _quello_che_ha_gia(connessione: sqlite3.Connection, destinataria) -> set[str]:

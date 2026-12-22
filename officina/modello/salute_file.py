@@ -11,6 +11,8 @@ from pathlib import Path
 from officina.archivio.database import adesso, tutti, uno, valore
 from officina.errori import ErroreOfficina, FileNonLeggibile
 from officina.importazione import impronta
+from officina.sicuro import ricevuti
+from officina.sicuro.ricevuti import sul_disco
 
 SANO = "sano"
 ROVINATO = "rovinato"
@@ -118,14 +120,14 @@ def _giudica(riga: sqlite3.Row, toccato_ns: int, dimensione: int) -> tuple[str, 
 
 
 def _guarda(riga: sqlite3.Row, freno) -> dict | None:
-    percorso = Path(riga["percorso"])
+    percorso = sul_disco(riga["percorso"])
     fuori = {
         "percorso_id": riga["percorso_id"], "file_id": riga["file_id"],
         "percorso": riga["percorso"], "dimensione": riga["base_dimensione"],
         "toccato_ns": riga["base_ns"], "dettaglio": None, "letti": 0,
     }
     try:
-        prima = os.stat(percorso)
+        prima = percorso.stat()
     except FileNotFoundError:
         return {**fuori, "esito": ASSENTE}
     except OSError as guasto:
@@ -139,7 +141,7 @@ def _guarda(riga: sqlite3.Row, freno) -> dict | None:
     if segno is None:
         return None
     try:
-        dopo = os.stat(percorso)
+        dopo = percorso.stat()
     except OSError:
         return None
     if (dopo.st_mtime_ns, dopo.st_size) != (prima.st_mtime_ns, prima.st_size):
@@ -335,6 +337,16 @@ def _nome_da_parte(percorso_id: int, nome: str) -> str:
 
 
 def ripara(archivio, percorso_id: int) -> str:
+    with archivio.lettura() as connessione:
+        riga = uno(connessione, "SELECT file_id FROM percorsi WHERE id = ?", percorso_id)
+    try:
+        with ricevuti.presta_il_file(archivio, None if riga is None else riga["file_id"]):
+            return _ripara(archivio, percorso_id)
+    finally:
+        ricevuti.richiudi(archivio, archivio.dove.rovinati)
+
+
+def _ripara(archivio, percorso_id: int) -> str:
     with archivio.lettura() as connessione:
         riga = _quello_da_riparare(connessione, percorso_id)
         compagni = [Path(altro["percorso"]) for altro in tutti(

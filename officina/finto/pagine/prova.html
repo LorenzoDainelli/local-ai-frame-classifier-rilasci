@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% from "_spiega.html" import spiega %}
+{% from "_icone.html" import icona, fotina %}
+{% block titolo %}Archivio di prova — Local AI Frame Classifier{% endblock %}
+
+{% block corpo %}
+{% include "_prova_stile.html" %}
+{% if not prova.pronto %}<style>.segno-di-prova { display: none; }</style>{% endif %}
+<div class="corpo">
+<main class="zona-principale">
+<div class="pagina prova">
+    <div>
+        <h1 class="titolo-pagina">Archivio di prova</h1>
+        <p class="sottotitolo">Foto e video pubblici, per provare il programma su questo computer. Il tuo archivio vero resta chiuso.</p>
+    </div>
+
+    {% if not prova.pronto %}
+    <section class="carta" data-prova data-in-corso="{{ 'si' if prova.in_corso else '' }}">
+        <h2>{{ "Sto preparando l'archivio di prova" if prova.in_corso else ("Riprendo da dove ero rimasto" if prova.cominciato else "Prepara l'archivio di prova") }}
+            {% call spiega("Che cosa succede quando premi") %}
+            <p>Scarico {{ prova.foto }} foto da Open Images e {{ prova.video }} video da Wikimedia Commons, e controllo che ogni file sia quello giusto.{% if prova.lettore %} Prendo anche la libreria che legge i video (32 MB): non è intelligenza artificiale.{% endif %}</p>
+            <p>Poi li trasformo in scatti da iPhone, con date e luoghi inventati, e li importo come faresti tu.</p>
+            <p>Persone, oggetti, etichette e somiglianze sono già pronti: l'intelligenza artificiale non gira su questo computer.</p>
+            <p>I siti a volte chiedono di andare piano. In quel caso aspetto e riprendo da solo. Se chiudi il programma, la prossima volta riparto da qui.</p>
+            {% endcall %}
+        </h2>
+        {% if prova.in_corso %}
+        <progress max="100" value="{{ prova.percento }}" data-barra aria-label="A che punto è"></progress>
+        <p role="status"><b data-percento>{{ prova.percento }}%</b> · <span data-fase>{{ prova.fase }}</span></p>
+        <p class="tenue" data-avviso>{{ prova.avviso }}</p>
+        <div class="in-riga">
+            <form method="post" action="/prova/ferma"><button class="tasto-comando" type="submit">Ferma</button></form>
+            <form method="post" action="/prova/salta" data-salta {{ '' if prova.avviso else 'hidden' }}><button class="tasto-comando nudo" type="submit">Vai avanti senza i video che mancano</button></form>
+        </div>
+        {% else %}
+        {% if prova.errore %}<p class="male" role="alert">{{ prova.errore }}</p>{% endif %}
+        <dl>
+            <dt>Da scaricare</dt><dd>{% if prova.finito_lo_scarico %}niente, è già tutto qui{% else %}{{ prova.da_scaricare }}{% if prova.cominciato %} (di {{ prova.tutto }}){% endif %}{% endif %}</dd>
+            <dt>Spazio che serve</dt><dd>circa {{ prova.spazio }} · liberi {{ prova.liberi }}</dd>
+            <dt>Dove</dt><dd>{{ prova.dove }}</dd>
+        </dl>
+        {% if not prova.ci_sta %}<p class="male" role="alert">Non c'è abbastanza spazio: libera un po' di disco e ricarica questa pagina.</p>{% endif %}
+        <form method="post" action="/prova/prepara"><button class="tasto-comando principale" type="submit" {{ '' if prova.ci_sta else 'disabled' }}>{{ "Riprendi la preparazione" if prova.cominciato else "Prepara l'archivio di prova" }}</button></form>
+        {% endif %}
+    </section>
+    {% else %}
+    <section class="carta">
+        <h2>È pronto</h2>
+        <dl>
+            <dt>Che cosa c'è</dt><dd>{{ totale_scatti|numero }} scatti{% if prova.persi %} ({{ prova.persi }} file non sono arrivati){% endif %}</dd>
+            <dt>Dove</dt><dd>{{ prova.dove }}</dd>
+            <dt>Per provare «Aggiungi scatti»</dt><dd>{{ da_aggiungere }}</dd>
+        </dl>
+        {% if prova.errore %}<p class="male" role="alert">{{ prova.errore }}</p>{% endif %}
+        {% if prova.in_corso %}
+        <progress max="100" value="{{ prova.percento }}" data-barra aria-label="A che punto è"></progress>
+        <p role="status"><b data-percento>{{ prova.percento }}%</b> · <span data-fase>{{ prova.fase }}</span></p>
+        <p class="tenue" data-avviso>{{ prova.avviso }}</p>
+        <form method="post" action="/prova/ferma"><button class="tasto-comando" type="submit">Ferma</button></form>
+        {% elif prova.da_finire %}
+        <form method="post" action="/prova/prepara"><button class="tasto-comando" type="submit">Prendi i file che mancano</button></form>
+        {% endif %}
+        <div class="in-riga"><a class="tasto-comando principale" href="/">Vai alla galleria</a><a class="tasto-comando" href="/prova/autori">Autori e licenze</a></div>
+    </section>
+    {% endif %}
+
+    {% if prova.pronto or prova.cominciato %}
+    <section class="carta">
+        <h2>Butta l'archivio di prova
+            {% call spiega("Che cosa si cancella") %}
+            <p>Solo la cartella di prova, con tutto quello che ci hai fatto dentro. Il tuo archivio vero, le sue foto e le sue impostazioni non c'entrano.</p>
+            <p>Cancello solo se nella cartella trovo il segno che ci ho messo io e niente di estraneo. Se ho un dubbio non cancello e te lo dico.</p>
+            <p>Il programma si chiude, e alla prossima apertura puoi preparare l'archivio di prova da capo.</p>
+            {% endcall %}
+        </h2>
+        {% if non_si_butta %}
+        <p class="male">{{ non_si_butta }}</p>
+        {% else %}
+        <form class="in-riga" method="post" action="/prova/butta">
+            <label for="parola">Scrivi «{{ parola }}» per confermare</label>
+            <input class="campo" id="parola" name="parola" autocomplete="off" size="10">
+            <button class="tasto-comando" type="submit">Butta e chiudi</button>
+        </form>
+        {% endif %}
+    </section>
+    {% endif %}
+</div>
+</main>
+</div>
+{% endblock %}
+
+{% block coda %}
+{% if prova.in_corso %}
+<script type="module">
+const cerca = (nome) => document.querySelector(`[data-${nome}]`);
+async function guarda() {
+    try {
+        const risposta = await fetch("/api/prova", {headers: {accept: "application/json"}});
+        const dati = await risposta.json();
+        if (!dati.in_corso) { location.reload(); return; }
+        cerca("barra").value = dati.percento;
+        cerca("percento").textContent = `${dati.percento}%`;
+        cerca("fase").textContent = dati.si_ferma ? "Mi fermo" : dati.fase;
+        cerca("avviso").textContent = dati.avviso;
+        if (cerca("salta")) cerca("salta").hidden = !dati.avviso;
+    } catch {
+        cerca("avviso").textContent = "";
+    }
+    setTimeout(guarda, 1000);
+}
+setTimeout(guarda, 1000);
+</script>
+{% endif %}
+{% endblock %}

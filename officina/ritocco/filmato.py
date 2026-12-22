@@ -8,7 +8,7 @@ from PIL import Image
 
 from officina.errori import ErroreOfficina
 from officina.immagini import fotogrammi
-from officina.sicuro.dall_archivio import DallArchivio, per_av
+from officina.sicuro.dall_archivio import per_av, si_apre_a_parte
 
 LATO = 1008
 MISURE = ((2400, 1008, 90), (7200, 1008, 82), (18000, 720, 78), (None, 512, 72))
@@ -44,7 +44,7 @@ class Filmato:
     def __init__(self, percorso: Path, lato: int | None = None,
                  fermati: Callable[[], bool] = _mai,
                  al_passo: Callable[[int, int], None] | None = None):
-        self.percorso = percorso if isinstance(percorso, DallArchivio) else Path(percorso)
+        self.percorso = percorso if si_apre_a_parte(percorso) else Path(percorso)
         self._quadri: list[bytes] = []
         self.istanti: list[int] = []
         self.inizio = 0
@@ -56,7 +56,7 @@ class Filmato:
     @classmethod
     def da_salvati(cls, percorso, dati: dict, quadri: list[bytes]) -> Filmato:
         pronto = cls.__new__(cls)
-        pronto.percorso = percorso if isinstance(percorso, DallArchivio) else Path(percorso)
+        pronto.percorso = percorso if si_apre_a_parte(percorso) else Path(percorso)
         pronto._quadri = list(quadri)
         pronto.istanti = [int(x) for x in dati["istanti"]]
         pronto.inizio = int(dati.get("inizio", 0))

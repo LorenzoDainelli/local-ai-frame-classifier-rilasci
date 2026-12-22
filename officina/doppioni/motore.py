@@ -4,7 +4,6 @@ import sqlite3
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -16,6 +15,8 @@ from officina.miglioria import veloce
 from officina.errori import DaRifare, ErroreOfficina, FileNonLeggibile
 from officina.modello import file_media
 from officina.sicuro import dall_archivio
+from officina.sicuro.ricevuti import sul_disco
+from officina.archivio import motore
 
 QUANTE_ALLA_VOLTA = 200
 
@@ -134,7 +135,7 @@ class Passata:
     def _dove(self, riga: sqlite3.Row):
         primo = riga["primo"]
         if primo is not None:
-            percorso = Path(primo)
+            percorso = sul_disco(primo)
             if percorso.exists():
                 return percorso
         with self.archivio.lettura() as connessione:
@@ -152,7 +153,7 @@ class Passata:
         if percorso is None:
             if riga["percorso"] is None:
                 return _NIENTE, None
-            percorso = Path(riga["percorso"])
+            percorso = sul_disco(riga["percorso"])
         try:
             with dall_archivio.attento(percorso):
                 return _FATTA, occhio.del_percorso(percorso)
@@ -204,7 +205,7 @@ class Passata:
 def _piu_fili(archivio: Archivio) -> bool:
     try:
         valore = archivio.impostazione(veloce.CHIAVE)
-    except (sqlite3.Error, ErroreOfficina):
+    except (*motore.Error, ErroreOfficina):
         return False
     return veloce.IMPRONTE_FILI in veloce.accese(valore)
 

@@ -40,7 +40,7 @@ class ConfrontoPezzi(gm.GaraMotori):
 
     def aggiungi_scatti(self, scatti: list[int]) -> dict:
         from officina.modello import file_media
-        from officina.sicuro.dall_archivio import per_av
+        from officina.sicuro.dall_archivio import in_lettura
 
         aggiunte, sbagliate = 0, []
         for scatto_id in dict.fromkeys(int(s) for s in scatti):
@@ -66,7 +66,7 @@ class ConfrontoPezzi(gm.GaraMotori):
                                  "nell'Archivio sicuro.")
                 continue
             try:
-                with per_av(letto) as posto, open(posto, "rb") as dentro:
+                with in_lettura(letto) as dentro:
                     self.aggiungi(nome, dentro, scatto=scatto_id)
                 aggiunte += 1
             except ErroreOfficina as errore:

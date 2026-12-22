@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import sqlite3
 import subprocess
 import threading
 import time
@@ -19,8 +18,10 @@ from officina.miglioria import (attesa, catena, centoventi, coda, da_guardare, f
 from officina.miglioria import diario
 from officina.miglioria import dietro as dietro_mod
 from officina.modello import file_media
+from officina.sicuro import ricevuti
 from officina.sicuro.dall_archivio import CHIUSO, CHIUSO_ADESSO, DIVERSA, PERSA, SI_APRE
 from officina.web.lavori import Lavoro
+from officina.archivio import motore
 
 MARGINE_DI_SPAZIO = 512 * 1024 * 1024
 QUANTO_PUO_CRESCERE = 12
@@ -243,16 +244,20 @@ def _chiudi(entrata) -> None:
 
 def apri_la_stanza(modulo: str) -> subprocess.Popen:
     from officina.programma import librerie, riguardo, scheda
+    from officina.sicuro import figli, sportello
 
     comando = [librerie.python_per_i_comandi(), "-m", modulo]
     processo = subprocess.Popen(
         comando, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL, cwd=str(librerie.RADICE), text=True,
-        encoding="utf-8", creationflags=scheda.SENZA_FINESTRA | riguardo.bandiere())
+        encoding="utf-8", env=figli.per_la_stanza(), creationflags=scheda.SENZA_FINESTRA | riguardo.bandiere())
     esito = riguardo.con_riguardo(processo)
     if esito and not all(esito.values()):
         registro.avviso("miglioria.stanza_senza_riguardo",
                         **{k: int(v) for k, v in esito.items()})
+    lontano = sportello.qui()
+    if lontano is not None:
+        lontano.nato(processo.pid)
     return processo
 
 
@@ -580,7 +585,7 @@ class Miglioratore:
             with self.archivio.lettura() as connessione:
                 riga = coda.per_id(connessione, miglioria_id)
             diario.annota(self.archivio.dove.radice, _voce_del_diario(voce, riga))
-        except (OSError, ValueError, TypeError, KeyError, sqlite3.Error,
+        except (OSError, ValueError, TypeError, KeyError, *motore.Error,
                 ErroreOfficina) as guasto:
             registro.avviso("miglioria.diario", **registro.dove_si_e_rotto(guasto))
 
@@ -675,6 +680,14 @@ class Miglioratore:
         raise ErroreOfficina(SCHEDA_OCCUPATA, codice=SCHEDA_FINITA)
 
     def _uno(self, riga) -> None:
+        with self._prestato(riga["id"]):
+            self._uno_prestato(riga)
+
+    def _prestato(self, miglioria_id: int):
+        return ricevuti.presta(self.archivio, ricevuti.percorsi_della_miglioria(
+            self.archivio, miglioria_id))
+
+    def _uno_prestato(self, riga) -> None:
         miglioria_id = riga["id"]
         originale = Path(riga["percorso_originale"])
         with self.archivio.lettura() as connessione:
@@ -775,7 +788,8 @@ class Miglioratore:
 
     def _finisci_dietro(self, miglioria_id: int, *dopo, fine: float) -> None:
         try:
-            self._finisci(miglioria_id, *dopo, fine=fine, dietro=True)
+            with self._prestato(miglioria_id):
+                self._finisci(miglioria_id, *dopo, fine=fine, dietro=True)
         except Exception as guasto:
             registro.errore("miglioria.dietro_rotto", **registro.dove_si_e_rotto(guasto))
             try:

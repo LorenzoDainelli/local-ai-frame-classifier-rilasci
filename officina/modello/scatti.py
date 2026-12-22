@@ -166,7 +166,9 @@ def _condizioni(connessione: sqlite3.Connection, filtro: Filtro) -> tuple[str, l
             "s.id IN (SELECT id FROM scatti WHERE cuore = 1"
             " UNION SELECT scatto_id FROM cuori"
             " WHERE tolto_il IS NULL AND scatto_id IS NOT NULL)")
-    pezzi.append("s.evidenziato = 1" if filtro.evidenziati else "s.evidenziato = 0")
+    pochi = filtro.senza_data or filtro.solo_schermate
+    pezzi.append("s.evidenziato = 1" if filtro.evidenziati
+                 else "+s.evidenziato = 0" if pochi else "s.evidenziato = 0")
     if filtro.senza_etichetta:
         pezzi.append(
             "(NOT EXISTS (SELECT 1 FROM etichette e JOIN nodi n ON n.id = e.nodo_id "
@@ -641,7 +643,7 @@ def _conteggi_in_un_colpo(connessione: sqlite3.Connection,
     for riga in tutti(
         connessione,
         f"""
-        SELECT DISTINCT e.nodo_id, e.scatto_id
+        SELECT e.nodo_id, e.scatto_id
         FROM scatti s JOIN etichette e ON e.scatto_id = s.id
         WHERE {dove} AND e.stato = 'si'
         """,

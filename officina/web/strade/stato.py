@@ -93,7 +93,7 @@ def api_periodo():
             riga["mese"]: riga["quanti"] for riga in tutti(
                 connessione,
                 "SELECT substr(data_locale, 1, 7) AS mese, count(*) AS quanti "
-                "FROM scatti WHERE fuori_archivio = 0 AND data_locale IS NOT NULL "
+                "FROM scatti WHERE +fuori_archivio = 0 AND data_locale IS NOT NULL "
                 "GROUP BY mese")
             if riga["mese"] and len(riga["mese"]) == 7}
     return {"mesi": mesi}
@@ -151,8 +151,8 @@ def _conta(connessione) -> tuple:
         "video": conto("SELECT count(*) AS q FROM scatti WHERE fuori_archivio = 0 AND genere = 'video'"),
         "cartelle": conto("SELECT count(*) AS q FROM cartelle_sorgente "
                           "WHERE attiva = 1 OR conclusa_da IS NOT NULL"),
-        "con_impronta": conto("SELECT count(DISTINCT i.scatto_id) AS q FROM impronte i "
-                              "JOIN scatti s ON s.id = i.scatto_id WHERE s.fuori_archivio = 0"),
+        "con_impronta": conto("SELECT count(*) AS q FROM scatti WHERE fuori_archivio = 0 "
+                              "AND +id IN (SELECT scatto_id FROM impronte)"),
     }
     modelli_usati = magazzino_impronte.avanzamento(connessione)
     ultima = uno(connessione, "SELECT fatta_il, scatti FROM misure ORDER BY id DESC LIMIT 1")

@@ -10,7 +10,8 @@ from officina.miglioria import da_guardare
 from officina.modello import file_media, scatti
 from officina.ritocco import coda, elenco, racconto, sfida_togli
 from officina.sicuro import cache_cifrata
-from officina.sicuro.dall_archivio import CHIUSO, SI_APRE, DallArchivio
+from officina.sicuro.dall_archivio import CHIUSO, SI_APRE, DallArchivio, si_apre_a_parte
+from officina.sicuro.ricevuti import sul_disco
 from officina.web import coda_ritocco, lavori
 from officina.web.lavori import Lavoro
 from officina.web.miglioramento import MUTO
@@ -194,7 +195,7 @@ def _lati(connessione: sqlite3.Connection, file_id: int, pronto: sqlite3.Row | N
     sfida = (sfida_togli.del_file(connessione, pronto["lavoro_id"], file_id)
              if pronto is not None else None)
     if sfida is not None and sfida["voto"] is None:
-        lati[B] = Path(sfida["pronta_b"]) if sfida["pronta_b"] else None
+        lati[B] = sul_disco(sfida["pronta_b"]) if sfida["pronta_b"] else None
     return lati, perche
 
 
@@ -209,7 +210,7 @@ def _dall_archivio(trova, connessione: sqlite3.Connection,
     if isinstance(file, DallArchivio):
         return (None, None) if file.diversa else (file, None)
     if file is not None:
-        return Path(file), None
+        return file, None
     perche, _ = archivio_sicuro.per_le_foto()
     return None, perche if perche in (CHIUSO, SI_APRE) else None
 
@@ -226,7 +227,7 @@ def _prima_e_dopo(connessione: sqlite3.Connection, file_id: int, pronto: sqlite3
     if pronto is None:
         dopo = None
     elif pronto["pronta"]:
-        dopo = Path(pronto["pronta"])
+        dopo = sul_disco(pronto["pronta"])
     elif foto:
         dopo, sotto = _dall_archivio(file_media.da_mostrare_sotto, connessione, file_id)
     else:
@@ -235,7 +236,7 @@ def _prima_e_dopo(connessione: sqlite3.Connection, file_id: int, pronto: sqlite3
 
 
 def _un_lato(file) -> Path | DallArchivio | None:
-    if isinstance(file, DallArchivio) or file is None:
+    if si_apre_a_parte(file) or file is None:
         return file
     return Path(file)
 

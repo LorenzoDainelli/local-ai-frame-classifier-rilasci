@@ -5,6 +5,8 @@ import os
 import sys
 from pathlib import Path
 
+from officina.sicuro import figli
+
 
 def _canale():
     uscita = os.fdopen(os.dup(1), "w", encoding="utf-8", buffering=1)
@@ -99,6 +101,7 @@ def esegui(lavoro: dict, freno) -> dict:
 
 
 def main() -> int:
+    figli.nella_stanza()
     canale = _canale()
 
     def manda(messaggio: dict) -> None:

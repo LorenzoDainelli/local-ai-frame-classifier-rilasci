@@ -10,8 +10,10 @@ from officina.archivio.database import tutti
 from officina.importazione import scansione
 from officina.miglioria import attesa
 from officina.ritocco import coda, copia
+from officina.sicuro import originali_chiusi
 
 TOPPA = "togli-"
+CHIUSO = originali_chiusi.CODA
 USATI = ("SELECT f.pronta FROM ritocchi_lavori_file f JOIN ritocchi_lavori l "
          "ON l.id = f.lavoro_id WHERE l.stato <> 'fatto'",
          "SELECT in_preparazione FROM ritoccate",
@@ -37,7 +39,7 @@ def butta(archivio) -> int:
             nomi = _usati(connessione)
         tolti = 0
         for file in trovati:
-            if file.name in nomi:
+            if file.name.removesuffix(CHIUSO) in nomi:
                 continue
             try:
                 file.unlink()

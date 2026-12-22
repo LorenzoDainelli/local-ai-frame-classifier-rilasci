@@ -12,8 +12,9 @@ from typing import Iterator
 
 from officina import registro
 from officina import forziere
-from officina.archivio import apertura, copie, database, memoria, migrazioni
+from officina.archivio import apertura, copie, database, memoria, migrazioni, motore
 from officina.errori import ArchivioChiuso, ErroreOfficina
+from officina.sicuro import figli
 from officina.impostazioni import (PREDEFINITE, REALE, SOLO_QUESTA_MACCHINA,
                                    Posizione, chiave_locale, posizione,
                                    questa_macchina, valore_ammesso)
@@ -25,6 +26,10 @@ RIPASSO_OGNI_SECONDI = 4 * 3600.0
 RIPASSO_FRESCO_SECONDI = 3600.0
 _MANCANTE = object()
 VALORI_DI_SERIE_CAMBIATI = {"blocco_dopo_minuti": 0}
+POCA_MEMORIA_PER_COMPATTARE = (
+    "Non posso compattare adesso: l'archivio è cifrato e il lavoro si fa tutto in memoria, "
+    "ma la memoria libera è meno del doppio del database. Chiudi qualche programma e "
+    "riprova. Non ho toccato niente.")
 CARTELLA_PROVVISORIA_RIFIUTATA = (
     "Non posso compattare: SQLite non accetta la cartella dell'archivio per il suo lavoro "
     "provvisorio, e fuori dall'archivio non scrivo. Non ho toccato niente.")
@@ -76,6 +81,7 @@ class Archivio:
         self._lucchetto_delle_copie = threading.Lock()
         self._registro: registro.Registro | None = None
         self._parola: str | None = None
+        self._agganciato = False
         self._modifiche_all_apertura = 0
         self._solo_ricordi = 0
         self._in_sospeso: dict[str, str] = {}
@@ -90,6 +96,8 @@ class Archivio:
         self._lettori = threading.local()
         self._tutti_i_lettori: list[sqlite3.Connection] = []
         self._chi_legge: dict[int, threading.Thread] = {}
+        self._lettori_liberi: list = []
+        self._lettori_in_comune = False
 
     def apri(self, password: str | None = None) -> "Archivio":
         with self._lucchetto_delle_copie, self._lucchetto:
@@ -100,6 +108,7 @@ class Archivio:
             return self
 
         cassa = forziere.per(self.dove)
+        cassa.sistema()
         if cassa.acceso:
             if not password:
                 raise forziere.ForziereChiuso(
@@ -162,6 +171,11 @@ class Archivio:
         self._di_servizio = 0
 
         registro.evento("archivio.aperto", nuovo=nuovo)
+        self._lettori_in_comune = motore.e_cifrata(self._connessione)
+        if self._lettori_in_comune:
+            from officina.archivio import in_memoria
+
+            in_memoria.parti(self)
         return self
 
     def _dopo_una_chiusura_di_colpo(self, nuovo: bool) -> None:
@@ -175,7 +189,40 @@ class Archivio:
         except Exception:
             registro.errore("chiusura.controllo_fallito")
 
+    def aggancia(self, chiave: bytes | None) -> Archivio:
+        if not self.dove.database.is_file():
+            raise ArchivioChiuso("L'archivio non è aperto.")
+        if chiave is not None:
+            forziere.aggancia_la_chiave(self.dove.radice, chiave, forziere.per(self.dove).file)
+        elif forziere.chiuso_a_chiave(self.dove):
+            raise forziere.ForziereChiuso("L'archivio è chiuso: aprilo e riprova.")
+        self._agganciato = True
+        self._registro = registro.Registro(self.dove.registro)
+        registro.imposta(self._registro)
+        with self._lucchetto:
+            self._connessione = database.connetti(self.dove.database, principale=True)
+            motore.si_legge(self._connessione)
+        self._modifiche_all_apertura = self._connessione.total_changes
+        self._lettori_in_comune = motore.e_cifrata(self._connessione)
+        return self
+
+    def _sgancia(self) -> None:
+        self.salva_i_ricordi()
+        self._chiudi_i_lettori()
+        with self._lucchetto:
+            self._connessione.close()
+            self._connessione = None
+        forziere.dimentica_la_chiave(self.dove.radice)
+
     def chiudi(self, con_copia: bool = True, prima_del_forziere=None) -> None:
+        if self._agganciato:
+            if self._connessione is not None:
+                self._sgancia()
+            return
+        a_parte = sys.modules.get("officina.web.in_disparte")
+        if a_parte is not None and self._connessione is not None:
+            a_parte.chiudi_se_ce_ne_sono()
+            _passo("lavori a parte chiusi")
         from officina.archivio import riserva
 
         riserva.ferma_e_aspetta()
@@ -193,6 +240,9 @@ class Archivio:
         _passo("impronte dimenticate")
         self.salva_i_ricordi()
         _passo("ricordi salvati")
+        from officina.archivio import in_memoria
+
+        in_memoria.ferma()
         self._chiudi_i_lettori()
         _passo("lettori chiusi")
         self._fase("statistiche", con_copia)
@@ -354,6 +404,7 @@ class Archivio:
 
     @contextlib.contextmanager
     def lettura(self) -> Iterator[sqlite3.Connection]:
+        lettori = self._lettori
         lettore = self._lettore_a_parte()
         if lettore is not None:
             connessione, suo_lucchetto = lettore
@@ -367,9 +418,19 @@ class Archivio:
                     finally:
                         if mio:
                             self._chi_legge.pop(id(suo_lucchetto), None)
+                            self._rimetti_il_lettore(lettori, lettore)
                     return
+            self._rimetti_il_lettore(lettori, lettore)
         with self._lucchetto:
             yield self.connessione
+
+    def _rimetti_il_lettore(self, lettori, lettore) -> None:
+        if not self._lettori_in_comune or getattr(lettori, "coppia", None) is not lettore:
+            return
+        lettori.coppia = None
+        with self._lucchetto_dei_lettori:
+            if lettori is self._lettori and lettore in self._tutti_i_lettori:
+                self._lettori_liberi.append(lettore)
 
     def _lettore_a_parte(self) -> tuple[sqlite3.Connection, threading.RLock] | None:
         if self._connessione is None or self._lucchetto._is_owned():
@@ -378,9 +439,16 @@ class Archivio:
         lettore = getattr(lettori, "coppia", None)
         if lettore is not None:
             return lettore
+        if self._lettori_in_comune:
+            with self._lucchetto_dei_lettori:
+                if lettori is self._lettori and self._lettori_liberi:
+                    lettore = self._lettori_liberi.pop()
+            if lettore is not None:
+                lettori.coppia = lettore
+                return lettore
         try:
             connessione = database.connetti(self.dove.database)
-        except sqlite3.Error:
+        except motore.Error:
             return None
         lettore = (connessione, threading.RLock())
         with self._lucchetto_dei_lettori:
@@ -391,6 +459,53 @@ class Archivio:
         lettori.coppia = lettore
         return lettore
 
+    @contextlib.contextmanager
+    def lettore_da_scaldare(self, gia: set[int], quale: list):
+        with self._lucchetto_dei_lettori:
+            liberi, tutti = self._lettori_liberi, self._tutti_i_lettori
+            lettori = self._lettori
+            if quale:
+                lettore = quale[0] if quale[0] in liberi else None
+                if quale[0] not in tutti:
+                    quale.clear()
+            else:
+                lettore = next((uno for uno in liberi if id(uno) not in gia), None)
+            if lettore is not None:
+                liberi.remove(lettore)
+        if lettore is None and not quale:
+            connessione = database.connetti(self.dove.database)
+            lettore = (connessione, threading.RLock())
+            with self._lucchetto_dei_lettori:
+                if self._connessione is None or lettori is not self._lettori:
+                    connessione.close()
+                    lettore = None
+                else:
+                    self._tutti_i_lettori.append(lettore)
+        if lettore is None:
+            yield None
+            return
+        quale[:] = [lettore]
+        with lettore[1]:
+            try:
+                yield lettore[0] if lettore in self._tutti_i_lettori else None
+            finally:
+                with self._lucchetto_dei_lettori:
+                    if lettori is self._lettori and lettore in self._tutti_i_lettori:
+                        self._lettori_liberi.append(lettore)
+
+    @contextlib.contextmanager
+    def principale_da_scaldare(self):
+        if not self._lucchetto.acquire(blocking=False):
+            yield None
+            return
+        try:
+            yield self._connessione
+        finally:
+            self._lucchetto.release()
+
+    def quanti_lettori(self) -> int:
+        return len(self._tutti_i_lettori)
+
     def _chiudi_i_lettori(self) -> None:
         from officina.archivio import memoria
 
@@ -399,6 +514,7 @@ class Archivio:
         with self._lucchetto_dei_lettori:
             lettori, self._tutti_i_lettori = self._tutti_i_lettori, []
             self._lettori = threading.local()
+            self._lettori_liberi = []
         for connessione, suo_lucchetto in lettori:
             libero = suo_lucchetto.acquire(blocking=False)
             if not libero:
@@ -407,7 +523,7 @@ class Archivio:
                 suo_lucchetto.acquire()
                 _passo(f"lettore aspettato: {chi}")
             try:
-                with contextlib.suppress(sqlite3.Error):
+                with contextlib.suppress(*motore.Error):
                     connessione.close()
             finally:
                 suo_lucchetto.release()
@@ -489,6 +605,14 @@ class Archivio:
         cartella = str(Path(self.dove.database).parent.resolve())
         with self._lucchetto:
             connessione = self.connessione
+            if motore.e_cifrata(connessione):
+                libera = database._ram_libera_all_avvio()
+                peso = Path(self.dove.database).stat().st_size
+                if libera is not None and libera < 2 * peso:
+                    raise ErroreOfficina(POCA_MEMORIA_PER_COMPATTARE)
+                connessione.execute("VACUUM")
+                connessione.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                return
             scritta = cartella.replace("'", "''")
             connessione.execute(f"PRAGMA temp_store_directory = '{scritta}'")
             letta = connessione.execute("PRAGMA temp_store_directory").fetchone()
@@ -672,6 +796,25 @@ def apri(nome: str = REALE, password: str | None = None) -> Archivio:
     if _aperto is None:
         _aperto = Archivio(posizione(nome))
     return _aperto.apri(password)
+
+
+def legame(nome: str) -> figli.Legame:
+    if _aperto is None or not _aperto.e_aperto or _aperto.dove.nome != nome:
+        return figli.Legame(nome, str(posizione(nome).radice), False)
+    radice = _aperto.dove.radice
+    return figli.Legame(nome, str(radice), True, forziere.chiave_aperta(radice))
+
+
+def aggancia(legame: figli.Legame) -> Archivio:
+    global _aperto
+    if not legame.aperto:
+        return apri(legame.nome)
+    _aperto = Archivio(posizione(legame.nome))
+    try:
+        return _aperto.aggancia(legame.chiave)
+    except BaseException:
+        _aperto = None
+        raise
 
 
 def aperto() -> Archivio:

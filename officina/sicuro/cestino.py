@@ -7,7 +7,6 @@ import json
 import os
 import re
 import secrets
-import sqlite3
 import stat
 import struct
 import threading
@@ -29,6 +28,7 @@ from officina.sicuro.disco import WINDOWS, percorso_lungo, scrivi_tutto
 from officina.sicuro.estrai import scelti
 from officina.sicuro.sottofondo import PAUSA_SE_USI, Sottofondo
 from officina.sicuro.via_libera import Esaminatore
+from officina.archivio import motore
 
 
 GIORNI = 30
@@ -1460,7 +1460,7 @@ class Spedizioniere:
             self._custodisci(spedizione, lista)
         except ErroreOfficina as errore:
             raise self._spedita(spedizione, errore.codice, errore.messaggio) from None
-        except (OSError, ValueError, sqlite3.Error):
+        except (OSError, ValueError, *motore.Error):
             raise self._spedita(spedizione, "quaderno_non_salvato", (
                 "Non riesco a scrivere sul disco dell'Archivio sicuro: non tocco "
                 "niente.")) from None

@@ -12,7 +12,7 @@ from officina import registro
 from officina.descrittori import torcia
 from officina.errori import ErroreOfficina
 from officina.ritocco import copia, filmato, scelta
-from officina.sicuro import dall_archivio, sportello
+from officina.sicuro import dall_archivio, ricevuti, sportello
 from officina.sicuro.dall_archivio import DallArchivio
 from officina.web import in_disparte, lavori
 
@@ -93,6 +93,8 @@ def _da_mandare(percorso):
     if isinstance(percorso, DallArchivio):
         return {"impronta": percorso.blake2b, "dimensione": percorso.dimensione,
                 "nome": percorso.nome, "intero": percorso.intero}
+    if isinstance(percorso, dall_archivio.ChiusoSulDisco):
+        return ricevuti.da_mandare(percorso)
     return str(percorso)
 
 
@@ -132,6 +134,9 @@ def _servizio_delle_foto():
 def _la_foto(percorso):
     if not isinstance(percorso, dict):
         yield Path(percorso)
+        return
+    if "chiuso" in percorso:
+        yield ricevuti.arrivato(percorso)
         return
     perche, servizio = _servizio_delle_foto()
     trovata = copia.ritrova(perche, servizio, str(percorso["impronta"]),

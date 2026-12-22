@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import contextlib
+import io
+import os
 from dataclasses import dataclass, field
-from pathlib import PurePath
+from pathlib import Path, PurePath
 
 from officina.errori import DaRifare, perche_saltato
 
@@ -123,12 +125,146 @@ def attento(percorso):
         raise da_rifare(guasto)
 
 
+class ChiusoSulDisco(type(Path())):
+
+    def con(self, chiuso: Path, prendi) -> ChiusoSulDisco:
+        self._chiuso = Path(chiuso)
+        self._prendi = prendi
+        self._quanto = None
+        return self
+
+    def with_segments(self, *pezzi) -> Path:
+        return Path(*pezzi)
+
+    def _in_chiaro(self) -> bool:
+        return getattr(self, "_prendi", None) is None or os.path.lexists(self)
+
+    def apri(self):
+        if self._in_chiaro():
+            return open(self, "rb")
+        return io.BufferedReader(self._prendi(), buffer_size=256 * 1024)
+
+    @property
+    def dimensione(self) -> int:
+        if self._in_chiaro():
+            return os.stat(self).st_size
+        if self._quanto is None:
+            with self._prendi() as dentro:
+                self._quanto = dentro.dimensione
+        return self._quanto
+
+    def exists(self, **altro) -> bool:
+        return self._in_chiaro() and os.path.exists(self) or self._chiuso_c_e()
+
+    def _chiuso_c_e(self) -> bool:
+        return getattr(self, "_prendi", None) is not None and self._chiuso.is_file()
+
+    def is_file(self, **altro) -> bool:
+        return os.path.isfile(self) or self._chiuso_c_e()
+
+    def stat(self, **altro):
+        if self._in_chiaro():
+            return os.stat(self, **altro)
+        visto = os.stat(self._chiuso)
+        return Misure(self.dimensione, visto.st_mtime, visto.st_mtime_ns, visto.st_ctime)
+
+    def open(self, mode: str = "r", *altro, **resto):
+        if self._in_chiaro() or mode != "rb":
+            return open(self, mode, *altro, **resto)
+        return self.apri()
+
+    def read_bytes(self) -> bytes:
+        with self.apri() as dentro:
+            return dentro.read()
+
+    def __reduce__(self):
+        if getattr(self, "_prendi", None) is not None:
+            raise TypeError(NON_ESCE_DAL_FORZIERE)
+        return Path, self.parts
+
+
+NON_ESCE_DAL_FORZIERE = "Un file chiuso nel forziere non esce da questo programma."
+
+
+class DaScrivere(type(Path())):
+
+    def con(self, nuovo) -> DaScrivere:
+        self._nuovo = nuovo
+        return self
+
+    def with_segments(self, *pezzi) -> Path:
+        return Path(*pezzi)
+
+    def nuovo(self):
+        return self._nuovo(self)
+
+
+class InMemoria:
+
+    name = "in memoria"
+
+    def __init__(self, dati: bytes):
+        self._dati = dati
+
+    def apri(self):
+        return io.BytesIO(self._dati)
+
+
+class InCorso:
+
+    def __init__(self, file):
+        self._file = file
+        self.name = file.name
+
+    def apri(self):
+        from officina.sicuro.blocchi import Vista
+
+        return Vista(self._file)
+
+    def open(self, mode: str = "rb"):
+        return self.apri()
+
+    def finisci(self) -> None:
+        self._file.finisci()
+
+    def chiudi(self) -> None:
+        self._file.close()
+
+    def exists(self) -> bool:
+        return False
+
+
+def si_apre_a_parte(percorso) -> bool:
+    return isinstance(percorso, (DallArchivio, ChiusoSulDisco, InMemoria, InCorso))
+
+
+def in_lettura(percorso):
+    if si_apre_a_parte(percorso):
+        return percorso.apri()
+    return open(percorso, "rb")
+
+
 def per_av(percorso):
-    if isinstance(percorso, DallArchivio):
+    if si_apre_a_parte(percorso):
         return percorso.apri()
     return contextlib.nullcontext(str(percorso))
 
 
-__all__ = ["CHIUSO", "CHIUSO_ADESSO", "DIVERSA", "DallArchivio", "Misure", "NON_C_E",
+@contextlib.contextmanager
+def scrivi_av(av, verso, **come):
+    if not isinstance(verso, DaScrivere):
+        with av.open(str(verso), "w", **come) as fuori:
+            yield fuori
+        return
+    from officina.sicuro.blocchi import Vista
+
+    come.setdefault("format", "mp4")
+    with verso.nuovo() as file:
+        with av.open(Vista(file), "w", io_open=lambda *_: Vista(file), **come) as fuori:
+            yield fuori
+        file.finisci()
+
+
+__all__ = ["CHIUSO", "CHIUSO_ADESSO", "ChiusoSulDisco", "DIVERSA", "DaScrivere", "DallArchivio", "Misure", "NON_C_E",
            "PERSA", "Ricerca", "SENZA_ARCHIVIO", "SI_APRE", "TROVATA", "attento",
-           "da_rifare", "per_av"]
+           "da_rifare", "in_lettura", "per_av", "scrivi_av", "si_apre_a_parte"]

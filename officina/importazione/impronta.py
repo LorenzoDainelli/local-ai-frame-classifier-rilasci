@@ -4,6 +4,7 @@ import hashlib
 from pathlib import Path
 
 from officina.errori import FileNonLeggibile
+from officina.sicuro.dall_archivio import in_lettura
 
 BLOCCO = 1024 * 1024
 
@@ -11,7 +12,7 @@ BLOCCO = 1024 * 1024
 def del_file(percorso: Path) -> str:
     impronta = hashlib.blake2b(digest_size=32)
     try:
-        with open(percorso, "rb") as file:
+        with in_lettura(percorso) as file:
             while blocco := file.read(BLOCCO):
                 impronta.update(blocco)
     except OSError as errore:
@@ -25,7 +26,7 @@ def del_file(percorso: Path) -> str:
 def del_file_fermabile(percorso: Path, freno) -> str | None:
     impronta = hashlib.blake2b(digest_size=32)
     try:
-        with open(percorso, "rb") as file:
+        with in_lettura(percorso) as file:
             while blocco := file.read(BLOCCO):
                 if freno():
                     return None

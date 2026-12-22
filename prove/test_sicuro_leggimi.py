@@ -88,10 +88,10 @@ def _intestazione(dati: bytes) -> dict:
     assert len(dati) == 64
     assert dati[0:8] == b"OFSICURO"
     assert zlib.crc32(dati[0:60]) == _intero(dati, 60, 63)
-    assert _intero(dati, 8, 9) == 1
+    assert _intero(dati, 8, 9) in (1, 2)
     assert _intero(dati, 10, 11) == 0
     assert dati[52:60] == bytes(8)
-    return {"numero": dati[12:28], "blocco": _intero(dati, 28, 31),
+    return {"versione": _intero(dati, 8, 9), "numero": dati[12:28], "blocco": _intero(dati, 28, 31),
             "pezzo": _intero(dati, 32, 35), "gruppo": _intero(dati, 36, 37),
             "passo": _intero(dati, 38, 39), "dimensione": _intero(dati, 40, 47),
             "meta": _intero(dati, 48, 51)}
@@ -108,7 +108,11 @@ class Ofs:
         self.blocco, self.pezzo = t["blocco"], t["pezzo"]
         self.gruppo, self.passo = t["gruppo"], t["passo"]
         self.dimensione, self.meta = t["dimensione"], t["meta"]
-        self.aes = AESGCM(_hkdf(k_contenuti, b"contenuto\x00" + self.numero))
+        self.versione = t["versione"]
+        k_file = _hkdf(k_contenuti, b"contenuto\x00" + self.numero)
+        if self.versione == 2:
+            k_file = _hkdf(k_file, b"versione 2")
+        self.aes = AESGCM(k_file)
         self.inizio = 64 + self.meta
         self.blocchi = max(1, _su(self.dimensione, self.blocco))
         self.nastro = self.dimensione + 16 * self.blocchi
@@ -177,10 +181,28 @@ class Ofs:
             return chiaro
         raise InvalidTag
 
+    def gradino(self, v: int) -> int:
+        m = v + 8
+        e = len(bin(m)) - 3
+        s = len(bin(e)) - 2
+        m = _su(m, 2 ** max(0, e - s)) * 2 ** max(0, e - s)
+        while (m + 16 * _su(m, self.blocco)) % self.pezzo:
+            m += 1
+        return m
+
     def foto(self) -> bytes:
         dati = b"".join(self._blocco(i) for i in range(self.blocchi))
         assert len(dati) == self.dimensione
         informazioni = self.informazioni()
+        if self.versione == 2:
+            v = int.from_bytes(dati[-8:], "big")
+            if informazioni is not None:
+                assert informazioni["dimensione"] == v
+            assert dati[v:-8] == bytes(len(dati) - 8 - v)
+            assert self.dimensione == self.gradino(v)
+            dati = dati[:v]
+        else:
+            assert informazioni is None or "dimensione" not in informazioni
         if informazioni is not None:
             impronte = informazioni["impronte"]
             assert hashlib.blake2b(dati, digest_size=32).hexdigest() == impronte["blake2b"]
@@ -318,7 +340,8 @@ def test_la_chiavetta_si_legge_seguendo_solo_la_spiegazione(archivio_finto, tmp_
                 "SELECT numero, dimensione, blake2b, sha256, peso, testa, stato "
                 "FROM contenuti"):
             ofs = letto["contenuti"][numero]
-            assert testa == ofs.testa and dimensione == ofs.dimensione
+            assert testa == ofs.testa and dimensione == len(ofs.foto())
+            assert ofs.versione == 2 and dimensione < ofs.dimensione
             assert peso == len(ofs.dati) and stato == "buono"
             impronte = ofs.informazioni()["impronte"]
             assert impronte == {"blake2b": blake2b, "sha256": sha256}
@@ -363,6 +386,12 @@ def test_la_chiave_di_riserva_e_uguale(archivio_finto):
     assert prima == riserva
 
 
+@pytest.fixture(params=[1, 2], ids=["v1", "v2"])
+def versione(request, monkeypatch):
+    monkeypatch.setattr(formato, "SCRIVE", request.param)
+    return request.param
+
+
 def _scritto(tmp_path, monkeypatch, quanto: int, seme: int, passo_massimo: int = 16):
     monkeypatch.setattr(formato, "PASSO_MASSIMO", passo_massimo)
     dati = random.Random(seme).randbytes(quanto)
@@ -379,7 +408,7 @@ def _rovina(dati: bytearray, dove: int) -> None:
 
 
 @pytest.mark.parametrize("seme", range(4))
-def test_le_fasce_e_le_riserve_sono_come_dice_il_testo(tmp_path, monkeypatch, seme):
+def test_le_fasce_e_le_riserve_sono_come_dice_il_testo(tmp_path, monkeypatch, versione, seme):
     quanto = 3 * 1024 * 1024 + seme * 70_001
     percorso, dati = _scritto(tmp_path, monkeypatch, quanto, seme)
     k_contenuti = _hkdf(SEGRETO, b"contenuti")
@@ -397,7 +426,7 @@ def test_le_fasce_e_le_riserve_sono_come_dice_il_testo(tmp_path, monkeypatch, se
     assert riparato.rifatti == ofs.fasce
 
 
-def test_una_riserva_rovinata_non_fa_niente(tmp_path, monkeypatch):
+def test_una_riserva_rovinata_non_fa_niente(tmp_path, monkeypatch, versione):
     percorso, dati = _scritto(tmp_path, monkeypatch, 2 * 1024 * 1024 + 3, 9)
     k_contenuti = _hkdf(SEGRETO, b"contenuti")
     ofs = Ofs(percorso.read_bytes(), k_contenuti)
@@ -409,19 +438,19 @@ def test_una_riserva_rovinata_non_fa_niente(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("quanto", [0, 1, 100, formato.BLOCCO - 1, formato.BLOCCO,
                                     formato.BLOCCO + 1, 5 * formato.BLOCCO + 17])
-def test_piccoli_e_al_bordo(tmp_path, monkeypatch, quanto):
+def test_piccoli_e_al_bordo(tmp_path, monkeypatch, versione, quanto):
     percorso, dati = _scritto(tmp_path, monkeypatch, quanto, quanto,
                               formato.PASSO_MASSIMO)
     k_contenuti = _hkdf(SEGRETO, b"contenuti")
     ofs = Ofs(percorso.read_bytes(), k_contenuti)
-    assert ofs.foto() == dati
+    assert ofs.foto() == dati and ofs.versione == versione
     assert ofs.informazioni()["dati"] == {"fatti": [], "scritto": 1.5}
     rotto = bytearray(ofs.dati)
     _rovina(rotto, ofs.inizio + (ofs.pezzi - 1) * ofs.pezzo)
     assert Ofs(bytes(rotto), k_contenuti).foto() == dati
 
 
-def test_le_informazioni_hanno_due_copie(tmp_path, monkeypatch):
+def test_le_informazioni_hanno_due_copie(tmp_path, monkeypatch, versione):
     percorso, dati = _scritto(tmp_path, monkeypatch, 3 * formato.BLOCCO, 21)
     k_contenuti = _hkdf(SEGRETO, b"contenuti")
     ofs = Ofs(percorso.read_bytes(), k_contenuti)
@@ -519,7 +548,8 @@ def test_il_testo_dice_i_numeri_e_i_nomi_veri():
     assert f"gruppo ({formato.GRUPPO})" in testo
     assert formato.MAGIA.decode() in testo and diario.MAGIA.decode() in testo
     assert formato.TESTA.size == 64 and diario.TESTA.size == 64
-    assert formato.VERSIONE == 1 and diario.VERSIONE == 1
+    assert formato.VERSIONE == 2 and diario.VERSIONE == 1
+    assert "versione, 1 oppure 2" in testo and formato.CODA == 8
     assert formato.ETICHETTA == 16 and formato.IMPRONTA == 32
     assert formato.DATI == 0 and formato.META == 1
     for nome in (CARTELLA, chiavi.FILE, chiavi.RISERVA, chiavetta.SEGNO, PROGRAMMINO,
@@ -542,7 +572,7 @@ def test_il_testo_dice_i_numeri_e_i_nomi_veri():
     assert estrai.con_numero("foto.jpg", 2) == "foto (2).jpg"
     assert estrai.con_numero("viaggio.2020", 3, cartella=True) == "viaggio.2020 (3)"
     for fatto in ("radice", "contenuto", "stato", "posto", "sparito", "flusso", "nota",
-                  "ricordo", "giro"):
+                  "ricordo", "giro", "forma"):
         assert re.search(rf"^  {fatto}\b|\"{fatto}\"", testo, re.MULTILINE), fatto
 
 

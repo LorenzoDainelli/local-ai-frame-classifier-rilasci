@@ -13,6 +13,7 @@ from officina.descrittori import vettori
 from officina import lingua
 from officina.modello import fotocamere, nodi, oggetti, parti, persone, posti, scatti
 from officina.modello import impronte as magazzino
+from officina.archivio import motore
 
 SOGLIA = 0.055
 
@@ -415,7 +416,7 @@ def _dalle_scritte(connessione: sqlite3.Connection, frase: str, quanti: int,
 
     try:
         righe = scritte.cerca(connessione, frase, quanti)
-    except sqlite3.OperationalError:
+    except motore.OperationalError:
         return []
 
     fuori = []
@@ -434,7 +435,7 @@ def _dalle_descrizioni(connessione: sqlite3.Connection, frase: str, quanti: int,
 
     try:
         righe = scritte.cerca_descrizioni(connessione, frase, quanti)
-    except sqlite3.OperationalError:
+    except motore.OperationalError:
         return []
     return [Trovato(scatto_id=riga["scatto_id"], file_id=riga["file_id"],
                     sorgente="descrizione", testo=riga["testo"], punteggio=1.0)

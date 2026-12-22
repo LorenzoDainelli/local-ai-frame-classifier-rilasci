@@ -20,6 +20,12 @@ __all__ = ["cartella", "cliente", "importato", "piccolo"]
 
 PRIMA = "2026-01-01T00:00:00Z"
 NTSC_30 = Fraction(30000, 1001)
+PRONTO_DAVVERO = centoventi.pronto
+
+
+@pytest.fixture(autouse=True)
+def modelli_in_casa(monkeypatch):
+    monkeypatch.setattr(centoventi, "pronto", lambda archivio, motore: True)
 
 
 @pytest.mark.parametrize(("fps", "arrivo", "volte"), [
@@ -226,6 +232,38 @@ def test_senza_motore_scelto_non_si_rifa_niente(importato, monkeypatch):
     _video(importato, coda.APPROVATA, finita_il=PRIMA)
     assert rifai.a_centoventi(importato) is None
     assert visti == []
+
+
+def test_scelto_ma_non_scaricato_non_tocca_i_video_gia_fatti(importato, monkeypatch):
+    monkeypatch.setattr(centoventi, "pronto", PRONTO_DAVVERO)
+    visti = _rifai_finto(monkeypatch)
+    riga = _video(importato, coda.APPROVATA, finita_il=PRIMA)
+    for motore in centoventi.MOTORI:
+        _con_il_motore(importato, motore)
+        assert centoventi.motore_scelto(importato) == motore
+        assert centoventi.motore_da_usare(importato) is None
+        assert rifai.a_centoventi(importato) is None
+    assert visti == []
+    assert _di(importato, riga["id"])["stato"] == coda.APPROVATA
+
+
+def test_la_fusione_vuole_tutti_e_due_i_modelli(importato, monkeypatch):
+    from officina.miglioria import scaricamento
+
+    monkeypatch.setattr(scaricamento, "e_in_casa", lambda dove, nome: nome == "gimmvfi")
+    assert PRONTO_DAVVERO(importato, "gimm")
+    assert not PRONTO_DAVVERO(importato, "ldf")
+    assert not PRONTO_DAVVERO(importato, "fusione")
+
+
+def test_le_impostazioni_dicono_che_i_modelli_mancano(cliente, importato):
+    from officina.miglioria import scaricamento
+
+    assert 'id="fps120-mancano"' in cliente.get("/impostazioni").text
+    casa = scaricamento.dove(importato.dove.modelli, "gimmvfi")
+    casa.mkdir(parents=True)
+    (casa / scaricamento.PRONTO).write_text("{}", encoding="utf-8")
+    assert 'id="fps120-mancano"' not in cliente.get("/impostazioni").text
 
 
 def test_spento_non_si_rifa_niente(importato, monkeypatch):

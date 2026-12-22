@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Iterator
 
 from officina.errori import ErroreOfficina
+from officina.sicuro import ricevuti
 from officina.sincronia import formato
 from officina.telefono import cifratura
 
@@ -80,6 +81,13 @@ class Aperto:
                 codice="file_mancante")
         destinazione = Path(destinazione)
         destinazione.parent.mkdir(parents=True, exist_ok=True)
+        chiuso = ricevuti.arrivo_chiuso(destinazione)
+        if chiuso is not None:
+            with chiuso as fuori:
+                impronta = self.chiave.decifra_in(sorgente, fuori, posto)
+                if atteso is None or impronta == atteso:
+                    fuori.finisci()
+                return impronta
         parziale = destinazione.with_name(destinazione.name + PARZIALE)
         try:
             impronta = self.chiave.decifra_file(sorgente, parziale, posto)

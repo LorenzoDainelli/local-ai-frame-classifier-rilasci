@@ -7,7 +7,12 @@ from typing import Callable
 from officina.immagini import compatibile
 from officina.importazione import quicktime
 from officina.sicuro import cache_cifrata
-from officina.sicuro.dall_archivio import DallArchivio, per_av
+from officina.sicuro.dall_archivio import (
+    DallArchivio,
+    per_av,
+    scrivi_av,
+    si_apre_a_parte,
+)
 
 PRIMA = "prima"
 DOPO = "dopo"
@@ -55,7 +60,7 @@ def _c_e(dove, miglioria_id: int, lato: str, file) -> bool:
 
 
 def _il_file(file):
-    return file if isinstance(file, DallArchivio) else Path(file)
+    return file if si_apre_a_parte(file) else Path(file)
 
 
 def _parziale(arrivo: Path) -> Path:
@@ -120,8 +125,7 @@ def togli(dove, miglioria_id: int) -> int:
     for passaggio in (False, True):
         for lato in LATI:
             arrivo = percorso(dove, miglioria_id, lato, passaggio)
-            for file in (arrivo, _parziale(arrivo), cache_cifrata.cifrato(arrivo),
-                         cache_cifrata.copia_aperta_in(dove, arrivo)):
+            for file in (arrivo, _parziale(arrivo), cache_cifrata.cifrato(arrivo)):
                 if file.is_file():
                     file.unlink()
                     tolti += 1
@@ -155,8 +159,8 @@ def ricodifica(sorgente, arrivo: Path,
     larga = max(2, piano.larghezza - piano.larghezza % 2)
     alta = max(2, piano.altezza - piano.altezza % 2)
     with per_av(sorgente) as letto, av.open(letto) as dentro, \
-            av.open(str(arrivo), "w", format="mp4",
-                    options={"movflags": "faststart"}) as fuori:
+            scrivi_av(av, arrivo, format="mp4",
+                      options={"movflags": "faststart"}) as fuori:
         entrata = dentro.streams.video[0]
         entrata.thread_type = "AUTO"
         uscita = fuori.add_stream(VIDEO, rate=entrata.average_rate or 30)

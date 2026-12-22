@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gc
 import ipaddress
 import sqlite3
 import time
@@ -11,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as ErroreDellaStrada
 
 from officina import VERSIONE, forziere, registro
-from officina.archivio import accesso
+from officina.archivio import accesso, in_memoria, motore
 from officina.errori import ErroreOfficina
 from officina.programma import sonno
 from officina.schermo import STRADA as STRADA_AL_PORTATILE
@@ -187,7 +188,7 @@ async def _chi_puo_entrare(richiesta: Request, prosegui):
         if blocco.passa_comunque(percorso):
             return await prosegui(richiesta)
         if richiesta.headers.get("accept", "").startswith("application/json"):
-            return JSONResponse({"messaggio": sonno.DORME_GIA}, status_code=403)
+            return JSONResponse({"messaggio": sonno.messaggio()}, status_code=403)
         return RedirectResponse("/blocco", status_code=303)
 
     archivio = accesso.aperto()
@@ -230,6 +231,25 @@ async def misura_il_tempo(richiesta: Request, prosegui):
     if dal_portatile():
         risposta.headers[STRADA_AL_PORTATILE] = strada
     return risposta
+
+
+class LePagineVengonoPrima:
+
+    def __init__(self, app_dentro):
+        self.app_dentro = app_dentro
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or not in_memoria.pagine.attento:
+            await self.app_dentro(scope, receive, send)
+            return
+        numero = in_memoria.pagine.comincia()
+        try:
+            await self.app_dentro(scope, receive, send)
+        finally:
+            in_memoria.pagine.finisce(numero)
+
+
+app.add_middleware(LePagineVengonoPrima)
 
 
 @app.exception_handler(ErroreOfficina)
@@ -275,6 +295,11 @@ async def roba_che_non_ce_piu(richiesta: Request, errore: sqlite3.IntegrityError
         "Quello su cui stavi lavorando non c'è più: ricarica la pagina."))
 
 
+for _vincolo in motore.IntegrityError:
+    if _vincolo is not sqlite3.IntegrityError:
+        app.add_exception_handler(_vincolo, roba_che_non_ce_piu)
+
+
 entrate = APIRouter()
 
 
@@ -304,3 +329,7 @@ for zona in ZONE:
 
 def tutte_le_strade() -> list:
     return [*entrate.routes, *(strada for zona in ZONE for strada in zona.strada.routes)]
+
+
+gc.collect()
+gc.freeze()

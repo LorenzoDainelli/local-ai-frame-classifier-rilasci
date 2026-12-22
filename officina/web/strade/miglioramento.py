@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Form, Request
-from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse, RedirectResponse,
+from fastapi.responses import (HTMLResponse, JSONResponse, RedirectResponse,
                                Response)
 
 from officina import registro
@@ -13,7 +13,6 @@ from officina.web import miglioramento as miglioramento_web
 from officina.web import vista
 from officina.programma import librerie
 
-from officina.sicuro.dall_archivio import DallArchivio
 from officina.web import in_disparte, sosta
 from officina.web.strade import base, comune
 from officina.web.strade import scatto as scatto_web
@@ -561,10 +560,8 @@ def miglioramento_mostra(richiesta: Request, miglioria_id: int, lato: str):
     senza_cache = {"Cache-Control": "no-store"}
     tipo = ("video/mp4" if genere == "video"
             else miglioramento_web.FORMATI_CHE_SI_APRONO.get(file.suffix.casefold()))
-    if tipo is not None and isinstance(file, DallArchivio):
-        return scatto_web._dall_archivio_a_pezzi(richiesta, file, tipo)
     if tipo is not None:
-        return FileResponse(file, media_type=tipo, headers=senza_cache)
+        return scatto_web.manda(richiesta, file, tipo, senza_cache)
     dati, tipo = consegna.da_immagine(lettura.copia_di_lavoro(file, None), "JPEG")
     return Response(dati, media_type=tipo, headers=senza_cache)
 

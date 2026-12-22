@@ -9,7 +9,7 @@ import numpy as np
 from PIL import Image
 
 from officina import registro
-from officina.sicuro.dall_archivio import DallArchivio
+from officina.sicuro.dall_archivio import DallArchivio, in_lettura, si_apre_a_parte
 
 PIENO = 65535
 PASSO = 257
@@ -84,10 +84,7 @@ def _pieni(grezzi: np.ndarray, bit: int) -> np.ndarray:
 
 
 def _byte(originale) -> bytes:
-    if isinstance(originale, DallArchivio):
-        with originale.apri() as sorgente:
-            return sorgente.read()
-    with open(originale, "rb") as sorgente:
+    with in_lettura(originale) as sorgente:
         return sorgente.read()
 
 
@@ -98,7 +95,7 @@ def _rgb16(pixel) -> bool:
 def _da_heif(originale):
     import pillow_heif
 
-    sorgente = originale.apri() if isinstance(originale, DallArchivio) else originale
+    sorgente = originale.apri() if si_apre_a_parte(originale) else originale
     try:
         heif = pillow_heif.open_heif(sorgente, convert_hdr_to_8bit=False)
         bit = int(heif.info.get("bit_depth") or 8)
@@ -170,7 +167,7 @@ def bit_del_file(originale) -> int:
     if suffisso in AVIF:
         return colore_avif(_byte(originale))[0]
     if suffisso in TIFF:
-        sorgente = originale.apri() if isinstance(originale, DallArchivio) else originale
+        sorgente = originale.apri() if si_apre_a_parte(originale) else originale
         try:
             with Image.open(sorgente) as tiff:
                 bit = tiff.tag_v2.get(BIT_TIFF, 8)

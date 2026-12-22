@@ -87,7 +87,9 @@ def per_divisione(connessione: sqlite3.Connection,
         return {}
     if quando is None:
         di_tutti = raffiche_di_tutti(connessione)
-        presenti = quando_sono_stati_fatti(connessione, scatti)
+        presenti = {s for s in scatti if s in di_tutti}
+        presenti.update(quando_sono_stati_fatti(
+            connessione, [s for s in scatti if s not in di_tutti]))
         numero = max(di_tutti.values(), default=0)
         fuori: dict[int, int] = {}
         for scatto_id in sorted(presenti):

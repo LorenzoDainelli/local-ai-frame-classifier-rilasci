@@ -5,6 +5,7 @@ from pathlib import Path
 
 from officina import registro
 from officina.archivio.database import tutti, uno
+from officina.sicuro.ricevuti import sul_disco
 
 CANDIDATI_AL_MASSIMO = 40
 _ricordati: dict[tuple[str, str], bool] = {}
@@ -41,7 +42,7 @@ def sano_che_lo_contiene(connessione, scatto_id: int) -> int | None:
                 scatto_id)
     if rotto is None or not rotto["dimensione"]:
         return None
-    corto = Path(rotto["percorso"])
+    corto = sul_disco(rotto["percorso"])
     try:
         if corto.stat().st_size != rotto["dimensione"]:
             return None
@@ -66,7 +67,7 @@ def sano_che_lo_contiene(connessione, scatto_id: int) -> int | None:
             continue
         esito = _gia_visto(rotto["impronta"], candidato["impronta"])
         if esito is None:
-            esito = _e_l_inizio(corto, Path(candidato["percorso"]))
+            esito = _e_l_inizio(corto, sul_disco(candidato["percorso"]))
             _ricorda(rotto["impronta"], candidato["impronta"], esito)
         if esito:
             return candidato["scatto_id"]

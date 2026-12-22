@@ -40,10 +40,8 @@ def _chiudi(cifrate) -> None:
 
 
 def _in_chiaro(archivio) -> list[Path]:
-    passaggio = compatibile.di_passaggio(archivio.dove)
     return [p for p in archivio.dove.miniature.rglob("*")
-            if p.is_file() and VIDEO[:64] in p.read_bytes()
-            and passaggio not in p.parents]
+            if p.is_file() and VIDEO[:64] in p.read_bytes()]
 
 
 def test_la_copia_del_video_si_salva_solo_cifrata(cifrate, finta, tmp_path):
@@ -52,12 +50,12 @@ def test_la_copia_del_video_si_salva_solo_cifrata(cifrate, finta, tmp_path):
     originale.write_bytes(b"originale")
     fatta = compatibile.fai(archivio, IMPRONTA, originale)
     assert fatta is not None and fatta.read_bytes() == VIDEO
-    assert compatibile.di_passaggio(archivio.dove) in fatta.parents
     persistente = archivio.percorso_copia_video(archivio.nome_copia_video(IMPRONTA))
     assert not persistente.exists()
     assert cache_cifrata.cifrato(persistente).is_file()
     assert _in_chiaro(archivio) == []
-    assert finta[0].parent == fatta.parent
+    assert compatibile.di_passaggio(archivio.dove) in finta[0].parents
+    assert not finta[0].exists() and not Path(str(fatta)).exists()
     assert compatibile.pronta(archivio, IMPRONTA)
     assert compatibile.gia_fatta(archivio, IMPRONTA) == fatta
     assert compatibile.fai(archivio, IMPRONTA, originale) == fatta
@@ -70,7 +68,8 @@ def test_chiuso_l_archivio_la_copia_aperta_sparisce_e_torna(cifrate, finta, tmp_
     originale.write_bytes(b"originale")
     fatta = compatibile.fai(archivio, IMPRONTA, originale)
     _chiudi(cifrate)
-    assert not fatta.exists()
+    with pytest.raises(OSError):
+        fatta.read_bytes()
     assert compatibile.gia_fatta(archivio, IMPRONTA) is None
     assert not compatibile.pronta(archivio, IMPRONTA)
     assert compatibile.fai(archivio, "b" * 64, originale) is None
@@ -88,7 +87,7 @@ def test_una_copia_cifrata_rovinata_non_si_mostra_e_non_si_cancella(cifrate, fin
     originale = tmp_path / "originale.mov"
     originale.write_bytes(b"originale")
     fatta = compatibile.fai(archivio, IMPRONTA, originale)
-    fatta.unlink()
+    assert fatta.read_bytes() == VIDEO
     persistente = archivio.percorso_copia_video(archivio.nome_copia_video(IMPRONTA))
     sicuro = cache_cifrata.cifrato(persistente)
     blob = bytearray(sicuro.read_bytes())
@@ -123,7 +122,8 @@ def test_le_copie_da_guardare_del_miglioramento_sono_cifrate(cifrate, finta, tmp
     mostrata = da_guardare.da_mostrare(archivio.dove, 7, da_guardare.DOPO, dopo)
     assert mostrata.read_bytes() == VIDEO
     _chiudi(cifrate)
-    assert not cache_cifrata.copia_aperta_in(archivio.dove, persistente).exists()
+    with pytest.raises(OSError):
+        mostrata.read_bytes()
     assert da_guardare.da_mostrare(archivio.dove, 7, da_guardare.DOPO, dopo) is None
     with pytest.raises(Exception):
         da_guardare.fai(archivio.dove, 8, lati)
@@ -131,9 +131,8 @@ def test_le_copie_da_guardare_del_miglioramento_sono_cifrate(cifrate, finta, tmp
     cifrate.casa.archivio.apri(PAROLA)
     assert da_guardare.da_mostrare(archivio.dove, 7, da_guardare.DOPO,
                                    dopo).read_bytes() == VIDEO
-    assert da_guardare.togli(archivio.dove, 7) >= 2
+    assert da_guardare.togli(archivio.dove, 7) == 1
     assert not cache_cifrata.cifrato(persistente).exists()
-    assert not cache_cifrata.copia_aperta_in(archivio.dove, persistente).exists()
 
 
 def test_le_copie_vecchie_dei_video_si_cifrano_in_sottofondo(cifrate, monkeypatch):
@@ -180,10 +179,9 @@ def test_le_copie_da_guardare_del_ritocco_sono_cifrate(cifrate, finta, tmp_path)
                                      sorgente).read_bytes() == VIDEO
     assert rivedi_ritocco.togli_le_copie(archivio, 5) == 1
     assert not cache_cifrata.cifrato(copia).exists()
-    assert not cache_cifrata.copia_aperta_in(archivio.dove, copia).exists()
 
 
-def test_due_richieste_insieme_decifrano_la_copia_una_volta_sola(cifrate, monkeypatch):
+def test_due_richieste_insieme_leggono_la_copia_cifrata_senza_scriverla(cifrate):
     import threading
 
     archivio = cifrate.archivio
@@ -192,15 +190,7 @@ def test_due_richieste_insieme_decifrano_la_copia_una_volta_sola(cifrate, monkey
     fatta.parent.mkdir(parents=True, exist_ok=True)
     fatta.write_bytes(VIDEO)
     cache_cifrata.copia_salva(archivio.dove, persistente, fatta)
-    cache_cifrata.copia_aperta_in(archivio.dove, persistente).unlink()
-    letture = []
-    vera = cache_cifrata.leggi
-
-    def contata(*argomenti, **opzioni):
-        letture.append(1)
-        return vera(*argomenti, **opzioni)
-
-    monkeypatch.setattr(cache_cifrata, "leggi", contata)
+    prima = sorted(p for p in archivio.dove.miniature.rglob("*") if p.is_file())
     viste = []
     fili = [threading.Thread(target=lambda: viste.append(
         cache_cifrata.copia_da_guardare(archivio.dove, persistente))) for _ in range(4)]
@@ -209,4 +199,5 @@ def test_due_richieste_insieme_decifrano_la_copia_una_volta_sola(cifrate, monkey
     for filo in fili:
         filo.join(30)
     assert len(viste) == 4 and all(v.read_bytes() == VIDEO for v in viste)
-    assert letture == [1]
+    assert sorted(p for p in archivio.dove.miniature.rglob("*") if p.is_file()) == prima
+    assert _in_chiaro(archivio) == []

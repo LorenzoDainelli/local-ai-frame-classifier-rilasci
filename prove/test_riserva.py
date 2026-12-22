@@ -87,7 +87,8 @@ def test_con_la_cassaforte_accesa_non_copia_l_archivio_in_chiaro(archivio, scena
 
     finto = scena["disco"].parent / "finto.forziere"
     finto.write_bytes(b"cifrato")
-    monkeypatch.setattr(forziere, "per", lambda dove: SimpleNamespace(acceso=True, aperto=False, file=finto))
+    monkeypatch.setattr(forziere, "per", lambda dove: SimpleNamespace(
+        acceso=True, aperto=False, sempre_cifrato=False, file=finto))
     esito = _fai(archivio, scena["disco"])
     assert esito["fase"] == "fatto"
     cartella = _casa(archivio, scena["disco"]) / "archivio"
