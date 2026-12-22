@@ -175,3 +175,26 @@ def test_la_pagina_passa_dalla_foto_al_movimento():
     assert 'data-sg="live"' in sagoma and "quandoLive()" in sagoma
     assert "disegnaSagoma(id, !nelMovimento)" in officina
     assert "sagomaDi: (chi) => sagomaDi(chi, nelMovimento)" in officina
+
+
+def test_un_archivio_che_non_risponde_non_ferma_le_sagome_dopo(monkeypatch):
+    import sqlite3
+
+    from officina.web import live_sagome
+
+    fatte = []
+
+    def riporta(scatto_id, *_):
+        fatte.append(scatto_id)
+        if scatto_id == 1:
+            raise sqlite3.OperationalError("no such table: file_media")
+
+    monkeypatch.setattr(live_sagome, "QUIETE", 0.0)
+    monkeypatch.setattr(live_sagome, "riporta", riporta)
+    chi = live_sagome.Riportatore()
+    chi.chiedi(1, 1, 1, "mano", b"")
+    chi.chiedi(2, 2, 1, "mano", b"")
+    filo = chi._filo
+    if filo is not None:
+        filo.join(10.0)
+    assert fatte == [1, 2]

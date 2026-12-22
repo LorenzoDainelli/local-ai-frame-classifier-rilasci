@@ -247,23 +247,19 @@ def limiti_dagli_altri_video(connessione, file_id: int, chiave: int,
     from officina.modello import sagome as magazzino
     from officina.ritocco import memoria_pulita
 
-    fatte = ",".join("?" * len(magazzino.FATTE_DALL_UTENTE))
-    sue = ("fotogramma >= 0 AND buona = 1 AND ((origine_id IS NULL AND come IN "
-           f"({fatte})) OR (origine_id IS NOT NULL AND come = ? AND controllata = 1))")
-    valori = (*magazzino.FATTE_DALL_UTENTE, magazzino.SEGUITA)
-
     def griglie(quali: list[tuple[int, int]]):
         for video, cosa in quali:
             controlla()
             yield {int(r["fotogramma"]): imp.griglia_della_sagoma(r["maschera"],
                                                                  memoria_pulita.LATO)
-                   for r in tutti(connessione, "SELECT fotogramma, maschera FROM sagome WHERE "
-                                  f"file_id = ? AND chiave = ? AND {sue}", video, cosa, *valori)
-                   if r["maschera"]}
+                   for r in tutti(connessione, "SELECT fotogramma, maschera, come, controllata, "
+                                  "origine_id IS NULL AS sua FROM sagome WHERE file_id = ? "
+                                  "AND chiave = ? AND fotogramma >= 0 AND buona = 1", video, cosa)
+                   if r["maschera"] and (
+                       r["come"] in magazzino.FATTE_DALL_UTENTE if r["sua"]
+                       else r["come"] == magazzino.SEGUITA and r["controllata"])}
 
-    altri = [(int(r["file_id"]), int(r["chiave"])) for r in tutti(
-        connessione, f"SELECT DISTINCT file_id, chiave FROM sagome WHERE file_id != ? AND {sue} "
-        "ORDER BY file_id, chiave", int(file_id), *valori)]
+    altri = [posto for posto in sorted(_quante_risposte(connessione)) if posto[0] != int(file_id)]
     stessa = [voce for voce in altri if voce[1] == int(chiave)]
     return (memoria_pulita.limiti(griglie(stessa))
             or memoria_pulita.limiti(griglie(altri)))
@@ -464,7 +460,7 @@ def scegli_chi_accendere(risultati: dict) -> dict[str, bool]:
     return scelte
 
 
-def da_provare(connessione) -> list[dict]:
+def _quante_risposte(connessione) -> dict[tuple[int, int], int]:
     from officina.modello import sagome as magazzino
 
     conti: dict[tuple[int, int], int] = {}
@@ -478,7 +474,14 @@ def da_provare(connessione) -> list[dict]:
             continue
         posto = (int(riga["file_id"]), int(riga["chiave"]))
         conti[posto] = conti.get(posto, 0) + int(riga["quante"])
-    righe = [{"file_id": f, "chiave": c, "quante": q} for (f, c), q in sorted(conti.items())
+    return conti
+
+
+def da_provare(connessione) -> list[dict]:
+    from officina.modello import sagome as magazzino
+
+    righe = [{"file_id": f, "chiave": c, "quante": q}
+             for (f, c), q in sorted(_quante_risposte(connessione).items())
              if q >= 2]
     fuori = []
     for numero, riga in enumerate(righe, start=1):

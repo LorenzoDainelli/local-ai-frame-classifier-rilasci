@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sqlite3
 import threading
 import time
 
@@ -92,7 +93,8 @@ class Riportatore:
             (scatto_id, nodo_id), (foto_id, come, maschera, _) = pronta
             try:
                 riporta(scatto_id, foto_id, nodo_id, come, maschera)
-            except (ErroreOfficina, OSError, ValueError, RuntimeError) as errore:
+            except (ErroreOfficina, OSError, ValueError, RuntimeError,
+                    sqlite3.Error) as errore:
                 registro.errore("sagome.live_guasta", scatto=scatto_id,
                                 dettaglio=registro.passi_del_guasto(errore))
 
