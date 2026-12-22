@@ -32,12 +32,11 @@ Apri **Local AI Frame Classifier** dal menu Start.
 1. Una finestrina esamina il computer e prepara i **motori** adatti a lui:
    circa 2,7 GB da scaricare con una scheda NVIDIA, circa 0,5 GB senza.
    Succede una volta sola, e intanto puoi fare altro.
-2. Chiede una **chiave di Hugging Face**. È facoltativa: serve solo per i
-   pochi modelli i cui autori la richiedono. Puoi saltarla e aggiungerla dopo
-   da **Impostazioni**.
-3. Si apre la finestra grande con una breve procedura guidata: cosa fa il
-   programma e cosa non fa, in che cartella sono le foto, la prima
-   importazione. Vedi [Primi passi](primi-passi.md).
+2. Chiede una **chiave di Hugging Face**: serve per scaricare alcuni modelli.
+   Puoi saltarla e aggiungerla dopo da **Impostazioni**.
+3. Si apre la finestra grande con una procedura guidata in sei passi: il
+   computer, la chiave, i modelli, la cartella delle foto, l'elaborazione e un
+   tutorial. Vedi [Primi passi](primi-passi.md).
 
 ## Controllare il file scaricato
 

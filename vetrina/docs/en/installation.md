@@ -32,11 +32,10 @@ Open **Local AI Frame Classifier** from the Start menu.
    suit it: about 2.7 GB to download with an NVIDIA card, about 0.5 GB
    without. This happens once. You can keep the window open and do something
    else meanwhile.
-2. It asks for a **Hugging Face key**. It is optional: you only need it for
-   the few models whose authors require one. You can skip it and add it
-   later from **Impostazioni** (Settings).
-3. The main window opens with a short guided tour: what the program does and
-   doesn't do, which folder your photos are in, and the first import. See
+2. It asks for a **Hugging Face key**: it is needed to download some models.
+   You can skip it and add it later from **Impostazioni** (Settings).
+3. The main window opens with a six-step guided tour: the computer, the key,
+   the models, your photo folder, processing and a tutorial. See
    [First steps](first-steps.md).
 
 ## Checking the download

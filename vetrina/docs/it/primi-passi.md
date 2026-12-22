@@ -4,20 +4,26 @@
 
 ## La procedura guidata
 
-La prima volta che si apre la finestra grande parte una procedura in quattro
-passi. Si vede una volta sola.
+La prima volta che si apre la finestra grande parte una procedura in sei
+passi. Si vede una volta sola, e si riapre quando vuoi da **Stato** o dalle
+Impostazioni.
 
-1. **Cosa succede**: cosa farà il programma e cosa non farà, prima che faccia
-   qualcosa. Controlla anche se il computer ce la fa con i modelli, e propone
-   una prova su un archivio finto, per provare tutto senza rischiare niente.
-2. **La cartella**: scegli dove sono le foto. Il programma le conta e ti dice
-   cosa ha trovato e quanto ci metterà. Il tasto che comincia l'importazione
-   compare solo **dopo** il conto.
-3. **L'elaborazione**: l'importazione va avanti sotto i tuoi occhi, e le
-   miniature compaiono mentre le fa. Da qui si scaricano anche i modelli e si
-   calcolano le *impronte* su cui si basano le proposte. Puoi chiudere a
-   metà: la volta dopo riprende dal file successivo.
-4. **Si comincia**: ti porta al primo scatto da etichettare.
+1. **Il computer**: il programma controlla che il computer ce la faccia, ti
+   dice cosa fa e cosa non fa, e propone di mettere una password all'archivio
+   (il forziere). Si può rimandare.
+2. **La chiave**: la chiave di Hugging Face, che serve per scaricare alcuni
+   modelli. Si può saltare e mettere dopo.
+3. **I modelli**: quali ci sono e quanto pesano. Puoi andare avanti mentre si
+   scaricano.
+4. **La cartella**: scegli dove sono le foto. Il programma le conta e ti dice
+   cosa ha trovato. Il tasto che comincia l'importazione compare solo **dopo**
+   il conto.
+5. **L'elaborazione**: l'importazione va avanti sotto i tuoi occhi, e le
+   miniature compaiono mentre le fa. Qui si calcolano anche le *impronte* su
+   cui si basano le proposte. Puoi chiudere a metà: la volta dopo riprende da
+   dove era.
+6. **Il tutorial**: un giro sulle foto finte, per provare tutto senza
+   rischiare niente. Poi il primo scatto da etichettare.
 
 ## Etichettare
 
@@ -34,11 +40,15 @@ sono scritti dentro le pillole, quindi non c'è niente da imparare a memoria.
 
 | Voce | Cosa ci si fa |
 |---|---|
-| **Tutte le foto**, **Persone**, **Luoghi** | la galleria con i filtri, le facce e i posti |
-| **Lavoro** | **Etichetta**, **Da controllare**, **Doppioni**, **Miglioramento** |
-| **Archivio** | **Aggiungi foto**, **Albero dei nodi**, **Stato** (la pagella, la misura, la salute) |
-| **Dispositivi** | il pacchetto cifrato per l'app del telefono, o per portare il lavoro su un altro PC con una chiavetta |
-| **Impostazioni** | versione, aggiornamenti, aspetto, motori, chiave di Hugging Face, tasti |
+| **Foto**: Galleria, Persone, Luoghi, Tempo e mappa | guardare e filtrare, i volti, i posti, dove e quando hai scattato |
+| **Lavoro**: Aggiungi scatti, Intelligenza artificiale, Da sistemare | importare, far lavorare i modelli, doppioni e file rovinati |
+| **Lavoro**: Etichetta, Miglioramento, Ritocco | etichettare, migliorare, pixelare, togliere e tagliare |
+| **Archivio**: Albero dei nodi, Stato | le tue categorie; la pagella, i modelli e la salute dell'archivio |
+| **Collegamenti**: Dispositivi | il Visore per iPhone, un altro PC, il portatile come schermo |
+| **Impostazioni** | aggiornamenti, aspetto, chiave di Hugging Face, tasti, sicurezza |
+
+In cima al menu c'è **Cerca a parole**. Nelle versioni beta c'è anche il
+**Banco prove**.
 
 ## Buone abitudini
 

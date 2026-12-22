@@ -7,21 +7,25 @@ English meaning.*
 
 ## The guided tour
 
-The first time the main window opens, a four-step tour starts. You only
-see it once.
+The first time the main window opens, a six-step tour starts. You only see it
+once, and you can reopen it from **Stato** (Status) or from the settings.
 
-1. **Cosa succede** (what happens): what the program will and will not do,
-   before it does anything. It also checks whether your computer can run the
-   models, and offers a trial on a fake library so you can try everything
-   without risk.
-2. **La cartella** (the folder): choose where your photos are. The program
-   counts them and tells you what it found and how long it will take. The
-   button that starts the import appears only **after** the count.
-3. **L'elaborazione** (processing): the import runs while you watch, and the
-   thumbnails appear as they are made. Here you can also download the AI
-   models and compute the *fingerprints* the suggestions are based on. You
-   can close the program halfway: next time it resumes from the next file.
-4. **Si comincia** (let's start): it takes you to the first shot to label.
+1. **Il computer** (the computer): the program checks that your computer can
+   cope, tells you what it will and will not do, and offers to protect the
+   library with a password (the *forziere*, vault). You can do it later.
+2. **La chiave** (the key): your Hugging Face key, needed to download some
+   models. You can skip it and add it later.
+3. **I modelli** (the models): which ones there are and how big they are. You
+   can go on while they download.
+4. **La cartella** (the folder): choose where your photos are. The program
+   counts them and tells you what it found. The button that starts the import
+   appears only **after** the count.
+5. **L'elaborazione** (processing): the import runs while you watch, and the
+   thumbnails appear as they are made. This is also where the *fingerprints*
+   the suggestions are based on are computed. You can close the program
+   halfway: next time it carries on from where it was.
+6. **Il tutorial**: a walk through the program on made-up photos, so you can
+   try everything without risk. Then the first shot to label.
 
 ## Labelling
 
@@ -39,11 +43,15 @@ press are written inside the buttons, so there is nothing to memorise.
 
 | Menu | Meaning | What you do there |
 |---|---|---|
-| **Tutte le foto**, **Persone**, **Luoghi** | All photos, People, Places | the gallery with filters, faces and places |
-| **Lavoro** | Work | **Etichetta** (label), **Da controllare** (to check), **Doppioni** (duplicates), **Miglioramento** (enhancement) |
-| **Archivio** | Archive | **Aggiungi foto** (add photos), **Albero dei nodi** (the category tree), **Stato** (report card, accuracy, health) |
-| **Dispositivi** | Devices | the encrypted package for the phone app, or to move your work to another PC on a USB stick |
-| **Impostazioni** | Settings | version, updates, appearance, AI engines, Hugging Face key, keyboard shortcuts |
+| **Foto**: Galleria, Persone, Luoghi, Tempo e mappa | Photos: Gallery, People, Places, Time and map | browse and filter, faces, places, where and when you shot |
+| **Lavoro**: Aggiungi scatti, Intelligenza artificiale, Da sistemare | Work: Add shots, Artificial intelligence, To sort out | import, run the AI models, duplicates and broken files |
+| **Lavoro**: Etichetta, Miglioramento, Ritocco | Work: Label, Enhancement, Retouch | label, enhance, pixelate, remove and cut |
+| **Archivio**: Albero dei nodi, Stato | Archive: Category tree, Status | your categories; the report card, the models and the library's health |
+| **Collegamenti**: Dispositivi | Links: Devices | Visore for iPhone, another PC, the laptop as a screen |
+| **Impostazioni** | Settings | updates, appearance, Hugging Face key, keyboard shortcuts, security |
+
+At the top of the menu there is **Cerca a parole** (search by words). Beta
+versions also have **Banco prove** (test bench).
 
 ## Good habits
 
