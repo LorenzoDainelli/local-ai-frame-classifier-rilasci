@@ -41,6 +41,10 @@ on:
         description: "gara di velocità su Windows contro questo commit del ramo prove, scritto per intero"
         type: string
         default: ""
+      pagine:
+        description: "solo queste pagine, separate da uno spazio, su tutti i computer della gara"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -106,7 +110,8 @@ jobs:
         pezzo: ${{ fromJSON(needs.spazio.outputs.pezzi) }}
     env:
       PYTHONUTF8: "1"
-      PEZZO: ${{ matrix.pezzo }}/${{ needs.spazio.outputs.quanti }}
+      PEZZO: ${{ inputs.pagine != '' && '1/1' || format('{0}/{1}', matrix.pezzo, needs.spazio.outputs.quanti) }}
+      PAGINE: ${{ inputs.pagine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -121,10 +126,14 @@ jobs:
           python-version: "3.13"
       - run: python -m pip install -r requirements-sviluppo.txt
       - name: Senza password
-        run: python strumenti/gara_cifrato.py --codice-di-prima prima --pezzo $env:PEZZO --senza-forziere
+        run: |
+          $pagine = if ($env:PAGINE) { @("--pagine") + $env:PAGINE.Split(" ") } else { @() }
+          python strumenti/gara_cifrato.py --codice-di-prima prima --pezzo $env:PEZZO --senza-forziere $pagine
       - name: Con la password
         if: always()
-        run: python strumenti/gara_cifrato.py --codice-di-prima prima --pezzo $env:PEZZO
+        run: |
+          $pagine = if ($env:PAGINE) { @("--pagine") + $env:PAGINE.Split(" ") } else { @() }
+          python strumenti/gara_cifrato.py --codice-di-prima prima --pezzo $env:PEZZO $pagine
 
   falle:
     name: Librerie con falle note
