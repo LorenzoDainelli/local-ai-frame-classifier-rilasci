@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sqlite3
 import threading
 import time
 
@@ -21,7 +22,6 @@ from officina.corpi import rilevatore as corpi_rilevatore
 from officina.web import in_disparte, lavori, sosta
 from officina.web import passi as passi_mod
 from officina.web.strade import base, comune, misura, persone
-from officina.archivio import motore
 
 strada = APIRouter()
 solo_qui = [Depends(base.solo_da_questo_computer)]
@@ -644,7 +644,7 @@ def quanti_mancano_ia(archivio) -> dict:
             if (not oggetti_lavoro.cosa_manca(archivio.dove.modelli)
                     and not figli_oggetti.Riconoscimento.cosa_manca(archivio.dove.modelli)):
                 corpi_mancano += figli_oggetti.quanti_mancano(connessione)
-        except (ErroreOfficina, *motore.Error) as guasto:
+        except (ErroreOfficina, sqlite3.Error) as guasto:
             registro.avviso("oggetti.non_contati", motivo=registro.tipo_di(guasto))
         try:
             from officina.stanza import costruzione

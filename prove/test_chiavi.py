@@ -119,43 +119,15 @@ def test_cambiata_la_password_del_forziere_le_chiavi_si_richiudono(con_forziere,
         chiavi.leggi(radice, PASSWORD)
 
 
-@pytest.fixture
-def forziere_vecchio(monkeypatch):
-    from officina import forziere
-
-    monkeypatch.setattr(forziere, "_cifrato_sempre_possibile", lambda: False)
-
-
-def test_il_forziere_porta_con_se_le_chiavi(forziere_vecchio, con_forziere):
+def test_il_forziere_porta_con_se_le_chiavi(con_forziere):
     from officina import forziere
     from officina.archivio import accesso
 
-    assert forziere.per(accesso.aperto().dove).versione != forziere.VERSIONE_SEMPRE
     chiavi.aggiungi(_radice(), PASSWORD, "Chiave firma", SEGRETA)
     dove = accesso.aperto().dove
     accesso.chiudi(con_copia=False)
     cassa = forziere.per(dove)
     cassa.chiudi(PASSWORD)
     assert not chiavi.ci_sono(dove.radice)
-    cassa.apri(PASSWORD)
-    assert chiavi.leggi(dove.radice, PASSWORD)[0]["testo"] == SEGRETA
-
-
-def test_col_forziere_sempre_cifrato_le_chiavi_chiuse_non_si_leggono(con_forziere):
-    from officina import forziere
-    from officina.archivio import accesso
-
-    assert forziere.per(accesso.aperto().dove).versione == forziere.VERSIONE_SEMPRE
-    chiavi.aggiungi(_radice(), PASSWORD, "Chiave firma", SEGRETA)
-    dove = accesso.aperto().dove
-    accesso.chiudi(con_copia=False)
-    cassa = forziere.per(dove)
-    cassa.chiudi(PASSWORD)
-    assert not cassa.aperto
-    grezzo = chiavi.file_delle_chiavi(dove.radice).read_bytes()
-    assert SEGRETA.encode() not in grezzo
-    assert b"Chiave firma" not in grezzo
-    with pytest.raises(chiavi.ScritteConUnaltraPassword):
-        chiavi.leggi(dove.radice, "non è la password giusta")
     cassa.apri(PASSWORD)
     assert chiavi.leggi(dove.radice, PASSWORD)[0]["testo"] == SEGRETA

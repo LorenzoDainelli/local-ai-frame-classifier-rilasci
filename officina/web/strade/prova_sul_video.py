@@ -16,6 +16,7 @@ strada = APIRouter()
 SENZA_CACHE = {"Cache-Control": "no-store"}
 BASE = "/api/prova-sul-video"
 ASPETTA_IL_VIDEO = 0.5
+MASSIMO_IN_CODA = 500
 
 
 def _la_prova():
@@ -38,20 +39,53 @@ def _intero(valore) -> int:
     return valore
 
 
-def _avvia(dati: dict) -> dict:
-    from officina.web.strade import sagome as sagome_strade
-
+def _la_voce(dati) -> tuple[int, int]:
+    if not isinstance(dati, dict):
+        raise TypeError
     file_id = _intero(dati.get("file_id"))
     chiave = _intero(dati.get("chiave"))
     if file_id < 1 or chiave == 0:
         raise ValueError
+    return file_id, chiave
+
+
+def _avvia(dati: dict) -> dict:
+    voci = dati.get("voci", [dati])
+    if not isinstance(voci, list) or not 1 <= len(voci) <= MASSIMO_IN_CODA:
+        raise ValueError
+    scelte = [_la_voce(voce) for voce in voci]
     prova = _la_prova()
-    try:
-        video = sagome_strade._video_pronto(file_id)
-    except ErroreOfficina:
-        video = _da_preparare(file_id)
-    prova.parti(file_id, chiave, video)
+    if len(scelte) == 1:
+        file_id, chiave = scelte[0]
+        prove = [(file_id, chiave, _trova_il_video(file_id))]
+    else:
+        prove = [(file_id, chiave, _quando_tocca(file_id)) for file_id, chiave in scelte]
+    prova.metti_in_coda(prove)
     return prova.come_va()
+
+
+def _togli(dati: dict) -> dict:
+    prova = _la_prova()
+    prova.togli_dalla_coda(*_la_voce(dati))
+    return prova.come_va()
+
+
+def _trova_il_video(file_id: int):
+    from officina.web.strade import sagome as sagome_strade
+
+    try:
+        return sagome_strade._video_pronto(file_id)
+    except ErroreOfficina:
+        return _da_preparare(file_id)
+
+
+def _quando_tocca(file_id: int):
+
+    def trova(controlla) -> tuple:
+        video = _trova_il_video(file_id)
+        return video(controlla) if callable(video) else video
+
+    return trova
 
 
 def _da_preparare(file_id: int):
@@ -106,15 +140,24 @@ async def api_stato():
     return await _risposta(_stato)
 
 
-@strada.post(f"{BASE}/avvia")
-async def api_avvia(richiesta: Request):
+async def _con_i_dati(fai, richiesta: Request) -> JSONResponse:
     try:
         dati = await richiesta.json()
     except ValueError:
         dati = None
     if not isinstance(dati, dict):
         return JSONResponse({"messaggio": "Richiesta non valida."}, status_code=400)
-    return await _risposta(_avvia, dati)
+    return await _risposta(fai, dati)
+
+
+@strada.post(f"{BASE}/avvia")
+async def api_avvia(richiesta: Request):
+    return await _con_i_dati(_avvia, richiesta)
+
+
+@strada.post(f"{BASE}/togli")
+async def api_togli(richiesta: Request):
+    return await _con_i_dati(_togli, richiesta)
 
 
 @strada.post(f"{BASE}/ferma")

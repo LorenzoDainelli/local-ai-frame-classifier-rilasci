@@ -873,7 +873,7 @@ function disegnaLeTre() {
     const via = (voce) => (voce.percorso ? `<span class="via">${scampa(voce.percorso.split(" › ").slice(-1)[0])} ›</span>&nbsp;` : "");
     $("pillole-luogo").innerHTML =
         luoghiQui.map((voce) => `<button type="button" class="et-pillola et-mio" data-pmio="${voce.posto_id}" data-di="2" title="${scampa(voce.percorso)}: clic per togliere">${via(voce)}${scampa(voce.nome)}</button>`).join("") +
-        (altro ? `<button type="button" class="et-pillola et-ia" data-pia="${altro.posto_id}" data-di="2" title="Proposta: ${scampa(altro.perche || "")}">${via(altro)}${scampa(altro.nome)}? <span class="via">· ${scampa(altro.perche || "")}</span></button>` : "") +
+        (altro ? `<button type="button" class="et-pillola et-ia et-a-capo" data-pia="${altro.posto_id}" data-di="2" title="Proposta: ${scampa(altro.perche || "")}">${via(altro)}${scampa(altro.nome)}?${altro.perche ? ` <span class="via">· ${scampa(altro.perche)}</span>` : ""}</button>` : "") +
         (luoghiQui.length ? "" : `<button type="button" class="et-pillola et-scappa${tre.non_so ? " et-mio" : ""}" data-nonso="1" title="Non so dove${tra("etichetta.non_so_dove")}">Non so dove</button>`);
     $("pillole-oggetti").innerHTML = pilloleOggetti();
     const manca = PARTI.filter((_, j) => !f[j]);

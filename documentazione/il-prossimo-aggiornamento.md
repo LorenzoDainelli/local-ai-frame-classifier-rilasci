@@ -1,9 +1,5 @@
 # Il prossimo aggiornamento
 
-> **Questa pagina è storia.** È il piano scritto prima dei modelli grandi. Il
-> programma di oggi è diverso: per sapere cosa fa, vedi
-> [Cosa fa e a che punto è](cosa-fa.md).
-
 *Regole 412-423. Il piano di quello che c'è da fare, nell'ordine in cui va
 fatto, con scritto accanto quanto costa e come si vede se ha funzionato.*
 

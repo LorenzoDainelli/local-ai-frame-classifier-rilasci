@@ -212,7 +212,7 @@ class _Fonte:
 
 class _Pezzi:
 
-    def __init__(self, apri, chiave, forma: formato.Misura, pila: ExitStack):
+    def __init__(self, apri, chiave, forma: formato.Forma, pila: ExitStack):
         self._apri = apri
         self._chiave = chiave
         self.forma = forma
@@ -230,12 +230,10 @@ class _Pezzi:
         try:
             lettore = self._pila.enter_context(self._apri(fonte.percorso, True))
             contenuto = formato.Contenuto(lettore, self._chiave, numero=fonte.numero,
-                                          testa=fonte.testa,
-                                          dimensione=self.forma.dimensione)
+                                          testa=fonte.testa)
         except (ErroreOfficina, OSError, ValueError):
             return None
-        if (not contenuto.misurabile()
-                or contenuto.dimensione != self.forma.dimensione
+        if (contenuto.dimensione != self.forma.dimensione
                 or contenuto.forma.blocco != self.forma.blocco):
             return None
         if fonte.salvataggio:
@@ -263,8 +261,8 @@ class _Pezzi:
                 continue
             contenuto = self._contenuto(fonte)
             if (contenuto is not None and _stesse(contenuto.impronte, attese)
-                    and contenuto.riscrivibile()
-                    and contenuto.testa_come(testa) == testa):
+                    and contenuto.forma.testa() == testa
+                    and contenuto.riscrivibile()):
                 return contenuto.dati
         return None
 
@@ -595,9 +593,7 @@ class Controllore:
 
     def _pezzi(self, numero: str, informazioni: dict, copie,
                pila: ExitStack) -> tuple[_Pezzi, list[tuple[str, dict]]]:
-        forma = formato.Misura(
-            informazioni["dimensione"],
-            formato.Forma.da_testa(informazioni["testa"]).blocco)
+        forma = formato.Forma.da_testa(informazioni["testa"])
         pezzi = _Pezzi(self._apri, self._chiave, forma, pila)
         proprio = bytes.fromhex(numero)
         pezzi.aggiungi(self._blob(numero), proprio, informazioni["testa"], True)
@@ -683,9 +679,7 @@ class Controllore:
         def scrivi(fuori):
             scrittore = formato.Scrittore(fuori, self._chiave,
                                           informazioni["dimensione"], dati,
-                                          bytes.fromhex(numero),
-                                          formato.Forma.da_testa(
-                                              informazioni["testa"]).versione)
+                                          bytes.fromhex(numero))
             if scrittore.forma.testa() != informazioni["testa"]:
                 return None
             if not self._scrivi_pezzi(pezzi, scrittore, firme):
@@ -852,36 +846,13 @@ class Controllore:
             if stato == "riparato":
                 stato = "incompleto"
         fatto = registro.fatto_stato(numero, stato, perche, quando=self._adesso())
-        self._registra([fatto, *self._forma_vera(numero, informazioni, controllo,
-                                                 riparato)])
+        self._registra([fatto])
         if (stato, perche) != (prima, perche_prima):
             if stato == "rovinato":
                 self._cambi.append(registro.fatto_ricordo(informazioni))
             self._cambi.append(fatto)
         return Esito(numero, come, prima, stato, riparato, gemello,
                      _salvataggio(informazioni))
-
-    def _forma_vera(self, numero: str, informazioni: dict,
-                    controllo: formato.Controllo | None, riparato: bool) -> list[dict]:
-        if riparato:
-            controllo = self._controllo_veloce(numero)
-        if (controllo is None or controllo.testa is None
-                or not (controllo.buono or riparato)
-                or (controllo.testa == informazioni["testa"]
-                    and controllo.peso == informazioni["peso"])):
-            return []
-        return [registro.fatto_forma(numero, controllo.testa, controllo.peso,
-                                     quando=self._adesso())]
-
-    def _controllo_veloce(self, numero: str) -> formato.Controllo | None:
-        try:
-            with self._apri(self._blob(numero), True) as lettore:
-                forma = formato.Contenuto(lettore, self._chiave,
-                                          numero=bytes.fromhex(numero)).forma
-        except (ErroreOfficina, OSError, ValueError):
-            return None
-        return formato.Controllo(buono=False, leggibile=True, testa=forma.testa(),
-                                 peso=forma.peso)
 
     def _riprova_coi_gemelli(self, persi: list[str]) -> None:
         for numero in persi:

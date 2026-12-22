@@ -1,10 +1,5 @@
 # Come si costruisce l'app del telefono
 
-> **Questa pagina è storia.** Parla del primo tentativo di app per Android (la
-> cartella `visore/`), rimasto a metà. L'app per iPhone oggi esiste, si
-> costruisce sui Mac di GitHub e si installa con AltStore: vedi
-> [Il Visore](il-visore.md) e [`iphone/LEGGIMI.md`](../iphone/LEGGIMI.md).
-
 Questa non è una guida per chi userà il Visore: è **l'elenco della spesa** per
 chi lo costruisce, cioè per il PC Windows su cui gira l'Officina. Si fa una
 volta sola, e serve prima che esista la prima schermata.

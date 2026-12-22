@@ -12,12 +12,6 @@ from officina.sicuro import chiavi, formato
 PICCOLO = 256
 
 
-@pytest.fixture(autouse=True, params=[1, 2], ids=["v1", "v2"])
-def versione(request, monkeypatch):
-    monkeypatch.setattr(formato, "SCRIVE", request.param)
-    return request.param
-
-
 @pytest.fixture(autouse=True)
 def pezzi_piccoli(monkeypatch):
     monkeypatch.setattr(formato, "PEZZO", PICCOLO)
@@ -309,14 +303,14 @@ def _testa_finta(forma: formato.Forma, **cambi) -> bytes:
     import zlib
     campi = dict(forma.__dict__, **cambi)
     corpo = formato.TESTA.pack(
-        formato.MAGIA, campi["versione"], 0, campi["numero"], campi["blocco"],
+        formato.MAGIA, formato.VERSIONE, 0, campi["numero"], campi["blocco"],
         campi["pezzo"], campi["gruppo"], campi["passo"], campi["dimensione"],
         campi["meta"], bytes(8), 0)[:-4]
     return corpo + zlib.crc32(corpo).to_bytes(4, "big")
 
 
 @pytest.mark.parametrize("cambi", [
-    {"passo": 11}, {"dimensione": 29999}, {"numero": b"\x09" * 16},
+    {"passo": 7}, {"dimensione": 29999}, {"numero": b"\x09" * 16},
     {"dimensione": 10 ** 9},
 ])
 def test_una_testa_davanti_che_sembra_buona_ma_mente_si_scopre(chiave, cambi):
@@ -386,7 +380,7 @@ def test_un_bit_rovinato_nei_dati_si_ripara_da_solo(chiave, grandezza, seme):
     forma = formato.Forma.da_testa(blob[:formato.TESTA.size])
     caso = random.Random(seme)
     rotto = bytearray(blob)
-    blocco = caso.randrange(_apri(chiave, blob).blocchi)
+    blocco = caso.randrange(forma.blocchi)
     dove = forma.dove_blocco(blocco) + caso.randrange(forma.lunghezza(blocco) + 16)
     rotto[dove] ^= 1 << caso.randrange(8)
     _deve_ripararsi(chiave, blob, bytes(rotto), dati, rovinati=[blocco])
@@ -693,7 +687,7 @@ def test_il_controllo_passa_ogni_pezzo_in_ordine(chiave, grandezza):
     controllo = formato.controlla(io.BytesIO(blob), chiave, ogni_pezzo=visti.append)
     assert controllo.buono
     assert b"".join(visti) == dati
-    assert len(visti) == max(1, -(-grandezza // formato.BLOCCO))
+    assert len(visti) == formato.Forma.da_testa(blob[:formato.TESTA.size]).blocchi
 
 
 @pytest.mark.parametrize("seme", range(6))

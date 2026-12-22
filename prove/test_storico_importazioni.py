@@ -194,3 +194,9 @@ def test_una_mandata_sola_e_uguale_a_quella_dell_elenco(archivio, tmp_path):
         for intera in elenco:
             assert storico.mandata(connessione, intera.id) == intera
         assert storico.mandata(connessione, max(m.id for m in elenco) + 1) is None
+
+
+def test_un_secondo_solo_si_scrive_al_singolare():
+    assert storico.durata_a_parole("2026-09-04T20:00:00Z", "2026-09-04T20:00:00Z") == "1 secondo"
+    assert storico.durata_a_parole("2026-09-04T20:00:00Z", "2026-09-04T20:00:01Z") == "1 secondo"
+    assert storico.durata_a_parole("2026-09-04T20:00:00Z", "2026-09-04T20:00:02Z") == "2 secondi"

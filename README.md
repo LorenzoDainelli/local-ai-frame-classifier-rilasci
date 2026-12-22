@@ -66,8 +66,9 @@ la mette.
 - **Ti dice a che punto sei** (pagina Stato) e cosa conviene fare adesso.
   «Da sistemare» raccoglie doppioni, scatti senza data, schermate e file
   rovinati.
-- **Migliora foto e video**, fino al 4K. L'originale resta com'è finché non
-  approvi tu, guardando prima e dopo affiancati.
+- **Migliora foto e video**, fino a 4K e, per i video, a 120 FPS. L'originale
+  resta com'è finché non approvi tu, guardando prima e dopo. Con la sfida alla
+  cieca scegli la versione migliore senza sapere quale modello l'ha fatta.
 - **Ritocca**: pixela volti e zone, anche nei video, e toglie quello che non
   vuoi. Taglia i video e ne unisce due o più senza perdite. «Stampa veloce»
   prepara le foto per la stampa.

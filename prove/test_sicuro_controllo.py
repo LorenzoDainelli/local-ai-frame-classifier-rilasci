@@ -152,7 +152,7 @@ def _meta_diversa(banco: Banco, numero: str, cambia) -> None:
         contenuto = formato.Contenuto(file, banco.chiave, numero=bytes.fromhex(numero))
         forma = contenuto.forma
         chiaro = formato._imbottisci(
-            formato._meta_in_byte(contenuto.impronte, contenuto.dati, contenuto.dimensione),
+            formato._meta_in_byte(contenuto.impronte, contenuto.dati),
             forma.meta - formato.ETICHETTA)
         cifrata = contenuto._cifratore.encrypt(formato._nonce(formato.META, 0),
                                                cambia(chiaro, contenuto),
@@ -168,8 +168,8 @@ def _imbottitura_sporca(chiaro: bytes, contenuto) -> bytes:
 
 
 def _scritta_larga(chiaro: bytes, contenuto) -> bytes:
-    corpo = json.dumps({"impronte": contenuto.impronte, "dati": contenuto.dati,
-                        "dimensione": contenuto.dimensione}, indent=1).encode()
+    corpo = json.dumps({"impronte": contenuto.impronte, "dati": contenuto.dati},
+                       indent=1).encode()
     return formato._imbottisci(corpo, len(chiaro))
 
 

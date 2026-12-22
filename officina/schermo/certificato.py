@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import os
+import socket
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -32,7 +33,7 @@ def _crea(certificato: Path, chiave: Path) -> None:
 
     privata = ec.generate_private_key(ec.SECP256R1())
     nome = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME,
-                                         "Frame Classifier")])
+                                         f"Frame Classifier {socket.gethostname()}"[:64])])
     adesso = datetime.datetime.now(datetime.timezone.utc)
     firmato = (
         x509.CertificateBuilder()

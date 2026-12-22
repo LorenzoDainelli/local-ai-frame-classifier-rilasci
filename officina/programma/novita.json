@@ -2,25 +2,34 @@
   {
     "numero": 22,
     "versione": null,
-    "data": "21 dicembre",
-    "titolo": "Le novità stanno tutte nello schermo",
+    "data": "22 dicembre",
+    "titolo": "Prova sul video: più prove in coda e tre confronti per SAM",
     "semplice": [
+      [
+        "video",
+        "Prova sul video: scegli più nodi e oggetti insieme e premi «Metti in coda». Girano uno alla volta, e puoi toglierli o aggiungerne altri mentre lavora. Se chiudi il programma la coda si svuota, i risultati finiti restano."
+      ],
+      [
+        "pennello",
+        "Prova sul video: misura anche tre modi per far sbagliare meno SAM: dai due lati, guida dal futuro e memoria pulita, da soli e insieme. Non accende niente da solo: escono i numeri."
+      ],
       [
         "spunta",
         "Il riquadro delle novità sta tutto nello schermo: l'elenco scorre dentro e «Ho capito» resta sempre visibile in basso."
       ],
       [
-        "portatile",
-        "Il fisso dice il suo nome nella rete di casa solo mentre sullo schermo c'è il codice per collegare un portatile. Prima lo diceva sempre."
-      ],
-      [
         "info",
         "Banco prove e Rivedi: le spiegazioni lunghe stanno sotto il «?», così la pagina si legge prima."
+      ],
+      [
+        "migliora",
+        "Corretti alcuni piccoli difetti nelle pagine Etichetta, Stato, Impostazioni, Aggiungi scatti e Tagli."
       ]
     ],
     "tecnico": [
-      "<code>/schermo/chi-sei</code> e la risposta alla ricerca in rete danno «Il fisso» quando non c'è un codice valido; i certificati nuovi non portano più il nome del computer. Quelli già creati restano, per non rompere gli abbinamenti.",
-      "<code>OFFICINA_PASSWORD</code>, usata solo da riga di comando, si toglie dall'ambiente appena letta: i processi figli non la ereditano."
+      "<code>prova_sul_video.py</code>: una coda in memoria con un solo filo. I tre confronti si misurano contro il seguito solo in avanti, con gli stessi tratti delle Sagome (<code>segui.piano</code>).",
+      "<code>memoria_pulita.py</code>: i limiti vengono solo dalle sagome degli altri video. I fotogrammi scartati escono da <code>non_cond_frame_outputs</code>; il risultato non cambia posto.",
+      "I verdetti di «Memoria lunga» e «Impara mentre lavori» già salvati restano validi."
     ]
   },
   {

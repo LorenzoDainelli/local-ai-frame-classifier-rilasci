@@ -98,7 +98,6 @@ def a_parole(fps, verso: Fraction | None) -> str:
 ACCESO = "miglioria_120"
 SCELTO = "miglioria_120_motore"
 MOTORI = ("gimm", "ldf", "fusione")
-MODELLI = {"gimm": ("gimmvfi",), "ldf": ("ldfvfi",), "fusione": ("gimmvfi", "ldfvfi")}
 
 
 def motore_scelto(archivio) -> str | None:
@@ -106,25 +105,10 @@ def motore_scelto(archivio) -> str | None:
     return scelto if scelto in MOTORI else None
 
 
-def pronto(archivio, motore: str) -> bool:
-    from officina.miglioria import scaricamento
-
-    return all(scaricamento.e_in_casa(archivio.dove.modelli, nome)
-               for nome in MODELLI[motore])
-
-
-def scaricati(archivio) -> bool:
-    from officina.miglioria import scaricamento
-
-    return any((scaricamento.dove(archivio.dove.modelli, nome) / scaricamento.PRONTO).is_file()
-               for nome in MODELLI["fusione"])
-
-
 def motore_da_usare(archivio) -> str | None:
     if archivio.impostazione(ACCESO) is False:
         return None
-    scelto = motore_scelto(archivio)
-    return scelto if scelto is not None and pronto(archivio, scelto) else None
+    return motore_scelto(archivio)
 
 
 def _numero(valore: Fraction | None) -> str:

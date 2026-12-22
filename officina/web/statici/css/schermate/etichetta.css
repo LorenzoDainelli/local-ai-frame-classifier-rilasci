@@ -229,6 +229,7 @@
 .et-faccia img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .et-pillola.et-mio:hover { text-decoration: line-through; }
 .et-pillola.et-ia { border: 1.5px solid var(--ink); }
+.et-pillola.et-a-capo { display: inline-block; height: auto; min-height: 24px; padding: 3px 10px; border-radius: 12px; line-height: 16px; text-align: left; white-space: normal; }
 .et-pillola.et-probabile { font-weight: 600; border-width: 2px; }
 .et-pillola.altre { border: 1px solid var(--linea-forte); color: var(--attenuato); background: var(--superficie); }
 .et-pillola .via { opacity: .7; font-weight: 400; }

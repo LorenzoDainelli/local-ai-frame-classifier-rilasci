@@ -106,29 +106,22 @@ Controllo: HKDF(S, "nome", 16) in esadecimale deve essere uguale a "nome".
                 numero del file)
   K_diario    = HKDF(S, "diario")
 
-Ogni file .ofs, sia in contenuti/ sia in elenco/, ha la sua K_file. Nei file
-di versione 2 (vedi il punto 4) al posto di K_file si usa sempre
-K_file2 = HKDF(K_file, "versione 2").
+Ogni file .ofs, sia in contenuti/ sia in elenco/, ha la sua K_file.
 
 
 4. I FILE .ofs
 
-Ci sono file di versione 1 e di versione 2, anche mescolati: la versione sta
-nell'intestazione. Sono fatti allo stesso modo, tranne quello che è scritto
-qui sotto in «La versione 2».
-
 L'intestazione occupa i primi 64 byte:
 
   byte  0-7   "OFSICURO"
-  byte  8-9   versione, 1 oppure 2
+  byte  8-9   versione, oggi 1
   byte 10-11  zero
   byte 12-27  numero del file (16 byte)
   byte 28-31  blocco: quanti byte della foto stanno in un blocco (65520)
   byte 32-35  pezzo: quanti byte ha un pezzo (4096)
   byte 36-37  gruppo (20)
   byte 38-39  passo
-  byte 40-47  dimensione: nella versione 1, quanti byte ha la foto originale;
-              nella versione 2, quanti byte ha la foto con il riempimento
+  byte 40-47  dimensione: quanti byte ha la foto originale
   byte 48-51  meta: quanti byte ha la parte delle informazioni
   byte 52-59  zero
   byte 60-63  CRC-32 dei byte 0-59
@@ -158,10 +151,9 @@ Il JSON è
 
   {"dati": {...}, "impronte": {"blake2b": ..., "sha256": ...}}
 
-(nella versione 2 c'è anche "dimensione") e le impronte sono quelle della foto
-originale: BLAKE2b da 32 byte e SHA-256, in esadecimale. Se tutte
-e due le copie di M sono rovinate, la foto si legge lo stesso: mancano solo i
-dati e le impronte.
+e le impronte sono quelle della foto originale: BLAKE2b da 32 byte e
+SHA-256, in esadecimale. Se tutte e due le copie di M sono rovinate, la foto
+si legge lo stesso: mancano solo i dati e le impronte.
 
 Le fasce. Sia fascia = gruppo × passo. I pezzi del nastro stanno in fasce di
 "fascia" pezzi (l'ultima può averne meno), e ogni fascia è seguita dai suoi
@@ -177,30 +169,6 @@ XOR tutti gli altri pezzi della stessa colonna. Si capisce che un pezzo è
 rovinato perché AES-GCM rifiuta il suo blocco: allora si rifanno, uno alla
 volta, i pezzi di quel blocco, finché il blocco si apre. Il passo lo sceglie
 chi scrive: chi legge lo trova nell'intestazione.
-
-La versione 2. Serve a non far vedere quanto pesa la foto: da fuori si legge
-solo un gradino, uguale per tante foto di peso vicino. Cambiano tre cose:
-
-  - al posto di K_file si usa K_file2 (punto 3), per i blocchi e per M;
-  - quello che si divide in blocchi non è la foto da sola, ma la foto, poi un
-    po' di byte a zero, poi V in 8 byte, dove V è quanti byte ha la foto
-    originale. "dimensione" nell'intestazione è la lunghezza di tutto questo.
-    Dopo aver aperto e messo in fila i blocchi, la foto sono i primi V byte:
-    il resto si butta;
-  - il JSON di M ha anche "dimensione", che è di nuovo V:
-    {"dati": {...}, "dimensione": V, "impronte": {...}}.
-
-Le impronte sono quelle dei soli V byte della foto. Se M si legge, V si prende
-da lì; se tutte e due le copie di M sono rovinate, V sono gli ultimi 8 byte
-dell'ultimo blocco aperto. Tutto il resto (nastro, pezzi, fasce, riserve, peso
-del file) si calcola come nella versione 1, usando la "dimensione" scritta
-nell'intestazione.
-
-Il gradino lo sceglie chi scrive, e a chi legge non serve. Oggi è questo:
-m = V + 8; e = la posizione del bit più alto di m (la parte intera del
-logaritmo in base 2); s = quanti bit servono per scrivere e; m si arrotonda in
-su a un multiplo di 2 elevato a max(0, e - s); poi si allunga ancora fino a
-riempire l'ultimo pezzo del nastro.
 
 Alla fine si controllano le impronte BLAKE2b e SHA-256 di tutta la foto.
 
@@ -232,10 +200,7 @@ che si legge bene. Le tabelle sono queste.
 
   contenuti(numero, dimensione, blake2b, sha256, peso, testa, stato, perche,
             scritto, controllato)
-      Un file .ofs per riga. dimensione è quanti byte ha la foto originale,
-      peso quanti ne ha il file .ofs, testa è la sua intestazione di 64 byte.
-      Se una copia del file ha un'altra versione, vale la sua intestazione,
-      non questa testa. stato
+      Un file .ofs per riga. testa è la sua intestazione di 64 byte. stato
       è uno di: buono, riparato, incompleto, rovinato, senza_informazioni.
 
   radici(id, percorso, aggiunta, tolta, cambiata)
@@ -323,9 +288,6 @@ Un fatto è un oggetto JSON e la parola "fatto" dice di che tipo è:
               perche, quando}
              aggiunge una riga a contenuti, se non c'è già (testa è in
              esadecimale, scritto = quando)
-  forma      {numero, testa, peso, quando}
-             il file è stato riscritto in un'altra versione: cambia testa
-             (in esadecimale) e peso di un contenuto
   stato      {numero, stato, perche, quando}
              cambia stato e perche di un contenuto (controllato = quando)
   posto      {chiave, radice, percorso, tipo, contenuto, metadati, segni,

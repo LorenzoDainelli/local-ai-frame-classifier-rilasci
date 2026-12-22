@@ -11,7 +11,7 @@ import traceback
 from pathlib import Path
 
 SERVONO = ("webview", "fastapi", "uvicorn", "jinja2", "PIL", "pillow_heif", "numpy",
-           "cryptography", "sqlcipher3", "multipart", "pynvml", "pip")
+           "cryptography", "multipart", "pynvml", "pip")
 
 SOLO_WINDOWS = ("clr_loader", "pythonnet", "pymobiledevice3")
 
@@ -453,7 +453,6 @@ def _finestra_col_forziere(entro: float) -> dict:
             visto["sbagliata"] = ponte.apri_il_forziere("non è questa").get("errore")
             visto["giusta"] = ponte.apri_il_forziere(PAROLA_DI_PROVA).get("stato", {}).get("passo")
             visto["aperto_dentro"] = forziere.per(posizione(REALE)).aperto
-            visto["sempre_cifrato"] = forziere.per(posizione(REALE)).sempre_cifrato
             while time.monotonic() < scade:
                 principale = programma.principale
                 indirizzo = principale.get_current_url() if principale else None
@@ -476,8 +475,7 @@ def _finestra_col_forziere(entro: float) -> dict:
     programma.avvia()
     visto["richiuso"] = not forziere.per(posizione(REALE)).aperto
     visto["finestra_ricordata"] = "finestra" in carta.leggi()
-    if (visto.get("guasto") or not visto.get("titolo") or not visto["richiuso"]
-            or not visto.get("sempre_cifrato")):
+    if visto.get("guasto") or not visto.get("titolo") or not visto["richiuso"]:
         raise AssertionError(f"il giro col forziere non è andato: {visto}")
     if visto["sbagliata"] != "La password non è giusta.":
         raise AssertionError(f"la password sbagliata non è stata respinta: {visto}")

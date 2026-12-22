@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import threading
 import time
@@ -20,7 +21,6 @@ from officina.miglioria import dietro as dietro_mod
 from officina.modello import file_media
 from officina.sicuro.dall_archivio import CHIUSO, CHIUSO_ADESSO, DIVERSA, PERSA, SI_APRE
 from officina.web.lavori import Lavoro
-from officina.archivio import motore
 
 MARGINE_DI_SPAZIO = 512 * 1024 * 1024
 QUANTO_PUO_CRESCERE = 12
@@ -580,7 +580,7 @@ class Miglioratore:
             with self.archivio.lettura() as connessione:
                 riga = coda.per_id(connessione, miglioria_id)
             diario.annota(self.archivio.dove.radice, _voce_del_diario(voce, riga))
-        except (OSError, ValueError, TypeError, KeyError, *motore.Error,
+        except (OSError, ValueError, TypeError, KeyError, sqlite3.Error,
                 ErroreOfficina) as guasto:
             registro.avviso("miglioria.diario", **registro.dove_si_e_rotto(guasto))
 

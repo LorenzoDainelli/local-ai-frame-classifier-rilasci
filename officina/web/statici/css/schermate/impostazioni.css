@@ -83,7 +83,7 @@
 .imp-a .indice a.pericolo { color: var(--male); }
 .imp-a .indice a.pericolo .imp-ico { background: color-mix(in srgb, var(--male) 14%, transparent); color: var(--male); }
 .imp-a .indice a.pericolo.qui { background: color-mix(in srgb, var(--male) 9%, transparent); }
-.imp-a .imp-cerca { max-width: 560px; margin-bottom: 4px; }
+.imp-a .imp-cerca { max-width: 560px; margin-bottom: 18px; }
 @media (max-width: 900px) { .imp-a .due-colonne { grid-template-columns: minmax(0, 1fr); } }
 
 .imp-cerca:focus-within { outline: 2px solid var(--fill); outline-offset: 2px; border-color: var(--accento); }

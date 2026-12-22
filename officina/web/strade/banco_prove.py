@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sqlite3
 import threading
 import time
 
@@ -15,7 +16,6 @@ from officina.programma import peso_archivio
 from officina import VERSIONE
 from officina.web import tempi
 from officina.web.strade import base, misura
-from officina.archivio import motore
 
 strada = APIRouter()
 
@@ -50,7 +50,7 @@ def _pesa() -> None:
         testo = peso_archivio.pesa_tutto(accesso.aperto())
     except ArchivioChiuso:
         testo = "Pesatura non riuscita: il programma si è chiuso mentre pesava"
-    except (*motore.Error, OSError) as errore:
+    except (sqlite3.Error, OSError) as errore:
         testo = f"Pesatura non riuscita: {type(errore).__name__}"
     finally:
         with _lucchetto_del_peso:
@@ -92,7 +92,7 @@ def _compatta_in_sottofondo() -> None:
         testo = sgombero.compattazione_a_parole(esito)
     except ErroreOfficina as errore:
         testo = str(errore)
-    except (*motore.Error, OSError) as errore:
+    except (sqlite3.Error, OSError) as errore:
         testo = (f"Compattazione non riuscita: {type(errore).__name__}. "
                  "SQLite non perde niente: il database è com'era.")
     finally:

@@ -55,9 +55,7 @@ class Fonti:
     def __init__(self, numero: str, informazioni: dict, chiave, pila: ExitStack, *,
                  apri=leggi, altre=None, segnala=None, letta=None, vivo=None):
         self.numero = numero
-        self.forma = formato.Misura(
-            informazioni["dimensione"],
-            formato.Forma.da_testa(informazioni["testa"]).blocco)
+        self.forma = formato.Forma.da_testa(informazioni["testa"])
         self._chiave = chiave
         self._pila = pila
         self._apri = apri
@@ -87,12 +85,10 @@ class Fonti:
         try:
             lettore = self._pila.enter_context(self._apri(fonte.percorso, False))
             contenuto = formato.Contenuto(lettore, self._chiave, numero=fonte.numero,
-                                          testa=fonte.testa,
-                                          dimensione=self.forma.dimensione)
+                                          testa=fonte.testa)
         except (ErroreOfficina, OSError, ValueError):
             return None
-        if (not contenuto.misurabile()
-                or contenuto.dimensione != self.forma.dimensione
+        if (contenuto.dimensione != self.forma.dimensione
                 or contenuto.forma.blocco != self.forma.blocco):
             return None
         if fonte.salvataggio:

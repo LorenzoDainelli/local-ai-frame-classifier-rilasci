@@ -175,7 +175,7 @@ def durata_a_parole(iniziata: str | None, finita: str | None) -> str:
         return ""
     secondi = int((alle - dalle).total_seconds())
     if secondi < 60:
-        return f"{max(secondi, 1)} secondi"
+        return "1 secondo" if secondi <= 1 else f"{secondi} secondi"
     minuti = round(secondi / 60)
     if minuti < 60:
         return f"{minuti} minut{'o' if minuti == 1 else 'i'}"

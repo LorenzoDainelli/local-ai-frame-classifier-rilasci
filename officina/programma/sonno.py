@@ -9,34 +9,11 @@ OGNI_QUANTO = 60.0
 MINIMO_MINUTI = 15
 DORME_GIA = ("L'archivio si è chiuso del tutto perché non lo usavi da tanto. Scrivi la "
              "password e lo riapro: con un archivio grande ci vuole qualche minuto.")
-DORME_SEMPRE = ("L'archivio si è chiuso perché non lo usavi da tanto: ho tolto la sua chiave "
-                "dalla memoria. Scrivi la password e lo riapro in pochi secondi.")
-PAGINA_DORME_GIA = ("Non lo usavi da tanto, così ho cifrato di nuovo tutto l'archivio sul disco. "
-                    "Scrivi la password del forziere e lo riapro: con un archivio grande ci "
-                    "vuole qualche minuto.")
-PAGINA_DORME_SEMPRE = ("Non lo usavi da tanto, così ho tolto dalla memoria la chiave "
-                       "dell'archivio, che sul disco è sempre cifrato. Scrivi la password del "
-                       "forziere e lo riapro in pochi secondi.")
 
 _dorme = threading.Event()
 _lucchetto = threading.Lock()
 _sveglia: Callable[[str], None] | None = None
 _rimandato_per: str | None = None
-
-
-def _sempre_cifrato() -> bool:
-    from officina import forziere
-    from officina.impostazioni import REALE, posizione
-
-    return forziere.per(posizione(REALE)).sempre_cifrato
-
-
-def messaggio() -> str:
-    return DORME_SEMPRE if _sempre_cifrato() else DORME_GIA
-
-
-def testo_della_pagina() -> str:
-    return PAGINA_DORME_SEMPRE if _sempre_cifrato() else PAGINA_DORME_GIA
 
 
 def dorme() -> bool:

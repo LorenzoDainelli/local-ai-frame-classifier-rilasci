@@ -1,20 +1,10 @@
 from __future__ import annotations
 
-import sqlite3
-
 import pytest
 from fastapi.testclient import TestClient
 
 from officina import forziere
 from officina.web import blocco
-
-
-def _database_finto(percorso) -> None:
-    finto = sqlite3.connect(percorso)
-    with finto:
-        finto.execute("CREATE TABLE finta (testo TEXT)")
-        finto.execute("INSERT INTO finta VALUES ('un archivio finto')")
-    finto.close()
 
 PAROLA = "cavallo-verde-quaranta"
 
@@ -132,7 +122,7 @@ def test_solo_la_password_giusta_rientra(tmp_path):
 
     radice = tmp_path / "finto"
     (radice / "miniature").mkdir(parents=True)
-    _database_finto(radice / "archivio.sqlite")
+    (radice / "archivio.sqlite").write_bytes(b"non e' un database vero")
     dove = Posizione(radice, "finto")
     forziere.Forziere(dove).accendi(PAROLA)
 
@@ -149,7 +139,7 @@ def test_chiedere_se_la_password_e_giusta_non_apre_il_forziere(tmp_path):
 
     radice = tmp_path / "finto"
     (radice / "miniature").mkdir(parents=True)
-    _database_finto(radice / "archivio.sqlite")
+    (radice / "archivio.sqlite").write_bytes(b"non e' un database vero")
     cassa = forziere.Forziere(Posizione(radice, "finto"))
     cassa.accendi(PAROLA)
     peso_prima = cassa.file.stat().st_size

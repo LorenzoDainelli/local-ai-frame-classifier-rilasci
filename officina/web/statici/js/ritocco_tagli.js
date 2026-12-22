@@ -14,6 +14,7 @@ function avvisa(testo) {
 }
 
 function disegna() {
+    if (!mattonelle.length) return;
     mattonelle.forEach((m) => {
         const dove = scelti.indexOf(Number(m.dataset.scatto));
         m.setAttribute("aria-pressed", dove >= 0 ? "true" : "false");

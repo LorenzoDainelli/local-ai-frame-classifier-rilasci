@@ -4,7 +4,7 @@ import sqlite3
 import time
 from collections import Counter
 
-from officina.archivio import copie, motore
+from officina.archivio import copie
 
 GB = 1024 ** 3
 MB = 1024 ** 2
@@ -34,7 +34,7 @@ def _per_tabella(connessione: sqlite3.Connection,
                                    for colonna in colonne) or "0"
                 righe, byte = connessione.execute(
                     f'SELECT count(*), {somma} FROM "{tabella}"').fetchone()
-            except motore.OperationalError:
+            except sqlite3.OperationalError:
                 if time.monotonic() < scade:
                     raise
                 break
@@ -48,7 +48,7 @@ def _pesi_delle_pagine(connessione: sqlite3.Connection) -> dict[str, int] | None
     try:
         return {nome: int(byte) for nome, byte in connessione.execute(
             "SELECT name, sum(pgsize) FROM dbstat GROUP BY name")}
-    except motore.OperationalError:
+    except sqlite3.OperationalError:
         return None
 
 
@@ -103,14 +103,14 @@ def _in_uso(connessione: sqlite3.Connection, cartella_modelli) -> dict[str, list
     usi: dict[str, list[str]] = {}
     try:
         nome, versione = proposte.scegli_descrittore(connessione)
-    except (*motore.Error, ValueError):
+    except (sqlite3.Error, ValueError):
         nome, versione = None, None
     if nome:
         usi.setdefault(f"{nome} {versione}", []).append("proposte")
     if cartella_modelli is not None:
         try:
             parole, _avviso = ricerca.per_le_parole(connessione, Path(cartella_modelli))
-        except (*motore.Error, OSError, ValueError):
+        except (sqlite3.Error, OSError, ValueError):
             parole = None
         if parole:
             usi.setdefault(f"parole:{parole}", []).append("parole")
@@ -176,7 +176,7 @@ def resoconto(archivio) -> str:
             fuori.append("tabella · righe · MB di dati")
             fuori += [f"{tabella} · {righe} · {byte / MB:.1f}"
                       for tabella, righe, byte in misurate[:25]]
-    except motore.Error as errore:
+    except sqlite3.Error as errore:
         fuori.append(f"lettura non riuscita: {type(errore).__name__}")
     try:
         fuori += _copie(posizione)

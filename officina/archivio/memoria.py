@@ -6,8 +6,6 @@ import sqlite3
 import threading
 from typing import Callable, TypeVar
 
-from officina.archivio import motore
-
 Cosa = TypeVar("Cosa")
 
 
@@ -19,7 +17,7 @@ _giro = [0]
 def _file_di(connessione: sqlite3.Connection) -> str:
     try:
         riga = connessione.execute("PRAGMA database_list").fetchone()
-    except motore.Error:
+    except sqlite3.Error:
         return ""
     return (riga[2] or "") if riga else ""
 
@@ -31,13 +29,13 @@ def _versione_condivisa(dove: str) -> int | None:
             if sentinella is None:
                 if not os.path.isfile(dove):
                     return None
-                sentinella = motore.apri(dove, check_same_thread=False, timeout=30.0)
+                sentinella = sqlite3.connect(dove, check_same_thread=False, timeout=30.0)
                 _sentinelle[dove] = sentinella
             return int(sentinella.execute("PRAGMA data_version").fetchone()[0])
-        except motore.Error:
+        except sqlite3.Error:
             vecchia = _sentinelle.pop(dove, None)
             if vecchia is not None:
-                with contextlib.suppress(*motore.Error):
+                with contextlib.suppress(sqlite3.Error):
                     vecchia.close()
             return None
 
@@ -49,7 +47,7 @@ def chiudi_le_sentinelle(dove: str | None = None) -> None:
             == os.path.normcase(os.path.abspath(dove))]
         _giro[0] += 1
         for chiave in quali:
-            with contextlib.suppress(*motore.Error):
+            with contextlib.suppress(sqlite3.Error):
                 _sentinelle.pop(chiave).close()
 
 

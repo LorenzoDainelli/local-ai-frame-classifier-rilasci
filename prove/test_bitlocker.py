@@ -1,20 +1,11 @@
 from __future__ import annotations
 
-import sqlite3
 import subprocess
 from types import SimpleNamespace
 
 import pytest
 
 from officina.sicuro import bitlocker
-
-
-def _database_finto(percorso) -> None:
-    finto = sqlite3.connect(percorso)
-    with finto:
-        finto.execute("CREATE TABLE finta (testo TEXT)")
-        finto.execute("INSERT INTO finta VALUES ('un archivio finto')")
-    finto.close()
 
 
 @pytest.fixture(autouse=True)
@@ -90,7 +81,7 @@ def test_il_programma_avvisa_solo_se_il_disco_e_spento_e_non_troppo_spesso(
     monkeypatch.setenv("OFFICINA_CASA_PROGRAMMA", str(tmp_path / "casa"))
     radice = tmp_path / "reale"
     radice.mkdir()
-    _database_finto(radice / "archivio.sqlite")
+    (radice / "archivio.sqlite").write_bytes(b"x" * 10)
     dove = Posizione(radice, "reale")
     forziere.Forziere(dove).accendi("tre parole lunghe")
     programma = avvio.Programma.__new__(avvio.Programma)

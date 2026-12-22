@@ -71,7 +71,7 @@
         <button class="carta tessera st-tessera" type="button" role="tab" id="st-tab-archivio" aria-controls="st-archivio" data-linguetta="archivio" aria-selected="false">
             <span class="st-tessera-cima"><span class="ag-icona">{{ icona('disco', 17) }}</span><span class="st-tessera-nome">L'archivio</span></span>
             <span class="st-grande"><b class="numeri">{{ stato_numeri['Scatti']|numero }}</b> scatti</span>
-            {% if copie %}<span class="ag-bollo verde">Copia del {{ copie[0].quando }}</span>{% else %}<span class="ag-bollo giallo">Nessuna copia, ancora</span>{% endif %}
+            {% if copie %}<span class="ag-bollo verde">Copia del {{ copie[0].quando.split(',')[0] }}</span>{% else %}<span class="ag-bollo giallo">Nessuna copia, ancora</span>{% endif %}
             <span class="minuscolo tenue">{{ (persi|numero ~ ' file non trovati sul disco') if persi else 'Tutti i file trovati sul disco' }}</span>
         </button>
         <button class="carta tessera st-tessera" type="button" role="tab" id="st-tab-misura" aria-controls="misura" data-linguetta="misura" aria-selected="false">

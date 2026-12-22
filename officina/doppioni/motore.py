@@ -16,7 +16,6 @@ from officina.miglioria import veloce
 from officina.errori import DaRifare, ErroreOfficina, FileNonLeggibile
 from officina.modello import file_media
 from officina.sicuro import dall_archivio
-from officina.archivio import motore
 
 QUANTE_ALLA_VOLTA = 200
 
@@ -205,7 +204,7 @@ class Passata:
 def _piu_fili(archivio: Archivio) -> bool:
     try:
         valore = archivio.impostazione(veloce.CHIAVE)
-    except (*motore.Error, ErroreOfficina):
+    except (sqlite3.Error, ErroreOfficina):
         return False
     return veloce.IMPRONTE_FILI in veloce.accese(valore)
 

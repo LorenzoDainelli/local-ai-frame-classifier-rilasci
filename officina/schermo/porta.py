@@ -59,11 +59,8 @@ class _Sessione:
     nata: float = field(default_factory=time.monotonic)
 
 
-NOME_NEUTRO = "Il fisso"
-
-
 def nome_di_questo_computer() -> str:
-    return socket.gethostname() or NOME_NEUTRO
+    return socket.gethostname() or "Il fisso"
 
 
 def portatili() -> dict[str, dict]:
@@ -172,7 +169,7 @@ class Porta:
                         continue
                     if arrivato.strip() != DOMANDA or not self.aperta:
                         continue
-                    risposta = json.dumps({"nome": self.nome_da_dire(),
+                    risposta = json.dumps({"nome": nome_di_questo_computer(),
                                            "porta": self.porta_tcp,
                                            "impronta": self.certificato.impronta})
                     orecchio.sendto(risposta.encode(), da_chi)
@@ -205,10 +202,6 @@ class Porta:
     def codice(self) -> tuple[str, int]:
         with self._lucchetto:
             return self._codice_valido()
-
-    def nome_da_dire(self) -> str:
-        codice, _ = self.codice()
-        return nome_di_questo_computer() if codice else NOME_NEUTRO
 
     def mostra_il_codice(self) -> tuple[str, int]:
         with self._lucchetto:
@@ -400,7 +393,7 @@ async def _della_porta(scope, receive, send) -> None:
         await _rispondi(send, 200, {"chiusura": porta.chiusura})
         return
     if percorso == "/schermo/chi-sei" and scope["method"] == "GET":
-        await _rispondi(send, 200, {"nome": porta.nome_da_dire(),
+        await _rispondi(send, 200, {"nome": nome_di_questo_computer(),
                                     "aperta": porta.aperta,
                                     "password": porta.serve_la_password()})
         return

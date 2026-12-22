@@ -10,7 +10,6 @@ from datetime import datetime
 from pathlib import Path
 
 from officina import registro
-from officina.archivio import motore
 from officina.errori import ErroreOfficina
 from officina.programma import (
     ID_APP,
@@ -139,11 +138,13 @@ TORCH_VECCHIO = ("Il motore delle reti neurali che hai in casa (torch {versione}
 
 
 def _per_claude(versione: str, guasto: BaseException) -> str:
+    import sqlite3
+
     righe = [f"Versione {versione}", registro.passi_del_guasto(guasto)]
     giro, visti = guasto, set()
     while giro is not None and id(giro) not in visti:
         visti.add(id(giro))
-        if isinstance(giro, motore.Error):
+        if isinstance(giro, sqlite3.Error):
             righe.append(f"Database: {str(giro)[:300]}")
         elif isinstance(giro, OSError):
             righe.append(f"Disco: errno {giro.errno}, "
@@ -1131,13 +1132,15 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         self._sonno.start()
 
     def _sonno_in_sottofondo(self) -> None:
+        import sqlite3
+
         from officina.programma import sonno
 
         while not self._sta_chiudendo and not self._spento:
             time.sleep(sonno.OGNI_QUANTO)
             try:
                 self.addormenta_se_serve()
-            except (ErroreOfficina, OSError, *motore.Error) as guasto:
+            except (ErroreOfficina, OSError, sqlite3.Error) as guasto:
                 registro.errore("sonno.guasto", **registro.dove_si_e_rotto(guasto))
 
     def addormenta_se_serve(self) -> bool:
@@ -1192,6 +1195,8 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         return None
 
     def _addormenta(self) -> bool:
+        import sqlite3
+
         from officina import forziere
         from officina.archivio import accesso
         from officina.programma import sonno
@@ -1204,11 +1209,11 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         if self.sicuro is not None:
             try:
                 self.sicuro.chiudi()
-            except (ErroreOfficina, OSError, *motore.Error) as guasto:
+            except (ErroreOfficina, OSError, sqlite3.Error) as guasto:
                 registro.errore("sonno.sicuro_non_chiuso", **registro.dove_si_e_rotto(guasto))
         try:
             accesso.chiudi()
-        except (ErroreOfficina, OSError, *motore.Error) as guasto:
+        except (ErroreOfficina, OSError, sqlite3.Error) as guasto:
             registro.errore("sonno.archivio_non_chiuso", **registro.dove_si_e_rotto(guasto))
         if self._c_e_un_archivio_aperto():
             sonno.finisce()
@@ -1565,20 +1570,7 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
             raise ErroreOfficina(archivio_sicuro.SERVE_IL_FORZIERE, codice="forziere_serve")
         if not cassa.la_password_e_giusta(password or ""):
             raise ErroreOfficina("La password non è giusta.")
-        if cassa.sempre_cifrato:
-            nome = archivio.dove.nome
-            self._niente_in_corso()
-            accesso.chiudi(con_copia=False)
-            spento = False
-            try:
-                cassa.spegni(password)
-                spento = True
-            finally:
-                if not spento:
-                    accesso.apri(nome, password)
-            archivio = accesso.apri(nome)
-        else:
-            cassa.spegni(password)
+        cassa.spegni(password)
         archivio._parola = None
         from officina.programma import sigillo
 

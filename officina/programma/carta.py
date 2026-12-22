@@ -8,7 +8,6 @@ import threading
 from dataclasses import dataclass
 from pathlib import Path
 
-from officina.archivio import motore
 from officina.errori import ErroreOfficina
 from officina.programma import NOME
 
@@ -163,7 +162,7 @@ def _quanti_scatti(database: Path) -> int | None:
         finally:
             connessione.close()
         return int(riga[0]) if riga else None
-    except (*motore.Error, OSError, ValueError):
+    except (sqlite3.Error, OSError, ValueError):
         return None
 
 
@@ -182,9 +181,6 @@ def guarda(dove: Path) -> ArchivioTrovato | None:
     if c_e_il_forziere:
         peso = forziere.stat().st_size
         toccato = forziere.stat().st_mtime
-        if c_e_il_database and (dove / "reale" / ".forziere-sempre").exists():
-            peso += _peso_della_cartella(dove / "reale")
-            toccato = max(toccato, database.stat().st_mtime)
         return ArchivioTrovato(dove=dove, nel_forziere=True, scatti=None,
                                peso=peso, toccato_il=toccato)
 

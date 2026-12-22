@@ -12,9 +12,10 @@
             <p>Prova due aiuti per il seguito delle sagome, sul tuo video, con le tue sagome come risposte giuste.</p>
             <p><b>Memoria lunga</b>: oltre alle sagome vicine, SAM guarda anche le tue sagome lontane del video, quelle dove la scena somiglia di più al punto che sta seguendo.</p>
             <p><b>Impara mentre lavori</b>: quando, lontano dalle tue sagome, SAM perde l'oggetto o ne sbaglia molto la misura, il modello imparato gli ridà il riquadro di dove sta. Mentre sagomi si riallena da solo ogni 8 correzioni.</p>
+            <p><b>I tre confronti di SAM</b>: misura anche tre modi di sbagliare meno. <b>Dai due lati</b>: SAM parte dalle tue sagome prima e dopo, e i due pezzi si incontrano a metà. <b>Guida dal futuro</b>: mentre va avanti guarda già la tua prossima sagoma. <b>Memoria pulita</b>: non ricorda i fotogrammi venuti male. Questi non si accendono da soli: escono solo i numeri.</p>
             <p>Gira tutta qui sul fisso. Le tue foto e i tuoi video non escono mai.</p>
         {% endcall %}</h1>
-        <p class="sottotitolo">Ogni aiuto si accende da solo solo se fa meglio di oggi, in tutto e sui difficili.</p>
+        <p class="sottotitolo">I due aiuti si accendono da soli solo se fanno meglio di oggi. I tre confronti di SAM si misurano e basta.</p>
         <p><a class="tasto-comando piccolo" href="/banco-prove#gare">{{ icona('su', 14) }} Torna al Banco prove</a></p>
     </header>
 
@@ -32,23 +33,31 @@
         <p class="ds">Servono almeno 2 sagome tue nello stesso video, disegnate o segnate Buona.{% call spiega("Cosa nasconde") %}
             <p>Mette in fila le tue risposte del video (sagome e «Non c'è») e ne tiene una ogni 200 fotogrammi, come se avessi corretto solo lì. Tutte quelle in mezzo le nasconde.</p>
             <p>Così una risposta nascosta può stare fino a 100 fotogrammi dalla tenuta più vicina. I risultati escono a parte per le vicine (fino a 50 fotogrammi) e per le lontane (oltre 50), dove serve la memoria lunga.</p>
-            <p>Poi rifà il seguito dalle risposte tenute: come oggi e con la memoria lunga; se c'è un modello imparato, anche con quello e con tutti e due. Confronta il risultato con le risposte nascoste.</p>
+            <p>Poi rifà il seguito dalle risposte tenute: come oggi e con la memoria lunga; se c'è un modello imparato, anche con quello e con tutti e due. Per i tre confronti di SAM lo rifà solo in avanti, come nelle Sagome, e poi con ognuna delle tre idee e con tutte insieme. Confronta il risultato con le risposte nascoste.</p>
             <p>«Di troppo» è quanto SAM prende oltre la tua sagoma, «Manca» quanto ne lascia fuori, tutti e due rispetto alla grandezza della tua sagoma. Un modo nuovo si accende solo se fa meglio di oggi in tutto, sui difficili e sulle lontane, e non prende più di troppo.</p>
             <p>Il modello imparato della prova impara solo dalle risposte tenute e dagli altri video: quelle nascoste non le vede mai.</p>
         {% endcall %}</p>
         <div class="riquadro">
             <table class="tabella pv-tabella">
                 <thead><tr>
+                    <th><input type="checkbox" id="pv-tutti" aria-label="Scegli tutti" title="Scegli tutti"></th>
                     <th>Prova</th><th>Cosa</th><th class="numeri">Sagome</th><th>Come è andata</th><th></th>
                 </tr></thead>
-                <tbody id="pv-righe"><tr><td colspan="5" class="tenue">Carico…</td></tr></tbody>
+                <tbody id="pv-righe"><tr><td colspan="6" class="tenue">Carico…</td></tr></tbody>
             </table>
         </div>
+        <p class="in-fila pv-comandi">
+            <button class="tasto-comando primario" type="button" id="pv-in-coda" disabled>Metti in coda</button>
+            <button class="tasto-comando nudo" type="button" id="pv-ferma" hidden>Ferma tutto</button>
+        </p>
         <p class="ds" id="pv-stato"></p>
         <p class="ds numeri" id="pv-dove" hidden></p>
         <div id="pv-avanza" hidden></div>
-        <p class="in-fila"><button class="tasto-comando nudo" type="button" id="pv-ferma" hidden>Ferma</button></p>
-        <p class="ds tenue">Usa la scheda video: aspetta il suo turno. Rifà il seguito due o quattro volte, quindi può durare a lungo.</p>
+        <p class="ds tenue">Usa la scheda video: aspetta il suo turno. Rifà il seguito da quattro a otto volte, quindi può durare a lungo.{% call spiega("Come funziona la coda") %}
+            <p>Le prove girano una alla volta, nell'ordine in cui le metti. Puoi aggiungerne o toglierne mentre lavora.</p>
+            <p>Ogni risultato si salva appena finito. Se una prova non riesce, il motivo resta nella tabella e parte la prossima.</p>
+            <p>«Ferma tutto» svuota la coda. Anche chiudere il programma la svuota. I risultati già finiti restano.</p>
+        {% endcall %}</p>
     </section>
 
     <section id="pv-risultati">
@@ -57,6 +66,7 @@
             <p><b>Sovrapposizione</b>: quanto la sagoma seguita copre la tua, in media. 100% vuol dire uguale.</p>
             <p><b>Trovati</b> e <b>persi</b>: nei fotogrammi con la tua sagoma, se la copre almeno a metà oppure no.</p>
             <p><b>Inventati</b>: nei fotogrammi con «Non c'è», quante volte segue lo stesso qualcosa.</p>
+            <p><b>Come oggi</b>: per i due aiuti è il seguito dai due lati; per i tre confronti di SAM è quello solo in avanti, come nelle Sagome.</p>
             <p><b>Difficili</b>: fotogrammi bui, mossi o con l'oggetto piccolo.</p>
         {% endcall %}</p>
         <p class="ds tenue">L'oggetto coperto non si riconosce da solo: quei fotogrammi contano solo in tutto, non fra i difficili.</p>
@@ -85,7 +95,11 @@
 .pv-tabella td, .pv-tabella th { white-space: nowrap; }
 .pv-tabella td.pv-come { white-space: normal; min-width: 14rem; }
 .pv-acceso { color: var(--bene); }
+.pv-guasto { color: var(--male); }
+.pv-comandi { margin-top: var(--s4); }
+#pv-tabelle .riquadro { overflow-x: auto; }
 #pv-tabelle .riquadro + .riquadro { margin-top: var(--s4); }
+#pv-tabelle h4 { margin: var(--s4) 0 var(--s2); }
 #pv-tabelle h3 { margin: var(--s4) 0 var(--s2); }
 </style>
 {% endblock %}

@@ -114,7 +114,6 @@ def test_avanzi_senza_database_si_cifrano_a_parte_e_non_restano_in_chiaro(casset
 
 
 def test_all_avvio_con_il_forziere_acceso_si_chiede_sempre_la_password(tmp_path, monkeypatch):
-    monkeypatch.setattr(forziere, "_cifrato_sempre_possibile", lambda: False)
     from officina.programma import avvio
 
     monkeypatch.setenv("OFFICINA_ARCHIVIO", str(tmp_path / "archivio"))

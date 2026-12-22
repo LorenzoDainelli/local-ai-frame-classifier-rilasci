@@ -81,8 +81,7 @@ def _tempo(frame) -> float | None:
     return float(frame.pts * frame.time_base)
 
 
-def _prepara_video(contenitore, larghezza: int, altezza: int, frequenza: Fraction, crf: int,
-                   preset: str = PRESET_X265):
+def _prepara_video(contenitore, larghezza: int, altezza: int, frequenza: Fraction, crf: int):
     flusso = contenitore.add_stream("libx265", rate=frequenza)
     flusso.width = larghezza
     flusso.height = altezza
@@ -91,7 +90,7 @@ def _prepara_video(contenitore, larghezza: int, altezza: int, frequenza: Fractio
     flusso.codec_context.codec_tag = "hvc1"
     flusso.codec_context.options = {
         "crf": str(crf),
-        "preset": preset,
+        "preset": PRESET_X265,
         "x265-params": "log-level=error",
     }
     return flusso
@@ -99,9 +98,7 @@ def _prepara_video(contenitore, larghezza: int, altezza: int, frequenza: Fractio
 
 def converti_video(origine: Path, destinazione: Path, scatto: Scatto,
                    identificatore: str | None = None, inizio_s: float = 0.0,
-                   durata_s: float | None = None, crf: int = CRF_QUALITA_ALTA,
-                   preset: str = PRESET_X265, frequenza: Fraction | None = None,
-                   al_fotogramma=None) -> Path:
+                   durata_s: float | None = None, crf: int = CRF_QUALITA_ALTA) -> Path:
     destinazione = Path(destinazione)
     destinazione.parent.mkdir(parents=True, exist_ok=True)
     fine_s = None if durata_s is None else inizio_s + durata_s
@@ -109,7 +106,7 @@ def converti_video(origine: Path, destinazione: Path, scatto: Scatto,
     with av.open(str(origine)) as entrata:
         video_in = entrata.streams.video[0]
         audio_in = entrata.streams.audio[0] if entrata.streams.audio else None
-        frequenza = frequenza or frequenza_di(video_in)
+        frequenza = frequenza_di(video_in)
         larghezza = video_in.codec_context.width & ~1
         altezza = video_in.codec_context.height & ~1
         if inizio_s > 0:
@@ -119,7 +116,7 @@ def converti_video(origine: Path, destinazione: Path, scatto: Scatto,
                      container_options={"movflags": "use_metadata_tags"}) as uscita:
             for chiave, valore in dati_del_contenitore(scatto, identificatore).items():
                 uscita.metadata[chiave] = valore
-            video_out = _prepara_video(uscita, larghezza, altezza, frequenza, crf, preset)
+            video_out = _prepara_video(uscita, larghezza, altezza, frequenza, crf)
             audio_out = None
             ricampionatore = None
             if audio_in is not None:
@@ -139,8 +136,6 @@ def converti_video(origine: Path, destinazione: Path, scatto: Scatto,
                 copia.time_base = 1 / frequenza
                 for pacchetto in video_out.encode(copia):
                     uscita.mux(pacchetto)
-                if al_fotogramma is not None:
-                    al_fotogramma(indice)
 
             fatto = False
             for pacchetto in entrata.demux(*flussi):
@@ -208,8 +203,7 @@ def fotogramma_a(origine: Path, istante_s: float) -> Image.Image:
 
 def live_photo(origine: Path, istante_s: float, cartella: Path, nome_base: str,
                scatto: Scatto, durata_s: float = DURATA_LIVE_S,
-               durata_origine_s: float | None = None, preset: str = PRESET_X265,
-               frequenza: Fraction | None = None) -> tuple[Path, Path, str]:
+               durata_origine_s: float | None = None) -> tuple[Path, Path, str]:
     identificatore = nuovo_identificatore()
     cartella = Path(cartella)
     cartella.mkdir(parents=True, exist_ok=True)
@@ -228,8 +222,7 @@ def live_photo(origine: Path, istante_s: float, cartella: Path, nome_base: str,
                                       identificatore, scatto.luogo)
     immagine.save(percorso_foto, format="HEIF", quality=QUALITA_HEIC, exif=exif)
 
-    converti_video(origine, percorso_video, scatto, identificatore, inizio, durata_s,
-                   preset=preset, frequenza=frequenza)
+    converti_video(origine, percorso_video, scatto, identificatore, inizio, durata_s)
     return percorso_foto, percorso_video, identificatore
 
 

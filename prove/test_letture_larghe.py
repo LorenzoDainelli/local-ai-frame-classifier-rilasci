@@ -256,14 +256,9 @@ RACCOLTE = {
         "«Pesa tutto il database» di Banco prove, che parte solo quando lo chiedi e "
         "lavora in sottofondo: deve contare tutte le impronte per modello, tipo e foto "
         "o video, quindi le legge tutte per scelta.",
-    "SELECT p.percorso, f.id AS file_id, f.scatto_id, f.genere, s.genere AS tipo, "
-    "s.durata_ms, s.origine_data, s.data_locale, s.latitudine FROM percorsi p JOIN "
-    "file_media f ON f.id = p.file_id JOIN scatti s ON s.id = f.scatto_id":
-        "solo in «Officina prova», una volta sola mentre si prepara l'archivio di prova: "
-        "lega ogni scatto appena importato ai suoi risultati, quindi li passa tutti.",
 }
 
-QUANTE_NON_SI_LEGGONO = 113
+QUANTE_NON_SI_LEGGONO = 102
 
 
 def test_nessuna_lettura_larga_nuova_nei_sorgenti():

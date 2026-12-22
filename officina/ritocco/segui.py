@@ -378,7 +378,8 @@ class Seguitore:
                                      if voce[1] not in {f for _, f, _ in lontane}]
             fatti += self._propaga(filmato, chiave, tratto.da, [(OGGETTO, scelte[tratto.da])],
                                    tratto.inizio, tratto.fine, emetti, fermati, vuoti=vuoti,
-                                   guide=guide, lontane=lontane, aiuto=aiuto, pulita=pulita)
+                                   guide=guide, lontane=lontane, aiuto=aiuto, pulita=pulita,
+                                   davanti=davanti)
         return fatti
 
     @staticmethod
@@ -530,7 +531,7 @@ class Seguitore:
 
     def _guide_in_attenzione(self, stato, aiuto) -> None:
         modello = self._modello
-        if aiuto is None or not hasattr(modello, "max_cond_frames_in_attn"):
+        if not aiuto or not hasattr(modello, "max_cond_frames_in_attn"):
             return
         if self.max_guide is None:
             self.max_guide = int(modello.max_cond_frames_in_attn)
@@ -582,17 +583,19 @@ class Seguitore:
     def _propaga(self, filmato, chiave: str | None, da: int, scelte: list, inizio: int,
                  fine: int, emetti, fermati, chi: list | None = None,
                  vuoti: list | None = None, guide: list | None = None,
-                 lontane: list | None = None, aiuto=None, pulita: dict | None = None) -> int:
+                 lontane: list | None = None, aiuto=None, pulita: dict | None = None,
+                 davanti: bool = False) -> int:
         try:
             return self._propaga_dentro(filmato, chiave, da, scelte, inizio, fine, emetti,
-                                        fermati, chi, vuoti, guide, lontane, aiuto, pulita)
+                                        fermati, chi, vuoti, guide, lontane, aiuto, pulita,
+                                        davanti)
         finally:
-            if aiuto is not None:
+            if aiuto is not None or davanti:
                 self._rimetti_le_guide()
 
     def _propaga_dentro(self, filmato, chiave: str | None, da: int, scelte: list, inizio: int,
                         fine: int, emetti, fermati, chi, vuoti, guide, lontane, aiuto,
-                        pulita: dict | None = None) -> int:
+                        pulita: dict | None = None, davanti: bool = False) -> int:
         import numpy
         import torch
 
@@ -623,8 +626,7 @@ class Seguitore:
                                                     indietro, lontane)
                     prossimo, salta = da, da
                 stato = ripresa["stato"]
-                filtro = (None if pulita is None
-                          else memoria_pulita.Filtro(pulita, da, scelte[0][1]))
+                filtro = _filtro(ripresa, verso, pulita, da, scelte[0][1])
                 messi = ripresa.setdefault("vuoti_messi", set())
                 fermate: dict[int, list[int]] = {}
                 for oggetto, fotogramma in vuoti or ():
@@ -637,7 +639,7 @@ class Seguitore:
                     if (prossimo - tappa) * passo > 0:
                         continue
                     while True:
-                        self._guide_in_attenzione(stato, aiuto)
+                        self._guide_in_attenzione(stato, aiuto or davanti)
                         modello.propagate_in_video_preflight(stato, run_mem_encoder=True)
                         giro = modello.propagate_in_video(
                             stato, start_frame_idx=prossimo,
@@ -787,6 +789,15 @@ def _segno(aiuto, pulita: dict | None):
         return segno
     return repr((segno, MEMORIA_PULITA, tuple(pulita[memoria_pulita.TROPPO]),
                  tuple(pulita[memoria_pulita.MANCA])))
+
+
+def _filtro(ripresa: dict, verso: str, pulita: dict | None, da: int, ancora):
+    if pulita is None:
+        return None
+    filtri = ripresa.setdefault("filtri", {})
+    if verso not in filtri:
+        filtri[verso] = memoria_pulita.Filtro(pulita, da, ancora)
+    return filtri[verso]
 
 
 def _togli_dalla_memoria(stato: dict, indice: int) -> None:

@@ -84,7 +84,7 @@ PASSI = (
 TASTI_DA_RICORDARE = (
     ("Nella galleria", (("/", "cerca a parole"), ("frecce", "da una foto all'altra"),
                         ("barra", "ingrandisce"), ("A", "apre l'albero"))),
-    ("Mentre etichetti", (("1-9", "il nodo con quel numero"), ("→", "lo scatto dopo"),
+    ("Mentre etichetti", (("0-9", "il nodo con quel numero"), ("barra", "salta"),
                           ("C", "cuore"), ("Ctrl+Z", "annulla"))),
     ("Nel miglioramento", (("A", "approva"), ("R", "rifiuta"),
                            ("+ - 0", "ingrandisce, rimpicciolisce, intera"))),

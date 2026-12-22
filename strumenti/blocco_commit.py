@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import os
 import subprocess
 import sys
@@ -38,11 +37,6 @@ FIRME_CON_SCARTO = [
 ]
 
 PESO_MASSIMO = 2 * 1024 * 1024
-
-AMMESSI_DALL_UTENTE = {
-    "officina/finto/sagome_pubbliche.zip":
-        "19d2af0013d7578fea96d85ff7d22b4d287d184cc03007e478df556ab4c032c0",
-}
 
 CARTELLE_VIETATE_ALLA_RADICE = {
     "archivio", "dati", "esportazioni", "pacchetti", "modelli",
@@ -97,9 +91,6 @@ def contenuto_in_commit(percorso: str) -> bytes:
 
 
 def controlla(percorso: str, contenuto: bytes, vietate: list[str]) -> list[str]:
-    if AMMESSI_DALL_UTENTE.get(percorso) == hashlib.sha256(contenuto).hexdigest():
-        return []
-
     motivi = []
     p = Path(percorso)
 

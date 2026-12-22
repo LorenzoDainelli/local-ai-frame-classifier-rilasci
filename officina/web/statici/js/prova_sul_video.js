@@ -7,6 +7,7 @@ const OGNI_LAVORANDO = 3000;
 const OGNI_FERMA = 20000;
 const $ = (id) => document.getElementById(id);
 const NOMI = { lontane: "Memoria lunga", impara: "Impara mentre lavori", insieme: "Tutti e due" };
+const NOMI_MISURE = { due_lati: "Dai due lati", futuro: "Guida dal futuro", pulita: "Memoria pulita", tutte: "Tutte e tre" };
 const MOTIVI = {
     batte: "fa meglio di oggi",
     non_batte_sul_totale: "in tutto non fa meglio di oggi",
@@ -21,6 +22,8 @@ const GRUPPI = [["totale", "In tutto"], ["difficili", "Sui difficili"], ["vicine
 let stato = null;
 let firmaDettagli = "";
 let prossimo = null;
+let firmaRighe = "";
+const scelti = new Set();
 
 function elemento(nome, testo, classe) {
     const fatto = document.createElement(nome);
@@ -45,7 +48,19 @@ function scriviGenerale() {
     $("pv-generale").textContent = `Memoria lunga: ${acceso(stato.lontane)}. Impara mentre lavori: ${acceso(stato.impara)}.`;
 }
 
+const chiaveDi = (voce) => `${voce.file_id}:${voce.chiave}`;
+
+function siPuoScegliere(voce) {
+    const chiave = chiaveDi(voce);
+    return stato.coda.adesso !== chiave && !stato.coda.attesa.includes(chiave);
+}
+
 function comeVa(voce) {
+    const chiave = chiaveDi(voce);
+    if (stato.coda.adesso === chiave) return "In prova adesso.";
+    const posto = stato.coda.attesa.indexOf(chiave);
+    if (posto >= 0) return posto === 0 ? "In coda: è la prossima." : `In coda: ne ha ${posto} davanti.`;
+    if (stato.coda.guasti[chiave]) return `Non riuscita: ${stato.coda.guasti[chiave]}`;
     const esito = voce.esito;
     if (!esito) return "Ancora da provare.";
     const accesi = esito.accesi || {};
@@ -58,43 +73,78 @@ function comeVa(voce) {
     return parti.join(" · ") || "Provato.";
 }
 
+function scriviScelti() {
+    const libere = stato.voci.filter(siPuoScegliere);
+    const quante = libere.filter((voce) => scelti.has(chiaveDi(voce))).length;
+    $("pv-in-coda").disabled = !quante;
+    $("pv-in-coda").textContent = quante ? `Metti in coda (${quante})` : "Metti in coda";
+    $("pv-tutti").disabled = !libere.length;
+    $("pv-tutti").checked = Boolean(quante) && quante === libere.length;
+    $("pv-tutti").indeterminate = quante > 0 && quante < libere.length;
+}
+
+function casella(voce, nome) {
+    const chiave = chiaveDi(voce);
+    const segno = elemento("input");
+    segno.type = "checkbox";
+    segno.disabled = !siPuoScegliere(voce);
+    segno.checked = !segno.disabled && scelti.has(chiave);
+    segno.setAttribute("aria-label", `Scegli: video ${voce.numero}, ${nome}`);
+    segno.addEventListener("change", () => {
+        if (segno.checked) scelti.add(chiave); else scelti.delete(chiave);
+        scriviScelti();
+    });
+    const cella = elemento("td");
+    cella.append(segno);
+    return cella;
+}
+
 function scriviRighe() {
+    const firma = JSON.stringify([stato.voci, stato.coda]);
+    if (firma === firmaRighe) return;
+    firmaRighe = firma;
     const corpo = $("pv-righe");
     corpo.replaceChildren();
     if (!stato.voci.length) {
         const riga = elemento("tr");
         const cella = elemento("td", "Nessun video con almeno 2 sagome tue dello stesso nodo o oggetto.", "tenue");
-        cella.colSpan = 5;
+        cella.colSpan = 6;
         riga.append(cella);
         corpo.append(riga);
         return;
     }
     for (const voce of stato.voci) {
         const riga = elemento("tr");
-        const tasto = elemento("button", "Prova", "tasto-comando piccolo");
-        tasto.type = "button";
-        tasto.disabled = stato.sta_lavorando;
-        tasto.addEventListener("click", () => avvia(voce));
+        const chiave = chiaveDi(voce);
+        const nome = voce.nome || (voce.oggetto ? "Oggetto" : "Nodo");
         const cella = elemento("td");
-        cella.append(tasto);
-        const accesa = voce.esito && Object.values(voce.esito.accesi || {}).some(Boolean);
-        riga.append(elemento("td", `Video ${voce.numero}`), elemento("td", voce.nome || (voce.oggetto ? "Oggetto" : "Nodo")),
+        if (stato.coda.attesa.includes(chiave)) {
+            const tasto = elemento("button", "Togli", "tasto-comando piccolo nudo");
+            tasto.type = "button";
+            tasto.title = "Togli dalla coda";
+            tasto.addEventListener("click", () => premi("togli", { file_id: voce.file_id, chiave: voce.chiave }));
+            cella.append(tasto);
+        }
+        const guasta = Boolean(stato.coda.guasti[chiave]) && siPuoScegliere(voce);
+        const accesa = !guasta && voce.esito && Object.values(voce.esito.accesi || {}).some(Boolean);
+        riga.append(casella(voce, nome), elemento("td", `Video ${voce.numero}`), elemento("td", nome),
             elemento("td", String(voce.quante), "numeri"),
-            elemento("td", comeVa(voce), "pv-come" + (accesa ? " pv-acceso" : "")), cella);
+            elemento("td", comeVa(voce), "pv-come" + (guasta ? " pv-guasto" : accesa ? " pv-acceso" : "")), cella);
         corpo.append(riga);
     }
 }
 
 function scriviLavoro() {
     $("pv-ferma").hidden = !stato.sta_lavorando;
-    $("pv-dove").hidden = !(stato.sta_lavorando && stato.dove);
-    $("pv-dove").textContent = stato.dove || "";
+    $("pv-dove").hidden = !(stato.sta_lavorando && (stato.dove || stato.coda.totale > 1));
+    const tante = stato.coda.totale > 1 ? `Prova ${stato.coda.numero} di ${stato.coda.totale} · ` : "";
+    $("pv-dove").textContent = tante + (stato.dove || "");
     const ultima = (stato.righe || []).slice(-1)[0] || "";
-    dico(stato.guasto || ultima);
+    dico(stato.sta_lavorando ? ultima : stato.guasto || ultima);
     scriviAvanzamento($("pv-avanza"), stato);
 }
 
-function tabellaDi(cosa, dati) {
+function tabellaDi(nuovo, dati) {
     const scatola = elemento("div", null, "riquadro");
     const tabella = elemento("table", null, "tabella pv-tabella");
     const testa = elemento("thead");
@@ -105,7 +155,7 @@ function tabellaDi(cosa, dati) {
     for (const [chiave, nome] of GRUPPI) {
         const gruppo = (dati.conti || {})[chiave];
         if (!gruppo) continue;
-        for (const [come, titolo] of [["parola", "Come oggi"], ["imparato", NOMI[cosa]]]) {
+        for (const [come, titolo] of [["parola", "Come oggi"], ["imparato", nuovo]]) {
             const numeri = gruppo[come];
             const riga = elemento("tr");
             riga.append(elemento("td", come === "parola" ? nome : ""), elemento("td", titolo),
@@ -123,6 +173,20 @@ function tabellaDi(cosa, dati) {
     return scatola;
 }
 
+function scriviMisure(dove, esito) {
+    const misure = Object.entries(esito.misure || {});
+    dove.append(elemento("h4", "I tre confronti di SAM"));
+    if (!misure.length) {
+        dove.append(elemento("p", "Questa prova è di prima dei tre confronti: rifalla per averli.", "ds tenue"));
+        return;
+    }
+    if (!esito.pulita) dove.append(elemento("p", "Memoria pulita non provata: servono sagome tue su fotogrammi vicini in altri video.", "ds tenue"));
+    for (const [cosa, dati] of misure) {
+        const nome = cosa === "tutte" && !esito.pulita ? "Due lati e futuro insieme" : NOMI_MISURE[cosa];
+        dove.append(elemento("p", `${nome}: ${MOTIVI[dati.motivo] || dati.motivo}.`, "ds"), tabellaDi(nome, dati));
+    }
+}
+
 function scriviRisultati() {
     const dove = $("pv-tabelle");
     dove.replaceChildren();
@@ -135,8 +199,9 @@ function scriviRisultati() {
         dove.append(elemento("h3", `Video ${voce.numero} · ${voce.nome || ""}`));
         dove.append(elemento("p", `Tenute ${voce.esito.tenute}, nascoste ${voce.esito.nascoste}, difficili ${voce.esito.difficili}, lontane ${voce.esito.lontane}.`, "ds"));
         for (const [cosa, dati] of Object.entries(voce.esito.risultati)) {
-            dove.append(elemento("p", `${NOMI[cosa]}: ${MOTIVI[dati.motivo] || dati.motivo}.`, "ds"), tabellaDi(cosa, dati));
+            dove.append(elemento("p", `${NOMI[cosa]}: ${MOTIVI[dati.motivo] || dati.motivo}.`, "ds"), tabellaDi(NOMI[cosa], dati));
         }
+        scriviMisure(dove, voce.esito);
     }
 }
 
@@ -150,6 +215,7 @@ function disegna(nuovo) {
     stato = nuovo;
     scriviGenerale();
     scriviRighe();
+    scriviScelti();
     scriviLavoro();
     scriviRisultati();
     const firma = JSON.stringify([stato.voci, stato.sta_lavorando, stato.guasto, stato.lontane, stato.impara]);
@@ -166,18 +232,37 @@ async function guarda() {
     try { disegna(await chiedi(BASE)); } catch (errore) { dico(errore.message); }
 }
 
-async function avvia(voce) {
+async function premi(dove, dati) {
     try {
-        const esito = await manda(`${BASE}/avvia`, { file_id: voce.file_id, chiave: voce.chiave });
+        const esito = await manda(`${BASE}/${dove}`, dati);
         if (esito && esito.voci) disegna(esito); else await guarda();
-    } catch (errore) { dico(errore.message); }
+        return true;
+    } catch (errore) {
+        dico(errore.message);
+        return false;
+    }
 }
 
-async function ferma() {
-    try {
-        const esito = await manda(`${BASE}/ferma`, {});
-        if (esito && esito.voci) disegna(esito); else await guarda();
-    } catch (errore) { dico(errore.message); }
+async function mettiInCoda() {
+    const voci = stato.voci.filter((voce) => siPuoScegliere(voce) && scelti.has(chiaveDi(voce)))
+        .map((voce) => ({ file_id: voce.file_id, chiave: voce.chiave }));
+    if (!voci.length) return;
+    $("pv-in-coda").disabled = true;
+    if (await premi("avvia", { voci })) {
+        scelti.clear();
+        firmaRighe = "";
+        scriviRighe();
+    }
+    scriviScelti();
+}
+
+function scegliTutti() {
+    const tutti = $("pv-tutti").checked;
+    scelti.clear();
+    if (tutti) stato.voci.filter(siPuoScegliere).forEach((voce) => scelti.add(chiaveDi(voce)));
+    firmaRighe = "";
+    scriviRighe();
+    scriviScelti();
 }
 
 async function copia() {
@@ -195,7 +280,9 @@ async function copia() {
     setTimeout(() => { tasto.textContent = "Copia i dettagli tecnici"; }, 2500);
 }
 
-$("pv-ferma").addEventListener("click", ferma);
+$("pv-ferma").addEventListener("click", () => premi("ferma", {}));
+$("pv-in-coda").addEventListener("click", mettiInCoda);
+$("pv-tutti").addEventListener("change", scegliTutti);
 $("pv-copia-tasto").addEventListener("click", copia);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) guarda(); });
 guarda();

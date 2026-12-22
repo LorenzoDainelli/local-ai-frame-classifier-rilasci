@@ -229,6 +229,11 @@ def test_sam_tiene_in_attenzione_tutte_le_guide_e_poi_torna_come_prima(tmp_path)
     stato = {"output_dict": {"cond_frame_outputs": dict.fromkeys(range(7))}}
     seguitore._guide_in_attenzione(stato, None)
     assert modello.max_cond_frames_in_attn == 4
+    seguitore._guide_in_attenzione(stato, False)
+    assert modello.max_cond_frames_in_attn == 4
+    seguitore._guide_in_attenzione(stato, True)
+    assert modello.max_cond_frames_in_attn == 7
+    seguitore._rimetti_le_guide()
     seguitore._guide_in_attenzione(stato, object())
     assert modello.max_cond_frames_in_attn == 7
     seguitore._rimetti_le_guide()
@@ -244,10 +249,11 @@ def test_con_tutto_spento_il_seguito_passa_gli_stessi_argomenti_di_prima(monkeyp
     chiamate: list[dict] = []
 
     def propaga(filmato, chiave, da, scelte, inizio, fine, emetti, fermati, chi=None,
-                vuoti=None, guide=None, lontane=None, aiuto=None, pulita=None):
+                vuoti=None, guide=None, lontane=None, aiuto=None, pulita=None,
+                davanti=False):
         chiamate.append({"da": da, "inizio": inizio, "fine": fine, "guide": guide,
                          "lontane": lontane, "aiuto": aiuto, "vuoti": vuoti,
-                         "pulita": pulita})
+                         "pulita": pulita, "davanti": davanti})
         return fine - inizio + 1
 
     monkeypatch.setattr(seguitore, "_propaga", propaga)
@@ -265,6 +271,7 @@ def test_con_tutto_spento_il_seguito_passa_gli_stessi_argomenti_di_prima(monkeyp
         assert [c["lontane"] for c in chiamate] == [[], []]
         assert all(c["aiuto"] is None for c in chiamate)
         assert all(c["pulita"] is None for c in chiamate)
+        assert not any(c["davanti"] for c in chiamate)
         assert chiamate[1]["guide"] == [(segui.OGGETTO, 10, maschera)]
     assert seguitore._aiuto(Filmato(), "k", None) is None
 

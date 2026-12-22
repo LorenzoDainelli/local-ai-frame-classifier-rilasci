@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import threading
 import types
 from collections.abc import Callable
@@ -10,13 +11,20 @@ from officina.archivio.database import tutti, uno
 from officina.errori import ErroreOfficina
 
 COSA = "la prova sul video"
-VERSIONE = "3"
+VERSIONE = "4"
+VERDETTI = "3"
 
 VECCHIA = "vecchia"
 LONTANE = "lontane"
 IMPARA = "impara"
 INSIEME = "insieme"
-MODI = (VECCHIA, LONTANE, IMPARA, INSIEME)
+AVANTI = "avanti"
+FUTURO = "futuro"
+PULITA = "pulita"
+TUTTE = "tutte"
+DUE_LATI = "due_lati"
+MODI = (VECCHIA, LONTANE, IMPARA, INSIEME, AVANTI, FUTURO, PULITA, TUTTE)
+MISURE = (DUE_LATI, FUTURO, PULITA, TUTTE)
 NUOVE = (LONTANE, IMPARA)
 GRUPPI = ("totale", "difficili", "vicine", "lontane")
 CHIAVI = ("con", "iou", "trovati", "persi", "senza", "inventati", "troppo", "manca")
@@ -25,12 +33,14 @@ INGRANDIMENTO_DI_SAM = 4
 VICINO = 1.0
 MEDIO = 3.0
 POSTI = ("bordo", "medio", "lontano", "staccati", "sopra", "sotto", "sinistra", "destra")
-ESITI = f"sagome_prova_sul_video:v{VERSIONE}:esiti"
+ESITI = f"sagome_prova_sul_video:v{VERDETTI}:esiti"
 
 NIENTE_DA_PROVARE = ("Per questa prova servono almeno 2 sagome tue nello stesso video, "
                      "disegnate o segnate Buona.")
 VIDEO_NON_PRONTO = "Il video non si è preparato."
-STA_GIA_PROVANDO = "Una prova sul video è già in corso."
+STA_FERMANDO = "La prova si sta fermando: riprova fra un momento."
+GUASTI_DI_UNA_PROVA = (ArithmeticError, AttributeError, LookupError, OSError, RuntimeError,
+                       sqlite3.Error, TypeError, ValueError)
 
 
 def _cause(cause) -> str:
@@ -47,15 +57,15 @@ def minimo_video() -> int:
 
 
 def chiave_del_video(cosa: str, file_id: int) -> str:
-    return f"sagome_{cosa}:v{VERSIONE}:{int(file_id)}"
+    return f"sagome_{cosa}:v{VERDETTI}:{int(file_id)}"
 
 
 def chiave_generale(cosa: str) -> str:
-    return f"sagome_{cosa}:v{VERSIONE}"
+    return f"sagome_{cosa}:v{VERDETTI}"
 
 
 def chiave_dei_video(cosa: str) -> str:
-    return f"sagome_{cosa}:v{VERSIONE}:video"
+    return f"sagome_{cosa}:v{VERDETTI}:video"
 
 
 def ogni_quanti() -> int:
@@ -213,6 +223,50 @@ def tratti_per(tenute: dict[int, bytes], nascoste: list[int], quanti: int) -> li
         inizio, fine = (fin_dove, da - 1) if indietro else (da + 1, fin_dove)
         fuori.append(segui.Tratto(da, inizio, fine, segui.scegli_guide(ancore, da, indietro)))
     return fuori
+
+
+def tratti_in_avanti(tenute: dict[int, bytes], nascoste: list[int], quanti: int) -> list:
+    from officina.ritocco import segui
+
+    ancore = {f: ({"id": f, "manuale": True, "maschera": dati} if dati else {"assente": True})
+              for f, dati in tenute.items()}
+    fuori = []
+    for tratto in segui.piano(ancore, {}, quanti, blocco=None).tratti:
+        dentro = [f for f in nascoste if tratto.inizio <= f <= tratto.fine]
+        if not dentro:
+            continue
+        inizio, fine = ((min(dentro), tratto.fine) if tratto.fine < tratto.da
+                        else (tratto.inizio, max(dentro)))
+        fuori.append(segui.Tratto(tratto.da, inizio, fine, tratto.guide))
+    return fuori
+
+
+def limiti_dagli_altri_video(connessione, file_id: int, chiave: int,
+                             controlla: Callable[[], None] = lambda: None) -> dict | None:
+    from officina.corpi import oggetti_imparati as imp
+    from officina.modello import sagome as magazzino
+    from officina.ritocco import memoria_pulita
+
+    fatte = ",".join("?" * len(magazzino.FATTE_DALL_UTENTE))
+    sue = ("fotogramma >= 0 AND buona = 1 AND ((origine_id IS NULL AND come IN "
+           f"({fatte})) OR (origine_id IS NOT NULL AND come = ? AND controllata = 1))")
+    valori = (*magazzino.FATTE_DALL_UTENTE, magazzino.SEGUITA)
+
+    def griglie(quali: list[tuple[int, int]]):
+        for video, cosa in quali:
+            controlla()
+            yield {int(r["fotogramma"]): imp.griglia_della_sagoma(r["maschera"],
+                                                                 memoria_pulita.LATO)
+                   for r in tutti(connessione, "SELECT fotogramma, maschera FROM sagome WHERE "
+                                  f"file_id = ? AND chiave = ? AND {sue}", video, cosa, *valori)
+                   if r["maschera"]}
+
+    altri = [(int(r["file_id"]), int(r["chiave"])) for r in tutti(
+        connessione, f"SELECT DISTINCT file_id, chiave FROM sagome WHERE file_id != ? AND {sue} "
+        "ORDER BY file_id, chiave", int(file_id), *valori)]
+    stessa = [voce for voce in altri if voce[1] == int(chiave)]
+    return (memoria_pulita.limiti(griglie(stessa))
+            or memoria_pulita.limiti(griglie(altri)))
 
 
 def esito(giusta: bytes | None, trovata: bytes | None) -> dict:
@@ -382,6 +436,23 @@ def conta(quadri: list, esiti_per_modo: dict[str, dict[int, dict]]) -> dict:
     return fuori
 
 
+def misura(quadri: list, esiti_per_modo: dict[str, dict[int, dict]]) -> dict:
+    from officina.corpi import oggetti_imparati as imp
+
+    base = esiti_per_modo.get(AVANTI)
+    if base is None:
+        return {}
+    fuori = {}
+    for cosa in MISURE:
+        nuova = esiti_per_modo.get(VECCHIA if cosa == DUE_LATI else cosa)
+        if nuova is None:
+            continue
+        conti = imp.conta(quadri, base, nuova, gruppi())
+        vinto, motivo = decidi(conti)
+        fuori[cosa] = {"conti": conti, "vinto": vinto, "motivo": motivo}
+    return fuori
+
+
 def scegli_chi_accendere(risultati: dict) -> dict[str, bool]:
     scelte = {cosa: bool((risultati.get(cosa) or {}).get("vinto")) for cosa in NUOVE}
     insieme = risultati.get(INSIEME)
@@ -432,6 +503,19 @@ def salva_l_esito(archivio, file_id: int, chiave: int, esito_: dict) -> None:
     archivio.imposta(ESITI, json.dumps(tutti_, sort_keys=True))
 
 
+def _righe_dei_conti(dati: dict, base: str, modo: str) -> list[str]:
+    righe = []
+    for gruppo in GRUPPI:
+        conto = (dati.get("conti") or {}).get(gruppo)
+        if not conto:
+            continue
+        for come, nome in (("parola", base), ("imparato", modo)):
+            numeri = " · ".join(f"{k} {conto[come].get(k)}" for k in CHIAVI)
+            righe.append(f"    {gruppo} {nome}: {numeri}")
+        righe.append(f"    {gruppo} meglio {conto['meglio']} · peggio {conto['peggio']}")
+    return righe
+
+
 def dettagli(voci: list[dict], esiti_: dict, stato: dict) -> str:
     from officina.ritocco import memoria_lunga
 
@@ -465,14 +549,13 @@ def dettagli(voci: list[dict], esiti_: dict, stato: dict) -> str:
         for modo, dati in (esito_.get("risultati") or {}).items():
             righe.append(f"  {modo}: esito {dati.get('motivo')} · "
                          f"acceso {'si' if (esito_.get('accesi') or {}).get(modo) else 'no'}")
-            for gruppo in GRUPPI:
-                conto = (dati.get("conti") or {}).get(gruppo)
-                if not conto:
-                    continue
-                for come, nome in (("parola", "vecchia"), ("imparato", modo)):
-                    numeri = " · ".join(f"{k} {conto[come].get(k)}" for k in CHIAVI)
-                    righe.append(f"    {gruppo} {nome}: {numeri}")
-                righe.append(f"    {gruppo} meglio {conto['meglio']} · peggio {conto['peggio']}")
+            righe.extend(_righe_dei_conti(dati, "vecchia", modo))
+        if esito_.get("misure"):
+            righe.append(f"  confronti con avanti (solo misura) · memoria pulita provata "
+                         f"{'si' if esito_.get('pulita') else 'no'}")
+        for modo, dati in (esito_.get("misure") or {}).items():
+            righe.append(f"  {modo}: esito {dati.get('motivo')}")
+            righe.extend(_righe_dei_conti(dati, AVANTI, modo))
         for soglia, conti in (esito_.get("soglie") or {}).items():
             righe.append(f"  soglia {soglia} (solo misura):")
             for gruppo in GRUPPI:
@@ -529,6 +612,11 @@ class ProvaSulVideo:
         self.lavoro = Lavoro(COSA, avvisa=True)
         self._fermati = threading.Event()
         self._lucchetto = threading.Lock()
+        self._coda: list[tuple[int, int, object]] = []
+        self._adesso: tuple[int, int] | None = None
+        self._gira_la_coda = False
+        self._fatte = 0
+        self._guasti: dict[tuple[int, int], str] = {}
         self.saltati = 0
 
     @property
@@ -559,33 +647,117 @@ class ProvaSulVideo:
         for cosa in NUOVE:
             stato[cosa] = self.archivio.impostazione(chiave_generale(cosa)) == "1"
         stato["minimo_video"] = minimo_video()
+        stato["coda"] = self._la_coda()
         return stato
+
+    def _la_coda(self) -> dict:
+        with self._lucchetto:
+            attesa = [f"{f}:{c}" for f, c, _ in self._coda]
+            adesso = f"{self._adesso[0]}:{self._adesso[1]}" if self._adesso else None
+            return {"adesso": adesso, "attesa": attesa, "numero": self._fatte + 1,
+                    "totale": self._fatte + len(attesa) + (1 if adesso else 0),
+                    "guasti": {f"{f}:{c}": testo for (f, c), testo in self._guasti.items()}}
 
     def dettagli(self) -> str:
         stato = self.come_va()
         return dettagli(stato["voci"], esiti_salvati(self.archivio), stato)
 
     def ferma(self, aspetta: float = 0.0) -> None:
-        self._fermati.set()
+        with self._lucchetto:
+            self._fermati.set()
+            self._coda.clear()
         self.turno.rinuncia(COSA)
         self.al_clic.ferma_lo_sfondo()
         if aspetta:
             self.lavoro.aspetta_che_finisca(aspetta)
 
-    def parti(self, file_id: int, chiave: int, video: tuple) -> bool:
-        if self.lavoro.sta_lavorando:
-            raise ErroreOfficina(STA_GIA_PROVANDO, codice="prova_sul_video_in_corso")
-        if not any(v["file_id"] == int(file_id) and v["chiave"] == int(chiave)
-                   for v in self.voci()):
+    def parti(self, file_id: int, chiave: int, video) -> bool:
+        return self.metti_in_coda([(file_id, chiave, video)])
+
+    def metti_in_coda(self, prove: list[tuple[int, int, object]]) -> bool:
+        buone = {(v["file_id"], v["chiave"]) for v in self.voci()}
+        nuove = {(int(f), int(c)): video for f, c, video in prove}
+        if not nuove or not buone.issuperset(nuove):
             raise ErroreOfficina(NIENTE_DA_PROVARE, codice="prova_sul_video_niente")
-        self._fermati.clear()
-        return self.lavoro.parti(lambda: self._gira(int(file_id), int(chiave), video), nome=COSA)
+        if not self._gira_la_coda:
+            self.lavoro.aspetta_che_finisca(2.0)
+        with self._lucchetto:
+            if self._gira_la_coda and self._fermati.is_set():
+                raise ErroreOfficina(STA_FERMANDO, codice="prova_sul_video_si_ferma")
+            ci_sono = {(f, c) for f, c, _ in self._coda} | {self._adesso}
+            aggiunte = [(f, c, video) for (f, c), video in nuove.items() if (f, c) not in ci_sono]
+            for f, c, _ in aggiunte:
+                self._guasti.pop((f, c), None)
+            self._coda.extend(aggiunte)
+            if self._gira_la_coda:
+                return bool(aggiunte)
+            self._fermati.clear()
+            self._fatte = 0
+            self._guasti = {}
+            self._gira_la_coda = self.lavoro.parti(self._gira, nome=COSA)
+            if not self._gira_la_coda:
+                self._coda.clear()
+                raise ErroreOfficina(STA_FERMANDO, codice="prova_sul_video_si_ferma")
+            return True
+
+    def togli_dalla_coda(self, file_id: int, chiave: int) -> bool:
+        with self._lucchetto:
+            prima = len(self._coda)
+            self._coda = [v for v in self._coda if v[:2] != (int(file_id), int(chiave))]
+            return len(self._coda) < prima
 
     def _controlla(self) -> None:
         if self._fermati.is_set():
             raise Fermata()
 
-    def _gira(self, file_id: int, chiave: int, video: tuple) -> None:
+    def _prossima(self) -> tuple[int, int, object] | None:
+        with self._lucchetto:
+            if self._adesso is not None and not self._fermati.is_set():
+                self._fatte += 1
+            self._adesso = None
+            if self._fermati.is_set() or not self._coda:
+                self._gira_la_coda = False
+                return None
+            voce = self._coda.pop(0)
+            self._adesso = voce[:2]
+            return voce
+
+    def _gira(self) -> None:
+        try:
+            while (voce := self._prossima()) is not None:
+                self._una(*voce)
+        finally:
+            with self._lucchetto:
+                self._coda.clear()
+                self._adesso = None
+                self._gira_la_coda = False
+        if self._guasti:
+            self.lavoro.guasto = (
+                next(iter(self._guasti.values())) if self._fatte == 1
+                else f"Non riuscite: {len(self._guasti)} su {self._fatte}. "
+                     "Il motivo è nella tabella.")
+
+    def _una(self, file_id: int, chiave: int, video) -> None:
+        self.saltati = 0
+        self.lavoro.avanzamento.ricomincia()
+        try:
+            self._prova_una(file_id, chiave, video)
+        except ErroreOfficina as errore:
+            registro.errore("lavoro.fallito", motivo=registro.Parola(errore.codice))
+            self._segna_il_guasto(file_id, chiave, errore.messaggio)
+        except GUASTI_DI_UNA_PROVA as errore:
+            from officina.web import lavori
+
+            registro.errore("lavoro.rotto", **registro.dove_si_e_rotto(errore))
+            self.lavoro.dettaglio = registro.passi_del_guasto(errore)
+            self._segna_il_guasto(file_id, chiave, lavori.GUASTO_IMPREVISTO)
+
+    def _segna_il_guasto(self, file_id: int, chiave: int, testo: str) -> None:
+        with self._lucchetto:
+            self._guasti[(file_id, chiave)] = testo
+        self.lavoro.di("prova non riuscita")
+
+    def _prova_una(self, file_id: int, chiave: int, video) -> None:
         try:
             if callable(video):
                 self.lavoro.di("preparo il video")
@@ -696,6 +868,15 @@ class ProvaSulVideo:
                 spec = {segui.OGGETTO: imparato}
                 modi[IMPARA] = {memoria_lunga.DESCRITTORE: nome, memoria_lunga.IMPARATI: spec}
                 modi[INSIEME] = {**modi[LONTANE], memoria_lunga.IMPARATI: spec}
+        avanti = tratti_in_avanti(tenute, nascoste, quanti)
+        with self.archivio.lettura() as connessione:
+            limiti = limiti_dagli_altri_video(connessione, file_id, chiave, self._controlla)
+        pulita = {segui.MEMORIA_PULITA: limiti} if limiti else {}
+        modi[AVANTI] = {}
+        modi[FUTURO] = {segui.GUIDA_DAVANTI: True}
+        if pulita:
+            modi[PULITA] = pulita
+        modi[TUTTE] = {segui.GUIDA_DAVANTI: True, **pulita}
         esiti_per_modo: dict[str, dict[int, dict]] = {}
         soglie: dict = {}
         dove: dict = {}
@@ -705,8 +886,9 @@ class ProvaSulVideo:
             self.lavoro.numeri["dove"] = f"modo {numero} di {len(modi)}"
             self.lavoro.numeri.update(prova_n=numero, prova_di=len(modi), prova_cosa="modo")
             self.lavoro.a_che_punto_a_pezzi(numero - 1, len(modi))
-            trovate, alle_soglie = self._segui(cartella, chiave_video, percorso, tenute, tratti,
-                                               opz)
+            trovate, alle_soglie = self._segui(
+                cartella, chiave_video, percorso, tenute,
+                avanti if modo in (AVANTI, FUTURO, PULITA) else tratti, opz)
             esiti_per_modo[modo] = {posti[f]: esito(risposte[f], trovate.get(f))
                                     for f in nascoste if f in posti}
             if modo == VECCHIA:
@@ -726,6 +908,7 @@ class ProvaSulVideo:
                       for k in ("buia", "mossa", "piccola")},
             "imparato": imparato is not None, "saltati": self.saltati,
             "risultati": risultati, "accesi": {c: accesi[c] for c in NUOVE if c in risultati},
+            "misure": misura(quadri, esiti_per_modo), "pulita": bool(pulita),
             "soglie": soglie, "dove": dove})
         registro.evento("sagome.prova_sul_video", nascoste=len(nascoste),
                         lontane=bool(accesi.get(LONTANE)), impara=bool(accesi.get(IMPARA)))

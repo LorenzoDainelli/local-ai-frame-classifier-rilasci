@@ -28,7 +28,6 @@ from officina.web import vista
 from officina import istruzioni
 
 from officina.web.strade import base, comune
-from officina.archivio import motore
 
 strada = APIRouter()
 
@@ -70,13 +69,14 @@ def _corpi_da_mostrare(connessione, scatto_id: int) -> list[dict]:
 
 
 def _c_e_in3d(connessione, scatto_id: int) -> bool:
+    import sqlite3
 
     from officina import registro
     from officina.stanza import in3d
 
     try:
         return in3d.c_e(connessione, scatto_id)
-    except motore.Error as guasto:
+    except sqlite3.Error as guasto:
         registro.avviso("scatto.in3d_non_letto", **registro.dove_si_e_rotto(guasto))
         return False
 

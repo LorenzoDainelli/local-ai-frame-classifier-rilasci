@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from pathlib import Path
 
 import numpy
@@ -58,10 +59,16 @@ def _leggi(riga):
 
 
 def _modo(opzioni) -> str:
-    opzioni = {nome: voce for nome, voce in (opzioni or {}).items()
-               if nome != segui.SOGLIE_IN_PIU}
-    if not opzioni:
+    opzioni = opzioni or {}
+    if segui.SOGLIE_IN_PIU in opzioni:
         return prova_sul_video.VECCHIA
+    if not opzioni:
+        return prova_sul_video.AVANTI
+    if opzioni.get(segui.GUIDA_DAVANTI):
+        return (prova_sul_video.TUTTE if opzioni.get(segui.MEMORIA_PULITA)
+                else prova_sul_video.FUTURO)
+    if opzioni.get(segui.MEMORIA_PULITA):
+        return prova_sul_video.PULITA
     if opzioni.get(ml.LONTANE) and opzioni.get(ml.IMPARATI):
         return prova_sul_video.INSIEME
     if opzioni.get(ml.LONTANE):
@@ -117,6 +124,11 @@ def solo_facili(f):
     return not _difficile(f)
 
 
+def _bravi(**altri) -> dict:
+    return {**dict.fromkeys(prova_sul_video.MODI, mai), **altri}
+
+
+LIMITI = {"troppo": [0.5] * 32, "manca": [0.5] * 32, "coppie": [20] * 32}
 SPEC = {"pesi": b"\x00" * 8, "soglia": 0.5, "larga": 0.1, "alta": 0.2}
 
 
@@ -137,13 +149,14 @@ def pronto(archivio_pieno):
             "video": (Path("cartella"), Path("video"), "chiave-video", preparato)}
 
 
-def _prova(pronto, bravi, monkeypatch, imparato=SPEC):
+def _prova(pronto, bravi, monkeypatch, imparato=SPEC, limiti=LIMITI):
     monkeypatch.setattr(ml, "FINESTRA", FINESTRA_DI_PROVA)
     al_clic = AlClicFinto(bravi)
     prova = prova_sul_video.ProvaSulVideo(pronto["archivio"], turno=lavori.TurnoDellaScheda(),
                                           al_clic=al_clic, leggi=_leggi,
                                           descrittore=Descrittore(), carta=Carta)
     monkeypatch.setattr(prova, "_impara_senza", lambda *argomenti: imparato)
+    monkeypatch.setattr(prova_sul_video, "limiti_dagli_altri_video", lambda *argomenti: limiti)
     return prova, al_clic
 
 
@@ -198,7 +211,7 @@ def test_i_verdetti_della_prova_vecchia_non_contano_piu(archivio):
     archivio.imposta("sagome_lontane", "1")
     archivio.imposta("sagome_lontane:7", "1")
     assert not prova_sul_video.acceso(archivio, prova_sul_video.LONTANE, 7)
-    assert prova_sul_video.VERSIONE in prova_sul_video.ESITI
+    assert prova_sul_video.VERDETTI in prova_sul_video.ESITI
 
 
 def test_ogni_nascosta_si_segue_da_una_tenuta_e_le_guide_sono_solo_tenute():
@@ -229,10 +242,8 @@ def test_l_esito_confronta_la_tua_sagoma_con_quella_seguita():
 
 def test_confronta_vecchio_1_2_e_1_piu_2_e_accende_solo_chi_batte_su_tutti_e_due(
         pronto, monkeypatch):
-    prova, al_clic = _prova(pronto, {prova_sul_video.VECCHIA: mai,
-                                     prova_sul_video.LONTANE: sempre,
-                                     prova_sul_video.IMPARA: solo_facili,
-                                     prova_sul_video.INSIEME: sempre}, monkeypatch)
+    prova, al_clic = _prova(pronto, _bravi(lontane=sempre, impara=solo_facili, insieme=sempre),
+                            monkeypatch)
     prova._corri(pronto["file_id"], pronto["chiave"], pronto["video"])
     assert [_modo(c["opzioni"]) for c in al_clic.chiamate] == list(prova_sul_video.MODI)
     assert al_clic.chiamate[0]["opzioni"] == {segui.SOGLIE_IN_PIU: prova_sul_video.SOGLIE}
@@ -252,7 +263,7 @@ def test_confronta_vecchio_1_2_e_1_piu_2_e_accende_solo_chi_batte_su_tutti_e_due
     assert 0 < esito["difficili"] < len(nascoste)
     assert set(esito["cause"]) == {"buia", "mossa", "piccola"}
     assert max(esito["cause"].values()) <= esito["difficili"] <= sum(esito["cause"].values())
-    assert 0 < esito["lontane"] < len(nascoste) and esito["versione"] == "3"
+    assert 0 < esito["lontane"] < len(nascoste) and esito["versione"] == "4"
     risultati = esito["risultati"]
     assert risultati["lontane"]["motivo"] == "batte"
     assert risultati["impara"]["motivo"] == "non_batte_sui_difficili"
@@ -273,7 +284,8 @@ def test_senza_modello_imparato_si_provano_solo_vecchio_e_memoria_lunga(pronto, 
     prova, al_clic = _prova(pronto, dict.fromkeys(prova_sul_video.MODI, mai), monkeypatch,
                             imparato=None)
     prova._corri(pronto["file_id"], pronto["chiave"], pronto["video"])
-    assert [_modo(c["opzioni"]) for c in al_clic.chiamate] == ["vecchia", "lontane"]
+    assert [_modo(c["opzioni"]) for c in al_clic.chiamate] == [
+        "vecchia", "lontane", "avanti", "futuro", "pulita", "tutte"]
     esito = prova_sul_video.esiti_salvati(pronto["archivio"])[
         f"{pronto['file_id']}:{pronto['chiave']}"]
     assert esito["imparato"] is False and esito["accesi"] == {"lontane": False}
@@ -315,8 +327,7 @@ def test_in_generale_si_accende_dopo_due_video_vinti_e_mai_persi(archivio):
 
 
 def test_i_dettagli_tecnici_hanno_solo_numeri(pronto, monkeypatch):
-    prova, _ = _prova(pronto, {prova_sul_video.VECCHIA: mai, prova_sul_video.LONTANE: sempre,
-                               prova_sul_video.IMPARA: mai, prova_sul_video.INSIEME: sempre},
+    prova, _ = _prova(pronto, _bravi(lontane=sempre, insieme=sempre, futuro=sempre),
                       monkeypatch)
     prova._corri(pronto["file_id"], pronto["chiave"], pronto["video"])
     testo = prova.dettagli()
@@ -325,7 +336,9 @@ def test_i_dettagli_tecnici_hanno_solo_numeri(pronto, monkeypatch):
     assert "prova 1: sagome 12" in testo
     for riga in ("totale vecchia:", "difficili lontane:", "lontane lontane:", "troppo 0.0",
                  f"una tenuta ogni {4 * FINESTRA_DI_PROVA}", "riallena ogni 8",
-                 "video per accendere 2", "lontane: esito batte · acceso si"):
+                 "video per accendere 2", "lontane: esito batte · acceso si",
+                 "confronti con avanti (solo misura) · memoria pulita provata si",
+                 "  futuro: esito batte", "totale avanti:", "totale due_lati:"):
         assert riga in testo, riga
     assert f"{pronto['file_id']}:{pronto['chiave']}" not in testo
 
@@ -531,10 +544,8 @@ def test_senza_troppo_o_senza_sagome_non_si_inventa_niente():
 
 
 def test_la_prova_misura_le_soglie_e_dove_sta_il_troppo_solo_sulla_vecchia(pronto, monkeypatch):
-    prova, al_clic = _prova(pronto, {prova_sul_video.VECCHIA: mai,
-                                     prova_sul_video.LONTANE: sempre,
-                                     prova_sul_video.IMPARA: solo_facili,
-                                     prova_sul_video.INSIEME: sempre}, monkeypatch)
+    prova, al_clic = _prova(pronto, _bravi(lontane=sempre, impara=solo_facili, insieme=sempre),
+                            monkeypatch)
     prova._corri(pronto["file_id"], pronto["chiave"], pronto["video"])
     assert all(segui.SOGLIE_IN_PIU not in (c["opzioni"] or {}) for c in al_clic.chiamate[1:])
     esito = prova_sul_video.esiti_salvati(pronto["archivio"])[
@@ -648,3 +659,203 @@ def test_se_la_preparazione_si_rompe_la_prova_lo_dice(pronto, monkeypatch):
     assert prova.lavoro.aspetta_che_finisca(10.0)
     assert prova.lavoro.guasto == f"{prova_sul_video.VIDEO_NON_PRONTO} Il video è rotto."
     assert not al_clic.chiamate and prova.turno.chi is None
+
+
+def _tre_da_provare(pronto) -> list[int]:
+    archivio = pronto["archivio"]
+    chiavi = [pronto["chiave"]]
+    with archivio.scrittura() as connessione:
+        scatto = connessione.execute("SELECT scatto_id FROM sagome WHERE file_id = ?",
+                                     (pronto["file_id"],)).fetchone()[0]
+        for nome, parola in (("Tazza", "cup"), ("Libro", "book")):
+            oggetto = oggetti.aggiungi(connessione, nome, parola)
+            for f in CON_SAGOMA:
+                sagome.salva(connessione, scatto_id=scatto, file_id=pronto["file_id"],
+                             nodo_id=-oggetto, maschera=_giusta(f), come=sagome.MANO, fotogramma=f)
+            chiavi.append(-oggetto)
+    return chiavi
+
+
+def _con_la_coda(pronto, monkeypatch, corri):
+    prova, al_clic = _prova(pronto, dict.fromkeys(prova_sul_video.MODI, sempre), monkeypatch)
+    monkeypatch.setattr(prova, "_corri", lambda f, c, video: corri(prova, c))
+    return prova, al_clic, _tre_da_provare(pronto)
+
+
+def test_la_coda_le_fa_tutte_in_ordine_e_una_alla_volta(pronto, monkeypatch):
+    fatte = []
+
+    def corri(prova, chiave):
+        assert prova.turno.chi is prova.lavoro
+        coda = prova.come_va()["coda"]
+        fatte.append((chiave, coda["numero"], coda["totale"], len(coda["attesa"])))
+
+    prova, _, chiavi = _con_la_coda(pronto, monkeypatch, corri)
+    assert prova.metti_in_coda([(pronto["file_id"], c, pronto["video"]) for c in chiavi])
+    assert prova.lavoro.aspetta_che_finisca(10.0)
+    assert fatte == [(chiavi[0], 1, 3, 2), (chiavi[1], 2, 3, 1), (chiavi[2], 3, 3, 0)]
+    assert prova.turno.chi is None and not prova.lavoro.guasto
+    assert prova.come_va()["coda"]["adesso"] is None
+
+
+@pytest.mark.parametrize("guasto", [ErroreOfficina("Il video è rotto.", codice="x"),
+                                    RuntimeError("scheda"), KeyError("manca")])
+def test_se_una_non_riesce_lo_dice_e_passa_alla_prossima(pronto, monkeypatch, guasto):
+    fatte = []
+
+    def corri(prova, chiave):
+        fatte.append(chiave)
+        if len(fatte) == 2:
+            raise guasto
+
+    prova, _, chiavi = _con_la_coda(pronto, monkeypatch, corri)
+    prova.metti_in_coda([(pronto["file_id"], c, pronto["video"]) for c in chiavi])
+    assert prova.lavoro.aspetta_che_finisca(10.0)
+    assert fatte == chiavi and prova.turno.chi is None
+    assert list(prova.come_va()["coda"]["guasti"]) == [f"{pronto['file_id']}:{chiavi[1]}"]
+    assert prova.lavoro.guasto.startswith("Non riuscite: 1 su 3.")
+
+
+def test_mentre_lavora_si_aggiunge_si_toglie_e_non_si_ripete(pronto, monkeypatch):
+    partita, avanti, fatte = threading.Event(), threading.Event(), []
+
+    def corri(prova, chiave):
+        fatte.append(chiave)
+        partita.set()
+        assert avanti.wait(10.0)
+
+    prova, _, (a, b, c) = _con_la_coda(pronto, monkeypatch, corri)
+    file_id, video = pronto["file_id"], pronto["video"]
+    prova.metti_in_coda([(file_id, a, video)])
+    assert partita.wait(10.0)
+    assert not prova.metti_in_coda([(file_id, a, video)])
+    assert prova.metti_in_coda([(file_id, b, video), (file_id, c, video)])
+    assert not prova.metti_in_coda([(file_id, c, video)])
+    assert prova.togli_dalla_coda(file_id, b) and not prova.togli_dalla_coda(file_id, a)
+    avanti.set()
+    assert prova.lavoro.aspetta_che_finisca(10.0)
+    assert fatte == [a, c]
+
+
+def test_ferma_svuota_la_coda_e_poi_si_riparte(pronto, monkeypatch):
+    partita, fatte = threading.Event(), []
+
+    def corri(prova, chiave):
+        fatte.append(chiave)
+        partita.set()
+        if len(fatte) == 1:
+            assert prova._fermati.wait(10.0)
+        prova._controlla()
+
+    prova, _, chiavi = _con_la_coda(pronto, monkeypatch, corri)
+    tutte = [(pronto["file_id"], c, pronto["video"]) for c in chiavi]
+    prova.metti_in_coda(tutte)
+    assert partita.wait(10.0)
+    prova.ferma(10.0)
+    assert fatte == chiavi[:1] and prova.come_va()["coda"]["attesa"] == []
+    assert prova.metti_in_coda(tutte[1:])
+    assert prova.lavoro.aspetta_che_finisca(10.0)
+    assert fatte == chiavi and not prova.lavoro.guasto
+
+
+def test_la_pagina_mette_in_coda_e_toglie(pronto, monkeypatch):
+    from officina.archivio import accesso
+    from officina.web.strade import prova_sul_video as strada
+
+    partita, avanti, video_chiesti = threading.Event(), threading.Event(), []
+
+    def corri(prova, chiave):
+        partita.set()
+        assert avanti.wait(10.0)
+
+    prova, _, chiavi = _con_la_coda(pronto, monkeypatch, corri)
+    monkeypatch.setattr(prova_sul_video, "la_prova", lambda archivio: prova)
+    monkeypatch.setattr(accesso, "aperto", lambda: pronto["archivio"])
+    monkeypatch.setattr(strada, "_trova_il_video",
+                        lambda file_id: video_chiesti.append(file_id) or pronto["video"])
+    voci = [{"file_id": pronto["file_id"], "chiave": c} for c in chiavi]
+    strada._avvia({"voci": voci})
+    assert partita.wait(10.0)
+    assert len(video_chiesti) == 1
+    assert len(strada._stato()["coda"]["attesa"]) == 2
+    assert len(strada._togli(voci[2])["coda"]["attesa"]) == 1
+    avanti.set()
+    assert prova.lavoro.aspetta_che_finisca(10.0)
+    assert len(video_chiesti) == 2
+    for sbagliate in ([], [1], "tutte", [{"file_id": 1}]):
+        with pytest.raises((TypeError, ValueError)):
+            strada._avvia({"voci": sbagliate})
+
+
+def test_solo_in_avanti_si_segue_come_nelle_sagome():
+    m = b"m"
+    tenute = {4: m, 24: m, 40: b"", 48: m}
+    nascoste = [0, 8, 20, 28, 36, 44, 56]
+    tratti = prova_sul_video.tratti_in_avanti(tenute, nascoste, QUANTI)
+    assert {(t.da, t.inizio, t.fine) for t in tratti} == {
+        (4, 0, 3), (4, 5, 20), (24, 25, 36), (48, 44, 47), (48, 49, 56)}
+    for nascosta in nascoste:
+        assert sum(t.inizio <= nascosta <= t.fine for t in tratti) == 1
+    for tratto in tratti:
+        assert set(tratto.guide) <= {4, 24, 48}
+    assert prova_sul_video.tratti_in_avanti({40: b""}, [44], QUANTI) == []
+    due_lati = prova_sul_video.tratti_per({4: m, 24: m}, [8, 20], QUANTI)
+    assert {(t.da, t.inizio, t.fine) for t in due_lati} == {(4, 5, 8), (24, 20, 23)}
+
+
+def test_i_tre_confronti_si_misurano_contro_il_solo_avanti_e_non_accendono_niente(
+        pronto, monkeypatch):
+    prova, al_clic = _prova(pronto, _bravi(futuro=sempre, tutte=sempre, pulita=solo_facili),
+                            monkeypatch)
+    prova._corri(pronto["file_id"], pronto["chiave"], pronto["video"])
+    per_modo = {_modo(c["opzioni"]): c for c in al_clic.chiamate}
+    assert per_modo["futuro"]["opzioni"] == {segui.GUIDA_DAVANTI: True}
+    assert per_modo["pulita"]["opzioni"] == {segui.MEMORIA_PULITA: LIMITI}
+    assert per_modo["tutte"]["opzioni"] == {segui.GUIDA_DAVANTI: True,
+                                            segui.MEMORIA_PULITA: LIMITI}
+    avanti = per_modo["avanti"]["tratti"]
+    assert per_modo["futuro"]["tratti"] == per_modo["pulita"]["tratti"] == avanti
+    assert per_modo["tutte"]["tratti"] == per_modo["vecchia"]["tratti"] != avanti
+    esito = prova_sul_video.esiti_salvati(pronto["archivio"])[
+        f"{pronto['file_id']}:{pronto['chiave']}"]
+    assert {cosa: d["motivo"] for cosa, d in esito["misure"].items()} == {
+        "due_lati": "non_batte_sul_totale", "futuro": "batte",
+        "pulita": "non_batte_sui_difficili", "tutte": "batte"}
+    assert esito["pulita"] is True
+    assert set(esito["risultati"]) == {"lontane", "impara", "insieme"}
+    assert esito["accesi"] == {"lontane": False, "impara": False}
+    assert prova_sul_video.opzioni(pronto["archivio"], pronto["file_id"],
+                                   {1: pronto["chiave"]}) == {}
+
+
+def test_senza_altri_video_la_memoria_pulita_non_si_prova_e_si_dice(pronto, monkeypatch):
+    prova, al_clic = _prova(pronto, _bravi(), monkeypatch, imparato=None, limiti=None)
+    prova._corri(pronto["file_id"], pronto["chiave"], pronto["video"])
+    assert all(segui.MEMORIA_PULITA not in (c["opzioni"] or {}) for c in al_clic.chiamate)
+    esito = prova_sul_video.esiti_salvati(pronto["archivio"])[
+        f"{pronto['file_id']}:{pronto['chiave']}"]
+    assert esito["pulita"] is False and set(esito["misure"]) == {"due_lati", "futuro", "tutte"}
+    assert "memoria pulita provata no" in prova.dettagli()
+
+
+def test_i_limiti_vengono_solo_dagli_altri_video(archivio_pieno):
+    primo, secondo = _i_video(archivio_pieno, 2)
+    with archivio_pieno.scrittura() as connessione:
+        cosa = -oggetti.aggiungi(connessione, "Telefono", "phone")
+        altra = -oggetti.aggiungi(connessione, "Tazza", "cup")
+
+        def salva(video, chiave, quali, cresce):
+            for f in quali:
+                sagome.salva(connessione, scatto_id=video["scatto_id"], file_id=video["id"],
+                             nodo_id=chiave, come=sagome.MANO, fotogramma=f,
+                             maschera=_maschera(10, 10, 40 + cresce * f, 40))
+
+        salva(primo, cosa, range(25), 5)
+        assert prova_sul_video.limiti_dagli_altri_video(connessione, primo["id"], cosa) is None
+        salva(secondo, altra, range(25), 0)
+        ripiego = prova_sul_video.limiti_dagli_altri_video(connessione, primo["id"], cosa)
+        assert max(ripiego["troppo"]) == max(ripiego["manca"]) == 0.0
+        salva(secondo, cosa, range(25), 1)
+        stesso = prova_sul_video.limiti_dagli_altri_video(connessione, primo["id"], cosa)
+        assert 0 < stesso["troppo"][0] < 0.1 and stesso["troppo"][3] > stesso["troppo"][0]
+        assert stesso["manca"][0] == 0.0

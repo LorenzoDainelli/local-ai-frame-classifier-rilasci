@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import sqlite3
 import stat
 import time
 import uuid
@@ -21,7 +22,6 @@ from officina.sicuro.diretto import Lettore
 from officina.sicuro.disco import WINDOWS, percorso_lungo
 from officina.sicuro.elenco import Elenco
 from officina.sicuro.sottofondo import PAUSA_SE_USI, Sottofondo
-from officina.archivio import motore
 
 
 ESEMPI = 1000
@@ -488,7 +488,7 @@ class Esaminatore:
                 "aggiorna la chiavetta e riprova.", codice="chiavetta_senza_chiave")
         try:
             sopra = Elenco.apri(disco / CARTELLA, self._chiave, sola_lettura=True)
-        except (ErroreOfficina, OSError, ValueError, *motore.Error):
+        except (ErroreOfficina, OSError, ValueError, sqlite3.Error):
             self._ancora_attaccata(disco, identita)
             raise ErroreOfficina(
                 "L'elenco sulla chiavetta non si legge: aggiorna la chiavetta e "

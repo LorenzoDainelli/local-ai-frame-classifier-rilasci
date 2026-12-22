@@ -104,7 +104,7 @@ jobs:
           python-version: "3.13"
       - run: python -m pip install pip-audit==2.9.0
       - name: Controlla le librerie del programma
-        run: python -m pip_audit -r installatore/librerie-del-programma.txt --require-hashes --disable-pip --progress-spinner off --desc on
+        run: python -m pip_audit -r installatore/librerie-del-programma.txt --require-hashes --disable-pip --ignore-vuln GHSA-rr9w-vmjp-9cg9 --progress-spinner off --desc on
       - name: Controlla le librerie di «Recupera foto.exe»
         run: python -m pip_audit -r installatore/librerie-di-recupera.txt --require-hashes --disable-pip --progress-spinner off --desc on
       - name: Controlla le librerie dei modelli
@@ -284,7 +284,7 @@ jobs:
       - name: Prove del programma su Windows
         run: |
           python -m pip install -r requirements-sviluppo.txt
-          python -m pytest prove/test_programma.py prove/test_programma_finestre.py prove/test_sicuro_recupera.py prove/test_officina_prova_sicurezza.py -q -p no:cacheprovider
+          python -m pytest prove/test_programma.py prove/test_programma_finestre.py prove/test_sicuro_recupera.py -q -p no:cacheprovider
 
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

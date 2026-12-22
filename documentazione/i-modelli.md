@@ -8,30 +8,29 @@ imparare le tue etichette ci pensa un altro pezzo, piccolo e tutto locale.
 
 ---
 
-## Come arrivano
+## L'unico momento in cui il programma tocca la rete
 
 > **74.** I modelli pre-addestrati si scaricano con un comando separato e
-> dichiarato, che verifica l'integrità di ciò che scarica.
+> dichiarato, che verifica l'integrità di ciò che scarica. Da quel momento in
+> poi il programma non tocca più la rete e funziona a scheda di rete spenta.
 
-Con il programma installato le **librerie** le prepara il programma stesso. Chi
-lavora dal codice le installa a mano:
+Le **librerie** si installano da riga di comando, perché installare una
+libreria non si fa da una pagina web:
 
 ```bash
 pip install -r requirements-modelli.txt
 ```
 
-I **pesi** si scaricano dal programma, dalla procedura del primo avvio o dalla
-pagina **Stato**: una riga per modello — a cosa serve, da dove arriva, quanto
-pesa, con che licenza — e accanto il tasto.
+I **pesi** si scaricano dal programma, dalla pagina **Salute**: una riga per
+modello — a cosa serve, da dove arriva, quanto pesa, con che licenza — e
+accanto il tasto.
 
 **Perché un tasto non tradisce la regola 74.** La regola non chiede che toccare
 la rete sia *scomodo*: chiede che sia *voluto e visibile*, e che si verifichi
 ciò che arriva. Una riga che dice cosa sta per scaricare, premuta da chi la sta
 leggendo, è quel momento esattamente quanto lo era un comando scritto a mano —
-e verifica le stesse cose. Quando motori e modelli sono al loro posto, si lavora
-anche a rete spenta. Gli altri collegamenti del programma, per esempio il
-controllo delle versioni nuove, sono nella
-[pagina sulla privacy](../vetrina/docs/it/privacy.md).
+e verifica le stesse cose. Fuori di lì, prima e dopo, il programma funziona a
+scheda di rete spenta.
 
 **Mentre arriva, si vede a che punto è** (regola 429). Sotto le righe di quel
 che sta succedendo c'è una barra con la percentuale e, accanto, i GB davvero
@@ -46,10 +45,10 @@ Serve a una cosa sola, e non è l'impazienza: **distinguere una rete lenta da
 una rete caduta.** I modelli grandi sono minuti buoni, e senza un numero che si
 muove non c'è modo di sapere se aspettare o riprovare.
 
-La **chiave di Hugging Face**, per i modelli che la chiedono, si incolla nella
-procedura del primo avvio o in **Impostazioni**, e sta nel Gestore credenziali di
-Windows. Da terminale si può passare con `--chiave` o con la variabile
-`HF_TOKEN`. Non finisce nel registro né nei messaggi d'errore.
+Il gettone di chi distribuisce i modelli **non è un campo di quella pagina**.
+Un gettone è una password, e si legge dalla variabile d'ambiente `HF_TOKEN`,
+come nel comando: non passa mai per un modulo, per il registro o per un
+messaggio d'errore.
 
 Il comando c'è ancora, per chi preferisce, e fa la stessa cosa:
 
@@ -58,16 +57,25 @@ python -m officina modelli --scarica tutti
 python -m officina modelli --scarica volti
 ```
 
-L'elenco è in `requirements-modelli.txt`. `torchvision` sta nella
+Sono quattro librerie più il decodificatore dei video e OpenCV, che fa girare
+i due modelli dei volti. `torchvision` sta nella
 lista pur non sembrando necessario: prepara l'immagine prima che il modello la
 veda, non arriva insieme a `torch`, e senza di lui il caricamento si ferma a
 metà lamentandosi di una classe interna. Il programma lo controlla prima e lo
 dice col suo nome.
 
-Le versioni delle librerie sono fissate (regola 1). Il nome di un modello può
-cambiare, o il modello può chiedere di accettare le sue condizioni sul sito di
-chi lo distribuisce: se succede, il programma dice in italiano **quale** delle
-due è successa e cosa fare, e tutto il resto continua a funzionare.
+**Se `pip` rifiuta una versione**, togli il numero e lascia solo il nome. Le
+versioni di `requirements.txt` sono state installate e provate davvero; quelle
+dei modelli no — pesano gigabyte e non sono passate per la macchina su cui il
+programma è stato scritto. Sono state però controllate una per una contro
+l'elenco di PyPI: esistono tutte. Sono fissate per la disciplina della regola
+1, non perché il programma dipenda da quel numero preciso.
+
+Vale lo stesso per i nomi dei due modelli: sono quelli giusti ad agosto 2026,
+ma un modello può cambiare nome o chiedere di accettare le sue condizioni sul
+sito di chi lo distribuisce prima di lasciarsi scaricare. Se succede, il
+comando dice in italiano **quale** delle due è successa e cosa fare, e tutto
+il resto del programma continua a funzionare.
 
 Fuori da quel comando gli interruttori dell'*offline* sono accesi: se una
 libreria provasse a controllare da sola se online c'è una versione più nuova,
@@ -105,39 +113,31 @@ compiti immagine-contro-immagine: quasi-duplicati, ricerca inversa, e la
 corrispondenza fine tra prodotti — che è letteralmente il caso degli oggetti
 specifici in fondo all'albero (regola 174).
 
-### C-RADIOv4-H — lo sguardo che capisce anche le parole
-
-- **si chiama:** `nvidia/C-RADIOv4-H`; le parole le legge con una parte di
-  SigLIP 2 giant
-- **pesa:** circa 4,2 GB · impronta di 1536 numeri
-- **licenza:** NVIDIA Open Model License per i pesi; parti del codice RADIO sono
-  per **uso non commerciale**
-- **chiede il permesso:** no
-
-Serve alla ricerca a parole e a far partire un nodo da zero (regola 580). Ha
-preso il posto di SigLIP 2 per le impronte.
-
-### SigLIP 2 so400m — oggi solo per i vestiti
+### SigLIP 2 so400m — lo sguardo che capisce anche le parole
 
 - **si chiama:** `google/siglip2-so400m-patch14-384`
-- **pesa:** circa 3,5 GB
+- **pesa:** circa 3,5 GB · impronta di 1152 numeri
 - **licenza:** Apache 2.0, libera
-- **chiede il permesso:** no
+- **chiede il permesso:** no — si scarica e basta
 
-Resta per riconoscere i vestiti, insieme ai modelli del corpo.
+Standard aperto attuale per l'accoppiata immagine-testo. Due proprietà che
+servono a questo progetto: è multilingue su 109 lingue, il che alleggerisce il
+problema dell'italiano nella ricerca (regola 137); ed è addestrato con una
+funzione che produce punteggi di somiglianza meglio calibrati (regola 175).
 
-### I modelli del corpo
+### PE-Core-G14 — è uscito
 
-SAM 3 e SAM 3.1, RTMW-x, KPR con SOLIDER, SAM 3D Body, Puffin, VGGT-Omega e
-Depth Anything 3: in tutto circa 25 GB. Separano le persone nella foto, capiscono
-di chi è ogni mano, riconoscono una persona dalla corporatura e dai vestiti, e
-costruiscono le figure e le stanze in 3D.
+PE-Core-G14 (`facebook/PE-Core-G14-448`) faceva lo stesso mestiere di SigLIP 2:
+immagini e parole nello stesso spazio, con quasi due miliardi di numeri invece
+di quattrocento milioni. Due modelli parenti che dicono la stessa cosa non sono
+due opinioni, sono la stessa opinione contata due volte. Si portava via due
+terzi del lavoro di una notte, e la sfida della regola 420 non è più servita:
+è uscito per decisione di chi usa il programma (regola 574).
 
-- **chiedono il permesso:** SAM 3, SAM 3.1, SAM 3D Body e VGGT-Omega vogliono la
-  chiave di Hugging Face;
-- **licenze:** diverse per ciascuno. Puffin, VGGT-Omega e Depth Anything 3
-  permettono **solo l'uso non commerciale**; la licenza di KPR chiede di non
-  usarlo contro i diritti delle persone, per esempio per sorvegliarle.
+Al primo avvio dopo l'aggiornamento il programma cancella da solo le sue
+impronte dall'archivio e la sua cartella dei modelli, circa 7,5 GB, e nella
+finestra delle Novità scrive quante impronte ha tolto e quanto spazio ha
+liberato. Il codice copiato per costruirlo (`pe_visione.py`) non c'è più.
 
 ### I volti: SCRFD e AdaFace
 
@@ -162,18 +162,7 @@ risultato sbagliato, ed è per questo che ha un file suo, tre prove al pixel, e
 una pagina — «Le facce raddrizzate», da Stato — dove lo si guarda con gli occhi
 su facce inventate.
 
-### Kandinsky — quello che migliora le foto
-
-- **si chiama:** `kandinskylab/Kandinsky-ImageSR-2.0-GGUF`
-- **pesa:** circa 4,4 GB
-- **licenza:** MIT, libera
-- **esegue codice di terzi:** sì, scaricato a una versione precisa e controllato
-  con la sua impronta
-- **vuole:** una scheda video
-
-Porta le foto piccole a 4K, 2K o FHD. Ha vinto la gara dei motori.
-
-### SeedVR2 7B FP16 — quello che migliora i video
+### SeedVR2 7B FP16 — quello che migliora foto e video
 
 - **si chiama:** SeedVR2 7B, nella versione piena a sedici bit preparata da
   `numz/ComfyUI-SeedVR2_VideoUpscaler`
@@ -181,20 +170,78 @@ Porta le foto piccole a 4K, 2K o FHD. Ha vinto la gara dei motori.
 - **licenza:** Apache 2.0, libera
 - **esegue codice di terzi:** sì, ed è scritto nella sua riga
 
-Porta i video piccoli a 4K, 2K o FHD, e fa anche le foto quando Kandinsky manca
-o non entra nella scheda (regola 472). Nei video guarda più fotogrammi insieme,
-così i dettagli restano fermi invece di tremolare (regola 476).
+Porta foto e video piccoli alla misura FHD (regola 472). Nei video guarda più
+fotogrammi insieme — pezzi da 41, e ognuno riparte dagli ultimi 4 del pezzo
+prima — così i dettagli restano fermi invece di tremolare (regola 476).
+
+Nei 12 GB della scheda ne sta circa un terzo: gli altri blocchi aspettano
+nella RAM e passano nella scheda a turno, quindi è più lento della versione a
+otto bit usata prima, ma più fine nei dettagli (regola 571).
 
 Il suo codice è troppo per copiarlo in casa, quindi entra come dice la regola
-477: file scaricati a una versione precisa, ognuno con la sua impronta, e se
-anche uno solo non corrisponde non entra niente. Le librerie che chiede stanno in
-una parte separata, e tutto gira in un processo a parte, a rete spenta.
+477: 93 file scaricati a una versione precisa, ognuno con la sua impronta, e
+se anche uno solo non corrisponde non entra niente. Le librerie che chiede
+stanno in una parte separata, e tutto gira in un processo a parte, a rete
+spenta. Un solo «Scaricalo» fa tutto: prima le librerie, poi il codice, poi i
+pesi.
 
-### Usciti
+### CodeFormer — quello che sistema i volti nelle foto
 
-PE-Core-G14 non si usa più (regola 574): il programma cancella da solo le sue
-impronte e i suoi file. Nemmeno LucidFlux, CodeFormer e FaceMe si usano più: se
-i loro file sono ancora sul disco, si tolgono da **Stato › Libera il disco**.
+- **si chiama:** `sczhou/CodeFormer` v0.1.0, più ParseNet per la sagoma
+- **pesa:** circa 460 MB da scaricare
+- **licenza:** S-Lab 1.0, **uso non commerciale**
+- **esegue codice di terzi:** no — il codice è copiato in casa
+
+Dopo SeedVR2 trova i volti con SCRFD (lo stesso dei volti, che si scarica
+insieme se manca), li raddrizza, li ripulisce e li rimette nella foto
+seguendo il contorno del viso: capelli, orecchie e sfondo restano quelli di
+SeedVR2. Li sistema **tutti**, anche i più piccoli. La manopola fra
+«somigliante» e «bello» sta a **0,7**, dalla parte di chi deve restare sé
+stesso.
+
+Il codice delle due reti è **copiato dentro il programma** (regola 428), in
+`officina/miglioria/codeformer_rete.py`, con la sua licenza e l'attribuzione
+nel file accanto. Prima di tenerlo è stato confrontato con l'originale sugli
+stessi pesi: le uscite sono identiche. I due file dei pesi arrivano in un
+formato che può contenere istruzioni: si attraversano una volta sola con il
+lettore che non le esegue, si riscrivono in `safetensors`, e gli originali si
+cancellano.
+
+### FaceMe — quello che sistema i volti guardando le foto di riferimento
+
+- **si chiama:** `modyu-liu/FaceMe`, costruito sopra RealVisXL 3.0 (SDXL), con
+  il lettore dei volti di PhotoMaker e i due modelli antelopev2 di InsightFace
+- **pesa:** circa 12 GB da scaricare
+- **licenza:** Pi-Lab 1.0 e InsightFace, **uso non commerciale**
+- **esegue codice di terzi:** no — i pezzi che servono sono copiati in casa
+
+Serve ai volti che **nell'archivio hanno già un nome**, sia che l'abbia messo
+tu sia che l'abbia proposto il programma e tu abbia dato un nome al gruppo.
+Per ognuno prende le foto di riferimento di quella persona dalla sua cartella
+(regola 478); se la cartella non c'è più usa i suoi volti già nell'archivio.
+Fra quelle sceglie **4**, com'è stato addestrato: le più nitide fra quelle con
+la testa girata più simile al volto da sistemare, e se sono meno di 4 le
+ripete. I volti senza nome passano da CodeFormer.
+
+Quando FaceMe e CodeFormer sono scaricati **si accendono da soli**: con FaceMe
+i volti con un nome vanno a lui e gli altri a CodeFormer; con il solo
+CodeFormer vanno tutti a CodeFormer. Nelle impostazioni si possono spegnere.
+
+Ogni volto chiede circa 10-20 secondi sulla scheda: 50 passi di SDXL, sempre
+con lo stesso seme, così la stessa foto dà sempre lo stesso risultato.
+
+Il codice copiato (il miscelatore, il lettore di PhotoMaker e la correzione dei
+colori) è in `officina/miglioria/faceme_rete.py`, con la licenza accanto; è
+stato confrontato con l'originale e dà le stesse uscite. Anche la lettura
+delle foto di riferimento è rifatta in casa, senza la libreria insightface, e
+dà gli stessi volti e le stesse impronte. La frase fissa che FaceMe si aspetta
+si calcola **una volta sola** allo scaricamento: dopo, i due lettori di testo
+di SDXL si buttano, e sul disco restano un paio di GB in meno.
+
+I file di antelopev2 arrivano da GitHub e si controllano con un'impronta
+scritta nel programma; quelli presi da Hugging Face si controllano con
+l'impronta che Hugging Face stesso dichiara per quella versione, e la versione
+resta scritta accanto.
 
 ### Qwen3.5 9B — quello che legge, descrive e capisce la domanda
 
@@ -205,7 +252,7 @@ i loro file sono ancora sul disco, si tolgono da **Stato › Libera il disco**.
 - **esegue codice di terzi:** no — il suo codice sta dentro `transformers`
 - **vuole:** una scheda video NVIDIA; compresso a 4 bit ne occupa circa 7 GB
 
-Fa due lavori.
+Fa tre lavori che prima facevano due modelli piccoli, Florence-2 e Qwen3 0.6B.
 
 - **Legge le scritte** dentro le foto: insegne, cartelli, menu, targhe, anche
   storte o scritte a mano. Sono l'unica cosa di una foto che si cerca **per
@@ -213,6 +260,8 @@ Fa due lavori.
 - **Scrive una frase breve** su ogni foto, in italiano: «due persone su una
   barca al tramonto». La ricerca la usa come le scritte, e trova anche quello
   che le impronte non colgono.
+- **Capisce la domanda** della ricerca: la traduce in inglese, dove SigLIP è più
+  preciso (regola 268), e la riscrive in due o tre modi.
 
 Una sola domanda per foto dà sia la descrizione sia le scritte. Passata a parte,
 tabelle sue (`scritte` e `descrizioni`), si accende quando vuoi tu e si può
@@ -260,14 +309,23 @@ Un numero con la virgola si può tenere in memoria con **trentadue bit** o con
 in cambio si perdono le cifre in fondo. Su una scheda da 12 GB non è una
 raffinatezza: è la differenza fra un modello che ci sta e uno che non ci sta.
 
-DINOv3, C-RADIOv4-H e SigLIP 2 girano a trentadue bit, e non c'è ragione di
-buttare via delle cifre (regola 414).
+| Modello | Numeri | Come gira | Occupa |
+|---|---|---|---|
+| DINOv3 ViT-L | 0,3 mld | trentadue bit | 1,2 GB |
+| SigLIP 2 so400m | 0,4 mld | trentadue bit | 1,6 GB |
 
-L'unica cosa che dipende dalla macchina è il contrario: *senza* scheda video i
-sedici bit non si usano, perché sul processore sono più lenti e non più veloci.
+Tutti e due nei 12 GB ci stanno larghi e non c'è nessuna ragione di buttare via
+delle cifre (regola 414). Il sedici bit serviva a PE-Core-G14, che a precisione
+piena sarebbe stato 7,6 GB di soli pesi; è uscito con la regola 574.
+
+Prima qui c'era una riga sola che decideva in base alla **scheda video**: se
+c'era una GPU, sedici bit per tutti. Così due modelli su tre perdevano cifre
+per niente. L'unica cosa che dipende ancora dalla macchina è il contrario:
+*senza* scheda video i sedici bit non si usano, perché sul processore sono più
+lenti e non più veloci.
 
 **La precisione sta scritta dentro la versione dell'impronta** (regola 415):
-`dinov3@2-f32`, `radio4@1-f32`. Non è pignoleria — la stessa immagine guardata
+`dinov3@2-f32`, `siglip2@2-f32`. Non è pignoleria — la stessa immagine guardata
 a sedici bit e a trentadue dà numeri diversi, e il programma decide cosa
 rifare guardando nome e versione. Se la precisione non entrasse lì dentro, il
 giorno in cui metà archivio venisse rifatto con l'altra impostazione i due
@@ -292,8 +350,6 @@ chiesto, e se non lo è si ferma subito.
 ---
 
 ## Perché due, e non uno
-
-Le due famiglie oggi sono DINOv3 e C-RADIOv4-H.
 
 > **101.** Due famiglie di descrittori insieme: visivo puro e visione+linguaggio.
 > *Costo:* il doppio del tempo di importazione, una volta sola. *In cambio:* è
