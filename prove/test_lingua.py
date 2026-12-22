@@ -346,6 +346,10 @@ def test_nessun_filo_puo_morire_in_silenzio():
             "il filo che misura i primi minuti dopo l'avvio legge i contatori con "
             "funzioni che prendono dentro gli errori e tornano vuote, e se non può "
             "scrivere il file lo salta: se mai si fermasse, mancherebbe solo la misura",
+        "officina/programma/finestra_ferma.py":
+            "i due fili che guardano se la finestra risponde scrivono nel registro "
+            "gli errori della finestra che si chiude e saltano il file se non si "
+            "scrive: se mai si fermassero, mancherebbe solo la misura",
     }
 
     radice = Path(__file__).resolve().parent.parent

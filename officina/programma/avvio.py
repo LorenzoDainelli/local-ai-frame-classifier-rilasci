@@ -18,6 +18,7 @@ from officina.programma import (
     aggiornamenti,
     carta,
     cronometro,
+    finestra_ferma,
     istanza,
     librerie,
     pagine,
@@ -36,6 +37,7 @@ from officina.programma.servitore import (
 )
 
 ATTESA_DELLO_SPEGNIMENTO = 60.0
+ATTESA_DEL_SALUTO = 1.5
 ATTESA_DELL_ARCHIVIO = 600.0
 
 OGNI_QUANTO_LA_COPIA = 120.0
@@ -1293,7 +1295,11 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
             self._ricorda_la_geometria()
             cronometro.passo("misura della finestra")
             try:
-                self._esci_dal_fisso()
+                saluto = threading.Thread(target=self._esci_dal_fisso, name="saluto-al-fisso",
+                                          daemon=True)
+                saluto.start()
+                self.principale.hide()
+                saluto.join(ATTESA_DEL_SALUTO)
                 cronometro.passo("uscita dal fisso")
             finally:
                 self._chiusura_consentita = True
@@ -1622,6 +1628,8 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
             else:
                 self.crea_la_finestrina()
                 partenza = None
+            guardia = finestra_ferma.Guardia(self.tocca_la_finestra)
+            guardia.parti()
             try:
                 self.webview.start(partenza, private_mode=False,
                                    storage_path=str(carta.casa() / "finestra"),
@@ -1632,6 +1640,8 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
                                 **registro.dove_si_e_rotto(guasto))
                 avvisa(NOME, SENZA_FINESTRA)
                 return 1
+            finally:
+                guardia.ferma()
         finally:
             self.spegni_entro()
             self.istanza.lascia()

@@ -134,6 +134,20 @@ class Finestre:
             raise esito["guasto"]
         return esito.get("valore")
 
+    def tocca_la_finestra(self) -> None:
+        finestra = self.principale or self.finestrina
+        if sys.platform != "win32" or finestra is None:
+            return
+        from System import Func, InvalidOperationException, Type
+
+        forma = getattr(finestra, "native", None)
+        if forma is None or forma.IsDisposed or not forma.IsHandleCreated:
+            return
+        try:
+            forma.Invoke(Func[Type](lambda: None))
+        except InvalidOperationException:
+            return
+
     def _accendi_i_tasti_del_browser(self) -> None:
         def accendi(nucleo):
             nucleo.Settings.AreBrowserAcceleratorKeysEnabled = True

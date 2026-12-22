@@ -142,3 +142,50 @@ def test_se_la_password_del_fisso_cambia_il_sigillo_vecchio_si_butta(fisso, monk
         dopo.entra_nel_fisso_con_windows()
     assert not sigillo.c_e("fisso")
     dopo.spegni()
+
+
+def test_col_fisso_che_non_risponde_la_x_chiude_subito(fisso, monkeypatch):
+    import time
+
+    programma, finto = _programma()
+    programma.scegli_lo_schermo()
+    codice, _ = fisso.mostra_il_codice()
+    programma.com_e_il_fisso()
+    programma.abbina_il_fisso("127.0.0.1", fisso.porta_tcp, codice, "cavallo-batteria")
+    principale = _aspetta_la_principale(programma, finto)
+    fatte = []
+    principale.hide = lambda: fatte.append("nascosta")
+    vera = principale.destroy
+    principale.destroy = lambda: (fatte.append("chiusa"), vera())
+    libero = threading.Event()
+    monkeypatch.setattr(collega, "esci", lambda ponte: (fatte.append("saluto"), libero.wait(20)))
+    partita = time.monotonic()
+    programma._chiudi_con_calma()
+    assert time.monotonic() - partita < avvio.ATTESA_DEL_SALUTO + 2
+    assert sorted(fatte[:2]) == ["nascosta", "saluto"] and fatte[2:] == ["chiusa"]
+    libero.set()
+
+
+def test_i_tentativi_per_trovare_il_fisso_si_leggono_nei_tempi(fisso, monkeypatch):
+    programma, finto = _programma()
+    programma.scegli_lo_schermo()
+    codice, _ = fisso.mostra_il_codice()
+    programma.abbina_il_fisso("127.0.0.1", fisso.porta_tcp, codice, "cavallo-batteria")
+    _aspetta_la_principale(programma, finto)
+    programma.ricollegati()
+
+    dopo, finto_dopo = _programma()
+    vera = collega.ritrova
+
+    def non_risponde(_quale):
+        raise collega.NoDalFisso(collega.NON_RAGGIUNGO)
+
+    monkeypatch.setattr(collega, "ritrova", non_risponde)
+    assert dopo.com_e_il_fisso()["trovato"] is False
+    assert dopo.com_e_il_fisso()["trovato"] is False
+    monkeypatch.setattr(collega, "ritrova", vera)
+    assert dopo.com_e_il_fisso()["trovato"] is True
+    dopo.entra_nel_fisso("cavallo-batteria")
+    _aspetta_la_principale(dopo, finto_dopo)
+    assert "Ricerca del fisso all'apertura: tentativi 3" in dopo.ponte.tempi()
+    dopo.spegni()

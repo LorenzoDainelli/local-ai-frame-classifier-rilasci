@@ -123,3 +123,37 @@ def test_collegandosi_al_fisso_con_tutto_aperto_i_tasti_restano_raggiungibili(na
     finally:
         pagina.close()
     assert errori == []
+
+
+def test_se_il_fisso_non_risponde_il_portatile_riprova_da_solo(navigatore):
+    larga, alta = finestre.MISURA_FINESTRINA
+    pagina = navigatore.new_page(viewport={"width": larga, "height": alta})
+    errori: list[str] = []
+    pagina.on("pageerror", lambda e: errori.append(str(e)))
+    pagina.clock.install()
+    pagina.add_init_script("""
+        window.volte = 0;
+        window.pywebview = {api: {
+            stato: () => Promise.resolve({passo: "schermo-entra", versione: "0.0.0"}),
+            com_e_il_fisso: () => {
+                window.volte += 1;
+                if (window.volte === 1) return Promise.resolve({trovato: false, nome: "Il fisso"});
+                if (window.volte === 2) return Promise.reject(new Error("caduto"));
+                return Promise.resolve({trovato: true, nome: "Il fisso", password: false});
+            },
+        }};""")
+    html = pagine.finestrina("0.0.0")
+    pagina.route("http://finestrina/", lambda r: r.fulfill(body=html, content_type="text/html"))
+    stato = pagina.locator("[data-passo='schermo-entra'] [data-campo='fisso-stato']")
+    try:
+        pagina.goto("http://finestrina/")
+        for tentativo in (2, 3):
+            sync_api.expect(stato).to_have_text(
+                f"Il fisso non risponde ancora. Riprovo da solo: tentativo {tentativo}.")
+            pagina.clock.run_for(3100)
+        sync_api.expect(stato).to_have_text("Il fisso è acceso e la porta è aperta.")
+        pagina.clock.run_for(20000)
+        assert pagina.evaluate("() => window.volte") == 3
+    finally:
+        pagina.close()
+    assert errori == []

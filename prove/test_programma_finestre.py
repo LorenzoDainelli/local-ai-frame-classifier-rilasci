@@ -55,6 +55,9 @@ class FinestraFinta:
         self.codici = getattr(self, "codici", []) + [codice]
         return getattr(self, "risposta_js", None)
 
+    def hide(self):
+        self.nascosta = True
+
     def destroy(self):
         if not self.events.closing.set():
             self.distrutta = True

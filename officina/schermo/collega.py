@@ -524,6 +524,8 @@ class Ponte:
         self._consumo_visto = self._consumo_al_via
         self._richieste_viste = (time.monotonic(), 0)
 
+    ricerca: tuple[int, float] | None = None
+
     def _conta(self, cosa: str, fatto: str | None = None) -> None:
         with self._lucchetto_conti:
             self._conti[cosa] = self._conti.get(cosa, 0) + 1
@@ -545,6 +547,10 @@ class Ponte:
             attese = sorted(tutte_le_attese, key=lambda v: v[1][1], reverse=True)[:30]
             fatti = list(self._fatti)
         fuori = [f"Collegamento col portatile · acceso da {(adesso - self._nato) / 60:.0f} minuti"]
+        if self.ricerca is not None:
+            tentativi, secondi = self.ricerca
+            fuori.append(f"Ricerca del fisso all'apertura: tentativi {tentativi}, "
+                         f"entrato dopo {secondi:.0f} s")
         fuori += self._consumo(adesso, tutte_le_attese)
         fuori += [f"{cosa}: {quante}" for cosa, quante in sorted(conti.items())]
         fuori.append("")
@@ -555,9 +561,9 @@ class Ponte:
             fuori.append("")
             fuori.append("Le ultime cose successe (da quanti secondi fa):")
             fuori += [f"{adesso - quando:.0f} s fa · {fatto}" for quando, fatto in reversed(fatti)]
-        from officina.programma import cronometro
+        from officina.programma import cronometro, finestra_ferma
 
-        fuori += ["", cronometro.resoconto()]
+        fuori += ["", cronometro.resoconto(), "", finestra_ferma.resoconto()]
         return "\n".join(fuori)
 
     def _consumo(self, adesso: float, attese: list) -> list[str]:

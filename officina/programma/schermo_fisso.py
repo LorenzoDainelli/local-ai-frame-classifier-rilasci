@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import threading
+import time
 
 from officina import registro
 from officina.errori import ErroreOfficina
@@ -10,6 +11,9 @@ SIGILLO_DEL_FISSO = "fisso"
 
 
 class ColFisso:
+
+    _cerca_dal: float | None = None
+    _tentativi_del_fisso = 0
 
     def scegli_lo_schermo(self) -> None:
         carta.aggiorna(modo="schermo")
@@ -43,6 +47,9 @@ class ColFisso:
         fisso = collega.fisso_abbinato()
         if fisso is None:
             return {"trovato": False}
+        if self._cerca_dal is None:
+            self._cerca_dal = time.monotonic()
+        self._tentativi_del_fisso += 1
         try:
             fisso = collega.ritrova(fisso)
             from officina.programma import sigillo
@@ -116,6 +123,9 @@ class ColFisso:
             self.ponte.ferma()
         self.ponte = collega.Ponte(fisso, sessione, password=password or "",
                                    quando_aggiorna=self._mostra_l_aggiornamento_del_fisso)
+        if self._cerca_dal is not None:
+            self.ponte.ricerca = (self._tentativi_del_fisso, time.monotonic() - self._cerca_dal)
+            self._cerca_dal, self._tentativi_del_fisso = None, 0
         self.ponte.parti()
         self.apertura = {"titolo": f"Mi collego a {fisso.nome}",
                          "detto": "Tutto quello che passa è cifrato."}

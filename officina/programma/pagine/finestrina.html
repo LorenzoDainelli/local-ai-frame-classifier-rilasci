@@ -848,11 +848,21 @@ input.campo { user-select: text; }
         if (evento.target.name === "fisso") { chiedi_la_password(); }
     });
 
-    function guarda_il_fisso() {
+    var giro_del_fisso = 0;
+
+    function guarda_il_fisso(tentativo) {
         var sezione = document.querySelector("[data-passo='schermo-entra']");
-        scrivi(sezione, "fisso-stato", "Cerco il fisso…");
-        api().com_e_il_fisso().then(function (r) {
-            if (!r) { return; }
+        var giro = tentativo ? giro_del_fisso : (giro_del_fisso += 1);
+        tentativo = tentativo || 1;
+        if (tentativo === 1) { scrivi(sezione, "fisso-stato", "Cerco il fisso…"); }
+        function riprova(dove) {
+            scrivi(sezione, "fisso-stato", dove + " non risponde ancora. Riprovo da solo: tentativo " + (tentativo + 1) + ".");
+            setTimeout(function () {
+                if (giro === giro_del_fisso && !sezione.hidden) { guarda_il_fisso(tentativo + 1); }
+            }, 3000);
+        }
+        api().com_e_il_fisso().catch(function () { return { trovato: false, nome: "Il fisso" }; }).then(function (r) {
+            if (!r || giro !== giro_del_fisso || sezione.hidden) { return; }
             var dove = r.nome || "il fisso";
             if (r.trovato) {
                 scrivi(sezione, "fisso-stato", dove + " è acceso e la porta è aperta." +
@@ -866,7 +876,7 @@ input.campo { user-select: text; }
                     azioni.entra_nel_fisso_con_windows().then(esito);
                 }
             } else {
-                scrivi(sezione, "fisso-stato", r.perche || ("Non trovo " + dove + "."));
+                riprova(dove);
             }
         });
     }
