@@ -358,11 +358,13 @@ si rifanno.
 ### Cosa c'è dentro, e cosa no
 
 Dentro: il database, le miniature, quello che il programma ha imparato dalle
-tue etichette, le copie, il registro. Tutto in un file solo, `reale.forziere`,
-accanto alla cartella.
+tue etichette, le copie del database e gli originali arrivati dal portatile. Il
+file `reale.forziere`, accanto alla cartella, tiene la chiave chiusa dalla
+password; i file della cartella sono cifrati uno per uno.
 
-Fuori, e per sempre: **le tue foto.** Restano nella tua cartella (regola 8). Perdere la password vuol dire perdere
-il lavoro di catalogazione, mai le fotografie.
+Fuori, e per sempre: **le foto nelle tue cartelle** (regola 8). Perdere la
+password vuol dire perdere il lavoro di catalogazione e le foto arrivate dal
+portatile, che stanno dentro.
 
 Fuori anche i modelli scaricati (regola 74): sono pesi addestrati da altri, non
 contengono niente di tuo, e sono gli unici megabyte del progetto che si
@@ -376,14 +378,17 @@ Dalla procedura del primo avvio, da **Impostazioni**, oppure:
 python -m officina forziere --accendi
 ```
 
-Si chiede la password due volte. Poi
-**scrive, rilegge tutto per controllo, e solo se torna fuori la stessa cosa
-cancella il chiaro**: un controllo in più che costa qualche secondo e che evita
-l'unico incidente qui non rimediabile.
+Si chiede la password due volte. Poi il programma **costruisce accanto una
+copia cifrata, la rilegge tutta per controllo, e solo se è uguale la mette al
+posto di quella in chiaro**. Serve spazio libero per circa il doppio
+dell'archivio. Chi aveva il forziere di prima, un file solo, lo vede trasformare
+alla prima apertura: il file vecchio resta finché l'apertura dopo non conferma.
 
-Da quel momento il programma chiede la password all'apertura. Mentre è aperto
-l'archivio è **in chiaro** sul disco; si richiude quando il programma si chiude,
-o un'ora dopo che si è bloccato da solo. `forziere --stato` dice com'è messo;
+Da quel momento il programma chiede la password all'apertura. Il
+database si legge cifrato e si tiene in memoria; sul disco non torna in chiaro.
+Tornano in chiaro, per il tempo di un lavoro, solo gli originali arrivati dal
+portatile che quel lavoro tocca. La chiave si dimentica quando il programma si
+chiude, o un'ora dopo che si è bloccato da solo. `forziere --stato` dice com'è messo;
 `forziere --spegni` torna a una cartella in chiaro.
 
 ### Come è fatto
@@ -410,13 +415,13 @@ anche la via di chi non deve entrare** (regola 106).
 
 ### Se il programma si chiude male
 
-Un blackout mentre l'archivio è aperto lascia la cartella in chiaro sul disco,
-con dentro un file `.forziere-aperto`. Alla riapertura il programma chiede la
-password, **tiene quella cartella** — è la più recente — e la cifra subito. Fino
-ad allora la protegge solo BitLocker, se è acceso (regola 9).
+Un blackout lascia l'archivio cifrato. Se un lavoro aveva riaperto un originale
+arrivato dal portatile, quel file resta in chiaro fino alla riapertura: un
+foglietto (`.prestito-…json`) dice quale, e allo sblocco si richiude. Se non si
+riesce, l'archivio si apre lo stesso, il file resta e si riprova dopo.
 
-### Serve una libreria in più
+### Servono due librerie in più
 
-`cryptography`, e **solo** se il forziere si accende. Il programma installato
-la porta già con sé. Chi lavora dal codice e non ce l'ha lo legge in un
+`cryptography` e `sqlcipher3-wheels`, e **solo** se il forziere si accende. Il programma installato
+la porta già con sé. Chi lavora dal codice e non le ha lo legge in un
 messaggio col nome della libreria.

@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import json
 import sqlite3
+from collections import Counter
 from dataclasses import dataclass
 
 from officina.archivio import memoria
@@ -100,11 +101,32 @@ def _con_i_tagli(connessione: sqlite3.Connection, conti: dict[int, Conto]) -> di
     return conti
 
 
-SPARISCONO_PER_CARTELLA = (
-    PER_FILE + "SELECT sola, count(*) AS quanti FROM (SELECT min(pf.sola) AS sola FROM file_media f "
-    "LEFT JOIN per_file pf ON pf.file_id = f.id WHERE f.scatto_id IS NOT NULL "
-    "GROUP BY f.scatto_id HAVING count(*) = count(pf.sola) "
-    "AND min(pf.sola) = max(pf.sola)) GROUP BY sola")
+OGNI_PERCORSO = "SELECT file_id, cartella_id FROM percorsi"
+OGNI_FILE = "SELECT id, scatto_id FROM file_media WHERE scatto_id IS NOT NULL"
+
+
+def _la_sola(coppie) -> dict[int, int | None]:
+    sola: dict[int, int | None] = {}
+    for chi, cartella in coppie:
+        sola[chi] = cartella if sola.get(chi, cartella) == cartella else None
+    return sola
+
+
+def _numeri_delle_cartelle(connessione: sqlite3.Connection) -> dict[int, tuple[int, int, int]]:
+    cursore = connessione.cursor()
+    cursore.row_factory = None
+    percorsi = cursore.execute(OGNI_PERCORSO).fetchall()
+    scatto_di = dict(cursore.execute(OGNI_FILE).fetchall())
+    file_di: dict[int, set[int]] = {}
+    for file_id, cartella in percorsi:
+        if cartella is not None:
+            file_di.setdefault(cartella, set()).add(file_id)
+    del_file = _la_sola(percorsi)
+    dello_scatto = _la_sola((scatto, del_file.get(file_id))
+                            for file_id, scatto in scatto_di.items())
+    spariscono = Counter(dello_scatto.values())
+    return {cartella: (len({scatto_di[f] for f in file if f in scatto_di}), len(file),
+                       spariscono[cartella]) for cartella, file in file_di.items()}
 
 
 def conti(connessione: sqlite3.Connection) -> dict[int, Conto]:
@@ -115,17 +137,10 @@ def _conti_da_capo(connessione: sqlite3.Connection) -> dict[int, Conto]:
     cartelle = tutti(connessione, "SELECT id, percorso, attiva FROM cartelle_sorgente")
     if not cartelle:
         return {}
-    numeri = {riga["cartella_id"]: (riga["scatti"], riga["file"]) for riga in tutti(
-        connessione,
-        "SELECT p.cartella_id, count(DISTINCT f.scatto_id) AS scatti, "
-        "count(DISTINCT f.id) AS file FROM percorsi p JOIN file_media f ON f.id = p.file_id "
-        "WHERE p.cartella_id IS NOT NULL GROUP BY p.cartella_id")}
-    spariscono = {riga["sola"]: riga["quanti"]
-                  for riga in tutti(connessione, SPARISCONO_PER_CARTELLA)}
+    numeri = _numeri_delle_cartelle(connessione)
     fuori = {}
     for cartella in cartelle:
-        scatti, file = numeri.get(cartella["id"], (0, 0))
-        via = spariscono.get(cartella["id"], 0)
+        scatti, file, via = numeri.get(cartella["id"], (0, 0, 0))
         fuori[cartella["id"]] = Conto(
             cartella_id=cartella["id"], percorso=cartella["percorso"],
             attiva=bool(cartella["attiva"]), file=file, spariscono=via,

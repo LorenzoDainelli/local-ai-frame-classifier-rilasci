@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import random
 import shutil
 
+import pytest
 from fastapi.testclient import TestClient
 
 from officina.apprendimento import proposte
@@ -191,3 +193,44 @@ def test_i_conti_ricordati_cambiano_appena_cambia_l_archivio(archivio):
     assert dopo != prima
     with archivio.lettura() as lettore:
         assert annulla.conti(lettore) == dopo
+
+
+UNA_ALLA_VOLTA = (
+    "SELECT p.cartella_id, count(DISTINCT f.scatto_id) AS scatti, count(DISTINCT f.id) AS file "
+    "FROM percorsi p JOIN file_media f ON f.id = p.file_id "
+    "WHERE p.cartella_id IS NOT NULL GROUP BY p.cartella_id")
+SPARISCONO = (
+    annulla.PER_FILE + "SELECT sola, count(*) AS quanti FROM (SELECT min(pf.sola) AS sola "
+    "FROM file_media f LEFT JOIN per_file pf ON pf.file_id = f.id WHERE f.scatto_id IS NOT NULL "
+    "GROUP BY f.scatto_id HAVING count(*) = count(pf.sola) "
+    "AND min(pf.sola) = max(pf.sola)) GROUP BY sola")
+
+
+@pytest.mark.parametrize("seme", range(6))
+def test_i_conti_in_una_passata_sono_quelli_del_database(archivio, seme):
+    caso = random.Random(seme)
+    with archivio.scrittura() as connessione:
+        connessione.executemany(
+            "INSERT INTO cartelle_sorgente (id, percorso, attiva, aggiunta_il) "
+            "VALUES (?, ?, 1, '2026')", [(100 + n, f"/c{seme}/{n}") for n in range(4)])
+        scatti = [connessione.execute(
+            "INSERT INTO scatti (genere, origine_data, creato_il) VALUES ('foto', 'exif', '2026')"
+            ).lastrowid for _ in range(60)]
+        for numero in range(150):
+            file_id = connessione.execute(
+                "INSERT INTO file_media (impronta, dimensione, genere, scatto_id, aggiunto_il) "
+                "VALUES (?, 1, 'immagine', ?, '2026')",
+                (f"{seme}-{numero}", caso.choice([None, *scatti]))).lastrowid
+            for copia in range(caso.choice([0, 1, 1, 1, 2, 3])):
+                connessione.execute(
+                    "INSERT INTO percorsi (file_id, percorso, nome, cartella_id, presente, "
+                    "visto_il) VALUES (?, ?, 'x', ?, 1, '2026')",
+                    (file_id, f"/{seme}/{numero}/{copia}",
+                     caso.choice([None, 100, 100, 101, 102])))
+        voluti = {riga["cartella_id"]: [riga["scatti"], riga["file"], 0]
+                  for riga in connessione.execute(UNA_ALLA_VOLTA)}
+        for riga in connessione.execute(SPARISCONO):
+            voluti[riga["sola"]][2] = riga["quanti"]
+        assert any(via for _, _, via in voluti.values())
+        assert annulla._numeri_delle_cartelle(connessione) == {
+            cartella: tuple(numeri) for cartella, numeri in voluti.items()}

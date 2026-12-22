@@ -3,14 +3,46 @@
     "numero": 23,
     "versione": null,
     "data": "22 dicembre",
-    "titolo": "Il nome del fisso si vede solo quando serve",
+    "titolo": "L'archivio con la password resta cifrato anche mentre lo usi, e le pagine sono più veloci",
     "semplice": [
+      [
+        "scudo",
+        "Se metti la password all'archivio, il database e le miniature restano cifrati sul disco anche mentre il programma è aperto. Prima lo erano solo da chiuso."
+      ],
+      [
+        "avviso",
+        "La prima volta il programma trasforma l'archivio con la password: serve spazio libero per circa il doppio e qualche minuto. Quello di prima resta finché non è tutto confermato."
+      ],
+      [
+        "avviso",
+        "Le foto arrivate dal portatile stanno dentro l'archivio con la password: se la perdi, perdi anche quelle. Ora è scritto, e conviene tenerne una copia."
+      ],
+      [
+        "fulmine",
+        "Le pagine si aprono più in fretta dopo una modifica. Con la password, anche l'apertura del programma è molto più breve."
+      ],
+      [
+        "chip",
+        "Con la password accesa partono di nuovo Intelligenza artificiale, miglioramento, doppioni, volti e misura: prima non riuscivano ad aprire l'archivio."
+      ],
+      [
+        "foto",
+        "Archivio sicuro: chi guarda i file da fuori non può più leggere il peso esatto di ogni foto. Vale per le foto aggiunte da adesso."
+      ],
+      [
+        "portatile",
+        "Officina prova: un archivio finto con foto e video pubblici, separato dal tuo, per provare le pagine sul portatile senza il fisso e senza intelligenza artificiale."
+      ],
       [
         "portatile",
         "Il fisso dice il suo nome nella rete di casa solo mentre sullo schermo c'è il codice per collegare un portatile. Prima lo diceva sempre."
       ]
     ],
     "tecnico": [
+      "Forziere versione 2: database SQLCipher, tenuto in memoria mentre è aperto; miniature, copie dei video e originali ricevuti cifrati uno per uno. Il passaggio costruisce una copia, la rilegge e solo dopo la mette al posto della vecchia.",
+      "I processi separati si agganciano all'archivio aperto dal programma. Un originale ricevuto torna in chiaro solo per il lavoro che lo tocca; se il lavoro si interrompe, si richiude allo sblocco.",
+      "Archivio sicuro: formato versione 2, con la lunghezza arrotondata. La versione 1 si legge come prima e i file già dentro non si toccano.",
+      "La copia esterna di un archivio con la password porta tutto l'archivio, cifrato. Si rimette con <code>forziere --rimetti</code>.",
       "<code>/schermo/chi-sei</code> e la risposta alla ricerca in rete danno «Il fisso» quando non c'è un codice valido; i certificati nuovi non portano più il nome del computer. Quelli già creati restano, per non rompere gli abbinamenti.",
       "<code>OFFICINA_PASSWORD</code>, usata solo da riga di comando, si toglie dall'ambiente appena letta: i processi figli non la ereditano."
     ]

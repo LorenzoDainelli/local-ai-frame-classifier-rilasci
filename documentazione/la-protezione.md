@@ -101,4 +101,4 @@ password scelte prima continuano ad aprire quello che aprivano.
   sono controllati dalla firma del programma.
 - **Chi ha già il controllo del computer** (un virus, o qualcuno seduto davanti
   con l'archivio aperto) vede quello che vedi tu: nessun programma può
-  difendersi da questo. Il forziere protegge l'archivio quando è chiuso.
+  difendersi da questo. Il forziere protegge i file sul disco.

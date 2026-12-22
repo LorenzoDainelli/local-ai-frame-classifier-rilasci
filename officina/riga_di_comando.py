@@ -666,8 +666,9 @@ def comando_forziere(argomenti) -> int:
                   + ("  --finto" if nome == FINTO else ""))
             print()
             print("  Da quel momento senza la password l'archivio non si apre,")
-            print("  e non esiste nessun modo di recuperarla. Le foto originali")
-            print("  restano fuori dal forziere: quelle non si perdono mai.")
+            print("  e non esiste nessun modo di recuperarla. Le foto nelle tue")
+            print("  cartelle restano fuori; quelle arrivate dal portatile sono")
+            print("  dentro: tienine una copia.")
         print()
         return 0
 

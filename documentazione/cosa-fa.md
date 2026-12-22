@@ -63,9 +63,8 @@ tentativo, non finito.
 
 **Proteggere**
 
-- il **forziere**, se lo accendi, cifra l'archivio quando il programma è chiuso,
-  o un'ora dopo che si è bloccato perché lo hai lasciato fermo. Mentre lo usi l'archivio è in chiaro sul
-  disco;
+- il **forziere**, se lo accendi, tiene l'archivio cifrato sul disco, anche
+  mentre lo usi. Se lo lasci fermo si blocca, e dopo un'ora si richiude;
 - la finestra risponde solo al computer su cui gira.
 
 **Più dispositivi**

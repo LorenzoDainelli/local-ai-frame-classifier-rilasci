@@ -278,14 +278,13 @@ python -m officina forziere --accendi    # da qui in poi il programma chiede la 
 python -m officina forziere --spegni     # torna una cartella in chiaro
 ```
 
-L'archivio è cifrato quando il programma è chiuso. **Mentre il programma è
-aperto è in chiaro sul disco.** Se lo lasci fermo si blocca, e dopo un'ora che
+L'archivio è cifrato sul disco, **anche mentre il programma è aperto**. Se lo lasci fermo si blocca, e dopo un'ora che
 è bloccato richiude il forziere (i tempi si cambiano nelle impostazioni).
 
 **Non esiste un «password dimenticata»**: una via di recupero sarebbe anche la
-via di chi non deve entrare (regola 106). Le foto originali restano fuori dal
-forziere: perdere la password vuol dire perdere il lavoro di catalogazione,
-non le fotografie. Tutti i dettagli in
+via di chi non deve entrare (regola 106). Le foto nelle tue cartelle restano
+fuori dal forziere. Perdere la password vuol dire perdere il lavoro di
+catalogazione e le foto arrivate dal portatile, che stanno dentro. Tutti i dettagli in
 [Come funziona dentro](come-funziona-dentro.md#il-forziere).
 
 ## Le copie di sicurezza
