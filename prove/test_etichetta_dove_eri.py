@@ -2,30 +2,16 @@ from __future__ import annotations
 
 import json
 import re
-import threading
-import types
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 
-class _SubitoFatto:
-
-    def __init__(self, target, daemon=None):
-        self._target = target
-
-    def start(self):
-        self._target()
-
-
 @pytest.fixture
-def cliente(archivio_pieno, monkeypatch):
+def cliente(archivio_pieno):
     from officina.web.server import app
-    from officina.web.strade import base
 
-    monkeypatch.setattr(base, "threading", types.SimpleNamespace(
-        Thread=_SubitoFatto, Lock=threading.Lock, Event=threading.Event))
     return TestClient(app, client=("127.0.0.1", 51000))
 
 

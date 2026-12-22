@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-import threading
-import types
-
 import pytest
 
 sync_api = pytest.importorskip("playwright.sync_api")
@@ -42,11 +39,8 @@ def test_lo_scatto_vicino_si_prepara_prima_e_il_video_pronto_si_usa(archivio_pie
     from fastapi.testclient import TestClient
 
     from officina.web.server import app
-    from officina.web.strade import base
-    from prove.test_etichetta_dove_eri import _apri, _partenza, _SubitoFatto
+    from prove.test_etichetta_dove_eri import _apri, _partenza
 
-    monkeypatch.setattr(base, "threading", types.SimpleNamespace(
-        Thread=_SubitoFatto, Lock=threading.Lock, Event=threading.Event))
     cliente = TestClient(app, client=("127.0.0.1", 51000))
     video, dopo = _un_video_con_uno_dopo(cliente, _partenza(cliente))
     filmato = video["scatto"]["principale"]

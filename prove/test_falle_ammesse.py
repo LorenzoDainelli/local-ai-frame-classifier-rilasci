@@ -8,17 +8,17 @@ FLUSSO = RADICE / ".github" / "workflows" / "versione-2.yml"
 
 
 PILLOW = "GHSA-rr9w-vmjp-9cg9"
-TRANSFORMERS = "GHSA-p9cj-vqc4-6qf6"
 IL_SERVIZIO = re.compile(
     r"transformers[\s\"',\]\[]+serve\b|transformers[-.]cli\b|transformers\.commands")
 
 
-def test_si_ammettono_solo_la_falla_di_imagemath_e_quella_del_servizio_di_transformers():
+def test_si_ammette_solo_la_falla_di_imagemath():
     righe = re.findall(r"pip_audit -r (\S+)(.*)", FLUSSO.read_text(encoding="utf-8"))
     ammesse = {file: re.findall(r"--ignore-vuln[ =](\S+)", resto) for file, resto in righe}
     assert ammesse == {"installatore/librerie-del-programma.txt": [PILLOW],
                        "installatore/librerie-di-recupera.txt": [],
-                       "requirements-modelli.txt": [PILLOW, TRANSFORMERS]}
+                       "requirements-modelli.txt": [PILLOW],
+                       '"$RUNNER_TEMP/miglioria.txt"': []}
 
 
 def test_il_programma_non_accende_il_servizio_di_transformers():

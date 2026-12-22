@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 import pytest
 
 from officina.apprendimento import proposte
@@ -13,6 +15,8 @@ class Fisso:
 
     def __init__(self, punteggio: float):
         self.punteggio = punteggio
+        self.pesi = [0.0, 0.0]
+        self.scarto = math.log(punteggio / (1.0 - punteggio))
 
     def punteggio_di(self, impronta) -> float:
         return self.punteggio
@@ -173,17 +177,11 @@ sync_api = pytest.importorskip("playwright.sync_api")
 
 def test_nel_browser_una_pillola_sola_per_parte_e_le_altre_dietro_al_piu(archivio_pieno, monkeypatch,
                                                                     tmp_path):
-    import threading
-    import types
-
     from fastapi.testclient import TestClient
 
     from officina.web.server import app
-    from officina.web.strade import base
-    from prove.test_etichetta_dove_eri import _apri, _partenza, _SubitoFatto
+    from prove.test_etichetta_dove_eri import _apri, _partenza
 
-    monkeypatch.setattr(base, "threading", types.SimpleNamespace(
-        Thread=_SubitoFatto, Lock=threading.Lock, Event=threading.Event))
     cliente = TestClient(app, client=("127.0.0.1", 51000))
     scatto_id = _partenza(cliente)
     connessione = archivio_pieno.connessione
@@ -239,18 +237,12 @@ def test_un_nodo_che_non_ha_superato_la_prova_non_si_segna(archivio, monkeypatch
 
 
 def test_nel_browser_il_piu_conta_i_nodi_nascosti_non_i_tasti_della_sagoma(archivio_pieno, monkeypatch):
-    import threading
-    import types
-
     from fastapi.testclient import TestClient
 
     from officina.modello import etichette
     from officina.web.server import app
-    from officina.web.strade import base
-    from prove.test_etichetta_dove_eri import _apri, _partenza, _SubitoFatto
+    from prove.test_etichetta_dove_eri import _apri, _partenza
 
-    monkeypatch.setattr(base, "threading", types.SimpleNamespace(
-        Thread=_SubitoFatto, Lock=threading.Lock, Event=threading.Event))
     cliente = TestClient(app, client=("127.0.0.1", 51000))
     scatto_id = _partenza(cliente)
     connessione = archivio_pieno.connessione

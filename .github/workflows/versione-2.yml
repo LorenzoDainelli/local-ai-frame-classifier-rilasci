@@ -163,7 +163,11 @@ jobs:
       - name: Controlla le librerie di «Recupera foto.exe»
         run: python -m pip_audit -r installatore/librerie-di-recupera.txt --require-hashes --disable-pip --progress-spinner off --desc on
       - name: Controlla le librerie dei modelli
-        run: python -m pip_audit -r requirements-modelli.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9 --ignore-vuln GHSA-p9cj-vqc4-6qf6 --progress-spinner off --desc on --no-deps
+        run: python -m pip_audit -r requirements-modelli.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9 --progress-spinner off --desc on --no-deps
+      - name: Controlla le librerie del miglioramento
+        run: |
+          grep -v "^-r " requirements-miglioria.txt > "$RUNNER_TEMP/miglioria.txt"
+          python -m pip_audit -r "$RUNNER_TEMP/miglioria.txt" --progress-spinner off --desc on --no-deps
 
   costruzione:
     name: Costruzione dell'installatore

@@ -398,10 +398,10 @@ def test_lo_zip_si_salva_dal_programma_a_pezzi(archivio, monkeypatch, tmp_path):
         """)
         pagina.goto("/stampa")
         pagina.wait_for_function(
-            "document.getElementById('st-approvate').textContent === '3'")
+            "() => document.getElementById('st-approvate').textContent === '3'")
         pagina.click("#st-scarica")
         pagina.wait_for_function(
-            "document.getElementById('st-zip').textContent.startsWith('Fatto')",
+            "() => document.getElementById('st-zip').textContent.startsWith('Fatto')",
             timeout=20000)
         detto = pagina.locator("#st-zip").text_content()
         pezzi = pagina.evaluate("window.pezzi")

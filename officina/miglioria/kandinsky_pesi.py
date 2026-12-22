@@ -50,11 +50,11 @@ SORGENTI = {
 PACCHETTO = "kandinsky_image_sr"
 
 DIFFUSERS = "diffusers"
-RUOTA = ("https://files.pythonhosted.org/packages/fe/c4/"
-         "5bf8afd1ff3a8d99da7a18b1067ae0b4e2a037c38f3851890a989c511fd3/"
-         "diffusers-0.41.0-py3-none-any.whl")
-IMPRONTA_RUOTA = "ea8918b7dfd92ce793b6db689a551b8cd25d52c6c0fcd3ade0706a5fd2a25990"
-VERSIONE_DIFFUSERS = "0.41.0"
+RUOTA = ("https://files.pythonhosted.org/packages/e1/e9/"
+         "4328c781bc64f8b74363f66674c00e65021e9a857fb9cb4882ed447956cd/"
+         "diffusers-0.42.1-py3-none-any.whl")
+IMPRONTA_RUOTA = "9154faa704ce00e0b77f568e0d64786064368528aab5fc14eeea92f87d788014"
+VERSIONE_DIFFUSERS = "0.42.1"
 
 REPO = "kandinskylab/Kandinsky-ImageSR-2.0-GGUF"
 REVISIONE = "a7404c7cee2ea0d3dc216dd181102543dc906f5c"

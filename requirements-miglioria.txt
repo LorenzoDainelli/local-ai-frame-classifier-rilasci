@@ -4,9 +4,8 @@
 # modelli. Nessuno deve scrivere questo comando a mano.
 #
 # Le versioni sono state controllate una per una contro PyPI il 26 settembre
-# 2026. diffusers resta apposta sulla 0.37.1: dalla 0.38 vuole safetensors
-# 0.8 e dalla 0.40 huggingface-hub 1.23, e tutte e due litigherebbero con le
-# versioni che usano gia' i modelli dell'etichettatura.
+# 2026. diffusers e' sulla 0.42.1 dal 22 dicembre 2026: la 0.37.1 aveva cinque
+# falle note e non accettava huggingface-hub 2, che ora vuole transformers.
 #
 # antlr4-python3-runtime e' l'unica senza pacchetto gia' pronto: esiste solo
 # come sorgente, ed e' tutta Python. Il Python del programma non sa preparare
@@ -28,7 +27,7 @@
 
 -r requirements-modelli.txt
 
-diffusers==0.37.1                 # i pezzi della rete di SeedVR2
+diffusers==0.42.1                 # i pezzi della rete di SeedVR2
 omegaconf==2.3.1                  # legge la configurazione del modello
 PyYAML==6.0.3                     # serve a omegaconf
 antlr4-python3-runtime==4.9.3     # serve a omegaconf per leggere le formule

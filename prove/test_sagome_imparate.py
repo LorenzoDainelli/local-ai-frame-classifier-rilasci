@@ -271,8 +271,8 @@ def test_la_carta_delle_parti_imparate_sta_bene_nel_browser(archivio_misurabile)
                 "document.documentElement.scrollWidth <= document.documentElement.clientWidth")
             voti = scheda.locator(f'[data-parte="{parte_id}"] .pdc-voti li')
             assert voti.count() == 3
-            alti = {round(voti.nth(i).bounding_box()["y"]) for i in range(3)}
-            assert len(alti) == 1
+            righe = [voti.nth(i).bounding_box() for i in range(3)]
+            assert max(r["y"] for r in righe) < min(r["y"] + r["height"] / 2 for r in righe)
             assert not errori
             browser.close()
 

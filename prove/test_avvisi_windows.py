@@ -125,17 +125,17 @@ def test_la_finestra_mostra_barra_e_avvisi_solo_quando_serve(cliente):
         pagina.add_init_script(PONTE_FINTO)
         pagina.clock.install()
         pagina.goto("http://prova/")
-        pagina.wait_for_function("window.chiamate.length >= 1")
+        pagina.wait_for_function("() => window.chiamate.length >= 1")
         assert pagina.evaluate("window.chiamate") == [["avanzamento", None]]
         avvisi.finito("ritocco", 600)
         pagina.clock.run_for(5500)
-        pagina.wait_for_function("window.chiamate.some(c => c[0] === 'avvisa')")
+        pagina.wait_for_function("() => window.chiamate.some(c => c[0] === 'avvisa')")
         fatte = pagina.evaluate("window.chiamate")
         assert [c for c in fatte if c[0] == "avvisa"] == [
             ["avvisa", fatte[-1][1], "Ha finito, dopo 10 minuti."]]
         assert [c for c in fatte if c[0] == "avanzamento"] == [["avanzamento", None]]
         pagina.reload()
-        pagina.wait_for_function("window.chiamate.length >= 1")
+        pagina.wait_for_function("() => window.chiamate.length >= 1")
         pagina.clock.run_for(5500)
         pagina.wait_for_timeout(300)
         assert not [c for c in pagina.evaluate("window.chiamate") if c[0] == "avvisa"]

@@ -151,7 +151,7 @@ def test_mostra_tutte_apre_le_altre_righe_della_coda(navigatore):
     togli = pagina.locator('form[action$="/togli"]')
     assert togli.count() == 4
     pagina.locator(".mg-tutte > summary").click()
-    pagina.wait_for_function("document.querySelectorAll('form[action$=\"/togli\"]').length > 4")
+    pagina.wait_for_function("() => document.querySelectorAll('form[action$=\"/togli\"]').length > 4")
     pagina.locator(".mg-tutte").scroll_into_view_if_needed()
     quante = miglioramento_web.QUANTI_IN_CODA
     assert _scorri_fino_in_fondo(pagina, quante, togli.count) == quante

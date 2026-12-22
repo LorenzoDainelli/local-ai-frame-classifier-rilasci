@@ -38,7 +38,8 @@
 # `transformers` e' sulla 5 dal 3 ottobre 2026, per Qwen3.5 9B. Prima di
 # passare sono stati provati con la 4.57.6 e con la 5.18.0 gli stessi pesi
 # finti di DINOv3, SigLIP 2, FaceMe e LucidFlux: escono gli stessi numeri.
-# La 5 vuole huggingface-hub 1.x e safetensors 0.8, che salgono insieme.
+# Il 22 dicembre 2026 e' salito alla 5.25.1, che chiude la falla GHSA-p9cj-vqc4-6qf6
+# e vuole huggingface-hub 2.x: con gli stessi pesi finti escono gli stessi numeri.
 
 -r requirements.txt
 
@@ -54,9 +55,10 @@
 # perche' pip debba imporle.
 torch                     # le reti neurali: il motore sotto i descrittori
 torchvision               # prepara l'immagine per DINOv3 (va con la torch installata)
-transformers==5.18.0      # carica DINOv3, SigLIP 2 e Qwen3.5 (regole 174, 175)
+transformers==5.25.1      # carica DINOv3, SigLIP 2 e Qwen3.5 (regole 174, 175)
 safetensors==0.8.0        # il formato dei pesi, senza codice eseguibile dentro
-huggingface-hub==1.33.0   # scarica i modelli, una volta sola (regola 74)
+huggingface-hub==2.4.0    # scarica i modelli, una volta sola (regola 74)
+kernels==0.19.1           # la vuole transformers per aprirsi, qui non si usa
 av==16.1.0                # i fotogrammi dei video veri (regole 41, 89)
 nvidia-ml-py==13.590.44   # la temperatura della scheda (regola 181)
 opencv-python-headless==4.14.0.94   # ritagli, raddrizzamenti e ridimensionamenti

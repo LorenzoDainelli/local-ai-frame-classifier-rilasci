@@ -27,7 +27,7 @@ def _ruota(voci: dict[str, bytes]) -> bytes:
 
 RUOTA_BUONA = {"diffusers/__init__.py": b"x = 1\n",
                "diffusers/models/uno.py": b"y = 2\n",
-               "diffusers-0.41.0.dist-info/METADATA": b"meta"}
+               "diffusers-0.42.1.dist-info/METADATA": b"meta"}
 
 
 def test_i_numeri_veri_sono_fissati():
@@ -87,7 +87,7 @@ def test_scarica_controlla_e_mette_al_posto(finto):
     assert (arrivo / "codice" / "kandinsky_image_sr" / "pipeline.py").is_file()
     assert (arrivo / "codice" / "LICENSE").is_file()
     assert (arrivo / "codice" / "diffusers" / "models" / "uno.py").read_bytes() == b"y = 2\n"
-    assert not (arrivo / "codice" / "diffusers-0.41.0.dist-info").exists()
+    assert not (arrivo / "codice" / "diffusers-0.42.1.dist-info").exists()
     for nome in kandinsky_pesi.PESI_HF:
         assert (arrivo / "pesi" / nome).is_file()
     assert not (arrivo / "pesi" / kandinsky_pesi.GREZZI).exists()

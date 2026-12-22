@@ -35,7 +35,7 @@ jobs:
       - name: Le librerie
         run: |
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
-          python -m pip install huggingface-hub==1.33.0 safetensors==0.8.0 gguf==0.19.0 \
+          python -m pip install huggingface-hub==2.4.0 safetensors==0.8.0 gguf==0.19.0 \
             accelerate==1.15.0 loguru numpy pillow opencv-python-headless regex requests \
             importlib-metadata
           df -h / "$RUNNER_TEMP"; free -g; nproc
