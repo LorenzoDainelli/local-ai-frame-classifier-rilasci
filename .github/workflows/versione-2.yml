@@ -38,7 +38,7 @@ on:
         options: ["si", "no"]
         default: "si"
       velocita:
-        description: "gara di velocità su Windows contro questo rilascio (per esempio v2.0.0-beta.321)"
+        description: "gara di velocità su Windows contro questo commit del ramo prove, scritto per intero"
         type: string
         default: ""
 

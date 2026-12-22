@@ -4,14 +4,16 @@
     <div class="riga-fra">
         <div>
             <b>L'archivio è dentro il forziere.</b>{% call spiega("Cosa c'è dentro il forziere") %}
-                <p>Database, miniature e quello che il programma ha imparato
-                stanno in un file solo, cifrato con la tua password. Chi guarda
-                il disco senza di lei vede rumore.</p>
+                <p>Il database e le miniature sono cifrati sul disco con la tua
+                password, anche mentre usi il programma. Chi guarda il disco
+                senza di lei non li può leggere.</p>
                 <p>Le foto originali <b>non sono qui dentro</b>: restano intatte
-                nella loro cartella, dove le hai messe tu.</p>
+                nella loro cartella, dove le hai messe tu. Quelle arrivate dal
+                portatile stanno nell'archivio e sono cifrate: tornano in chiaro
+                solo per il tempo di un lavoro che le tocca.</p>
             {% endcall %}
             <p class="piccolo attenuato" style="margin-top:var(--s2);max-width:62ch">
-                Un file solo, cifrato con la tua password.
+                Cifrato con la tua password, anche mentre lo usi.
             </p>
         </div>
         <span class="pillola" style="flex:0 0 auto">{{ forziere_peso }}</span>
@@ -39,11 +41,12 @@
 
     <p class="piccolo attenuato" style="max-width:62ch">
         Senza password l'archivio è una cartella in chiaro.{% call spiega("Cosa cambia davvero") %}
-            <p>Il disco Windows lo cifra comunque: chi trova il computer
-            <b>spento</b> non legge niente. Chi lo trova <b>acceso</b> legge
-            tutto.</p>
-            <p>Con la password, tutto l'archivio diventa un file solo che senza
-            di lei è rumore &mdash; anche a computer acceso.</p>
+            <p>Se la cifratura di Windows (BitLocker) è accesa, chi trova il
+            computer <b>spento</b> non legge niente. Chi lo trova <b>acceso</b>
+            legge tutto.</p>
+            <p>Con la password l'archivio è cifrato sul disco, anche mentre il
+            programma è aperto. La prima volta il programma lo trasforma: serve
+            spazio libero per circa il doppio dell'archivio e qualche minuto.</p>
         {% endcall %}
     </p>
 
