@@ -17,7 +17,7 @@ from officina import registro
 from officina.archivio.database import adesso
 from officina.descrittori import torcia
 from officina.errori import ErroreOfficina
-from officina.importazione import impronta
+from officina.importazione import impronta, quicktime
 from officina.miglioria import attesa, date, video
 from officina.modello import file_media
 from officina.ritocco import (coda, copia, elenco, maschere, pellicola, ricontrollo, seguiti,
@@ -636,14 +636,15 @@ class Ritoccatore:
                    if ritocco["seguito_id"] else None)
         if seguito is None:
             raise RitoccoFermato(coda.NON_SEGUITO)
-        if seguito["impronta"] != impronta_base:
+        specchio = seguito["impronta"] == impronta_base + quicktime.A_SPECCHIO
+        if not specchio and seguito["impronta"] != impronta_base:
             raise RitoccoFermato(coda.SEGUITO_VECCHIO)
         origine = (None if ritocco["origine_x"] is None or ritocco["genere"] != elenco.PIXELA
                    else (ritocco["origine_x"], ritocco["origine_y"]))
         return pellicola.Strato(
             seguito["larghezza"], seguito["altezza"], seguito["quanti"],
             seguiti.tutte_le_maschere(connessione, seguito["id"]), ritocco["cosa"],
-            ritocco["quadretto"], origine)
+            ritocco["quadretto"], origine, specchio=specchio)
 
     def _al_passo(self, fatti: int, totale: int) -> None:
         self.adesso.update(fatti=fatti, totale=totale)

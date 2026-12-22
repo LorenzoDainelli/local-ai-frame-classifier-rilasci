@@ -183,7 +183,7 @@ def ricodifica(sorgente, arrivo: Path,
                 continue
             if pacchetto.stream is entrata:
                 for fotogramma in pacchetto.decode():
-                    rotazione = int(getattr(fotogramma, "rotation", 0) or 0) % 360
+                    rotazione = video._verso(fotogramma)
                     quadro = video._dritto(fotogramma.to_ndarray(format="rgb24"),
                                            rotazione)[:alta, :larga]
                     nuovo = av.VideoFrame.from_ndarray(quadro, format="rgb24")

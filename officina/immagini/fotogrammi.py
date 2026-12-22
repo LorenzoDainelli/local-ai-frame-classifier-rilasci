@@ -4,6 +4,7 @@ import contextlib
 import functools
 import io
 import os
+import struct
 from dataclasses import dataclass, replace
 from pathlib import Path
 from collections.abc import Iterable, Iterator
@@ -146,7 +147,7 @@ def _da_jpeg(percorso: Path, lato: int | None = LATO_PER_SCEGLIERE) -> list[Foto
     durata_ms = campioni[-1].istante_ms
     al_secondo = (len(campioni) * 1000 / durata_ms) if durata_ms > 0 else 0.0
     passo = passo_dei_candidati(len(campioni), al_secondo)
-    gradi = quicktime.rotazione(percorso)
+    gradi = quicktime.verso(percorso)
     fuori = []
     for numero in range(0, len(campioni), passo):
         immagine = _campione(percorso, campioni[numero], lato, gradi)
@@ -159,7 +160,7 @@ def _da_jpeg(percorso: Path, lato: int | None = LATO_PER_SCEGLIERE) -> list[Foto
 def _dal_jpeg_a_misura(percorso: Path, scelti: list[Fotogramma],
                        lato: int | None) -> list[Fotogramma]:
     campioni = quicktime.campioni_jpeg(percorso)
-    gradi = quicktime.rotazione(percorso)
+    gradi = quicktime.verso(percorso)
     fuori = []
     for scelto in scelti:
         immagine = (_campione(percorso, campioni[scelto.numero], lato, gradi)
@@ -251,6 +252,9 @@ def _quanti_e_ritmo(contenitore, traccia) -> tuple[int, float]:
 
 GIRI = {90: Image.Transpose.ROTATE_90, 180: Image.Transpose.ROTATE_180,
         270: Image.Transpose.ROTATE_270}
+SPECCHIO = 360
+SPECCHI = {0: Image.Transpose.FLIP_TOP_BOTTOM, 90: Image.Transpose.TRANSVERSE,
+           180: Image.Transpose.FLIP_LEFT_RIGHT, 270: Image.Transpose.TRANSPOSE}
 
 FILI_PER_UNO = 4
 FILI_IN_FILA = 8
@@ -264,8 +268,32 @@ def rotazione(quadro) -> int:
         return 0
 
 
-def raddrizza(immagine: Image.Image, gradi: int) -> Image.Image:
-    giro = GIRI.get(gradi % 360)
+def specchiato(quadro) -> bool:
+    try:
+        grezza = quadro.side_data.get("DISPLAYMATRIX")
+        a, b, _, c, d = struct.unpack("<5i", bytes(grezza)[:20])
+    except (AttributeError, KeyError, TypeError, ValueError, struct.error):
+        return False
+    return a * d - b * c < 0
+
+
+def verso(quadro) -> int:
+    return rotazione(quadro) + (SPECCHIO if specchiato(quadro) else 0)
+
+
+def gira_i_numeri(numeri, quale: int):
+    import numpy as np
+
+    if not quale:
+        return numeri
+    girati = np.rot90(numeri, quale % 360 // 90)
+    if quale >= SPECCHIO:
+        girati = girati[:, ::-1] if quale % 180 else girati[::-1]
+    return np.ascontiguousarray(girati)
+
+
+def raddrizza(immagine: Image.Image, quale: int) -> Image.Image:
+    giro = (SPECCHI if quale >= SPECCHIO else GIRI).get(quale % 360)
     return immagine.transpose(giro) if giro is not None else immagine
 
 
@@ -285,7 +313,7 @@ def _quadro_a_immagine(quadro, lato: int | None, traccia=None,
         immagine = quadro.to_image(width=max(1, round(larga * scala)),
                                    height=max(1, round(alta * scala)),
                                    interpolation="AREA")
-    return raddrizza(immagine, rotazione(quadro))
+    return raddrizza(immagine, verso(quadro))
 
 
 def _la_traccia(contenitore, fili: int = FILI_IN_FILA):
@@ -458,7 +486,7 @@ def copertina(percorso: Path, lato: int | None = None,
               resa: str = colori_video.SCENA) -> Image.Image | None:
     campioni = quicktime.campioni_jpeg(percorso)
     if campioni:
-        gradi = quicktime.rotazione(percorso)
+        gradi = quicktime.verso(percorso)
         for campione in campioni[:CANDIDATI_MASSIMI]:
             immagine = _campione(percorso, campione, lato, gradi)
             if immagine is not None:
@@ -494,7 +522,7 @@ def uno(percorso: Path, numero: int, istante_ms: int | None = None,
     if campioni:
         if not 0 <= numero < len(campioni):
             return None
-        return _campione(percorso, campioni[numero], lato, quicktime.rotazione(percorso))
+        return _campione(percorso, campioni[numero], lato, quicktime.verso(percorso))
 
     if not c_e_il_decodificatore():
         return None
@@ -601,7 +629,7 @@ def tanti(percorso: Path, richieste: Iterable[tuple[int, int | None]],
           ) -> Iterator[tuple[int, Image.Image | None]]:
     campioni = quicktime.campioni_jpeg(percorso)
     if campioni:
-        gradi = quicktime.rotazione(percorso)
+        gradi = quicktime.verso(percorso)
         for numero, _istante in richieste:
             yield numero, (_campione(percorso, campioni[numero], lato, gradi)
                            if 0 <= numero < len(campioni) else None)

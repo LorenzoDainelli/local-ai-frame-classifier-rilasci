@@ -4,6 +4,7 @@ from pathlib import Path
 
 from officina import registro
 from officina.archivio.database import leggi_stato, scrivi_stato
+from officina.importazione import quicktime
 from officina.modello import file_media
 from officina.ritocco import coda, copia, rimaste, seguiti
 from officina.ritocco.copia import RitoccoFermato
@@ -47,7 +48,7 @@ class Seguitore:
         percorso, chiave = copia.base_da_guardare(self.archivio, seguito["file_id"])
         if percorso is None or not percorso.is_file():
             raise RitoccoFermato(coda.NON_C_E)
-        if (chiave or media["impronta"]) != seguito["impronta"]:
+        if quicktime.col_verso(percorso, chiave or media["impronta"]) != seguito["impronta"]:
             raise RitoccoFermato(coda.SEGUITO_VECCHIO)
         return self._la_cartella(), percorso, seguito["impronta"]
 

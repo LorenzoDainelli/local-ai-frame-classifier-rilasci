@@ -96,3 +96,74 @@ def test_un_tasto_cambiato_funziona_nella_pagina_e_cambia_la_scritta(cliente, ar
         pagina.wait_for_function("() => document.body.classList.contains('con-albero-sopra')")
         assert not errori, errori
         browser.close()
+
+
+LATERALE = """quale => {
+    for (const tipo of ["mousedown", "mouseup"]) {
+        document.body.dispatchEvent(new MouseEvent(tipo, { button: quale, bubbles: true, cancelable: true }));
+    }
+}"""
+ASCOLTA = """() => {
+    window.__sentiti = [];
+    for (const tipo of ["keydown", "keyup"]) {
+        window.addEventListener(tipo, (e) => window.__sentiti.push(`${tipo} ${e.key}`), true);
+    }
+}"""
+
+
+def _scatti(archivio):
+    from officina.archivio.database import tutti
+
+    with archivio.lettura() as connessione:
+        return [r["id"] for r in tutti(connessione, "SELECT id FROM scatti ORDER BY id")]
+
+
+@pytest.mark.parametrize("dove", ["/", "/officina", "/scatto/{scatto}"])
+def test_i_tasti_laterali_fanno_da_frecce_dove_non_servono_ad_altro(cliente, archivio_pieno, dove):
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, 1920, 1080)
+        pagina.goto("http://prova" + dove.format(scatto=_scatti(archivio_pieno)[0]))
+        pagina.wait_for_load_state("networkidle")
+        pagina.evaluate(ASCOLTA)
+        pagina.evaluate("window.addEventListener('keydown', (e) => e.stopImmediatePropagation(), true)")
+        pagina.evaluate(LATERALE, 4)
+        pagina.evaluate(LATERALE, 3)
+        assert pagina.evaluate("window.__sentiti") == [
+            "keydown Mouse5", "keydown ArrowRight", "keyup ArrowRight",
+            "keydown Mouse4", "keydown ArrowLeft", "keyup ArrowLeft"]
+        assert not errori, errori
+        browser.close()
+
+
+def test_il_tasto_laterale_passa_allo_scatto_dopo_e_torna(cliente, archivio_pieno):
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, 1920, 1080)
+        for scatto in _scatti(archivio_pieno):
+            pagina.goto(f"http://prova/scatto/{scatto}")
+            pagina.wait_for_load_state("networkidle")
+            pagina.evaluate(LATERALE, 4)
+            pagina.wait_for_timeout(500)
+            if not pagina.url.split("?")[0].endswith(f"/scatto/{scatto}"):
+                break
+        else:
+            pytest.fail("nessuno scatto ha un vicino")
+        pagina.wait_for_load_state("networkidle")
+        pagina.evaluate(LATERALE, 3)
+        pagina.wait_for_url(f"**/scatto/{scatto}**")
+        assert not errori, errori
+        browser.close()
+
+
+def test_un_tasto_laterale_scelto_per_altro_non_fa_anche_la_freccia(cliente, archivio_pieno):
+    from officina import tasti
+
+    archivio_pieno.imposta("tasti_fisso", tasti.scrivi_cambiati({"etichetta.cuore": ["Mouse5"]}))
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, 1920, 1080)
+        pagina.goto("http://prova/officina")
+        pagina.wait_for_load_state("networkidle")
+        pagina.evaluate(ASCOLTA)
+        pagina.evaluate(LATERALE, 4)
+        assert pagina.evaluate("window.__sentiti") == ["keydown Mouse5", "keyup Mouse5"]
+        assert not errori, errori
+        browser.close()

@@ -261,3 +261,55 @@ def test_con_piu_nodi_aggiungi_un_altro_uguale_tocca_solo_il_nodo_scelto(apri, p
     dopo_secondo = _aree_di(pronto, secondo)
     assert set(dopo_secondo) == set(prima_secondo)
     assert all(dopo_secondo[f][0] > prima_secondo[f][0] for f in dopo_secondo)
+
+
+def test_scorrendo_le_sagome_di_tutti_i_nodi_arrivano_col_fotogramma(apri, pronto):
+    cliente = apri()
+    primo, secondo = pronto["nodi"]
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, *SCHERMI[0])
+        indirizzo = f"http://prova/officina?scatto={pronto['scatto_id']}"
+        pagina.goto(indirizzo)
+        pagina.locator('#pallino-sagome').click()
+        pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
+        pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
+        quanti = pagina.locator(".sg-fg").count()
+        for nodo, dove in ((primo, 0.2), (secondo, 0.75)):
+            pagina.locator(f'[data-sg="attiva-nodo"][data-sg-nodo="{nodo}"]').click()
+            pagina.wait_for_selector(f'.sg-riga-nodo.attivo [data-sg-nodo="{nodo}"]')
+            pagina.mouse.click(*_punto(pagina, dove, 0.45))
+            pagina.wait_for_function(
+                "() => document.querySelector('#sg-stato').textContent.startsWith('Fatto')")
+            pagina.locator("#sg-segui").click()
+            pagina.wait_for_function(
+                f"() => document.querySelectorAll('.sg-fg.sicura').length === {quanti - 1}",
+                timeout=60000)
+        tinte = [_nome_della_tinta(pagina, nodo) for nodo in (primo, secondo)]
+        pagina.keyboard.press("Escape")
+        pagina.wait_for_selector(".sg-velo", state="detached")
+        pagina.add_init_script("""
+            const vero = window.fetch;
+            window.fetch = async (...cosa) => {
+                const dove = String(cosa[0].url || cosa[0]);
+                if (/maschera/.test(dove)) await new Promise((r) => setTimeout(r, 400));
+                return vero(...cosa);
+            };
+            const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");
+            Object.defineProperty(HTMLImageElement.prototype, "src", { ...src, set(dove) {
+                if (/maschera/.test(dove)) setTimeout(() => src.set.call(this, dove), 400);
+                else src.set.call(this, dove);
+            } });
+        """)
+        pagina.goto(indirizzo)
+        pagina.locator('#pallino-sagome').click()
+        pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
+        pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
+        for f in range(1, quanti):
+            prima = pagina.locator("#sg-foto").get_attribute("src")
+            pagina.keyboard.press("ArrowRight")
+            pagina.wait_for_function(
+                "prima => document.querySelector('#sg-foto').getAttribute('src') !== prima", arg=prima)
+            pagina.evaluate("() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+            assert all(_vista_ha_il_colore(pagina, tinta) for tinta in tinte), f
+        assert not errori, errori
+        browser.close()

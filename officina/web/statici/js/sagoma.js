@@ -1278,10 +1278,17 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     function prontoDaMostrare(f) {
         const foto = vc.pronti.get(indirizzoDellaFoto(f));
         if (!foto || !foto.decodificata) return false;
+        const pronta = (quale) => (vc.basi.get(indirizzoDellaMaschera(quale)) || {}).fatta === true;
+        if (!righeDegliAltri(f).every(pronta)) return false;
         const riga = s.righe.find((x) => x.fotogramma === f);
         if (!riga) return true;
-        const base = vc.basi.get(indirizzoDellaMaschera(riga));
-        return !!(base && base.fatta);
+        return pronta(riga);
+    }
+
+    function righeDegliAltri(f) {
+        if (!s.video || !insieme()) return [];
+        return s.multi.scelti.filter((id) => id !== nodo)
+            .map((id) => righeDi(id).find((x) => x.fotogramma === f)).filter(Boolean);
     }
 
     function scorri(ora) {
@@ -1404,6 +1411,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
             return carica(url).finally(() => lasciaUrl(url));
         }).then((img) => {
             const tela_ = soloIlBianco(img);
+            voce.img = tela_;
             voce.fatta = true;
             return tela_;
         });
@@ -1509,7 +1517,8 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         const indirizzo = indirizzoDellaFoto(nuovo);
         const riga = rigaQui();
         disegnaStriscia();
-        const base = caricaLaBase(riga);
+        const base = Promise.all([caricaLaBase(riga),
+            ...righeDegliAltri(nuovo).map((altra) => preparaLaBase(indirizzoDellaMaschera(altra)).catch(() => null))]);
         sorgenteDi(indirizzo).then(async (sorgente) => {
             if (nuovo !== s.fotogramma || !s.vivo) return;
             if (immagine.getAttribute("src") !== sorgente || !immagine.complete) {
@@ -1562,7 +1571,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         indirizzi.forEach(precarica);
         dentro.forEach((f) => {
             const riga = s.righe.find((x) => x.fotogramma === f);
-            if (riga) preparaLaBase(indirizzoDellaMaschera(riga)).catch(() => {});
+            (riga ? [riga] : []).concat(righeDegliAltri(f)).forEach((quale) => preparaLaBase(indirizzoDellaMaschera(quale)).catch(() => {}));
         });
     }
 
@@ -1635,7 +1644,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
 
     function indirizziDi(f) {
         const riga = s.righe.find((x) => x.fotogramma === f);
-        return [indirizzoDellaFoto(f), ...(riga ? [indirizzoDellaMaschera(riga)] : [])];
+        return [indirizzoDellaFoto(f), ...(riga ? [riga] : []).concat(righeDegliAltri(f)).map(indirizzoDellaMaschera)];
     }
 
     function daControllare(da, verso) {
@@ -2114,7 +2123,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         const riga = righeDi(id).find((r) => r.fotogramma === s.fotogramma);
         if (!riga) return null;
         const chiave = `${riga.id}-${riga.area}`;
-        const figura = s.multi.figure.get(chiave);
+        const figura = (vc.basi.get(indirizzoDellaMaschera(riga)) || {}).img || s.multi.figure.get(chiave);
         if (figura === undefined) caricaLAltra(riga, chiave);
         if (!figura || typeof figura === "string") return null;
         const [gl, ga] = s.griglia;

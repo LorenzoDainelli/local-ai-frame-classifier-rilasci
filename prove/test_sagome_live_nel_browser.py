@@ -68,7 +68,11 @@ def test_foto_e_movimento_nella_stessa_schermata(apri, live, larga, alta):  # no
         pagina.wait_for_function(
             "() => (document.querySelector('#sg-qui') || {textContent: ''})"
             ".textContent.startsWith('3 di')")
-        pagina.keyboard.press("ArrowLeft")
+        pagina.evaluate("""() => {
+            for (const tipo of ["mousedown", "mouseup"]) {
+                document.body.dispatchEvent(new MouseEvent(tipo, { button: 3, bubbles: true, cancelable: true }));
+            }
+        }""")
         pagina.wait_for_function(
             "() => document.querySelector('#sg-qui').textContent.startsWith('2 di')")
         pagina.keyboard.press("ArrowLeft")

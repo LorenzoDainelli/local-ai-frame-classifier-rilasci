@@ -196,8 +196,8 @@ def _ricodifica(originale: Path, verso: Path, al_passo=None) -> None:
             if pacchetto.stream is entrata:
                 for fotogramma in pacchetto.decode():
                     if gradi is None:
-                        gradi = fotogrammi.rotazione(fotogramma)
-                        if gradi in (90, 270):
+                        gradi = fotogrammi.verso(fotogramma)
+                        if gradi % 180:
                             uscita.width, uscita.height = altezza, larghezza
                         if luce:
                             colori_video.segna(uscita, colori)
@@ -239,7 +239,7 @@ def _con_la_luce(fotogramma, gradi: int, larghezza: int, altezza: int):
         piani = []
         for piano in pronto.planes:
             righe = np.frombuffer(piano, np.uint16).reshape(piano.height, piano.line_size // 2)
-            piani.append(np.ascontiguousarray(np.rot90(righe[:, :piano.width], gradi // 90)))
+            piani.append(fotogrammi.gira_i_numeri(righe[:, :piano.width], gradi))
         alto, largo = piani[0].shape
         pronto = av.VideoFrame(largo, alto, "yuv420p10le")
         for piano, valori in zip(pronto.planes, piani, strict=True):
@@ -254,12 +254,10 @@ def _con_la_luce(fotogramma, gradi: int, larghezza: int, altezza: int):
 
 def _girato(fotogramma, gradi: int, larghezza: int, altezza: int,
             colori: colori_video.Colori):
-    import numpy as np
-
     av = fotogrammi.decodificatore()
     quadro = colori_video.in_rgb(fotogramma, colori, larghezza, altezza, colori_video.FINESTRA)
     if gradi:
-        quadro = np.ascontiguousarray(np.rot90(quadro, gradi // 90))
+        quadro = fotogrammi.gira_i_numeri(quadro, gradi)
     return colori_video.rgb_in_yuv(av, quadro, fotogramma.pts, fotogramma.time_base)
 
 

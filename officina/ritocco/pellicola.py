@@ -38,6 +38,7 @@ class Strato:
     origine: tuple[int, int] | None = None
     toppa: str | None = None
     zona: tuple[int, int, int, int] | None = None
+    specchio: bool | None = None
 
 
 def fonti(presenti: Iterable[int], quanti: int, vicini: int = VICINI,
@@ -142,6 +143,8 @@ def pixela_il_video(sorgente: Path, verso: Path, strati: list[Strato],
 
     numpy = vettori.numpy_o_spiega()
     piano = video.guarda(sorgente)
+    if any(strato.specchio not in (None, piano.specchiato) for strato in strati):
+        raise ErroreOfficina(NON_TORNA, codice="ritocco_video_non_torna")
     quanti = {strato.quanti for strato in strati}
     if len(quanti) != 1:
         raise ErroreOfficina(NON_TORNA, codice="ritocco_video_non_torna")

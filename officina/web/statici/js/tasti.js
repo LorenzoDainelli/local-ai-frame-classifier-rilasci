@@ -1,5 +1,7 @@
 const SOLO_MODIFICATORI = new Set(["Control", "Alt", "Shift", "Meta", "AltGraph", "CapsLock", "NumLock", "ScrollLock", "OS", "Dead", "Unidentified", "Process"]);
 const MOUSE = { 3: "Mouse4", 4: "Mouse5" };
+const FRECCIA = { Mouse4: "ArrowLeft", Mouse5: "ArrowRight" };
+const premutiCome = {};
 const NOMI = {
     Space: "Spazio", Enter: "Invio", Escape: "Esc", Delete: "Canc", Backspace: "Cancella indietro",
     Tab: "Tab", Home: "Inizio", End: "Fine", PageUp: "Pagina su", PageDown: "Pagina giù",
@@ -104,10 +106,20 @@ function mandaIlMouse(evento) {
     if (evento.type === "auxclick") return;
     const dove = document.activeElement && document.activeElement !== document.documentElement
         ? document.activeElement : document.body;
-    dove.dispatchEvent(new KeyboardEvent(evento.type === "mousedown" ? "keydown" : "keyup", {
-        key: nome, code: nome, bubbles: true, cancelable: true, composed: true,
+    const manda = (tipo, tasto) => dove.dispatchEvent(new KeyboardEvent(tipo, {
+        key: tasto, code: tasto, bubbles: true, cancelable: true, composed: true,
         ctrlKey: evento.ctrlKey, altKey: evento.altKey, shiftKey: evento.shiftKey, metaKey: evento.metaKey,
     }));
+    if (evento.type === "mouseup") {
+        manda("keyup", premutiCome[nome] || nome);
+        delete premutiCome[nome];
+        return;
+    }
+    const libero = manda("keydown", nome) && !usatoQui(new KeyboardEvent("keydown", {
+        key: nome, ctrlKey: evento.ctrlKey, altKey: evento.altKey, shiftKey: evento.shiftKey, metaKey: evento.metaKey,
+    }));
+    premutiCome[nome] = libero ? FRECCIA[nome] : nome;
+    if (libero) manda("keydown", FRECCIA[nome]);
 }
 
 if (!window.__tastiDelMouse) {

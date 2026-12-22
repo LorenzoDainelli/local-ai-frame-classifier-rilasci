@@ -217,6 +217,10 @@ class Piano:
     profondo: bool = False
     colori: Colori = Colori()
 
+    @property
+    def specchiato(self) -> bool:
+        return self.rotazione >= 360
+
 
 def _rotazione(stream) -> int:
     for lettura in ("rotation",):
@@ -238,7 +242,7 @@ def guarda(percorso) -> Piano:
         rotazione = 0
         primo = None
         for fotogramma in dentro.decode(entrata):
-            rotazione = int(getattr(fotogramma, "rotation", 0) or 0) % 360
+            rotazione = _verso(fotogramma)
             larghezza, altezza = fotogramma.width, fotogramma.height
             primo = fotogramma
             break
@@ -247,7 +251,7 @@ def guarda(percorso) -> Piano:
             altezza = entrata.codec_context.height
         colori = colori_di(entrata.codec_context, primo, min(larghezza, altezza))
         profondo = primo is not None and _bit(primo) > 8
-        if rotazione in (90, 270):
+        if rotazione % 180 == 90:
             larghezza, altezza = altezza, larghezza
         durata = 0
         if entrata.duration and entrata.time_base:
@@ -306,16 +310,16 @@ def metadati_del_contenitore(originale: Path, letti: dict) -> dict[str, str]:
     return tenuti
 
 
-def _dritto(quadro, rotazione: int):
-    import numpy as np
+def _verso(fotogramma) -> int:
+    from officina.immagini import fotogrammi
 
-    if rotazione == 90:
-        return np.ascontiguousarray(np.rot90(quadro, 1))
-    if rotazione == 180:
-        return np.ascontiguousarray(np.rot90(quadro, 2))
-    if rotazione == 270:
-        return np.ascontiguousarray(np.rot90(quadro, 3))
-    return quadro
+    return fotogrammi.verso(fotogramma)
+
+
+def _dritto(quadro, rotazione: int):
+    from officina.immagini import fotogrammi
+
+    return fotogrammi.gira_i_numeri(quadro, rotazione)
 
 
 def _in_anticipo(produci: Callable[[], Iterator], quanti: int = ANTICIPO) -> Iterator:
@@ -352,7 +356,7 @@ def dritti(originale, profondo: bool = False, colori: Colori | None = None) -> I
                     if scelti[0] is None:
                         scelti[0] = colori_di(entrata.codec_context, fotogramma,
                                               min(fotogramma.width, fotogramma.height))
-                    rotazione = int(getattr(fotogramma, "rotation", 0) or 0) % 360
+                    rotazione = _verso(fotogramma)
                     yield _dritto(in_rgb(fotogramma, scelti[0], profondo), rotazione)
 
         yield from _in_anticipo(produci)
@@ -414,7 +418,7 @@ def lavora(originale, verso: Path, larghezza: int, altezza: int,
                 for fotogramma in pacchetto.decode():
                     tempi.append((fotogramma.pts, fotogramma.time_base,
                                   bool(fotogramma.key_frame)))
-                    rotazione = int(getattr(fotogramma, "rotation", 0) or 0) % 360
+                    rotazione = _verso(fotogramma)
                     yield True, _dritto(in_rgb(fotogramma, colori, profondo), rotazione)
 
         def quadri() -> Iterator:

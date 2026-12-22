@@ -9,6 +9,7 @@ from fastapi import APIRouter, Request
 from officina.archivio import accesso
 from officina.errori import ErroreOfficina
 from officina.immagini import consegna
+from officina.importazione import quicktime
 from officina.miglioria import video
 from officina.modello import file_media
 from officina.ritocco import coda, copia, elenco, scelta, seguiti, strumento
@@ -47,7 +48,7 @@ def _il_video(file_id: int) -> tuple:
         raise ErroreOfficina(ritocco_strade.NON_C_E, codice="ritocco_senza_file")
     if percorso.suffix.casefold() not in video.CONTENITORI_TENUTI:
         raise ErroreOfficina(coda.FORMATO, codice="ritocco_formato")
-    return riga, percorso, impronta or riga["impronta"]
+    return riga, percorso, quicktime.col_verso(percorso, impronta or riga["impronta"])
 
 
 def _foto_della_live(connessione, riga) -> int | None:

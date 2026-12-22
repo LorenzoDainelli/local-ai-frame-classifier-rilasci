@@ -39,6 +39,7 @@ class DatiVideo:
     modello: str | None = None
     obiettivo: str | None = None
     rotazione: int = 0
+    specchio: bool = False
     data_di_scorta: str | None = None
     luogo_di_scorta: str | None = None
     creazione_mvhd: int | None = None
@@ -342,6 +343,7 @@ def _leggi_trak(file: BinaryIO, inizio: int, fine: int, dati: DatiVideo) -> None
         if larghezza and altezza and larghezza * altezza > (dati.larghezza or 0) * (dati.altezza or 0):
             dati.larghezza, dati.altezza = larghezza, altezza
             dati.rotazione = _gradi_della_matrice(grezzo[-44:-8])
+            dati.specchio = _specchiata(grezzo[-44:-8])
 
 
 def _gradi_della_matrice(grezzo: bytes) -> int:
@@ -352,6 +354,25 @@ def _gradi_della_matrice(grezzo: bytes) -> int:
         return 0
     gradi = -math.degrees(math.atan2(b / math.hypot(b, d), a / math.hypot(a, c)))
     return int(round(gradi / 90)) * 90 % 360
+
+
+def _specchiata(grezzo: bytes) -> bool:
+    if len(grezzo) != 36:
+        return False
+    a, b, _, c, d = struct.unpack(">5i", grezzo[:20])
+    return a * d - b * c < 0
+
+
+A_SPECCHIO = "#specchio"
+
+
+def col_verso(percorso: Path, impronta: str) -> str:
+    return impronta + A_SPECCHIO if leggi(percorso).specchio else impronta
+
+
+def verso(percorso: Path) -> int:
+    dati = leggi(percorso)
+    return dati.rotazione + (360 if dati.specchio else 0)
 
 
 def rotazione(percorso: Path) -> int:

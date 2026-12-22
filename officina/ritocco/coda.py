@@ -8,6 +8,7 @@ from pathlib import Path
 from officina import registro
 from officina.archivio.database import adesso, inserisci, tutti, uno
 from officina.miglioria import attesa, video
+from officina.importazione import quicktime
 from officina.modello import file_media, foto_profilo
 from officina.ritocco import (copia, elenco, in_chiaro, pellicola, pixela, seguiti,
                               sfida_togli)
@@ -206,7 +207,7 @@ def _dal_seguito(connessione: sqlite3.Connection, media: sqlite3.Row, campi: dic
     seguito = seguiti.per_id(connessione, int(campi.get("seguito_id") or 0))
     if seguito is None or seguito["file_id"] != file_id:
         raise RitoccoFermato(NON_SEGUITO)
-    if seguito["impronta"] != chiave:
+    if seguito["impronta"] not in (chiave, f"{chiave}{quicktime.A_SPECCHIO}"):
         raise RitoccoFermato(SEGUITO_VECCHIO)
     scelte = seguiti.scelte(connessione, seguito["id"])
     if not scelte:

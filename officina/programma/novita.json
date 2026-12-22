@@ -18,6 +18,18 @@
         "Foto live in Sagome: una schermata sola. Foto e fotogrammi del movimento sono nella stessa striscia, e passi dall'una agli altri con le frecce."
       ],
       [
+        "foto",
+        "Alcuni video e foto live comparivano capovolti in Sagome, soprattutto quelli della fotocamera davanti: ora hanno il verso giusto. Se ne avevi già sagomato uno capovolto, quella sagoma va rifatta."
+      ],
+      [
+        "foto",
+        "Sagome con più nodi: scorrendo veloce, le sagome di tutti i nodi compaiono insieme al fotogramma. Prima quelle degli altri nodi arrivavano un attimo dopo."
+      ],
+      [
+        "tastiera",
+        "I tasti laterali del mouse fanno da frecce in tutte le pagine: indietro è freccia sinistra, avanti è freccia destra. Se a un tasto hai dato un altro comando, resta quello."
+      ],
+      [
         "scudo",
         "Se metti la password all'archivio, il database e le miniature restano cifrati sul disco anche mentre il programma è aperto. Prima lo erano solo da chiuso."
       ],

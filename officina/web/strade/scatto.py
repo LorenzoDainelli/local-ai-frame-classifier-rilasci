@@ -287,6 +287,7 @@ def _impronta_di(riga, percorso) -> str:
 
 
 CODEC_TENUTI = 4096
+VERSI_TENUTI = 4096
 _codec_tenuti: dict[tuple, str | None] = {}
 _lucchetto_dei_codec = threading.Lock()
 
@@ -474,7 +475,21 @@ def _cosa_mostrare(file_id: int, sotto: bool = False) -> tuple | None:
         percorso, migliorata = quale(connessione, riga["id"], anche_dall_archivio=True)
     if percorso is None:
         return None
-    return riga, percorso, migliorata or _impronta_di(riga, percorso)
+    impronta = migliorata or _impronta_di(riga, percorso)
+    return riga, percorso, (_col_verso(str(percorso), percorso, impronta)
+                            if riga["genere"] == "video" and impronta else impronta)
+
+
+_versi: dict[tuple[str, str], str] = {}
+
+
+def _col_verso(dove: str, percorso, impronta: str) -> str:
+    chiave = (dove, impronta)
+    if chiave not in _versi:
+        if len(_versi) >= VERSI_TENUTI:
+            _versi.clear()
+        _versi[chiave] = quicktime.col_verso(percorso, impronta)
+    return _versi[chiave]
 
 
 def _miniatura_pronta(file_id: int, chiesto: str | None = None) -> tuple | None:
