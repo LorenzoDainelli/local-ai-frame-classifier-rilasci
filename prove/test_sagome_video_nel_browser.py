@@ -254,7 +254,7 @@ def test_si_segue_a_blocchi_e_il_resto_parte_da_solo(apri, pronto, monkeypatch):
         pagina.wait_for_function(
             "() => document.querySelector('#sg-stato').textContent.startsWith('Fatto')")
         pagina.keyboard.press("Enter")
-        pagina.wait_for_selector("#sg-segui-tutto:not([hidden])", timeout=30000)
+        pagina.wait_for_selector("#sg-segui-tutto:not([hidden]):not([disabled])", timeout=30000)
         assert "sicura" in pagina.locator(".sg-fg").nth(1).get_attribute("class")
         assert "sicura" not in pagina.locator(".sg-fg").nth(quanti - 1).get_attribute("class")
         assert pagina.locator("#sg-segui").text_content() == "Segui ancora"
