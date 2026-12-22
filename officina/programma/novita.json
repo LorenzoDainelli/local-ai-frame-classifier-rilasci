@@ -1,7 +1,39 @@
 [
   {
-    "numero": 24,
+    "numero": 25,
     "versione": null,
+    "data": "23 dicembre",
+    "titolo": "La prova di SAM con i due aiuti insieme, e il tempo che manca subito",
+    "semplice": [
+      [
+        "avviso",
+        "Prova sul video: nuovo confronto con «Memoria lunga» e «Guida dal futuro» insieme. La memoria pulita è stata tolta dalla prova, perché peggiorava."
+      ],
+      [
+        "riprova",
+        "I risultati vecchi restano finché non rifai la prova. Per vedere il confronto nuovo va rifatta."
+      ],
+      [
+        "avviso",
+        "Prova sul video: il tempo che manca arriva molto prima, e la barra si muove di continuo. Dalla seconda prova c'è già all'inizio."
+      ],
+      [
+        "avviso",
+        "Con più prove in coda si legge anche quando finisce tutta la coda, appena il programma ha imparato i tempi della tua scheda."
+      ],
+      [
+        "foto",
+        "Intelligenza: se aggiungi una parola o un oggetto da cercare, la scheda «I corpi» non dice più che le persone non sono mai state guardate."
+      ]
+    ],
+    "tecnico": [
+      "I confronti della Prova sul video usano gli stessi tratti nelle due direzioni; il solo avanti resta come misura a parte. Niente si accende da solo per questi confronti.",
+      "L'avanzamento conta i fotogrammi seguiti, pesati coi secondi per fotogramma di ogni modo, ricordati nell'archivio."
+    ]
+  },
+  {
+    "numero": 24,
+    "versione": "2.0.0-beta.323",
     "data": "22 dicembre",
     "titolo": "Il portatile ritrova il fisso da solo, e librerie aggiornate",
     "semplice": [

@@ -32,6 +32,7 @@ class Avanzamento:
             self._passi: tuple[int, int] | None = None
             self._tempi_dei_passi: list[float] = []
             self._ultimo_passo: tuple[int, float] | None = None
+            self._previsto: float | None = None
 
     @property
     def acceso(self) -> bool:
@@ -39,6 +40,20 @@ class Avanzamento:
 
     def _tempo(self, ora: float) -> float:
         return self._attivo + (0.0 if self._ferma else ora - self._dall)
+
+    def tempo(self) -> float:
+        with self._lucchetto:
+            return self._tempo(self._orologio())
+
+    def prevedi(self, secondi: float) -> None:
+        with self._lucchetto:
+            self._previsto = self._tempo(self._orologio()) + float(secondi)
+
+    def _dalla_previsione(self) -> float | None:
+        if self._previsto is None:
+            return None
+        resta = self._previsto - self._tempo(self._orologio())
+        return resta if resta > 0 else None
 
     def fasi(self, pesi: dict[str, float]) -> None:
         with self._lucchetto:
@@ -121,6 +136,8 @@ class Avanzamento:
                 return {}
             tutto = max(1, min(99, int(self._quota() * 100)))
             manca = None if self._ferma else self._manca()
+            if manca is None and not self._ferma:
+                manca = self._dalla_previsione()
             numeri = {"tutto": tutto, "in_pausa": self._ferma,
                       "manca": None if manca is None else round(manca)}
             if self._passi is not None:

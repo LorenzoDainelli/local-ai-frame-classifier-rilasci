@@ -600,8 +600,10 @@ def quanti_mancano_ia(archivio) -> dict:
         except Exception:
             volti_mancano = 0
         stanze_mancano = 0
+        corpi_da_guardare = 0
         try:
-            corpi_mancano = (corpi_motore.quanti_mancano_senza_aprire(connessione)
+            corpi_da_guardare = corpi_motore.quanti_mancano_senza_aprire(connessione)
+            corpi_mancano = (corpi_da_guardare
                              + corpi_motore.quanti_da_ripuntare_senza_aprire(connessione))
         except Exception:
             corpi_mancano = 0
@@ -670,6 +672,7 @@ def quanti_mancano_ia(archivio) -> dict:
             "pezzi": _pezzi_che_mancano(archivio),
             "volti": volti_mancano,
             "corpi": corpi_mancano,
+            "corpi_da_guardare": corpi_da_guardare,
             "stanze": stanze_mancano,
             "scritte": scritte_mancano,
             "modelli_impronte": [r["titolo"] for r in righe]}

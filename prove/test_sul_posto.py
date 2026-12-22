@@ -56,8 +56,8 @@ def test_un_pulsante_non_fa_sembrare_un_cambio_di_pagina(cliente):
         pagina.goto("http://prova/miglioramento")
         pagina.wait_for_selector(".zona-principale")
         assert pagina.evaluate("document.documentElement.dataset.sulPosto") == "1"
-        dopo = pagina.evaluate("document.querySelector('.zona-principale').scrollTop")
-        assert abs(dopo - alto) <= 2
+        pagina.wait_for_function("(alto) => Math.abs(document.querySelector('.zona-principale')"
+                                 ".scrollTop - alto) <= 2", arg=alto, timeout=5000)
         pagina.reload()
         pagina.wait_for_selector(".zona-principale")
         assert pagina.evaluate("document.documentElement.dataset.sulPosto") == "1"

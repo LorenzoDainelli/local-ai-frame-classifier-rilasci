@@ -9,10 +9,10 @@ from collections.abc import Callable
 from officina import registro
 from officina.archivio.database import tutti, uno
 from officina.errori import ErroreOfficina
-from officina.web import cede_il_passo
+from officina.web import cede_il_passo, tempi_della_prova
 
 COSA = "la prova sul video"
-VERSIONE = "4"
+VERSIONE = "5"
 VERDETTI = "3"
 
 VECCHIA = "vecchia"
@@ -21,11 +21,14 @@ IMPARA = "impara"
 INSIEME = "insieme"
 AVANTI = "avanti"
 FUTURO = "futuro"
-PULITA = "pulita"
-TUTTE = "tutte"
+LONTANE_FUTURO = "lontane_futuro"
 DUE_LATI = "due_lati"
-MODI = (VECCHIA, LONTANE, IMPARA, INSIEME, AVANTI, FUTURO, PULITA, TUTTE)
-MISURE = (DUE_LATI, FUTURO, PULITA, TUTTE)
+MODI = (VECCHIA, LONTANE, IMPARA, INSIEME, AVANTI, FUTURO, LONTANE_FUTURO)
+SEMPRE = (VECCHIA, LONTANE, AVANTI, FUTURO, LONTANE_FUTURO)
+MISURE = {DUE_LATI: (VECCHIA, AVANTI), FUTURO: (FUTURO, VECCHIA),
+          LONTANE_FUTURO: (LONTANE_FUTURO, VECCHIA),
+          "insieme_e_lontane": (LONTANE_FUTURO, LONTANE),
+          "insieme_e_futuro": (LONTANE_FUTURO, FUTURO)}
 NUOVE = (LONTANE, IMPARA)
 GRUPPI = ("totale", "difficili", "vicine", "lontane")
 CHIAVI = ("con", "iou", "trovati", "persi", "senza", "inventati", "troppo", "manca")
@@ -242,30 +245,6 @@ def tratti_in_avanti(tenute: dict[int, bytes], nascoste: list[int], quanti: int)
     return fuori
 
 
-def limiti_dagli_altri_video(connessione, file_id: int, chiave: int,
-                             controlla: Callable[[], None] = lambda: None) -> dict | None:
-    from officina.corpi import oggetti_imparati as imp
-    from officina.modello import sagome as magazzino
-    from officina.ritocco import memoria_pulita
-
-    def griglie(quali: list[tuple[int, int]]):
-        for video, cosa in quali:
-            controlla()
-            yield {int(r["fotogramma"]): imp.griglia_della_sagoma(r["maschera"],
-                                                                 memoria_pulita.LATO)
-                   for r in tutti(connessione, "SELECT fotogramma, maschera, come, controllata, "
-                                  "origine_id IS NULL AS sua FROM sagome WHERE file_id = ? "
-                                  "AND chiave = ? AND fotogramma >= 0 AND buona = 1", video, cosa)
-                   if r["maschera"] and (
-                       r["come"] in magazzino.FATTE_DALL_UTENTE if r["sua"]
-                       else r["come"] == magazzino.SEGUITA and r["controllata"])}
-
-    altri = [posto for posto in sorted(_quante_risposte(connessione)) if posto[0] != int(file_id)]
-    stessa = [voce for voce in altri if voce[1] == int(chiave)]
-    return (memoria_pulita.limiti(griglie(stessa))
-            or memoria_pulita.limiti(griglie(altri)))
-
-
 def esito(giusta: bytes | None, trovata: bytes | None) -> dict:
     from officina.corpi import oggetti_imparati as imp
 
@@ -436,13 +415,10 @@ def conta(quadri: list, esiti_per_modo: dict[str, dict[int, dict]]) -> dict:
 def misura(quadri: list, esiti_per_modo: dict[str, dict[int, dict]]) -> dict:
     from officina.corpi import oggetti_imparati as imp
 
-    base = esiti_per_modo.get(AVANTI)
-    if base is None:
-        return {}
     fuori = {}
-    for cosa in MISURE:
-        nuova = esiti_per_modo.get(VECCHIA if cosa == DUE_LATI else cosa)
-        if nuova is None:
+    for cosa, (modo, contro) in MISURE.items():
+        nuova, base = esiti_per_modo.get(modo), esiti_per_modo.get(contro)
+        if nuova is None or base is None:
             continue
         conti = imp.conta(quadri, base, nuova, gruppi())
         vinto, motivo = decidi(conti)
@@ -555,11 +531,14 @@ def dettagli(voci: list[dict], esiti_: dict, stato: dict) -> str:
                          f"acceso {'si' if (esito_.get('accesi') or {}).get(modo) else 'no'}")
             righe.extend(_righe_dei_conti(dati, "vecchia", modo))
         if esito_.get("misure"):
-            righe.append(f"  confronti con avanti (solo misura) · memoria pulita provata "
-                         f"{'si' if esito_.get('pulita') else 'no'}")
+            righe.append(f"  confronti (solo misura) · versione "
+                         f"{esito_.get('versione')}")
         for modo, dati in (esito_.get("misure") or {}).items():
-            righe.append(f"  {modo}: esito {dati.get('motivo')}")
-            righe.extend(_righe_dei_conti(dati, AVANTI, modo))
+            nuovo, contro = MISURE.get(modo, (modo, AVANTI))
+            if modo == FUTURO and esito_.get("versione") != VERSIONE:
+                contro = AVANTI
+            righe.append(f"  {modo}: {nuovo} contro {contro} · esito {dati.get('motivo')}")
+            righe.extend(_righe_dei_conti(dati, contro, nuovo))
         for soglia, conti in (esito_.get("soglie") or {}).items():
             righe.append(f"  soglia {soglia} (solo misura):")
             for gruppo in GRUPPI:
@@ -645,6 +624,7 @@ class ProvaSulVideo:
         self._gira_la_coda = False
         self._fatte = 0
         self._guasti: dict[tuple[int, int], str] = {}
+        self._misure: dict[tuple[int, int], tuple[int, int]] = {}
         self.saltati = 0
 
     @property
@@ -675,7 +655,7 @@ class ProvaSulVideo:
         for cosa in NUOVE:
             stato[cosa] = self.archivio.impostazione(chiave_generale(cosa)) == "1"
         stato["minimo_video"] = minimo_video()
-        stato["coda"] = self._la_coda()
+        stato["coda"] = {**self._la_coda(), "manca": self._manca_alla_coda(stato.get("manca"))}
         return stato
 
     def _la_coda(self) -> dict:
@@ -685,6 +665,16 @@ class ProvaSulVideo:
             return {"adesso": adesso, "attesa": attesa, "numero": self._fatte + 1,
                     "totale": self._fatte + len(attesa) + (1 if adesso else 0),
                     "guasti": {f"{f}:{c}": testo for (f, c), testo in self._guasti.items()}}
+
+    def _manca_alla_coda(self, adesso: float | None) -> int | None:
+        with self._lucchetto:
+            attesa = [self._misure.get(voce[:2]) for voce in self._coda]
+        if adesso is None or not attesa:
+            return None
+        tempi = tempi_della_prova.salvati(self.archivio)
+        tutti_ = [None if voce is None else tempi_della_prova.previsti(
+            tempi, voce[0], dict.fromkeys(SEMPRE, voce[1])) for voce in attesa]
+        return None if None in tutti_ else round(adesso + sum(tutti_))
 
     def dettagli(self) -> str:
         stato = self.come_va()
@@ -707,6 +697,8 @@ class ProvaSulVideo:
         nuove = {(int(f), int(c)): video for f, c, video in prove}
         if not nuove or not buone.issuperset(nuove):
             raise ErroreOfficina(NIENTE_DA_PROVARE, codice="prova_sul_video_niente")
+        with self.archivio.lettura() as connessione:
+            misure = {voce: tempi_della_prova.misure_di(connessione, *voce) for voce in nuove}
         if not self._gira_la_coda:
             self.lavoro.aspetta_che_finisca(2.0)
         with self._lucchetto:
@@ -714,6 +706,7 @@ class ProvaSulVideo:
                 raise ErroreOfficina(STA_FERMANDO, codice="prova_sul_video_si_ferma")
             ci_sono = {(f, c) for f, c, _ in self._coda} | {self._adesso}
             aggiunte = [(f, c, video) for (f, c), video in nuove.items() if (f, c) not in ci_sono]
+            self._misure.update(misure)
             for f, c, _ in aggiunte:
                 self._guasti.pop((f, c), None)
             self._coda.extend(aggiunte)
@@ -873,8 +866,6 @@ class ProvaSulVideo:
         from officina.ritocco import memoria_lunga, segui
 
         cartella, percorso, chiave_video, preparato = video
-        self.lavoro.fasi(prepara=20, modi=80)
-        self.lavoro.fase("prepara")
         quanti = int(preparato["quanti"])
         maschere, vuoti = self._risposte(file_id, chiave)
         risposte = {**vuoti, **maschere}
@@ -883,6 +874,19 @@ class ProvaSulVideo:
         tratti = tratti_per(tenute, nascoste, quanti)
         if not tratti:
             raise ErroreOfficina(NIENTE_DA_PROVARE, codice="prova_sul_video_niente")
+        avanti = tratti_in_avanti(tenute, nascoste, quanti)
+        lunghi = {modo: tempi_della_prova.lungo(avanti if modo == AVANTI else tratti)
+                  for modo in SEMPRE}
+        tempi = tempi_della_prova.salvati(self.archivio)
+        previsti = tempi_della_prova.previsti(tempi, len(nascoste), lunghi)
+        if previsti:
+            prima = tempi[tempi_della_prova.PREPARA] * len(nascoste)
+            self.lavoro.fasi(prepara=prima, modi=max(1.0, previsti - prima))
+            self.lavoro.avanzamento.prevedi(previsti)
+        else:
+            self.lavoro.fasi(prepara=20, modi=80)
+        self.lavoro.fase("prepara")
+        partita = self.lavoro.avanzamento.tempo()
         self.lavoro.di(f"tengo {len(tenute)} risposte e ne nascondo {len(nascoste)}")
         quadri, posti = [], {}
         come_sono = {}
@@ -910,15 +914,15 @@ class ProvaSulVideo:
                 spec = {segui.OGGETTO: imparato}
                 modi[IMPARA] = {memoria_lunga.DESCRITTORE: nome, memoria_lunga.IMPARATI: spec}
                 modi[INSIEME] = {**modi[LONTANE], memoria_lunga.IMPARATI: spec}
-        avanti = tratti_in_avanti(tenute, nascoste, quanti)
-        with self.archivio.lettura() as connessione:
-            limiti = limiti_dagli_altri_video(connessione, file_id, chiave, self._controlla)
-        pulita = {segui.MEMORIA_PULITA: limiti} if limiti else {}
         modi[AVANTI] = {}
         modi[FUTURO] = {segui.GUIDA_DAVANTI: True}
-        if pulita:
-            modi[PULITA] = pulita
-        modi[TUTTE] = {segui.GUIDA_DAVANTI: True, **pulita}
+        if nome:
+            modi[LONTANE_FUTURO] = {**modi[LONTANE], segui.GUIDA_DAVANTI: True}
+        percorsi = {modo: avanti if modo == AVANTI else tratti for modo in modi}
+        lunghi = {modo: tempi_della_prova.lungo(percorsi[modo]) for modo in modi}
+        conto = tempi_della_prova.Conto(tempi, lunghi, self.lavoro.a_che_punto_a_pezzi)
+        tempi_della_prova.ricorda(self.archivio, tempi_della_prova.PREPARA,
+                                  self.lavoro.avanzamento.tempo() - partita, len(nascoste))
         esiti_per_modo: dict[str, dict[int, dict]] = {}
         soglie: dict = {}
         dove: dict = {}
@@ -929,10 +933,12 @@ class ProvaSulVideo:
             self._controlla()
             self.lavoro.numeri["dove"] = f"modo {numero} di {len(modi)}"
             self.lavoro.numeri.update(prova_n=numero, prova_di=len(modi), prova_cosa="modo")
-            self.lavoro.a_che_punto_a_pezzi(numero - 1, len(modi))
+            conto.comincia(modo)
+            partita = self.lavoro.avanzamento.tempo()
             trovate, alle_soglie = self._segui(
-                cartella, chiave_video, percorso, tenute,
-                avanti if modo in (AVANTI, FUTURO, PULITA) else tratti, opz)
+                cartella, chiave_video, percorso, tenute, percorsi[modo], opz, conto.arrivati)
+            tempi_della_prova.ricorda(self.archivio, modo,
+                                      self.lavoro.avanzamento.tempo() - partita, lunghi[modo])
             esiti_per_modo[modo] = {posti[f]: esito(risposte[f], trovate.get(f))
                                     for f in nascoste if f in posti}
             if modo == VECCHIA:
@@ -952,13 +958,13 @@ class ProvaSulVideo:
                       for k in ("buia", "mossa", "piccola")},
             "imparato": imparato is not None, "saltati": self.saltati,
             "risultati": risultati, "accesi": {c: accesi[c] for c in NUOVE if c in risultati},
-            "misure": misura(quadri, esiti_per_modo), "pulita": bool(pulita),
+            "misure": misura(quadri, esiti_per_modo),
             "soglie": soglie, "dove": dove})
         registro.evento("sagome.prova_sul_video", nascoste=len(nascoste),
                         lontane=bool(accesi.get(LONTANE)), impara=bool(accesi.get(IMPARA)))
 
     def _segui(self, cartella, chiave_video: str, percorso, tenute: dict, tratti: list,
-               opz: dict | None) -> dict[int, bytes]:
+               opz: dict | None, arrivati: Callable[[list], None]) -> tuple[dict, dict]:
         from officina.ritocco import segui
         from officina.web import ritocco
 
@@ -972,6 +978,7 @@ class ProvaSulVideo:
                 trovate[int(voce[0])] = voce[2] or b""
                 if len(voce) > 4:
                     alle_soglie[int(voce[0])] = tuple(voce[4])
+            arrivati(dati.get("fotogrammi") or [])
 
         restano, opzioni = list(tratti), opz
         while True:

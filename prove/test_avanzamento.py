@@ -236,3 +236,23 @@ def test_la_riga_c_e_solo_mentre_la_prova_lavora(tmp_path):
         [True, None],
         [False, "prova 3 di 5 · 42% · finisce verso le HH:MM (circa 25 min)"],
     ]
+
+
+def test_la_previsione_vale_finche_non_c_e_la_misura_e_la_pausa_non_la_consuma():
+    orologio = Orologio()
+    stima = avanzamento.Avanzamento(orologio=orologio)
+    stima.fasi({"prepara": 100, "modi": 900})
+    stima.prevedi(1000)
+    stima.fase("prepara")
+    assert stima.numeri()["manca"] == 1000
+    stima.pausa(True)
+    orologio.ora += 500
+    assert stima.numeri()["manca"] is None
+    stima.pausa(False)
+    assert stima.numeri()["manca"] == 1000
+    orologio.ora += 100
+    stima.fase("modi")
+    assert stima.numeri()["manca"] == 900
+    for fatti in range(1, 31):
+        _avanti(orologio, stima, 5, fatti, 100)
+    assert 340 <= stima.numeri()["manca"] <= 360

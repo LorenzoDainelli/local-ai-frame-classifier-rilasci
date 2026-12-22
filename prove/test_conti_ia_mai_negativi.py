@@ -30,7 +30,8 @@ def test_i_lavori_del_corpo_piu_degli_scatti_non_danno_numeri_negativi(archivio_
     assert not trovato or int(trovato.group(1).replace(".", "")) <= totale
 
 
-def _carta_dei_corpi(archivio_pieno, monkeypatch, stanze: int, altri: int) -> tuple[str, int]:
+def _carta_dei_corpi(archivio_pieno, monkeypatch, stanze: int, altri: int,
+                     ripasso: int = 0) -> tuple[str, int]:
     from officina.web.server import app
     from officina.web.strade import intelligenza
 
@@ -38,7 +39,8 @@ def _carta_dei_corpi(archivio_pieno, monkeypatch, stanze: int, altri: int) -> tu
 
     def con_le_stanze(archivio):
         conti = vero(archivio)
-        conti["corpi"] = altri + stanze
+        conti["corpi"] = altri + stanze + ripasso
+        conti["corpi_da_guardare"] = altri
         conti["stanze"] = stanze
         return conti
 
@@ -80,3 +82,29 @@ def test_i_conti_dicono_le_stanze_a_parte_ma_dentro_ai_corpi(archivio_pieno, mon
     conti = intelligenza.quanti_mancano_ia(intelligenza.accesso.aperto())
     assert conti["stanze"] == 2
     assert conti["corpi"] >= 2
+
+
+def test_una_parola_nuova_non_fa_sembrare_mai_guardati_i_corpi(archivio_pieno, monkeypatch):
+    from officina.corpi import figure, parti, rilevatore, superfici
+    from officina.modello import parti as parole
+    from officina.web.strade import intelligenza
+
+    for lavoro in (parti, figure, superfici):
+        monkeypatch.setattr(lavoro, "cosa_manca", lambda *_: "")
+    with archivio_pieno.scrittura() as connessione:
+        connessione.execute("DELETE FROM parti_del_corpo")
+        connessione.execute(
+            "INSERT OR REPLACE INTO corpi_guardati (scatto_id, modello, versione, quanti, "
+            "guardato_il) SELECT id, ?, ?, 0, '2026-12-01T00:00:00Z' FROM scatti",
+            (rilevatore.NOME, rilevatore.VERSIONE))
+        parole.aggiungi(connessione, "Prova", "hat")
+    conti = intelligenza.quanti_mancano_ia(archivio_pieno)
+    assert conti["corpi"] >= conti["totale"] and conti["corpi_da_guardare"] == 0
+
+
+def test_il_ripasso_si_dice_a_parte_e_il_lavoro_resta_acceso(archivio_pieno, monkeypatch):
+    carta, totale = _carta_dei_corpi(archivio_pieno, monkeypatch, stanze=0, altri=0, ripasso=9)
+    numeri = re.search(r'ia-num numeri">\s*([\d.]+) <small>di ([\d.]+)', carta)
+    assert numeri and numeri.group(1) == numeri.group(2) == str(totale)
+    assert "Persone già guardate" in carta and "Mai guardati" not in carta
+    assert re.search(r'value="corpi"\s+checked', carta)

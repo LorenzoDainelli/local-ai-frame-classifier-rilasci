@@ -39,9 +39,10 @@
         {% for L in LAVORI %}
         {% set k = L.chiave %}
         {% set pezzi = (mancano.pezzi or 0) if k == "impronte" else ((mancano.stanze or 0) if k == "corpi" else 0) %}
-        {% set nei_scatti = mancano[k] - pezzi if k == "corpi" else mancano[k] %}
+        {% set nei_scatti = (mancano.corpi_da_guardare or 0) if k == "corpi" else mancano[k] %}
         {% set manca_scatti = [nei_scatti, totale]|min %}
-        {% set manca = nei_scatti + pezzi %}
+        {% set manca = mancano.corpi if k == "corpi" else nei_scatti + pezzi %}
+        {% set ripasso = [manca - nei_scatti - pezzi, totale]|min if k == "corpi" else 0 %}
         {% set fatti = totale - manca_scatti %}
         {% set vivo = fila.lavori[k] %}
         {% set da_sole = not corre and fila.impronte_da_sole and k == "impronte" %}
@@ -92,7 +93,9 @@
                 {% elif manca == 0 %}
                 <span class="bollino bene">Tutti {{ L.fatti }}</span>
                 {% elif manca_scatti == 0 %}
-                {% if k == "corpi" %}
+                {% if ripasso > 0 %}
+                <span class="bollino attenzione">Persone già guardate. Da completare: figure in 3D, parti od oggetti</span>
+                {% elif k == "corpi" %}
                 <span class="bollino attenzione">{{ pezzi|numero }} {{ 'stanza' if pezzi == 1 else 'stanze' }} in 3D da aggiornare</span>
                 {% else %}
                 <span class="bollino attenzione">Mancano {{ pezzi|numero }} {{ 'sagoma' if pezzi == 1 else 'sagome' }} da imparare</span>

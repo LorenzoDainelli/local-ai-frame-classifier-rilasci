@@ -1,4 +1,4 @@
-import { scriviAvanzamento } from "/statici/js/avanzamento.js";
+import { durata, quando, scriviAvanzamento } from "/statici/js/avanzamento.js";
 import { chiedi, manda } from "/statici/js/comune.js";
 import { copiaNegliAppunti, seleziona } from "/statici/js/appunti.js";
 
@@ -7,7 +7,7 @@ const OGNI_LAVORANDO = 3000;
 const OGNI_FERMA = 20000;
 const $ = (id) => document.getElementById(id);
 const NOMI = { lontane: "Memoria lunga", impara: "Impara mentre lavori", insieme: "Tutti e due" };
-const NOMI_MISURE = { due_lati: "Dai due lati", futuro: "Guida dal futuro", pulita: "Memoria pulita", tutte: "Tutte e tre" };
+const NOMI_MISURE = { due_lati: "Dai due lati", futuro: "Guida dal futuro", lontane_futuro: "Memoria lunga e guida dal futuro insieme", insieme_e_lontane: "Insieme, contro la sola memoria lunga", insieme_e_futuro: "Insieme, contro la sola guida dal futuro", pulita: "Memoria pulita (tolta)", tutte: "Tutte e tre (tolta)" };
 const MOTIVI = {
     batte: "fa meglio di oggi",
     non_batte_sul_totale: "in tutto non fa meglio di oggi",
@@ -16,6 +16,14 @@ const MOTIVI = {
     nessun_difficile: "fra le risposte nascoste non ci sono fotogrammi difficili",
     nessuna_lontana: "fra le risposte nascoste nessuna è lontana dalle tue sagome tenute",
     niente_da_provare: "non c'era niente da provare",
+};
+const PRIMA = { due_lati: "Solo in avanti", insieme_e_lontane: "Memoria lunga", insieme_e_futuro: "Guida dal futuro" };
+const MOTIVI_MISURE = {
+    ...MOTIVI,
+    batte: "fa meglio",
+    non_batte_sul_totale: "in tutto non fa meglio",
+    non_batte_sui_difficili: "sui difficili non fa meglio",
+    non_batte_sulle_lontane: "lontano dalle tue sagome non fa meglio",
 };
 const GRUPPI = [["totale", "In tutto"], ["difficili", "Sui difficili"], ["vicine", "Vicine"], ["lontane", "Lontane"]];
 
@@ -138,13 +146,14 @@ function scriviLavoro() {
     $("pv-ferma").hidden = !stato.sta_lavorando;
     $("pv-dove").hidden = !(stato.sta_lavorando && (stato.dove || stato.coda.totale > 1));
     const tante = stato.coda.totale > 1 ? `Prova ${stato.coda.numero} di ${stato.coda.totale} · ` : "";
-    $("pv-dove").textContent = tante + (stato.dove || "");
+    const fine = stato.coda.manca == null ? "" : ` · tutta la coda finisce ${quando(stato.coda.manca)} (circa ${durata(stato.coda.manca)})`;
+    $("pv-dove").textContent = tante + (stato.dove || "") + fine;
     const ultima = (stato.righe || []).slice(-1)[0] || "";
     dico(stato.sta_lavorando ? ultima : stato.guasto || ultima);
     scriviAvanzamento($("pv-avanza"), stato);
 }
 
-function tabellaDi(nuovo, dati) {
+function tabellaDi(nuovo, dati, prima = "Come oggi") {
     const scatola = elemento("div", null, "riquadro");
     const tabella = elemento("table", null, "tabella pv-tabella");
     const testa = elemento("thead");
@@ -155,7 +164,7 @@ function tabellaDi(nuovo, dati) {
     for (const [chiave, nome] of GRUPPI) {
         const gruppo = (dati.conti || {})[chiave];
         if (!gruppo) continue;
-        for (const [come, titolo] of [["parola", "Come oggi"], ["imparato", nuovo]]) {
+        for (const [come, titolo] of [["parola", prima], ["imparato", nuovo]]) {
             const numeri = gruppo[come];
             const riga = elemento("tr");
             riga.append(elemento("td", come === "parola" ? nome : ""), elemento("td", titolo),
@@ -175,15 +184,16 @@ function tabellaDi(nuovo, dati) {
 
 function scriviMisure(dove, esito) {
     const misure = Object.entries(esito.misure || {});
-    dove.append(elemento("h4", "I tre confronti di SAM"));
+    dove.append(elemento("h4", "I confronti di SAM"));
     if (!misure.length) {
-        dove.append(elemento("p", "Questa prova è di prima dei tre confronti: rifalla per averli.", "ds tenue"));
+        dove.append(elemento("p", "Questa prova è di prima dei confronti: rifalla per averli.", "ds tenue"));
         return;
     }
-    if (!esito.pulita) dove.append(elemento("p", "Memoria pulita non provata: servono sagome tue su fotogrammi vicini in altri video.", "ds tenue"));
+    if (!esito.misure.lontane_futuro) dove.append(elemento("p", "Qui manca «Memoria lunga e guida dal futuro insieme»: rifai la prova per averla.", "ds tenue"));
     for (const [cosa, dati] of misure) {
-        const nome = cosa === "tutte" && !esito.pulita ? "Due lati e futuro insieme" : NOMI_MISURE[cosa];
-        dove.append(elemento("p", `${nome}: ${MOTIVI[dati.motivo] || dati.motivo}.`, "ds"), tabellaDi(nome, dati));
+        const nome = NOMI_MISURE[cosa] || cosa;
+        const insieme = cosa.startsWith("insieme_e_");
+        dove.append(elemento("p", `${nome}: ${MOTIVI_MISURE[dati.motivo] || dati.motivo}.`, "ds"), tabellaDi(insieme ? "Insieme" : nome, dati, esito.misure.lontane_futuro ? PRIMA[cosa] : "Solo in avanti"));
     }
 }
 

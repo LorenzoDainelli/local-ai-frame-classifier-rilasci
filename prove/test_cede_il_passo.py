@@ -81,7 +81,7 @@ def _in_un_filo(fai):
 
 def _segui(banco):
     banco.prova._precedenza().prendi()
-    return banco.prova._segui(Path("c"), "video", Path("v.mp4"), {}, TRATTI, None)[0]
+    return banco.prova._segui(Path("c"), "video", Path("v.mp4"), {}, TRATTI, None, lambda voci: None)[0]
 
 
 def test_un_clic_mette_in_pausa_la_prova_e_i_risultati_sono_gli_stessi(banco):
