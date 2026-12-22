@@ -345,6 +345,10 @@ body.et-intero .et-scena:hover .et-bottoni { opacity: 1; }
 .sg-qui { font-variant-numeric: tabular-nums; min-width: 150px; }
 .sg-spazio { flex: 1; }
 .sg-striscia { display: flex; gap: 1px; overflow-x: auto; padding: 2px 0; }
+.sg-live { display: flex; align-items: flex-end; gap: 8px; min-width: 0; }
+.sg-live .sg-striscia { flex: 1; min-width: 0; min-height: 26px; }
+.sg-la-foto { flex: none; font: inherit; font-size: 12px; height: 26px; padding: 0 12px; border-radius: var(--raggio-controllo); border: 1px solid var(--linea-forte); background: var(--superficie); color: var(--ink); cursor: pointer; }
+.sg-la-foto.qui { outline: 2px solid var(--ink); outline-offset: 1px; cursor: default; }
 .sg-fg { flex: 1 0 6px; min-width: 6px; height: 22px; border: 0; padding: 0; border-radius: 2px; background: var(--linea); cursor: pointer; }
 .sg-fg.utente, .sg-legenda .utente { background: var(--accento); }
 .sg-fg.sicura, .sg-legenda .sicura { background: var(--bene); }

@@ -21,7 +21,8 @@ SOGLIA = 0.0
 SOGLIE_IN_PIU = "soglie_in_piu"
 GUIDA_DAVANTI = "guida_davanti"
 MEMORIA_PULITA = "memoria_pulita"
-SOLO_DEL_SEGUITO = (SOGLIE_IN_PIU, GUIDA_DAVANTI, MEMORIA_PULITA)
+DA_CAPO = "da_capo"
+SOLO_DEL_SEGUITO = (SOGLIE_IN_PIU, GUIDA_DAVANTI, MEMORIA_PULITA, DA_CAPO)
 SCHEDA = "scheda"
 PROCESSORE = "processore"
 
@@ -342,6 +343,8 @@ class Seguitore:
               al_fotogramma: Callable[[int, int, bytes, float], None],
               fermati: Callable[[], bool] = _mai, chiave: str | None = None,
               opzioni: dict | None = None) -> int:
+        if (opzioni or {}).get(DA_CAPO):
+            self._riprese.clear()
         aiuto = self._aiuto(filmato, chiave, opzioni)
         try:
             return self._segui(filmato, scelte, tratti, al_fotogramma, fermati, chiave, aiuto,

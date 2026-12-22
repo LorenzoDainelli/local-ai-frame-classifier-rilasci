@@ -6,6 +6,18 @@
     "titolo": "L'archivio con la password resta cifrato anche mentre lo usi, e le pagine sono più veloci",
     "semplice": [
       [
+        "pausa",
+        "Prova sul video: se usi SAM nelle Sagome, la prova si mette in pausa da sola e poi riparte da dove era, senza perdere niente. Prima si poteva interrompere, o SAM andava lentissimo."
+      ],
+      [
+        "fulmine",
+        "Prova sul video: la prima parte, quella che guarda i fotogrammi, è molto più veloce e lascia libera la scheda video."
+      ],
+      [
+        "foto",
+        "Foto live in Sagome: una schermata sola. Foto e fotogrammi del movimento sono nella stessa striscia, e passi dall'una agli altri con le frecce."
+      ],
+      [
         "scudo",
         "Se metti la password all'archivio, il database e le miniature restano cifrati sul disco anche mentre il programma è aperto. Prima lo erano solo da chiuso."
       ],
@@ -39,6 +51,7 @@
       ]
     ],
     "tecnico": [
+      "Prova sul video: i fotogrammi nascosti si leggono in un solo passaggio, senza riaprire il video ogni volta. La scheda si prenota solo quando lavora davvero.",
       "Forziere versione 2: database SQLCipher, tenuto in memoria mentre è aperto; miniature, copie dei video e originali ricevuti cifrati uno per uno. Il passaggio costruisce una copia, la rilegge e solo dopo la mette al posto della vecchia.",
       "I processi separati si agganciano all'archivio aperto dal programma. Un originale ricevuto torna in chiaro solo per il lavoro che lo tocca; se il lavoro si interrompe, si richiude allo sblocco.",
       "Archivio sicuro: formato versione 2, con la lunghezza arrotondata. La versione 1 si legge come prima e i file già dentro non si toccano.",

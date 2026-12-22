@@ -708,7 +708,7 @@ function segnaIlPallino() {
     pallino.title = `Sagome e parole (I): ${quanti}, ${fatte} con la sagoma`;
 }
 
-function disegnaSagoma(id, movimento = false) {
+function disegnaSagoma(id, movimento = false, posto = null) {
     if (!siDisegna()) return;
     const fermo = (st.pezzo.striscia || []).find((q) => q.numero === st.fotogramma);
     const nelMovimento = movimento && conMovimento();
@@ -722,10 +722,10 @@ function disegnaSagoma(id, movimento = false) {
         pannello: true,
         sagomaDi: (chi) => sagomaDi(chi, nelMovimento),
         live: conMovimento() ? (nelMovimento ? "movimento" : "foto") : null,
-        quandoLive: async () => {
-            if (!st.pezzo || st.pezzo.scatto.id !== scattoId) return;
-            await vaiA(scattoId, 0, true);
-            if (st.pezzo && st.pezzo.scatto.id === scattoId) disegnaSagoma(id, !nelMovimento);
+        movimento: conMovimento() ? st.pezzo.scatto.movimento : null,
+        posto,
+        quandoLive: ({ nodo: chi, fotogramma }) => {
+            if (st.pezzo && st.pezzo.scatto.id === scattoId) disegnaSagoma(chi, !nelMovimento, fotogramma);
         },
         proposti: proposteAParole(),
         quandoEtichetta: (figlio) => metti(figlio, 0),

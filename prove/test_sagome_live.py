@@ -169,11 +169,11 @@ def test_il_riporto_salva_la_guida_e_fa_partire_il_seguito(pronto, sam3, monkeyp
                                maschera) is None
 
 
-def test_la_pagina_passa_dalla_foto_al_movimento():
+def test_la_live_ha_una_schermata_sola():
     sagoma = (RADICE / "officina/web/statici/js/sagoma.js").read_text(encoding="utf-8")
     officina = (RADICE / "officina/web/statici/js/officina.js").read_text(encoding="utf-8")
-    assert 'data-sg="live"' in sagoma and "quandoLive()" in sagoma
-    assert "disegnaSagoma(id, !nelMovimento)" in officina
+    assert "Movimento della Live" not in sagoma and "Foto della Live" not in sagoma
+    assert "disegnaSagoma(chi, !nelMovimento, fotogramma)" in officina
     assert "sagomaDi: (chi) => sagomaDi(chi, nelMovimento)" in officina
 
 

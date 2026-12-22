@@ -47,6 +47,7 @@ FERMATI = ("fermati", "ferma", "basta")
 DI_MANO = ("guarda", "scegli", "prepara")
 SEGUONO = ("segui", "segui_insieme")
 PRIMA_DI_RIPRENDERE = 3.0
+ASPETTA_CHE_CEDA = 60.0
 SE_C_E = "se_c_e"
 DA_SALVATI = "da_salvati"
 DA_LEGGERE = "da_leggere"
@@ -364,6 +365,8 @@ class AlClic:
         self._sorvegliante: threading.Thread | None = None
         self._fermo = threading.Event()
         self._sfondo: lavori.Lavoro | None = None
+        self._con_altro = False
+        self._alla_porta = 0
         self._in_sfondo = False
         self._seguendo = False
         self._ceduto = False
@@ -436,6 +439,43 @@ class AlClic:
     def ferma_lo_sfondo(self) -> None:
         if self._in_sfondo:
             self.ferma()
+
+    @property
+    def bussano(self) -> bool:
+        return self._alla_porta > 0
+
+    def prenota(self, sfondo, con_altro: bool = False) -> None:
+        self._con_altro = con_altro
+        self._sfondo = sfondo
+
+    def _bussa(self) -> bool:
+        self._alla_porta += 1
+        try:
+            fine = time.monotonic() + ASPETTA_CHE_CEDA
+            while lavori.turno.chi is self._sfondo:
+                if time.monotonic() > fine:
+                    return False
+                if not self._con_altro:
+                    return True
+                time.sleep(0.05)
+            return True
+        finally:
+            self._alla_porta -= 1
+
+    def riprendi_lo_sfondo(self, sfondo, calma: float, fermati, seguono=_mai) -> bool:
+        while not fermati():
+            self.lascia_passare(calma, fermati)
+            if fermati():
+                return False
+            if not seguono() and self._lucchetto.acquire(blocking=False):
+                try:
+                    if self._mani == 0:
+                        return (lavori.turno.chi is sfondo
+                                or lavori.turno.passa(self.lavoro, sfondo))
+                finally:
+                    self._lucchetto.release()
+            time.sleep(OGNI_QUANTO)
+        return False
 
     def lascia_lo_sfondo(self, sfondo) -> None:
         if lavori.turno.chi is not sfondo:
@@ -524,8 +564,9 @@ class AlClic:
             if lavori.turno.chi is not sfondo:
                 raise SchedaOccupata(SCHEDA_OCCUPATA)
             self._sfondo = sfondo
-        elif self._sfondo is not None:
-            lavori.turno.passa(self._sfondo, self.lavoro)
+        elif self._sfondo is not None and scheda is not False:
+            if not self._con_altro or self._bussa():
+                lavori.turno.passa(self._sfondo, self.lavoro)
         self._accendi(Path(cartella))
         if tipo in SEGUONO and not self._scheda:
             raise ErroreOfficina(SENZA_SCHEDA, codice="ritocco_senza_scheda")

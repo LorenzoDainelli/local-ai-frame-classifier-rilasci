@@ -9,6 +9,7 @@ from collections.abc import Callable
 from officina import registro
 from officina.archivio.database import tutti, uno
 from officina.errori import ErroreOfficina
+from officina.web import cede_il_passo
 
 COSA = "la prova sul video"
 VERSIONE = "4"
@@ -594,6 +595,29 @@ def _leggi_dall_archivio(archivio, riga: dict):
     return prova_imp._leggi_dall_archivio(archivio, riga)
 
 
+def _in_un_passaggio(archivio, file_id: int, righe: dict[int, dict]):
+    from officina.apprendimento import pezzi
+    from officina.immagini import fotogrammi
+    from officina.modello import file_media
+    from officina.sicuro import dall_archivio
+
+    with archivio.lettura() as connessione:
+        percorso = file_media.da_guardare(connessione, file_id)
+    if percorso is None:
+        return
+    with dall_archivio.attento(percorso):
+        yield from fotogrammi.in_ordine(
+            percorso, [(f, riga["istante_ms"]) for f, riga in righe.items()],
+            pezzi.LATO_DEL_FILE)
+
+
+def da_dove_riprendere(tratti: list, ultimo: int | None) -> list:
+    if ultimo is None:
+        return list(tratti)
+    primo = next((n for n, tratto in enumerate(tratti) if tratto.da == ultimo), 0)
+    return list(tratti[primo:])
+
+
 def _apri_il_descrittore(archivio):
     from officina.corpi import prova_oggetti_imparati as prova_imp
 
@@ -614,6 +638,7 @@ class ProvaSulVideo:
         self._carta = carta
         self.lavoro = Lavoro(COSA, avvisa=True)
         self._fermati = threading.Event()
+        self._passo: cede_il_passo.CedeIlPasso | None = None
         self._lucchetto = threading.Lock()
         self._coda: list[tuple[int, int, object]] = []
         self._adesso: tuple[int, int] | None = None
@@ -713,6 +738,12 @@ class ProvaSulVideo:
         if self._fermati.is_set():
             raise Fermata()
 
+    def _precedenza(self) -> cede_il_passo.CedeIlPasso:
+        if self._passo is None:
+            self._passo = cede_il_passo.CedeIlPasso(self.lavoro, COSA, self.turno, self.al_clic,
+                                                    self._fermati.is_set)
+        return self._passo
+
     def _prossima(self) -> tuple[int, int, object] | None:
         with self._lucchetto:
             if self._adesso is not None and not self._fermati.is_set():
@@ -765,18 +796,15 @@ class ProvaSulVideo:
             if callable(video):
                 self.lavoro.di("preparo il video")
                 video = video(self._controlla)
-            if not self.turno.prendi(self.lavoro, COSA):
-                raise Fermata()
             self._corri(file_id, chiave, video)
             self.lavoro.di("prova finita")
-        except Fermata:
+        except (Fermata, cede_il_passo.Rinuncia):
             self.lavoro.di("prova fermata: non cambia niente")
         finally:
             self.lavoro.senza_numeri()
             for voce in ("dove", "prova_n", "prova_di", "prova_cosa"):
                 self.lavoro.numeri.pop(voce, None)
-            self.al_clic.lascia_lo_sfondo(self.lavoro)
-            self.turno.lascia(self.lavoro)
+            self._precedenza().lascia()
 
     def _immagine(self, riga: dict):
         leggi = self._leggi or (lambda voce: _leggi_dall_archivio(self.archivio, voce))
@@ -808,13 +836,26 @@ class ProvaSulVideo:
                 "istante_ms": inizio + int(istanti[fotogramma])
                 if fotogramma < len(istanti) else None}
 
-    def _come(self, file_id: int, fotogramma: int, giusta: bytes, preparato: dict,
-              lontano: int | None = None):
+    def _in_ordine(self, file_id: int, fotogrammi_: list[int], preparato: dict):
+        righe = {f: self._riga(file_id, f, preparato) for f in fotogrammi_}
+        if self._leggi is None:
+            try:
+                for f, immagine in _in_un_passaggio(self.archivio, file_id, dict(righe)):
+                    del righe[f]
+                    yield f, immagine
+            except (ErroreOfficina, OSError, ValueError) as errore:
+                registro.avviso("sagome.prova_un_passaggio",
+                                motivo=registro.Parola(type(errore).__name__))
+        for f, riga in righe.items():
+            self._controlla()
+            immagine = self._immagine(riga)
+            if immagine is not None:
+                yield f, immagine
+
+    @staticmethod
+    def _come(immagine, fotogramma: int, giusta: bytes, lontano: int | None = None):
         from officina.corpi import imparate
 
-        immagine = self._immagine(self._riga(file_id, fotogramma, preparato))
-        if immagine is None:
-            return None
         if giusta:
             come = imparate.com_e_fatta(immagine, {"maschera": giusta, "fotogramma": fotogramma})
         else:
@@ -844,25 +885,23 @@ class ProvaSulVideo:
             raise ErroreOfficina(NIENTE_DA_PROVARE, codice="prova_sul_video_niente")
         self.lavoro.di(f"tengo {len(tenute)} risposte e ne nascondo {len(nascoste)}")
         quadri, posti = [], {}
-        for f in nascoste:
+        come_sono = {}
+        for f, immagine in self._in_ordine(file_id, nascoste, preparato):
             self._controlla()
-            quadro = self._come(file_id, f, risposte[f], preparato, distanza(f, tenute))
-            if quadro is None:
-                continue
-            posti[f] = len(quadri)
-            quadri.append(quadro)
+            come_sono[f] = self._come(immagine, f, risposte[f], distanza(f, tenute))
+            self.lavoro.a_che_punto_a_pezzi(len(come_sono), len(nascoste))
+        for f in nascoste:
+            if f in come_sono:
+                posti[f] = len(quadri)
+                quadri.append(come_sono[f])
         descrittore, carta, mio = self._strumenti()
         imparato = None
         try:
             if descrittore is not None:
-                descrittore.apri()
+                self.lavoro.di("studio le tue sagome")
                 imparato = self._impara_senza(descrittore, carta, file_id, chiave, set(tenute_f))
         finally:
-            if mio and descrittore is not None:
-                descrittore.chiudi()
-                from officina.descrittori import torcia
-
-                torcia.libera()
+            self._spegni(descrittore, mio)
         nome = getattr(carta, "nome", None)
         modi = {VECCHIA: {segui.SOGLIE_IN_PIU: SOGLIE}}
         if nome:
@@ -884,6 +923,8 @@ class ProvaSulVideo:
         soglie: dict = {}
         dove: dict = {}
         self.lavoro.fase("modi")
+        self.lavoro.di("seguo il video con SAM")
+        self._precedenza().prendi()
         for numero, (modo, opz) in enumerate(modi.items(), start=1):
             self._controlla()
             self.lavoro.numeri["dove"] = f"modo {numero} di {len(modi)}"
@@ -918,20 +959,35 @@ class ProvaSulVideo:
 
     def _segui(self, cartella, chiave_video: str, percorso, tenute: dict, tratti: list,
                opz: dict | None) -> dict[int, bytes]:
+        from officina.ritocco import segui
+        from officina.web import ritocco
+
         trovate: dict[int, bytes] = {}
         alle_soglie: dict[int, tuple] = {}
+        ultimo: list[int] = []
 
         def al_passo(dati: dict) -> None:
             for voce in dati.get("fotogrammi") or []:
+                ultimo.append(int(voce[1]))
                 trovate[int(voce[0])] = voce[2] or b""
                 if len(voce) > 4:
                     alle_soglie[int(voce[0])] = tuple(voce[4])
 
-        esito_ = self.al_clic.segui(cartella, chiave_video, percorso, dict(tenute), tratti,
-                                    al_passo, sfondo=self.lavoro, opzioni=opz)
-        if esito_.get("fermato"):
-            raise Fermata()
-        return trovate, alle_soglie
+        restano, opzioni = list(tratti), opz
+        while True:
+            ultimo.clear()
+            try:
+                esito_ = self.al_clic.segui(cartella, chiave_video, percorso, dict(tenute),
+                                            restano, al_passo, sfondo=self.lavoro,
+                                            opzioni=opzioni)
+            except ritocco.SchedaOccupata:
+                esito_ = {"fermato": True}
+            self._controlla()
+            if not esito_.get("fermato"):
+                return trovate, alle_soglie
+            restano = da_dove_riprendere(restano, ultimo[-1] if ultimo else None)
+            opzioni = {**(opz or {}), segui.DA_CAPO: True}
+            self._precedenza().cedi()
 
     def _il_troppo(self, quadri: list, posti: dict, risposte: dict, trovate: dict,
                    alle_soglie: dict, vecchia: dict) -> tuple[dict, dict]:
@@ -949,6 +1005,37 @@ class ProvaSulVideo:
         soglie = conta_le_soglie(quadri, vecchia,
                                  {s: e for s, e in per_soglia.items() if e})
         return soglie, somma_il_dove(quadri, dove_per_posto)
+
+    def _spegni(self, descrittore, mio: bool) -> None:
+        if mio and descrittore is not None:
+            from officina.descrittori import torcia
+
+            descrittore.chiudi()
+            torcia.libera()
+
+    def _impronte(self, descrittore, carta, righe):
+        mio = self._descrittore is None
+        passo = self._precedenza()
+        acceso_ = False
+        try:
+            for numero, riga in enumerate(righe):
+                self._controlla()
+                immagine = self._immagine(riga)
+                if immagine is None:
+                    continue
+                if acceso_ and passo.bussano:
+                    self._spegni(descrittore, mio)
+                    acceso_ = False
+                    passo.cedi()
+                if not acceso_:
+                    passo.prendi(con_altro=True)
+                    descrittore.apri()
+                    acceso_ = True
+                yield numero, immagine
+        finally:
+            self._spegni(descrittore, mio)
+            if passo.mia:
+                passo.lascia()
 
     def _impara_senza(self, descrittore, carta, file_id: int, chiave: int,
                       tenute: set[int]) -> dict | None:
@@ -969,11 +1056,9 @@ class ProvaSulVideo:
                          or (tipo != imp.NON_BUONA and int(r["fotogramma"]) in tenute)]
                   for tipo, righe in esempi.items()}
         quadri = []
-        for tipo, riga in imp.da_guardare(esempi):
-            self._controlla()
-            immagine = self._immagine(riga)
-            if immagine is None:
-                continue
+        scelti = imp.da_guardare(esempi)
+        for numero, immagine in self._impronte(descrittore, carta, [r for _, r in scelti]):
+            tipo, riga = scelti[numero]
             impronte = imparate.impronte_delle_caselle(descrittore, carta, immagine)
             quadro = imp.quadro_da(tipo, riga, immagine, impronte, esempi[imp.BUONA])
             if quadro is not None:
@@ -995,12 +1080,8 @@ class ProvaSulVideo:
         sagome_ = [s for s in sagome_ if s.get("file_id") != file_id
                    or int(s["fotogramma"]) in tenute]
         esempi = []
-        for sagoma in sagome_:
-            self._controlla()
-            immagine = self._immagine(sagoma)
-            if immagine is None:
-                continue
-            esempio = imparate.esempio_da(descrittore, carta, immagine, sagoma)
+        for numero, immagine in self._impronte(descrittore, carta, sagome_):
+            esempio = imparate.esempio_da(descrittore, carta, immagine, sagome_[numero])
             if esempio is not None:
                 esempi.append(esempio)
         if len(esempi) < imparate.MINIMO_SAGOME:

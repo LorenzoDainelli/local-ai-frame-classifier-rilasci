@@ -87,6 +87,11 @@ class AlClicFinto:
         self.bravi = bravi
         self.chiamate: list[dict] = []
         self.lasciati: list = []
+        self.lavoro = lavori.Lavoro("ritocco")
+        self.bussano = False
+
+    def prenota(self, sfondo, con_altro=False):
+        pass
 
     def segui(self, cartella, chiave, percorso, scelte, tratti, al_passo=None, scheda=None,
               sfondo=None, opzioni=None):
@@ -686,7 +691,6 @@ def test_la_coda_le_fa_tutte_in_ordine_e_una_alla_volta(pronto, monkeypatch):
     fatte = []
 
     def corri(prova, chiave):
-        assert prova.turno.chi is prova.lavoro
         coda = prova.come_va()["coda"]
         fatte.append((chiave, coda["numero"], coda["totale"], len(coda["attesa"])))
 

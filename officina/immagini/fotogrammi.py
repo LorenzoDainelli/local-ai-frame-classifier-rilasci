@@ -254,6 +254,7 @@ GIRI = {90: Image.Transpose.ROTATE_90, 180: Image.Transpose.ROTATE_180,
 
 FILI_PER_UNO = 4
 FILI_IN_FILA = 8
+SALTO_MS = 3000
 
 
 def rotazione(quadro) -> int:
@@ -543,6 +544,56 @@ def in_fila(percorso: Path, lato: int | None, resa: str = colori_video.SCENA,
         for quadro in contenitore.decode(traccia):
             istante = None if quadro.pts is None else quadro.pts * base * 1000
             yield istante, _quadro_a_immagine(quadro, lato, traccia, resa)
+
+
+def in_ordine(percorso: Path, richieste: Iterable[tuple[int, int | None]],
+              lato: int | None = None, resa: str = colori_video.SCENA,
+              ) -> Iterator[tuple[int, Image.Image]]:
+    restano = sorted(((int(numero), istante) for numero, istante in richieste),
+                     key=lambda voce: (voce[1] or 0, voce[0]))
+    if quicktime.campioni_jpeg(percorso) or not c_e_il_decodificatore():
+        for numero, immagine in tanti(percorso, restano, lato, resa):
+            if immagine is not None:
+                yield numero, immagine
+        return
+    subito = [voce for voce in restano if not voce[1]]
+    for numero, istante in subito:
+        immagine = _uno_col_decodificatore(percorso, numero, istante, lato, resa)
+        if immagine is not None:
+            yield numero, immagine
+    restano = restano[len(subito):]
+    if not restano:
+        return
+    av = _av()
+    try:
+        with per_av(percorso) as sorgente, av.open(sorgente) as contenitore:
+            traccia = _la_traccia(contenitore, FILI_IN_FILA)
+            if traccia is not None:
+                yield from _via_via(contenitore, traccia, restano, lato, resa)
+    except (av.FFmpegError, OSError, ValueError, RuntimeError):
+        return
+
+
+def _via_via(contenitore, traccia, richieste: list, lato: int | None, resa: str):
+    base = float(traccia.time_base or 1)
+    posto = 0
+    while posto < len(richieste):
+        contenitore.seek(int(richieste[posto][1] / 1000 / base), stream=traccia)
+        partito = posto
+        for quadro in contenitore.decode(traccia):
+            immagine = None
+            while posto < len(richieste) and (
+                    quadro.pts is None or quadro.pts * base * 1000 >= richieste[posto][1] - 0.5):
+                if immagine is None:
+                    immagine = _quadro_a_immagine(quadro, lato, traccia, resa)
+                yield richieste[posto][0], immagine
+                posto += 1
+            if posto >= len(richieste) or (
+                    posto > partito and quadro.pts is not None
+                    and richieste[posto][1] - quadro.pts * base * 1000 > SALTO_MS):
+                break
+        else:
+            return
 
 
 def tanti(percorso: Path, richieste: Iterable[tuple[int, int | None]],
