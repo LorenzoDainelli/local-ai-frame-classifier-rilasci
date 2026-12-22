@@ -1,7 +1,35 @@
 [
   {
-    "numero": 23,
+    "numero": 24,
     "versione": null,
+    "data": "22 dicembre",
+    "titolo": "Anteprime dritte e librerie dell'intelligenza artificiale aggiornate",
+    "semplice": [
+      [
+        "foto",
+        "Le anteprime già create dei video e delle foto live capovolti si rifanno da sole, dritte. Gli originali non si toccano."
+      ],
+      [
+        "scudo",
+        "Aggiornate le librerie dell'intelligenza artificiale e del miglioramento: chiudono quattro falle note."
+      ],
+      [
+        "riprova",
+        "Miglioramento: chi lo installava da zero negli ultimi giorni trovava un errore che dava la colpa alla connessione. Ora si installa."
+      ],
+      [
+        "avviso",
+        "Dopo l'aggiornamento il programma riscarica una volta queste librerie. I modelli già scaricati restano, e i lavori già fatti non si rifanno."
+      ]
+    ],
+    "tecnico": [
+      "transformers 5.25.1, huggingface-hub 2.4.0, diffusers 0.42.1. Con gli stessi pesi finti, sul processore, i numeri sono identici a prima.",
+      "Le prove automatiche aprono anche il programma in un browser vero, e il controllo delle falle guarda anche le librerie del miglioramento."
+    ]
+  },
+  {
+    "numero": 23,
+    "versione": "2.0.0-beta.322",
     "data": "22 dicembre",
     "titolo": "L'archivio con la password resta cifrato anche mentre lo usi, e le pagine sono più veloci",
     "semplice": [

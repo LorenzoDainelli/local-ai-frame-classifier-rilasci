@@ -4,7 +4,7 @@
 # modelli. Nessuno deve scrivere questo comando a mano.
 #
 # Le versioni sono state controllate una per una contro PyPI il 26 settembre
-# 2026. diffusers e' sulla 0.42.1 dal 22 dicembre 2026: la 0.37.1 aveva cinque
+# 2026. diffusers e' sulla 0.42.1 dal 22 dicembre 2026: la 0.37.1 aveva tre
 # falle note e non accettava huggingface-hub 2, che ora vuole transformers.
 #
 # antlr4-python3-runtime e' l'unica senza pacchetto gia' pronto: esiste solo

@@ -59,6 +59,9 @@ transformers==5.25.1      # carica DINOv3, SigLIP 2 e Qwen3.5 (regole 174, 175)
 safetensors==0.8.0        # il formato dei pesi, senza codice eseguibile dentro
 huggingface-hub==2.4.0    # scarica i modelli, una volta sola (regola 74)
 kernels==0.19.1           # la vuole transformers per aprirsi, qui non si usa
+tqdm==4.70.1              # queste tre stanno anche nel miglioramento: devono avere
+PyYAML==6.0.3             # lo stesso numero, o le sue librerie non si installano
+colorama==0.4.6 ; sys_platform == "win32"
 av==16.1.0                # i fotogrammi dei video veri (regole 41, 89)
 nvidia-ml-py==13.590.44   # la temperatura della scheda (regola 181)
 opencv-python-headless==4.14.0.94   # ritagli, raddrizzamenti e ridimensionamenti
@@ -67,7 +70,6 @@ bitsandbytes==0.50.2      # comprime Qwen3.5 a 4 bit, per farlo stare in 12 GB
 psutil==7.2.2             # serve ad accelerate per misurare la memoria
 timm==1.0.31              # i pezzi di SAM 3.1 (regola 576) e di C-RADIOv4, senza dipendenze
 einops==0.8.2             # rimescola i tensori dentro C-RADIOv4 e SAM 3.1
-PyYAML==6.0.3             # timm la chiede; si mette qui perche' timm entra senza
 
 # OpenCV resta per raddrizzare e ritagliare le immagini; i modelli dei volti
 # li fa girare onnxruntime, qui sotto.

@@ -34,7 +34,10 @@ def test_passare_col_mouse_sui_nodi_non_ridisegna_l_albero(archivio_pieno):
                                    if k.lower() not in ("content-length", "content-encoding")})
 
         pagina.route("http://prova/**", passa)
+        pagina.add_init_script("""document.addEventListener('albero-aperto',
+            () => setTimeout(() => { window.__aperto = true; }, 0));""")
         pagina.goto("http://prova/officina?albero=1")
+        pagina.wait_for_function("() => window.__aperto")
         pagina.wait_for_selector(f'#albero-mondo [data-nodo="{figli[-1]}"]')
         pagina.evaluate("""() => {
             window.__nodi = [...document.querySelectorAll('#albero-mondo .nodo')];

@@ -39,3 +39,13 @@ def test_il_programma_non_usa_imagemath():
                  for file in (RADICE / cartella).rglob("*.py")
                  if nome in file.read_text(encoding="utf-8")]
     assert colpevoli == []
+
+
+def test_le_librerie_in_comune_hanno_lo_stesso_numero_nei_modelli_e_nel_miglioramento():
+    from officina.programma import librerie
+
+    modelli, miglioria = ({librerie._nome(r): r.replace(" ", "") for r in elenco} for elenco in (
+        librerie.richieste_dei_modelli(), librerie.richieste_della_miglioria()))
+    comuni = (set(modelli) & set(miglioria)) - set(librerie.A_PARTE)
+    assert {"tqdm", "pyyaml", "colorama", "einops"} <= {nome.lower() for nome in comuni}
+    assert {n: modelli[n] for n in comuni} == {n: miglioria[n] for n in comuni}

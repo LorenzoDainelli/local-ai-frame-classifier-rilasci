@@ -167,7 +167,7 @@ jobs:
       - name: Controlla le librerie del miglioramento
         run: |
           grep -v "^-r " requirements-miglioria.txt > "$RUNNER_TEMP/miglioria.txt"
-          python -m pip_audit -r "$RUNNER_TEMP/miglioria.txt" --progress-spinner off --desc on --no-deps
+          python -m pip_audit -r "$RUNNER_TEMP/miglioria.txt" --disable-pip --no-deps --progress-spinner off --desc on
 
   costruzione:
     name: Costruzione dell'installatore
