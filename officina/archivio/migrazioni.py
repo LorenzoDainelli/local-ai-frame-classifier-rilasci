@@ -2443,6 +2443,14 @@ def _versione_118(connessione: sqlite3.Connection) -> None:
         "ON impronte_sagome (descrittore, versione, calcolata_il)")
 
 
+def _versione_119(connessione: sqlite3.Connection) -> None:
+    connessione.execute(
+        "INSERT OR REPLACE INTO stato (chiave, valore, aggiornato_il) "
+        "SELECT 'video_specchiati_da_cercare', CAST(max(id) AS TEXT), "
+        "strftime('%Y-%m-%dT%H:%M:%SZ', 'now') FROM file_media "
+        "WHERE genere = 'video' HAVING max(id) IS NOT NULL")
+
+
 MIGRAZIONI: list[Migrazione] = [
     Migrazione(1, "schema iniziale: file, scatti, percorsi, nodi, etichette", _versione_1),
     Migrazione(2, "i dispositivi autorizzati sulla rete di casa", _versione_2),
@@ -2659,6 +2667,8 @@ MIGRAZIONI: list[Migrazione] = [
                _versione_117),
     Migrazione(118, "il controllo delle proposte non legge più tutte le maschere",
                _versione_118),
+    Migrazione(119, "le anteprime dei video specchiati si rifanno nel verso giusto",
+               _versione_119),
 ]
 
 

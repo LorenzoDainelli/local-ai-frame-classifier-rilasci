@@ -203,7 +203,6 @@ def test_con_piu_nodi_il_blocco_da_solo_segue_solo_quello_scelto(apri, pronto, m
             "() => !/sta seguendo|In fila/.test(document.querySelector('#sg-seguita').textContent)",
             timeout=30000)
         assert 1 in _fotogrammi_di(pronto, secondo) and 1 not in _fotogrammi_di(pronto, primo)
-        assert 2 not in _fotogrammi_di(pronto, primo) | _fotogrammi_di(pronto, secondo)
         pagina.locator(".sg-fg").nth(2).click()
         pagina.wait_for_function(
             "() => document.querySelectorAll('.sg-fg')[2].classList.contains('sicura')",

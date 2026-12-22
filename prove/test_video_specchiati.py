@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import io
 import struct
+from pathlib import Path
 
 import av
 import numpy as np
 import pytest
 from PIL import Image
 
+from officina.archivio import migrazioni
 from officina.immagini import compatibile, fotogrammi
 from officina.importazione import quicktime
 from officina.miglioria import video
@@ -170,3 +173,32 @@ def test_una_scelta_fatta_col_verso_sbagliato_non_si_usa(apri, importato):
     assert coda_ritocco.il_ritoccatore(importato).lavoro.aspetta_che_finisca(60)
     with importato.lettura() as connessione:
         assert coda.per_id(connessione, salvato["lavoro"])["stato"] != coda.DA_RIVEDERE
+
+
+def test_le_anteprime_vecchie_dei_video_specchiati_si_rifanno_dritte(archivio, tmp_path):
+    from officina.importazione import miniature, raddrizza
+    from officina.importazione.motore import Motore
+
+    foto = tmp_path / "foto"
+    foto.mkdir()
+    _filmato(foto / "specchiato.mov", MATRICI["specchio"])
+    _filmato(foto / "girato.mov", MATRICI["90"])
+    motore = Motore(archivio)
+    motore.prepara([foto])
+    motore.esegui()
+    with archivio.scrittura() as connessione:
+        connessione.execute("UPDATE file_media SET miniatura = 'zz/vecchia' || id || '.jpg'")
+        migrazioni._versione_119(connessione)
+    raddrizza.i_video_specchiati(archivio)
+    with archivio.lettura() as connessione:
+        righe = {Path(r["percorso"]).name: r for r in connessione.execute(
+            "SELECT f.*, p.percorso FROM file_media f JOIN percorsi p ON p.file_id = f.id")}
+    assert righe["specchiato.mov"]["miniatura"] is None
+    assert righe["girato.mov"]["miniatura"].startswith("zz/vecchia")
+    assert archivio.stato(raddrizza.SPECCHIATI_FINO_A) is None
+    nome = miniature.per_file(archivio, righe["specchiato.mov"])
+    segno = righe["specchiato.mov"]["impronta"]
+    coda, _ = miniature.formato_in_cache()
+    assert nome != archivio.nome_miniatura(f"{segno}:{miniature.RICETTA_DEI_VIDEO}", 640, coda)
+    with Image.open(io.BytesIO(archivio.leggi_miniatura(nome))) as immagine:
+        assert _uguali(immagine, _atteso(_quadro(), MATRICI["specchio"]))

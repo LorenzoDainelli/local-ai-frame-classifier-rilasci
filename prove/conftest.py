@@ -24,6 +24,31 @@ def pytest_configure(config):
     _i_clienti_di_prova_entrano_come_la_finestra()
 
 
+def _il_browser_serve() -> bool:
+    return os.environ.get("OFFICINA_BROWSER_OBBLIGATORIO") == "1"
+
+
+def _manca_il_browser(esito) -> bool:
+    testo = str(getattr(esito, "longrepr", "") or "")
+    return esito.skipped and ("niente browser" in testo or "playwright" in testo)
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    esito = (yield).get_result()
+    if _il_browser_serve() and _manca_il_browser(esito):
+        esito.outcome = "failed"
+        esito.longrepr = f"qui il browser è obbligatorio, e non si è aperto: {esito.longrepr}"
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_make_collect_report(collector):
+    esito = (yield).get_result()
+    if _il_browser_serve() and _manca_il_browser(esito):
+        esito.outcome = "failed"
+        esito.longrepr = f"qui il browser è obbligatorio, e manca: {esito.longrepr}"
+
+
 def pytest_collection_modifyitems(config, items):
     pezzo = os.environ.get("OFFICINA_PEZZO", "")
     if not pezzo:

@@ -14,6 +14,7 @@ from officina import registro
 from officina.archivio.accesso import Archivio
 from officina.errori import FileNonLeggibile
 from officina.immagini import colori_video, consegna, fotogrammi, lettura
+from officina.importazione import quicktime
 from officina.modello import file_media
 from officina.sicuro.cache_cifrata import CHIUSA
 from officina.sicuro.dall_archivio import DallArchivio
@@ -49,7 +50,8 @@ def formato_in_cache() -> tuple[str, str]:
 def fai(archivio: Archivio, impronta: str, percorso: Path, genere: str,
         lato: int = 640, intera: Image.Image | None = None) -> str | None:
     coda, formato = formato_in_cache()
-    nome = archivio.nome_miniatura(impronta if genere == "immagine" else f"{impronta}:{RICETTA_DEI_VIDEO}",
+    nome = archivio.nome_miniatura(impronta if genere == "immagine" else
+                                   f"{quicktime.col_verso(percorso, impronta)}:{RICETTA_DEI_VIDEO}",
                                    lato, coda)
 
     if archivio.c_e_miniatura(nome):
@@ -155,7 +157,7 @@ def per_file(archivio: Archivio, riga: sqlite3.Row, lato: int = 640, *,
         impronta = migliorata or (percorso.blake2b if isinstance(percorso, DallArchivio)
                                   else riga["impronta"])
         try:
-            copertina_grande(archivio, impronta, percorso)
+            copertina_grande(archivio, quicktime.col_verso(percorso, impronta), percorso)
         except FileNonLeggibile:
             registro.avviso("miniature.copertina_non_fatta")
     return nome

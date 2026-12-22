@@ -15,6 +15,9 @@ from officina.sicuro import dall_archivio
 FINO_A = "video_da_raddrizzare"
 DA = "video_raddrizzati_fino_a"
 RIMANDATI = "video_rimandati"
+SPECCHIATI_FINO_A = "video_specchiati_da_cercare"
+SPECCHIATI_DA = "video_specchiati_guardati_fino_a"
+SPECCHIATI_RIMANDATI = "video_specchiati_rimandati"
 A_GRUPPI = 50
 IN_FILA = ("SELECT id, impronta, miniatura, scatto_id, ruolo FROM file_media "
            "WHERE genere = 'video' AND id > ? AND id <= ? ORDER BY id LIMIT ?")
@@ -82,6 +85,42 @@ def uno(archivio: Archivio, riga) -> bool:
     _butta(archivio, riga["miniatura"])
     _butta(archivio, nome_della_copia_storta(riga["impronta"]), copia=True)
     return True
+
+
+def uno_specchiato(archivio: Archivio, riga) -> bool:
+    if not riga["miniatura"]:
+        return False
+    try:
+        with archivio.lettura() as connessione:
+            percorso, _ = file_media.da_mostrare(connessione, riga["id"],
+                                                 anche_dall_archivio=True)
+    except FileNonLeggibile:
+        return False
+    if percorso is None:
+        return False
+    with dall_archivio.attento(percorso):
+        letto = quicktime.leggi(percorso)
+    if not letto.specchio:
+        return False
+    with archivio.scrittura() as connessione:
+        connessione.execute("UPDATE file_media SET miniatura = NULL WHERE id = ? "
+                            "AND miniatura = ?", (riga["id"], riga["miniatura"]))
+    _butta(archivio, riga["miniatura"])
+    return True
+
+
+def i_video_specchiati(archivio: Archivio, basta: Callable[[], bool] = lambda: False) -> int:
+    if not archivio.stato(SPECCHIATI_FINO_A):
+        return 0
+    esito = ripasso.passa(archivio, fino_a=SPECCHIATI_FINO_A, da=SPECCHIATI_DA,
+                          lasciati=SPECCHIATI_RIMANDATI, in_fila=IN_FILA, ripresi=RIPRESI,
+                          fai=lambda riga: uno_specchiato(archivio, riga),
+                          avviso="raddrizza.specchiato_non_letto", basta=basta,
+                          a_gruppi=A_GRUPPI)
+    if not esito.fermato and not esito.rimandati:
+        ripasso.finisci(archivio, SPECCHIATI_FINO_A, SPECCHIATI_DA, SPECCHIATI_RIMANDATI)
+        registro.evento("raddrizza.specchiati", quanti=esito.fatti)
+    return esito.fatti
 
 
 def tutti_i_video(archivio: Archivio, basta: Callable[[], bool] = lambda: False,

@@ -40,12 +40,13 @@ def _in_fila(fai, basta):
 
 
 def raddrizza_i_video_in_sottofondo(archivio) -> bool:
-    if not archivio.stato(raddrizza.FINO_A):
+    if not (archivio.stato(raddrizza.FINO_A) or archivio.stato(raddrizza.SPECCHIATI_FINO_A)):
         return False
     comune.raddrizza_basta.clear()
+    basta = comune.raddrizza_basta.is_set
     return comune.lavoro_raddrizza.parti(
-        lambda: _in_fila(lambda: raddrizza.tutti_i_video(archivio, comune.raddrizza_basta.is_set),
-                         comune.raddrizza_basta.is_set),
+        lambda: _in_fila(lambda: (raddrizza.tutti_i_video(archivio, basta),
+                                  raddrizza.i_video_specchiati(archivio, basta)), basta),
         "raddrizza")
 
 

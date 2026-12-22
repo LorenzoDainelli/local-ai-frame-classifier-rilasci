@@ -17,7 +17,7 @@ from officina.doppioni import motore as doppioni_motore
 from officina.doppioni import occhio
 from officina.errori import ErroreOfficina, FileNonLeggibile
 from officina.immagini import lettura
-from officina.importazione import abbinamento, metadati, miniature, scansione
+from officina.importazione import abbinamento, metadati, miniature, quicktime, scansione
 from officina.importazione import impronta as impronta_file
 from officina.miglioria import coda as miglioria_coda
 from officina.modello import file_media, luoghi, salute_file, scatti, tolti
@@ -238,7 +238,8 @@ class Motore:
         while self._copertine and not self._fermati.is_set():
             impronta, percorso = self._copertine.pop(0)
             try:
-                miniature.copertina_grande(self.archivio, impronta, percorso)
+                miniature.copertina_grande(
+                    self.archivio, quicktime.col_verso(percorso, impronta), percorso)
             except Exception as errore:                 # noqa: BLE001
                 registro.avviso("importazione.copertina_non_fatta",
                                 **registro.dove_si_e_rotto(errore))

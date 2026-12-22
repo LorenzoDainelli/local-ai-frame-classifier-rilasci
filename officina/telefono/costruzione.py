@@ -15,6 +15,7 @@ from officina import VERSIONE, registro
 from officina.archivio.accesso import Archivio
 from officina.archivio.database import tutti, uno
 from officina.errori import DaRifare, ErroreOfficina, FileNonLeggibile, SpazioInsufficiente
+from officina.importazione import quicktime
 from officina.modello import file_media, foto_profilo, persone, telefoni
 from officina.sicuro import dall_archivio
 from officina.sicuro.dall_archivio import DallArchivio
@@ -306,7 +307,9 @@ class Travaso:
             if principale is None:
                 continue
 
-            impronta_mini = impronta_della_miniatura(principale.impronta, principale.e_video)
+            impronta_mini = impronta_della_miniatura(
+                quicktime.col_verso(principale.sorgente, principale.impronta)
+                if principale.e_video else principale.impronta, principale.e_video)
             if impronta_mini not in miniature:
                 miniature[impronta_mini] = Compito(
                     posto=_posto(riuso, presi, _per_il_riuso("miniatura", impronta_mini),
