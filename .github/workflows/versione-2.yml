@@ -37,6 +37,10 @@ on:
         type: choice
         options: ["si", "no"]
         default: "si"
+      velocita:
+        description: "gara di velocità su Windows contro questo rilascio (per esempio v2.0.0-beta.321)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -48,7 +52,7 @@ concurrency:
 jobs:
   spazio:
     name: Quanti pezzi di prove
-    if: github.event_name == 'push' || inputs.linux != 'no'
+    if: github.event_name == 'push' || inputs.linux != 'no' || inputs.velocita != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -89,6 +93,38 @@ jobs:
           python-version: "3.13"
       - run: python -m pip install -r requirements-sviluppo.txt
       - run: python -m pytest prove -q -p no:cacheprovider
+
+  velocita:
+    name: Velocità su Windows, pezzo ${{ matrix.pezzo }} di ${{ needs.spazio.outputs.quanti }}
+    needs: spazio
+    if: github.event_name == 'workflow_dispatch' && inputs.velocita != ''
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        pezzo: ${{ fromJSON(needs.spazio.outputs.pezzi) }}
+    env:
+      PYTHONUTF8: "1"
+      PEZZO: ${{ matrix.pezzo }}/${{ needs.spazio.outputs.quanti }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.velocita }}
+          path: prima
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -r requirements-sviluppo.txt
+      - name: Senza password
+        run: python strumenti/gara_cifrato.py --codice-di-prima prima --pezzo $env:PEZZO --senza-forziere
+      - name: Con la password
+        if: always()
+        run: python strumenti/gara_cifrato.py --codice-di-prima prima --pezzo $env:PEZZO
 
   falle:
     name: Librerie con falle note

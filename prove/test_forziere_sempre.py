@@ -484,3 +484,18 @@ def test_gli_errori_dei_due_database_non_stanno_dentro_un_altro_elenco():
         "`motore.Error` e simili sono già un elenco: dentro un altro elenco di "
         "`except` vanno scritti con l'asterisco, altrimenti al primo errore Python "
         "si ferma con TypeError. " + ", ".join(annidati))
+
+
+def test_colorare_una_pagina_chiede_una_volta_sola_se_il_forziere_e_chiuso(archivio, monkeypatch):
+    from officina.importazione import miniature
+
+    with archivio.scrittura() as connessione:
+        connessione.executemany(
+            "INSERT INTO file_media (impronta, dimensione, genere, miniatura, aggiunto_il) "
+            "VALUES (?, 1, 'immagine', ?, '2026')", [(f"{n:064d}", f"ab/{n}.avif") for n in range(120)])
+        file = [riga[0] for riga in connessione.execute("SELECT id FROM file_media")]
+    domande = []
+    vera = forziere.chiuso_a_chiave
+    monkeypatch.setattr(forziere, "chiuso_a_chiave", lambda dove: domande.append(1) or vera(dove))
+    miniature.colora(archivio, file, secondi=60)
+    assert len(domande) == 1

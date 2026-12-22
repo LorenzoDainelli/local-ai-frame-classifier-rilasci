@@ -311,7 +311,8 @@ def _da_solo(codice: Path, radice: Path, *cosa: str) -> None:
                    check=True)
 
 
-def prepara(casa: Path, codici: dict, quante: int, miniature: int) -> dict:
+def prepara(casa: Path, codici: dict, quante: int, miniature: int,
+            col_forziere: bool = True) -> dict:
     base = casa / "base"
     radici = {versione: casa / f"versione-{versione}" for versione in VERSIONI}
     inizio = time.perf_counter()
@@ -321,7 +322,8 @@ def prepara(casa: Path, codici: dict, quante: int, miniature: int) -> dict:
     for versione, radice in radici.items():
         if not radice.exists():
             shutil.copytree(base, radice)
-            _da_solo(codici[versione], radice, "--accendi", versione)
+            if col_forziere:
+                _da_solo(codici[versione], radice, "--accendi", versione)
     print(f"Archivio finto pronto in {time.perf_counter() - inizio:.0f} secondi: "
           f"{quante} scatti, {miniature} miniature.", flush=True)
     return radici
@@ -338,6 +340,9 @@ def _domande() -> argparse.Namespace:
     leggi.add_argument("--chi-scrive", choices=(ALTRO, QUESTO), default=ALTRO,
                        help="«altro»: un lavoro in un altro processo; «questo»: il programma")
     leggi.add_argument("--pagine", nargs="*")
+    leggi.add_argument("--pezzo", default="1/1", help="quali pagine: 2/5 = il secondo di cinque")
+    leggi.add_argument("--senza-forziere", action="store_true",
+                       help="confronta i due codici con l'archivio senza password")
     leggi.add_argument("--cartella", type=Path)
     leggi.add_argument("--codice-di-prima", type=Path)
     leggi.add_argument("--uscita", type=Path)
@@ -348,13 +353,22 @@ def _domande() -> argparse.Namespace:
     return leggi.parse_args()
 
 
+def del_pezzo(pagine: list[str], pezzo: str) -> list[str]:
+    numero, quanti = (int(parte) for parte in pezzo.split("/"))
+    if not 1 <= numero <= quanti:
+        raise SystemExit(f"Il pezzo {pezzo} non esiste.")
+    return pagine[numero - 1::quanti]
+
+
 def gara(scelte: argparse.Namespace, casa: Path) -> None:
     import cronometro
 
     codici = {PRIMA: (scelte.codice_di_prima or CASA).resolve(), DOPO: CASA}
     miniature = max(1, min(scelte.miniature, scelte.quante))
-    radici = prepara(casa, codici, scelte.quante, miniature)
-    pagine = scelte.pagine or [*cronometro.PAGINE, MINIATURA]
+    radici = prepara(casa, codici, scelte.quante, miniature, not scelte.senza_forziere)
+    pagine = del_pezzo(scelte.pagine or [*cronometro.PAGINE, MINIATURA], scelte.pezzo)
+    if scelte.senza_forziere:
+        print("Senza password: versione 1 = codice di prima, versione 2 = codice di adesso.")
     risultati = {}
     with open(casa / "errori.txt", "a", encoding="utf-8") as scarti:
         if scelte.fredde:

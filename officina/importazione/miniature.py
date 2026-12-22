@@ -181,10 +181,11 @@ def colora(archivio: Archivio, file_ids: list[int], secondi: float = 0.15) -> di
             "AND colore IS NULL AND miniatura IS NOT NULL", (json.dumps(numeri),)).fetchall()
     fine = time.monotonic() + secondi
     fatti: dict[int, str] = {}
+    visto = archivio.cache_delle_miniature() if righe else None
     for riga in righe:
         if time.monotonic() > fine:
             break
-        dati = archivio.leggi_miniatura(riga["miniatura"])
+        dati = archivio.leggi_miniatura(riga["miniatura"], visto)
         colore = colore_di(dati) if dati else None
         if colore:
             fatti[riga["id"]] = colore

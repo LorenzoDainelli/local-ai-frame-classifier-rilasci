@@ -415,11 +415,11 @@ def chiave_dei_file(dove, uso: str) -> bytes | None:
 def chiuso_a_chiave(dove) -> bool:
     if dove is None:
         return False
-    file = Path(dove.radice).parent / f"{dove.nome}.forziere"
+    file = os.path.join(os.path.dirname(str(dove.radice)), f"{dove.nome}.forziere")
     return versione_del_file(file) == VERSIONE_SEMPRE and _aperta_per(dove.radice) is None
 
 
-def versione_del_file(file: Path) -> int:
+def versione_del_file(file: Path | str) -> int:
     try:
         visto = os.stat(file)
     except OSError:
