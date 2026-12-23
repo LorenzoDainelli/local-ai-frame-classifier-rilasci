@@ -20,11 +20,16 @@
       [
         "avviso",
         "Prova sul video: i risultati di ogni modo restano salvati, solo numeri. Se la fermi a metà, o se in futuro si aggiunge un modo, i modi già fatti non si rifanno. Se cambi una tua sagoma in quel video si rifà tutto."
+      ],
+      [
+        "avviso",
+        "Persone: con «Scegli i gruppi» spunti più gruppi della stessa persona e premi «Non m'interessa». Fra gli ignorati diventano una persona sola, con la sua faccia. Le foto nuove di chi hai ignorato, se la somiglianza è alta, ci vanno da sole."
       ]
     ],
     "tecnico": [
       "Il conto usa pip a vuoto con il rapporto, e chiede il peso di ogni file. Se pip prova a scaricare un file grande solo per contare, il conto si ferma.",
-      "I numeri dei singoli fotogrammi stanno nell'archivio e valgono solo con le stesse sagome, gli stessi tratti e le stesse opzioni. Le pagine non li leggono."
+      "I numeri dei singoli fotogrammi stanno nell'archivio e valgono solo con le stesse sagome, gli stessi tratti e le stesse opzioni. Le pagine non li leggono.",
+      "Un volto nuovo va a un ignorato solo se la somiglianza è almeno 0,70 e supera di 0,08 quella con ogni persona che ha un nome."
     ]
   },
   {

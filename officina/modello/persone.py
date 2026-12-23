@@ -140,8 +140,10 @@ def quanti_da_guardare(connessione: sqlite3.Connection) -> dict:
                      "SELECT count(*) AS q FROM persone "
                      "WHERE stato = 'attiva' AND nome IS NULL")
     forse = uno(connessione,
-                "SELECT count(*) AS q FROM forse_stessa_persona "
-                "WHERE risposta = 'da_guardare'")
+                "SELECT count(*) AS q FROM forse_stessa_persona f "
+                "JOIN persone a ON a.id = f.una_id JOIN persone b ON b.id = f.altra_id "
+                "WHERE f.risposta = 'da_guardare' "
+                "AND a.stato = 'attiva' AND b.stato = 'attiva'")
     return {"senza_nome": senza_nome["q"] if senza_nome else 0,
             "forse": forse["q"] if forse else 0}
 
@@ -177,6 +179,29 @@ def rimanda(connessione: sqlite3.Connection, persona_id: int) -> None:
 def ignora(connessione: sqlite3.Connection, persona_id: int) -> None:
     connessione.execute("UPDATE persone SET stato = 'ignora' WHERE id = ?",
                         (persona_id,))
+
+
+def ignora_insieme(connessione: sqlite3.Connection, scelti: set[int]) -> int:
+    segnaposti = ",".join("?" * len(scelti))
+    righe = [dict(riga) for riga in tutti(
+        connessione,
+        "SELECT p.id, p.nome, p.stato, "
+        "(SELECT count(*) FROM volti v WHERE v.persona_id = p.id) AS volti "
+        f"FROM persone p WHERE p.stato IN ('attiva', 'ignora') AND p.id IN ({segnaposti})",
+        *sorted(scelti))]
+    if not righe or len(righe) != len(scelti):
+        raise OperazioneNonPermessa("Uno dei gruppi non c'è più: ricarica la pagina.")
+    if any(riga["nome"] and riga["stato"] == "attiva" for riga in righe):
+        raise OperazioneNonPermessa(
+            "Fra i gruppi scelti c'è una persona con un nome: toglila dalla scelta.")
+    if sum(1 for riga in righe if riga["nome"]) > 1:
+        raise OperazioneNonPermessa("Due degli ignorati hanno un nome diverso: non li unisco.")
+    meta = min(righe, key=lambda r: (not r["nome"], r["stato"] != "ignora", -r["volti"], r["id"]))
+    for riga in righe:
+        if riga["id"] != meta["id"]:
+            unisci(connessione, riga["id"], meta["id"])
+    ignora(connessione, meta["id"])
+    return meta["id"]
 
 
 def unisci(connessione: sqlite3.Connection, da_id: int, a_id: int) -> dict:

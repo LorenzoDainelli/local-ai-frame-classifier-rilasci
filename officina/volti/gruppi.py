@@ -24,6 +24,7 @@ class Raccolto:
     gruppi_nuovi: int = 0
     volti_raggruppati: int = 0
     assegnati_in_silenzio: int = 0
+    di_ignorati: int = 0
     volti_soli: int = 0
     forse: int = 0
 
@@ -32,6 +33,8 @@ class Raccolto:
         if self.assegnati_in_silenzio:
             pezzi.append(f"{self.assegnati_in_silenzio} volti assegnati a "
                          "persone che conosci già")
+        if self.di_ignorati:
+            pezzi.append(f"{self.di_ignorati} volti di persone che hai ignorato")
         if self.gruppi_nuovi:
             pezzi.append(f"{self.gruppi_nuovi} gruppi nuovi da guardare")
         if self.forse:
@@ -45,6 +48,7 @@ class Raccolto:
 class _Piano:
     nessuno_libero: bool = False
     assegnazioni: list = field(default_factory=list)
+    di_ignorati: list = field(default_factory=list)
     gruppi: list = field(default_factory=list)
 
 
@@ -83,7 +87,8 @@ def _prepara(connessione: sqlite3.Connection, insieme: float, sicuro: float) -> 
         return _Piano(nessuno_libero=True)
 
     assegnazioni, liberi = _chi_attaccare_ai_conosciuti(connessione, liberi, sicuro)
-    piano = _Piano(assegnazioni=assegnazioni)
+    di_ignorati, liberi = _chi_e_gia_ignorato(connessione, liberi, sicuro)
+    piano = _Piano(assegnazioni=assegnazioni, di_ignorati=di_ignorati)
     if not liberi:
         return piano
 
@@ -102,6 +107,10 @@ def _applica(connessione: sqlite3.Connection, piano: _Piano) -> Raccolto:
         connessione.execute(
             "UPDATE volti SET persona_id = ? WHERE id = ?", (persona, volto_id))
         fuori.assegnati_in_silenzio += 1
+    for volto_id, persona in piano.di_ignorati:
+        connessione.execute(
+            "UPDATE volti SET persona_id = ? WHERE id = ?", (persona, volto_id))
+        fuori.di_ignorati += 1
 
     for volti in piano.gruppi:
         if len(volti) < MINIMO_PER_UN_GRUPPO:
@@ -124,6 +133,40 @@ def _chi_attaccare_ai_conosciuti(connessione: sqlite3.Connection, liberi: list[d
     conosciuti = Conosciuti(connessione, sicuro)
     if not conosciuti:
         return [], liberi
+    return _uno_per_scatto(connessione, liberi, conosciuti.chi_e_e_quanto)
+
+
+def _chi_e_gia_ignorato(connessione: sqlite3.Connection, liberi: list[dict],
+                        sicuro: float) -> tuple[list, list[dict]]:
+    if not liberi:
+        return [], liberi
+    impronte: dict[int, list[bytes]] = {}
+    for riga in tutti(
+            connessione,
+            "SELECT v.persona_id, v.impronta FROM persone p "
+            "CROSS JOIN volti v ON v.persona_id = p.id "
+            "WHERE p.stato = 'ignora' AND v.impronta IS NOT NULL ORDER BY v.persona_id, v.id"):
+        impronte.setdefault(riga["persona_id"], []).append(riga["impronta"])
+    if not impronte:
+        return [], liberi
+    numpy = vettori.numpy_o_spiega()
+    numeri = sorted(impronte)
+    centri = numpy.asarray([_centro(impronte[n]) for n in numeri], dtype=numpy.float32)
+    conosciuti = Conosciuti(connessione, sicuro)
+
+    def chi(impronta: bytes) -> tuple[int, float] | None:
+        somiglianze = centri @ numpy.frombuffer(impronta, dtype="<f4")
+        quale = int(numpy.argmax(somiglianze))
+        quanto = float(somiglianze[quale])
+        if quanto < sicuro or quanto - conosciuti.la_piu_alta(impronta) < MARGINE:
+            return None
+        return numeri[quale], quanto
+
+    return _uno_per_scatto(connessione, liberi, chi)
+
+
+def _uno_per_scatto(connessione: sqlite3.Connection, liberi: list[dict],
+                    chi_e_e_quanto) -> tuple[list, list[dict]]:
     occupati = {(riga["scatto_id"], riga["persona_id"]) for riga in tutti(
         connessione,
         "SELECT DISTINCT scatto_id, persona_id FROM volti WHERE persona_id IS NOT NULL "
@@ -131,7 +174,7 @@ def _chi_attaccare_ai_conosciuti(connessione: sqlite3.Connection, liberi: list[d
         json.dumps(sorted({volto["scatto_id"] for volto in liberi})))}
     trovati = []
     for volto in liberi:
-        trovato = conosciuti.chi_e_e_quanto(volto["impronta"])
+        trovato = chi_e_e_quanto(volto["impronta"])
         if trovato is not None:
             trovati.append((-trovato[1], volto["id"], trovato[0], volto["scatto_id"]))
     assegnazioni = []
@@ -185,6 +228,12 @@ class Conosciuti:
     def chi_e(self, impronta: bytes) -> int | None:
         trovato = self.chi_e_e_quanto(impronta)
         return None if trovato is None else trovato[0]
+
+    def la_piu_alta(self, impronta: bytes) -> float:
+        if self._centri is None:
+            return -1.0
+        numpy = vettori.numpy_o_spiega()
+        return float((self._centri @ numpy.frombuffer(impronta, dtype="<f4")).max())
 
     def chi_e_e_quanto(self, impronta: bytes) -> tuple[int, float] | None:
         if self._centri is None:

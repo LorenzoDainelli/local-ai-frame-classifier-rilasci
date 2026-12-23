@@ -3,8 +3,8 @@
 {% from "_icone.html" import fotina, icona %}
 {% block titolo %}Persone — Local AI Frame Classifier{% endblock %}
 
-{% macro faccia(voce, grande) %}
-<a class="pe-faccia {{ 'grande' if grande }}" href="/persone/{{ voce.id }}" data-gruppo="{{ voce.id }}" data-ha-nome="{{ '1' if voce.nome else '' }}" data-nome="{{ (voce.nome or '')|lower }}">
+{% macro faccia(voce, grande, ignorata=False) %}
+<a class="pe-faccia {{ 'grande' if grande }}" href="/persone/{{ voce.id }}" data-gruppo="{{ voce.id }}" data-ha-nome="{{ '1' if voce.nome and not ignorata else '' }}" data-ignorata="{{ '1' if ignorata else '' }}" data-nome="{{ (voce.nome or '')|lower }}">
     <span class="pe-tondo">
         {% if voce.copertina %}<img src="{{ voce.copertina.indirizzo }}?lato=180" alt="" loading="lazy">{% endif %}
     </span>
@@ -47,17 +47,18 @@
 {% endmacro %}
 
 {% macro unisci_gruppi() %}
-{% if persone|length > 1 %}
-<button class="tasto-comando" type="button" data-unisci-via>Unisci i gruppi</button>
+{% if persone or ignorate|length > 1 %}
+<button class="tasto-comando" type="button" data-unisci-via>Scegli i gruppi</button>
 {% endif %}
 {% endmacro %}
 
 {% macro barra_unisci() %}
-{% if persone|length > 1 %}
+{% if persone or ignorate|length > 1 %}
 <div class="carta pe-barra-unisci" id="pe-barra-unisci" hidden>
     <span class="piccolo" data-unisci-testo></span>
     <div class="in-fila">
-        <button class="tasto-comando principale piccolo" type="button" data-unisci-avanti disabled>Avanti</button>
+        <button class="tasto-comando principale piccolo" type="button" data-unisci-avanti disabled>Unisci a una persona</button>
+        <button class="tasto-comando piccolo" type="button" data-ignora-scelti disabled>Non m'interessa</button>
         <button class="tasto-comando nudo piccolo" type="button" data-unisci-annulla>Annulla</button>
     </div>
 </div>
@@ -122,9 +123,9 @@
     </section>
     {% endif %}
 
-    {% if persone or passata.sta_lavorando %}{{ cerca_le_facce() }}{% endif %}
+    {% if persone or ignorate or passata.sta_lavorando %}{{ cerca_le_facce() }}{% endif %}
 
-    {% if persone %}
+    {% if persone or ignorate %}
     {% if ignorate %}
     <nav class="st-linguette ag-linguette pe-linguette" role="tablist" aria-label="Le persone">
         <button type="button" role="tab" id="pe-linguetta-persone" aria-controls="pe-persone" aria-selected="true">Le persone <b class="numeri">{{ persone|length }}</b></button>
@@ -132,6 +133,7 @@
     </nav>
     {% endif %}
     <div class="pe-pannello" role="tabpanel" id="pe-persone" aria-labelledby="pe-linguetta-persone">
+        {% if not persone %}<p class="piccolo tenue">Tutti i gruppi trovati finora sono fra gli ignorati.</p>{% endif %}
         {% if con_nome %}
         <section class="carta ag-fascia">
             <div class="ag-fascia-testa"><h2>Con un nome <span class="tenue numeri">{{ con_nome|length }}</span></h2></div>
@@ -149,14 +151,14 @@
     {% if ignorate %}
     <div class="pe-pannello" role="tabpanel" id="pe-ignorati" aria-labelledby="pe-linguetta-ignorati" hidden>
         <section class="carta ag-fascia pe-ignorati">
-            <p class="piccolo tenue">Passanti, riflessi, facce sui manifesti. Non tornano nel mazzo, ma non sono cancellati: si rimettono fra le persone con la freccia.</p>
-            <div class="in-fila">
+            <p class="piccolo tenue">Passanti, riflessi, facce sui manifesti. Non sono cancellati: con «Rimetti» tornano fra le persone. Se la stessa persona compare due volte, premi «Scegli i gruppi» e uniscila.</p>
+            <div class="pe-griglia piccola">
                 {% for voce in ignorate %}
-                <span class="pillola">{{ voce.nome or 'senza nome' }}
-                    <span class="conto numeri">{{ voce.scatti|numero }}</span>
-                    <button class="via" type="button" data-riprendi="{{ voce.id }}" title="rimettilo fra le persone">&#8630;</button></span>
+                <div class="pe-ignorata">{{ faccia(voce, False, True) }}
+                    <button class="tasto-comando nudo piccolo" type="button" data-riprendi="{{ voce.id }}" title="Rimettilo fra le persone">Rimetti</button></div>
                 {% endfor %}
             </div>
+            {% if ignorate|length > 1 %}<div class="in-fila">{{ unisci_gruppi() }}</div>{% endif %}
         </section>
     </div>
     {% endif %}

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import threading
 from pathlib import Path
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -39,6 +40,8 @@ def pagina_persone(richiesta: Request):
             voce["copertina"] = persone.copertina(connessione, voce["id"])
         resta = persone.quanti_da_guardare(connessione)
         ignorate = persone.elenco(connessione, "ignora")
+        for voce in ignorate:
+            voce["copertina"] = persone.copertina(connessione, voce["id"])
     return base.pagine.TemplateResponse(richiesta, "persone.html", {
         **insieme,
         "persone": elenco,
@@ -251,6 +254,16 @@ def unisci_gruppi_di_persone(gruppi: list[str] = Form([]), verso: str = Form("")
     with accesso.aperto().scrittura() as connessione:
         for persona_id in sorted(da_unire):
             persone.unisci(connessione, persona_id, meta)
+    return RedirectResponse("/persone", status_code=303)
+
+
+@strada.post("/persone/ignora")
+def ignora_gruppi_di_persone(gruppi: Annotated[list[str] | None, Form()] = None):
+    scelti = {int(g) for g in gruppi or [] if g.isdecimal()}
+    if not scelti:
+        raise ErroreOfficina("Spunta almeno un gruppo.")
+    with accesso.aperto().scrittura() as connessione:
+        persone.ignora_insieme(connessione, scelti)
     return RedirectResponse("/persone", status_code=303)
 
 
