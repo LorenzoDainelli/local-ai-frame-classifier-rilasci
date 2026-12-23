@@ -9,6 +9,7 @@ from pathlib import Path
 from officina.archivio import memoria
 from officina.importazione import gruppi
 from officina.importazione.metadati import NOME_SCHERMATA
+from officina.miglioria import misura
 
 BASSA = "bassa"
 MEDIA = "media"
@@ -20,6 +21,7 @@ NOMI_DEI_VOTI = {BASSA: "Bassa", MEDIA: "Media", ALTA: "Alta", MASSIMA: "Massima
 LATO_MEDIA = 720
 LATO_ALTA = 1080
 LATO_MASSIMA = 2160
+PIXEL_MASSIMA = misura.pixel_del_tetto(misura.QUATTRO_K) * 0.99
 
 IPHONE = "iphone"
 SNAPCHAT = "snapchat"
@@ -50,7 +52,7 @@ def voto(larghezza: int | None, altezza: int | None) -> str | None:
         return BASSA
     if lato < LATO_ALTA:
         return MEDIA
-    if lato < LATO_MASSIMA:
+    if lato < LATO_MASSIMA and misura.pixel(larghezza, altezza) < PIXEL_MASSIMA:
         return ALTA
     return MASSIMA
 
@@ -81,6 +83,7 @@ class Voce:
     voto: str
     lato: int
     genere: str
+    forma: float = 1.0
 
     @property
     def video(self) -> bool:
@@ -200,7 +203,8 @@ def _leggi_tutte(connessione: sqlite3.Connection, gruppo: str) -> tuple[Voce, ..
             scatto_id=scatto_id, file_id=file_id,
             fonte=fonte(percorso, formato, identificatore_ios, bool(sembra_schermata)),
             voto=suo, lato=min(int(larghezza), int(altezza)),
-            genere=genere if genere in TIPI else SOLO_FOTO))
+            genere=genere if genere in TIPI else SOLO_FOTO,
+            forma=round(int(larghezza) / int(altezza), 3)))
     return tuple(fuori)
 
 

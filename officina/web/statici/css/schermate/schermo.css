@@ -8,10 +8,10 @@
 }
 
 .sp-dentro { display: grid; justify-items: center; text-align: center; gap: 16px; max-width: 560px; padding: 24px 16px; }
-.sp-dentro h1 { margin: 0; font: 400 28px/1.2 var(--serif); letter-spacing: -0.01em; text-wrap: balance; }
+.sp-dentro h1 { margin: 0; font: var(--peso-titolo) 28px/1.2 var(--serif); letter-spacing: -0.01em; text-wrap: balance; }
 .sp-dentro p { margin: 0; }
 .sp-cifre { display: flex; gap: 10px; }
-.sp-cifre span { width: 64px; height: 84px; display: grid; place-items: center; border-radius: 14px; background: var(--carta); border: 0.5px solid var(--linea-forte); font: 400 46px/1 var(--serif); }
+.sp-cifre span { width: 64px; height: 84px; display: grid; place-items: center; border-radius: 14px; background: var(--carta); border: 0.5px solid var(--linea-forte); font: var(--peso-titolo) 46px/1 var(--serif); }
 .sp-come { display: grid; gap: 8px; padding: 14px 18px; text-align: left; }
 .sp-abbinati { display: grid; gap: 4px; }
 .sp-tasti { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }

@@ -464,7 +464,12 @@ function misuraLaForza() {
 
 misuraLaForza();
 
+function ricordaIlProgramma() {
+    try { sessionStorage.setItem("officina.nel_programma", "1"); } catch (guasto) { return; }
+}
+
 function collega() {
+    ricordaIlProgramma();
     document.querySelectorAll("[data-solo-nel-programma]").forEach((e) => { e.hidden = false; });
     window.dispatchEvent(new Event("programma-collegato"));
     passwordDalPonte();

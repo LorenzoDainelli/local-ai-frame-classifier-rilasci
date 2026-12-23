@@ -19,7 +19,7 @@ from officina.importazione import miniature, quicktime
 from officina.modello import file_media, scatti, segnalazioni
 from officina.miglioria import misura as miglioria_misura
 from officina.ritocco import elenco as elenco_ritocchi, tagli, taglio
-from officina.sicuro import cache_cifrata, dall_archivio
+from officina.sicuro import blocchi, cache_cifrata, dall_archivio
 from officina.sicuro.dall_archivio import DallArchivio, si_apre_a_parte
 from officina.web import miglioramento as miglioramento_web
 from officina.web import fotogrammi_in_ram
@@ -704,7 +704,8 @@ async def _manda_un_fotogramma(richiesta: Request, percorso: Path, impronta: str
 
 
 @strada.get("/originale/{file_id}")
-def un_originale(richiesta: Request, file_id: int, sotto: int = 0, vero: int = 0):
+def un_originale(richiesta: Request, file_id: int, sotto: int = 0, vero: int = 0,
+                 sfiora: int = 0):
     archivio = accesso.aperto()
     with archivio.lettura() as connessione:
         riga = file_media.per_id(connessione, file_id)
@@ -716,21 +717,22 @@ def un_originale(richiesta: Request, file_id: int, sotto: int = 0, vero: int = 0
         return Response(status_code=404)
 
     impronta = migliorata or _impronta_di(riga, percorso)
-    copia = None if vero else compatibile.gia_fatta(archivio, impronta)
+    senza_copia = bool(vero) or bool(sfiora) and _da_riscrivere(archivio, impronta)
+    copia = None if senza_copia else compatibile.gia_fatta(archivio, impronta)
     tipi = {"mov": "video/mp4", "mp4": "video/mp4", "m4v": "video/mp4"}
+    if isinstance(percorso, DallArchivio) and not senza_copia:
+        copia = copia or compatibile.gia_fatta(archivio, impronta, passaggio=True)
+    tipo = ("video/mp4" if copia is not None
+            else tipi.get((riga["formato"] or "").lower(), "application/octet-stream"))
+    if sfiora:
+        return _a_pezzi_che_si_fermano(richiesta, copia or percorso, tipo)
     if isinstance(percorso, DallArchivio):
-        if not vero:
-            copia = copia or compatibile.gia_fatta(archivio, impronta, passaggio=True)
         if copia is not None:
             return manda(richiesta, copia, "video/mp4", {"Cache-Control": NON_SI_TIENE})
-        return _dall_archivio_a_pezzi(
-            richiesta, percorso,
-            tipi.get((riga["formato"] or "").lower(), "application/octet-stream"))
+        return _dall_archivio_a_pezzi(richiesta, percorso, tipo)
     if copia is not None and archivio.cache_delle_miniature()[0] != cache_cifrata.SPENTA:
         return manda(richiesta, copia, "video/mp4", {"Cache-Control": NON_SI_TIENE})
     da_mandare = copia or percorso
-    tipo = ("video/mp4" if copia is not None
-            else tipi.get((riga["formato"] or "").lower(), "application/octet-stream"))
     try:
         stato = da_mandare.stat()
     except OSError:
@@ -740,6 +742,29 @@ def un_originale(richiesta: Request, file_id: int, sotto: int = 0, vero: int = 0
         return non_e_cambiata(atteso)
     return manda(richiesta, da_mandare, tipo,
                  {"ETag": atteso, "Cache-Control": DA_RICONTROLLARE})
+
+
+def _da_riscrivere(archivio, impronta: str) -> bool:
+    if not cache_cifrata.copie_cifrate(archivio.dove):
+        return False
+    copia = archivio.percorso_copia_video(archivio.nome_copia_video(impronta))
+    return not blocchi.e_a_blocchi(cache_cifrata.cifrato(copia))
+
+
+class _DaLeggere:
+    def __init__(self, file):
+        self.file = file
+        self.dimensione = file.stat().st_size
+
+    def apri(self):
+        return self.file.apri() if si_apre_a_parte(self.file) else open(self.file, "rb")
+
+
+def _a_pezzi_che_si_fermano(richiesta: Request, file, tipo: str) -> Response:
+    try:
+        return _dall_archivio_a_pezzi(richiesta, _DaLeggere(file), tipo)
+    except OSError:
+        return Response(status_code=404)
 
 
 def il_pezzo_chiesto(chiesto: str | None, quanto: int) -> tuple[int, int] | bool | None:

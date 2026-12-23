@@ -28,7 +28,9 @@ def test_il_voto_guarda_il_lato_corto():
     assert qualita.voto(720, 1280) == qualita.MEDIA
     assert qualita.voto(1920, 1079) == qualita.MEDIA
     assert qualita.voto(1080, 1920) == qualita.ALTA
-    assert qualita.voto(3840, 2159) == qualita.ALTA
+    assert qualita.voto(3240, 2159) == qualita.ALTA
+    assert qualita.voto(2560, 1440) == qualita.ALTA
+    assert qualita.voto(3840, 2159) == qualita.MASSIMA
     assert qualita.voto(2160, 3840) == qualita.MASSIMA
     assert qualita.voto(3024, 4032) == qualita.MASSIMA
     assert qualita.voto(None, 100) is None
@@ -76,7 +78,7 @@ def test_tabella_e_filtri_contano_giusto():
 
 def test_la_pagina_ha_la_tabella_e_l_api_risponde(cliente, archivio_pieno):
     pagina = cliente.get("/miglioramento").text
-    assert 'class="carta qa qa-a"' in pagina and "data-tabella" in pagina
+    assert 'id="qualita"' in pagina and "data-voti" in pagina and "data-tabella" not in pagina
     assert "data-barre" not in pagina
 
     dati = cliente.get("/api/miglioramento/qualita").json()
@@ -112,7 +114,7 @@ def test_il_conto_torna_con_la_galleria_e_chi_manca_si_misura(cliente, archivio_
         rimesso = connessione.execute("SELECT larghezza, altezza FROM file_media WHERE id = ?",
                                       (smisurato["id"],)).fetchone()
     assert (rimesso["larghezza"], rimesso["altezza"]) == (smisurato["larghezza"], smisurato["altezza"])
-    assert "Controlla gli scatti" in cliente.get("/miglioramento").text
+    assert "Controlla le misure" in cliente.get("/miglioramento").text
 
 
 def test_col_gruppo_scelto_il_conto_guarda_solo_il_gruppo(cliente, archivio_pieno):
@@ -217,8 +219,8 @@ def test_in_coda_vanno_solo_gli_scatti_selezionati(cliente, archivio_pieno):
 
 def test_la_griglia_ha_la_scelta_come_la_galleria(cliente):
     pagina = cliente.get("/miglioramento").text
-    assert "data-tutti" in pagina and "Seleziona tutti" in pagina
-    assert "Metti in coda i selezionati" in pagina
+    assert "data-tutti" in pagina and "Scegli tutti" in pagina
+    assert "data-metti" in pagina and "data-lascia" in pagina
     assert "Metti in coda questi" not in pagina
 
 
@@ -237,10 +239,9 @@ def test_dopo_metti_in_coda_la_coda_compare_senza_ricaricare(cliente, archivio_p
         pagina.evaluate("window.restoNellaPagina = true")
         schede = pagina.locator(".qa-scheda")
         for i in range(2):
-            schede.nth(i).hover()
             schede.nth(i).locator(".qa-spunta").click()
         assert pagina.locator(".qa-scheda.scelta-attiva").count() == 2
-        assert "(2)" in pagina.locator("[data-metti]").inner_text()
+        assert pagina.locator("[data-scelti]").inner_text() == "2 scelti"
         pagina.locator("[data-metti]").click()
         pagina.wait_for_selector('form[action$="/togli"]', state="attached")
         assert pagina.evaluate("window.restoNellaPagina") is True
@@ -248,9 +249,20 @@ def test_dopo_metti_in_coda_la_coda_compare_senza_ricaricare(cliente, archivio_p
         assert pagina.locator(".qa-scheda.scelta-attiva").count() == 0
         assert "in coda" in pagina.locator("#qualita [data-detto]").inner_text()
         pagina.locator("[data-tutti]").click()
-        assert pagina.locator("[data-tutti]").inner_text() == "Deseleziona tutti"
+        assert pagina.locator("[data-tutti]").inner_text() == "Togli la scelta"
         assert pagina.locator(".qa-scheda.scelta-attiva").count() == pagina.locator(".qa-scheda").count()
         pagina.locator("[data-tutti]").click()
         assert pagina.locator(".qa-scheda.scelta-attiva").count() == 0
         assert not errori, errori
         browser.close()
+
+
+@pytest.mark.parametrize("larga, alta", [
+    (1079, 1920), (1080, 1921), (718, 1280), (368, 656), (854, 480), (1179, 2556), (1080, 2160),
+    (1080, 1350), (300, 1500)])
+def test_chi_e_stato_portato_a_4k_ha_sempre_il_voto_massimo(larga, alta):
+    from officina.miglioria import misura
+
+    for pari in (False, True):
+        assert qualita.voto(*misura.di_arrivo(larga, alta, pari)) == qualita.MASSIMA
+        assert qualita.voto(*misura.di_arrivo(larga, alta, pari, misura.DUE_K)) != qualita.MASSIMA

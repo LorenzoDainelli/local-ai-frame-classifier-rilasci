@@ -373,7 +373,7 @@ def api_miglioramento_qualita(fonti: str = "", voti: str = "", tipo: str = ""):
         "voci": [{"scatto": v.scatto_id, "file": v.file_id, "fonte": v.fonte,
                   "nome_fonte": qualita.NOMI_DELLE_FONTI[v.fonte],
                   "voto": v.voto, "nome_voto": qualita.NOMI_DEI_VOTI[v.voto],
-                  "lato": v.lato, "video": v.video}
+                  "lato": v.lato, "video": v.video, "forma": v.forma}
                  for v in trovate],
     }
 

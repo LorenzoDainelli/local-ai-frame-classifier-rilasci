@@ -1,5 +1,5 @@
-import { leggiDatiIncorporati, mandaModulo, scattiAParole, siStaScrivendo } from "/statici/js/comune.js";
-import { $, avvisa, comeTornato, esitoArrivato, indiceDeiLuoghi, nomeCompleto, vaiCon } from "/statici/js/luoghi_comune.js";
+import { chiedi, leggiDatiIncorporati, mandaModulo, numeroAParole, scattiAParole, siStaScrivendo } from "/statici/js/comune.js";
+import { $, avvisa, comeTornato, crea, esitoArrivato, indiceDeiLuoghi, nomeCompleto, tessera, vaiCon } from "/statici/js/luoghi_comune.js";
 import { scegliIlLuogo } from "/statici/js/luoghi_scelta.js";
 
 const dati = leggiDatiIncorporati("lg-dati") || {};
@@ -22,7 +22,7 @@ const AZIONI = {
         },
     },
     dentro: {
-        titolo: "Luogo qui dentro",
+        titolo: "Nuovo luogo qui dentro",
         testo: () => `Nome del luogo dentro «${voce.nome}»`,
         segnaposto: "Per esempio Cucina",
         bottone: "Aggiungi",
@@ -74,12 +74,12 @@ const AZIONI = {
         },
     },
     togli: {
-        titolo: "Togli",
+        titolo: "Elimina il luogo",
         testo: () => (voce.figli
-            ? `Tolgo «${voce.nome}» e i luoghi dentro? Gli scatti restano, senza questo luogo.`
-            : `Tolgo «${voce.nome}»? Gli scatti restano, senza questo luogo.`),
+            ? `Elimino «${voce.nome}» e i luoghi dentro? Le foto restano, senza questo luogo.`
+            : `Elimino «${voce.nome}»? Le foto restano, senza questo luogo.`),
         senzaCampo: true,
-        bottone: "Sì, togli",
+        bottone: "Sì, elimina",
         fai: async () => {
             await mandaModulo("/api/luoghi/cestina", { nodo_id: voce.posto_id });
             return { testo: `«${voce.nome}» è nel cestino dell'albero.`, vai: voce.genitore };
@@ -138,10 +138,141 @@ async function fai() {
     }
 }
 
+const mosaico = $("lg-foto");
+const PER_VOLTA = dati.foto_per_volta || 120;
+let quante = voce.scatti;
+let stoLeggendo = false;
+
+function fotoTessera(foto) {
+    const casella = crea("div", "lg-foto");
+    casella.dataset.scatto = String(foto.scatto_id);
+    const tocca = crea("button", "lg-tocca");
+    tocca.type = "button";
+    tocca.setAttribute("aria-pressed", "false");
+    tocca.setAttribute("aria-label", `${foto.genere === "video" ? "Video" : "Foto"}${foto.giorno ? ` del ${foto.giorno.split("-").reverse().join("/")}` : " senza data"}`);
+    if (foto.file_id) {
+        const immagine = document.createElement("img");
+        immagine.src = `/miniatura/${Number(foto.file_id)}`;
+        immagine.alt = "";
+        immagine.loading = "lazy";
+        immagine.decoding = "async";
+        tocca.append(immagine);
+    }
+    if (foto.genere === "video") {
+        const video = crea("span", "lg-video");
+        video.append($("lg-segno-video").content.cloneNode(true));
+        tocca.append(video);
+    }
+    const segno = crea("span", "lg-segno");
+    segno.append($("lg-segno-scelta").content.cloneNode(true));
+    tocca.append(segno);
+    const apriLa = crea("a", "lg-apri");
+    apriLa.href = `/scatto/${Number(foto.scatto_id)}?luogo=${Number(voce.posto_id)}`;
+    apriLa.title = "Apri la foto intera";
+    apriLa.setAttribute("aria-label", "Apri la foto intera");
+    apriLa.append($("lg-segno-apri").content.cloneNode(true));
+    casella.append(tocca, apriLa);
+    return casella;
+}
+
+const scelte = () => [...mosaico.querySelectorAll('.lg-tocca[aria-pressed="true"]')].map((tocca) => tocca.parentElement);
+
+function aggiornaLeScelte() {
+    const numero = scelte().length;
+    $("lg-scelte").hidden = !numero;
+    $("lg-invito").hidden = numero > 0;
+    $("lg-togli").textContent = `Togli da qui (${numeroAParole(numero)})`;
+}
+
+function deseleziona() {
+    for (const casella of scelte()) casella.firstElementChild.setAttribute("aria-pressed", "false");
+    aggiornaLeScelte();
+}
+
+function aggiornaLaPagina(arrivato) {
+    quante = arrivato.scatti;
+    $("lg-quante").textContent = `${numeroAParole(quante)} foto`;
+    $("lg-galleria").hidden = !quante;
+    $("lg-foto-tutte").hidden = !quante;
+    $("lg-senza-foto").hidden = quante > 0;
+    $("lg-figli").replaceChildren(...arrivato.figli.map((figlio) => tessera(figlio)));
+    $("lg-dentro").hidden = !arrivato.figli.length;
+    $("lg-altre").hidden = mosaico.children.length >= quante;
+}
+
+const leggiLeFoto = (da, numero) => chiedi(`/api/luoghi/luogo/${voce.posto_id}/foto?da=${da}&quante=${numero}`);
+
+async function rileggi(numero) {
+    const arrivato = await leggiLeFoto(0, Math.max(PER_VOLTA, numero));
+    mosaico.replaceChildren(...arrivato.foto.map(fotoTessera));
+    aggiornaLaPagina(arrivato);
+    aggiornaLeScelte();
+}
+
+async function mostraAltre() {
+    if (stoLeggendo || mosaico.children.length >= quante) return;
+    stoLeggendo = true;
+    try {
+        const arrivato = await leggiLeFoto(mosaico.children.length, PER_VOLTA);
+        const gia = new Set([...mosaico.children].map((casella) => casella.dataset.scatto));
+        mosaico.append(...arrivato.foto.filter((foto) => !gia.has(String(foto.scatto_id))).map(fotoTessera));
+        aggiornaLaPagina(arrivato);
+        if (!arrivato.foto.length) $("lg-altre").hidden = true;
+    } catch (errore) {
+        avvisa(errore.message || "Non riesco a leggere le altre foto.", true);
+    } finally {
+        stoLeggendo = false;
+    }
+}
+
+async function togliLeScelte() {
+    const caselle = scelte();
+    if (!caselle.length) return;
+    $("lg-togli").disabled = true;
+    try {
+        const esito = await mandaModulo(`/api/luoghi/luogo/${voce.posto_id}/togli`, { scatti: caselle.map((casella) => casella.dataset.scatto).join(",") });
+        await rileggi(mosaico.children.length - caselle.length);
+        avvisa(`${esito.tolti === 1 ? "1 foto tolta" : `${numeroAParole(esito.tolti)} foto tolte`} da «${voce.nome}»`, false, esito.mossa, true);
+        $("lu-esito").dataset.quante = String(mosaico.children.length + esito.tolti);
+    } catch (errore) {
+        avvisa(errore.message || "Non sono riuscito a toglierle.", true);
+    } finally {
+        $("lg-togli").disabled = false;
+    }
+}
+
+mosaico.addEventListener("click", (evento) => {
+    const tocca = evento.target.closest(".lg-tocca");
+    if (!tocca) return;
+    tocca.setAttribute("aria-pressed", tocca.getAttribute("aria-pressed") === "true" ? "false" : "true");
+    aggiornaLeScelte();
+});
+$("lg-togli").addEventListener("click", togliLeScelte);
+$("lg-scelte").querySelector("[data-deseleziona]").addEventListener("click", deseleziona);
+$("lg-altre").addEventListener("click", mostraAltre);
+new IntersectionObserver((visti) => { if (visti.some((visto) => visto.isIntersecting)) mostraAltre(); }, { rootMargin: "600px" }).observe($("lg-altre"));
+
+$("lg-riassunto").addEventListener("toggle", async () => {
+    if (!$("lg-riassunto").open) return;
+    const dentro = $("lg-riassunto-dentro");
+    try {
+        const risposta = await fetch(`/luoghi/${voce.posto_id}/riassunto`);
+        if (!risposta.ok) throw new Error("niente riassunto");
+        dentro.innerHTML = await risposta.text();
+    } catch (errore) {
+        dentro.replaceChildren(crea("p", "piccolo tenue", "Non riesco a leggere questi numeri. Riprova fra poco."));
+    }
+});
+
 async function annulla(mossa, tasto) {
     if (tasto) tasto.disabled = true;
     try {
         const esito = await mandaModulo("/api/luoghi/annulla", { mossa });
+        if (esito.genere === "tolto") {
+            await rileggi(Number($("lu-esito").dataset.quante) || 0);
+            avvisa(comeTornato(esito));
+            return;
+        }
         vaiCon(pagina(esito.genere === "unione" && esito.da_id ? esito.da_id : voce.posto_id), comeTornato(esito));
     } catch (errore) {
         avvisa(errore.message || "Non sono riuscito ad annullare.", true);
@@ -172,7 +303,10 @@ document.addEventListener("click", (evento) => {
 document.addEventListener("keydown", (evento) => {
     if (evento.key !== "Escape" || finestra.open || siStaScrivendo(evento.target)) return;
     if (document.querySelector("dialog[open]")) return;
-    $("lg-indietro").click();
+    if (scelte().length) { deseleziona(); return; }
+    window.location.href = pagina(voce.genitore);
 });
 
+mosaico.replaceChildren(...(dati.foto || []).map(fotoTessera));
+$("lg-altre").hidden = mosaico.children.length >= quante;
 esitoArrivato();

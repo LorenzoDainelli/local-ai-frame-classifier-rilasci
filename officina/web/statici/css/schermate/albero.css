@@ -42,5 +42,5 @@
 .mappa .suggerimenti { left: 16px; right: auto; bottom: 18px; transform: none; max-width: calc(100% - 320px); }
 .mappa .pannello-nodo { width: 340px; gap: 14px; padding: 22px 22px 18px; border-left: 0.5px solid var(--linea); background: var(--fondo); }
 
-.mappa .pannello-nodo h2 { margin: -6px 0 0; font: 400 26px/1.2 var(--serif); }
+.mappa .pannello-nodo h2 { margin: -6px 0 0; font: var(--peso-titolo) 26px/1.2 var(--serif); }
 .mappa .pannello-nodo .bollino { justify-self: start; }

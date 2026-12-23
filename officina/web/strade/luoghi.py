@@ -18,70 +18,60 @@ strada = APIRouter()
 
 PERSONE_DA_MOSTRARE = 12
 
+FOTO_PER_VOLTA = 120
+
+FOTO_AL_MASSIMO = 5000
+
+PER_LA_LISTA = ("id", "nome", "percorso", "genitore", "scatti", "figli", "copertina")
+
 
 @strada.get("/luoghi", response_class=HTMLResponse)
 def pagina_luoghi(richiesta: Request):
-    archivio = accesso.aperto()
-    with archivio.lettura() as connessione:
-        albero = posti.albero(connessione)
-        dove = posti.dove_sono(connessione)
-        for voce in dove:
-            voce["foto"] = posti.scatti_col_gps(connessione, voce["posto_id"])
-        tutti_i_posti = [{"posto_id": r["id"],
-                          "nome": posti.percorso(connessione, r["id"])}
-                         for r in posti.attivi(connessione)]
-        tutti_i_posti.sort(key=lambda v: v["nome"].casefold())
+    with accesso.aperto().lettura() as connessione:
         cime = [{"nodo_id": r["id"], "nome": r["nome"]} for r in tutti(
             connessione,
             "SELECT id, nome FROM nodi WHERE genitore_id IS NULL AND stato = 'attivo' "
             "ORDER BY nome COLLATE NOCASE")]
-        non_finiti = posti.quanti_non_finiti(connessione)
-        forma = forma_dei_luoghi(connessione)
         elenco = posti.riepilogo(connessione)
-        conti = posti.conti(connessione)
     return base.pagine.TemplateResponse(richiesta, "luoghi.html", {
         **base.comune(richiesta, "luoghi"),
-        "albero": albero,
-        "dove_sono": dove,
-        "tutti_i_posti": tutti_i_posti,
         "cime": cime,
-        "non_finiti": non_finiti,
-        "conti": conti,
-        "dati_dei_luoghi": vista.json_per_la_pagina({"nodi": forma}),
-        "elenco_dei_luoghi": vista.json_per_la_pagina({"luoghi": elenco, "conti": conti}),
+        "dati_dei_luoghi": vista.json_per_la_pagina({"nodi": _forma(elenco)}),
+        "elenco_dei_luoghi": vista.json_per_la_pagina({"luoghi": _per_la_lista(elenco)}),
     })
+
+
+def _per_la_lista(elenco: list[dict]) -> list[dict]:
+    return [{chiave: voce[chiave] for chiave in PER_LA_LISTA} for voce in elenco]
 
 
 @strada.get("/api/luoghi/elenco")
 def api_elenco_dei_luoghi():
     with accesso.aperto().lettura() as connessione:
-        return {"luoghi": posti.riepilogo(connessione), "conti": posti.conti(connessione)}
+        return {"luoghi": _per_la_lista(posti.riepilogo(connessione))}
 
 
-@strada.get("/api/luoghi/senza-luogo")
-def api_senza_luogo(da: int = 0):
+@strada.get("/api/luoghi/senza-coordinate")
+def api_luoghi_senza_coordinate():
     with accesso.aperto().lettura() as connessione:
-        return posti.giornate_senza_luogo(connessione, max(0, min(da, 10 ** 7)))
+        dove = posti.dove_sono(connessione)
+        foto = posti.scatti_col_gps(connessione, [voce["posto_id"] for voce in dove])
+    return {"luoghi": [{**voce, "foto": foto.get(voce["posto_id"], [])} for voce in dove]}
 
 
-def _giorno(testo: str) -> str | None:
-    from officina.modello import mappa
-
-    if not testo.strip():
-        return None
-    giorno = mappa.giorno_valido(testo)
-    if giorno is None:
-        raise ErroreOfficina("Non ho capito di che giorno si tratta.")
-    return giorno
+@strada.get("/api/luoghi/collegamenti")
+def api_collegamenti():
+    with accesso.aperto().lettura() as connessione:
+        return mosse_dei_luoghi.collegamenti(connessione)
 
 
-def _solo(testo: str) -> list[int] | None:
-    if not testo.strip():
-        return None
-    try:
-        return [int(pezzo) for pezzo in testo.split(",") if pezzo.strip()]
-    except ValueError as errore:
-        raise ErroreOfficina("Non ho capito quali scatti.") from errore
+@strada.post("/api/luoghi/collegamenti/annulla")
+def api_annulla_i_collegamenti(fino_a: int = Form(...)):
+    with accesso.aperto().scrittura() as connessione:
+        esito = mosse_dei_luoghi.annulla_i_collegamenti(connessione, fino_a)
+    registro.evento("luoghi.collegamenti_annullati", mosse=esito["mosse"],
+                    rimessi=esito["rimessi"], rimasti=esito["rimasti"])
+    return esito
 
 
 def _metti(connessione, numeri: list[int], posto_id: str, non_so: int) -> dict:
@@ -90,19 +80,6 @@ def _metti(connessione, numeri: list[int], posto_id: str, non_so: int) -> dict:
     if posto_id.strip().isdecimal():
         return mosse_dei_luoghi.metti_tanti(connessione, numeri, int(posto_id))
     raise ErroreOfficina("Scegli un luogo, oppure «Non so dove».")
-
-
-@strada.post("/api/luoghi/giornata")
-def api_metti_la_giornata(giorno: str = Form(""), posto_id: str = Form(""),
-                          non_so: int = Form(0), solo: str = Form("")):
-    quando = _giorno(giorno)
-    scelti = _solo(solo)
-    with accesso.aperto().scrittura() as connessione:
-        numeri = posti._scatti_della_giornata(connessione, quando, scelti)
-        esito = _metti(connessione, numeri, posto_id, non_so) if numeri else {
-            "messi": 0, "mossa": None}
-    registro.evento("luoghi.giornata", scatti=esito["messi"], non_so=bool(non_so))
-    return esito
 
 
 @strada.post("/api/luoghi/scatti")
@@ -116,34 +93,15 @@ async def api_metti_gli_scatti(richiesta: Request):
     return await consegna.subito(_metti_gli_scatti, dati)
 
 
-def _scatti_scelti(dati: dict) -> list[int]:
+def _metti_gli_scatti(dati: dict) -> dict:
     from officina.web.strade import galleria
 
-    if dati.get("scatti") or dati.get("tutti_i_risultati"):
-        return galleria._quali_scatti(dati)
-    return []
-
-
-def _numeri_scelti(connessione, dati: dict, numeri: list[int]) -> list[int]:
-    giorni = dati.get("giorni") or []
-    if not isinstance(giorni, list):
-        raise ErroreOfficina("Non ho capito quali giornate.")
-    for giorno in giorni:
-        if giorno is not None and not isinstance(giorno, str):
-            raise ErroreOfficina("Non ho capito quali giornate.")
-        numeri.extend(posti._scatti_della_giornata(
-            connessione, _giorno(giorno) if giorno else None, None))
-    if not numeri:
-        raise ErroreOfficina("Non hai selezionato niente.")
-    return numeri
-
-
-def _metti_gli_scatti(dati: dict) -> dict:
     posto_id = str(dati.get("posto_id") or "")
     non_so = 1 if dati.get("non_so") else 0
-    scelti = _scatti_scelti(dati)
+    if not dati.get("scatti") and not dati.get("tutti_i_risultati"):
+        raise ErroreOfficina("Non hai selezionato niente.")
+    numeri = galleria._quali_scatti(dati)
     with accesso.aperto().scrittura() as connessione:
-        numeri = _numeri_scelti(connessione, dati, list(scelti))
         esito = _metti(connessione, numeri, posto_id, non_so)
         if not non_so:
             esito["percorso"] = posti.percorso(connessione, int(posto_id))
@@ -238,27 +196,21 @@ def raggruppa_i_luoghi():
     return RedirectResponse("/luoghi", status_code=303)
 
 
-def _corsia(connessione, posto_id: int) -> str:
-    dove = posti.coordinate(connessione, posto_id)
+def _corsia(dove: dict | None) -> str:
     if dove is None:
         return "nutrire"
     return "crescita" if dove["da"] == "padre" else "salute"
 
 
+def _forma(elenco: list[dict]) -> list[dict]:
+    return sorted(({"id": voce["id"], "genitore": voce["genitore"], "nome": voce["nome"],
+                    "esempi": voce["scatti"], "corsia": _corsia(voce["coordinate"]),
+                    "archiviato": False, "da_solo": False} for voce in elenco),
+                  key=lambda voce: voce["id"])
+
+
 def forma_dei_luoghi(connessione) -> list[dict]:
-    fuori: list[dict] = []
-
-    def scendi(voci):
-        for voce in voci:
-            fuori.append({"id": voce["posto_id"], "genitore": voce["genitore_id"],
-                          "nome": voce["nome"], "esempi": voce["scatti"],
-                          "corsia": _corsia(connessione, voce["posto_id"]),
-                          "archiviato": False, "da_solo": False})
-            scendi(voce["figli"])
-
-    scendi(posti.albero(connessione))
-    fuori.sort(key=lambda voce: voce["id"])
-    return fuori
+    return _forma(posti.riepilogo(connessione))
 
 
 def _vivo(connessione, posto_id: int):
@@ -280,29 +232,88 @@ def api_luogo(posto_id: int):
         return _scheda(connessione, posto_id)
 
 
+def _foto_e_figli(connessione, elenco: list[dict], posto_id: int, da: int, quante: int) -> dict:
+    foto = posti.foto_del_ramo(connessione, posto_id, da, quante)
+    return {"scatti": next((v["scatti"] for v in elenco if v["id"] == posto_id), 0),
+            "foto": foto,
+            "figli": _per_la_lista([v for v in elenco if v["genitore"] == posto_id])}
+
+
+@strada.get("/api/luoghi/luogo/{posto_id}/foto")
+def api_foto_del_luogo(posto_id: int, da: int = 0, quante: int = FOTO_PER_VOLTA):
+    with accesso.aperto().lettura() as connessione:
+        _vivo(connessione, posto_id)
+        return _foto_e_figli(connessione, posti.riepilogo(connessione), posto_id,
+                             max(0, min(da, 10 ** 7)), max(1, min(quante, FOTO_AL_MASSIMO)))
+
+
+def _numeri(testo: str) -> list[int]:
+    try:
+        return [int(pezzo) for pezzo in testo.split(",") if pezzo.strip()]
+    except ValueError as errore:
+        raise ErroreOfficina("Non ho capito quali scatti.") from errore
+
+
+@strada.post("/api/luoghi/luogo/{posto_id}/togli")
+def api_togli_dal_luogo(posto_id: int, scatti: str = Form("")):
+    numeri = _numeri(scatti)
+    with accesso.aperto().scrittura() as connessione:
+        esito = mosse_dei_luoghi.togli_dal_ramo(connessione, numeri, posto_id)
+    registro.evento("luoghi.tolti", scatti=esito["tolti"])
+    return esito
+
+
 @strada.get("/luoghi/{posto_id}", response_class=HTMLResponse)
 def pagina_luogo(richiesta: Request, posto_id: int):
-    from officina.corpi import fascicolo
-    from officina.modello import persone, scatti
+    from officina.modello import scatti
 
     with accesso.aperto().lettura() as connessione:
         riga = posti.per_id(connessione, posto_id)
         if riga is None or riga["stato"] != "attivo":
             return RedirectResponse("/luoghi", status_code=303)
-        scheda = _scheda(connessione, posto_id)
+        elenco = posti.riepilogo(connessione)
+        dentro = _foto_e_figli(connessione, elenco, posto_id, 0, FOTO_PER_VOLTA)
+        luogo = {
+            "posto_id": posto_id,
+            "nome": riga["nome"],
+            "genitore": riga["genitore_id"],
+            "scatti": dentro["scatti"],
+            "coordinate": posti.coordinate(connessione, posto_id),
+            "catena": _catena(connessione, posto_id),
+            "unioni": mosse_dei_luoghi.unioni_qui(connessione, posto_id),
+        }
+    return base.pagine.TemplateResponse(richiesta, "luogo.html", {
+        **base.comune(richiesta, "luoghi"),
+        "luogo": luogo,
+        "figli": dentro["figli"],
+        "in_galleria": vista.indirizzo(scatti.Filtro(luogo=posto_id)),
+        "dati_del_luogo": vista.json_per_la_pagina({
+            "luogo": {k: luogo[k] for k in ("posto_id", "nome", "genitore", "coordinate", "scatti")}
+            | {"figli": len(dentro["figli"])},
+            "foto": dentro["foto"],
+            "foto_per_volta": FOTO_PER_VOLTA,
+            "luoghi": [{k: voce[k] for k in ("id", "nome", "percorso", "genitore")}
+                       for voce in elenco],
+        }),
+    })
+
+
+@strada.get("/luoghi/{posto_id}/riassunto", response_class=HTMLResponse)
+def riassunto_del_luogo(richiesta: Request, posto_id: int):
+    from officina.corpi import fascicolo
+    from officina.modello import persone, scatti
+
+    with accesso.aperto().lettura() as connessione:
+        _vivo(connessione, posto_id)
         filtro = scatti.Filtro(luogo=posto_id)
         numeri = fascicolo.riassunto_del_filtro(connessione, filtro)
         conti = scatti.conteggi_delle_persone(connessione, filtro)
-        chi = []
-        for voce in persone.elenco(connessione):
-            if conti.get(voce["id"]):
-                copertina = persone.copertina(connessione, voce["id"])
-                chi.append({"id": voce["id"], "nome": voce["nome"], "volte": conti[voce["id"]],
-                            "volto_id": copertina["id"] if copertina else None,
-                            "faccia": copertina["indirizzo"] if copertina else None})
-        chi.sort(key=lambda voce: (-voce["volte"], voce["id"]))
-        elenco = posti.riepilogo(connessione)
-    figli = [voce for voce in elenco if voce["genitore"] == posto_id]
+        chi = [{"id": voce["id"], "nome": voce["nome"], "volte": conti[voce["id"]]}
+               for voce in persone.elenco(connessione) if conti.get(voce["id"])]
+        chi = sorted(chi, key=lambda voce: (-voce["volte"], voce["id"]))[:PERSONE_DA_MOSTRARE]
+        for voce in chi:
+            copertina = persone.copertina(connessione, voce["id"])
+            voce["faccia"] = copertina["indirizzo"] if copertina else None
 
     def in_galleria(anno=None, persona=None, nodo=None):
         return vista.indirizzo(scatti.Filtro(
@@ -310,19 +321,13 @@ def pagina_luogo(richiesta: Request, posto_id: int):
             nodi_e=[nodo] if nodo else [],
             dal=f"{anno}-01-01" if anno else None, al=f"{anno}-12-31" if anno else None))
 
-    return base.pagine.TemplateResponse(richiesta, "luogo.html", {
-        **base.comune(richiesta, "luoghi"),
-        "luogo": scheda,
-        "numeri": numeri,
-        "chi": chi[:PERSONE_DA_MOSTRARE],
-        "figli": figli,
-        "in_galleria": in_galleria,
-        "dati_del_luogo": vista.json_per_la_pagina({
-            "luogo": {k: scheda[k] for k in ("posto_id", "nome", "coordinate", "unioni")}
-            | {"genitore": riga["genitore_id"], "figli": len(scheda["figli"])},
-            "luoghi": [{k: voce[k] for k in ("id", "nome", "percorso", "genitore")} for voce in elenco],
-        }),
-    })
+    return base.pagine.TemplateResponse(richiesta, "_luogo_riassunto.html", {
+        "numeri": numeri, "chi": chi, "in_galleria": in_galleria})
+
+
+def _catena(connessione, posto_id: int) -> list[dict]:
+    return [{"id": x, "nome": posti.per_id(connessione, x)["nome"]}
+            for x in reversed(posti.antenati(connessione, posto_id))]
 
 
 def _scheda(connessione, posto_id: int) -> dict:
@@ -336,8 +341,7 @@ def _scheda(connessione, posto_id: int) -> dict:
         connessione,
         "SELECT id, nome FROM posti WHERE genitore_id = ? AND stato = 'attivo' "
         "ORDER BY nome COLLATE NOCASE", posto_id)]
-    catena = [{"id": x, "nome": posti.per_id(connessione, x)["nome"]}
-              for x in reversed(posti.antenati(connessione, posto_id))]
+    dove = posti.coordinate(connessione, posto_id)
     return {
         "posto_id": posto_id,
         "nome": riga["nome"],
@@ -345,14 +349,14 @@ def _scheda(connessione, posto_id: int) -> dict:
         "scatti": numeri["scatti"],
         "propri": propri["q"] if propri else 0,
         "figli_sotto": len(numeri["ramo"]) - 1,
-        "coordinate": posti.coordinate(connessione, posto_id),
-        "corsia": _corsia(connessione, posto_id),
+        "coordinate": dove,
+        "corsia": _corsia(dove),
         "ultimi": numeri["ultimi"],
         "dal": numeri["dal"],
         "al": numeri["al"],
         "anni": numeri["anni"],
         "figli": figli,
-        "catena": catena,
+        "catena": _catena(connessione, posto_id),
         "stanza": _la_stanza(connessione, posto_id),
         "unioni": mosse_dei_luoghi.unioni_qui(connessione, posto_id),
     }
@@ -512,9 +516,13 @@ def api_cestina_luogo(nodo_id: int = Form(...)):
 
 
 @strada.post("/api/luoghi/coordinate")
-def api_coordinate_del_luogo(nodo_id: int = Form(...), coordinate: str = Form("")):
-    lat, lon = posti.leggi_coordinate(coordinate)
+def api_coordinate_del_luogo(nodo_id: int = Form(...), coordinate: str = Form(""),
+                             scatto_id: int | None = Form(None)):
     with accesso.aperto().scrittura() as connessione:
         _vivo(connessione, nodo_id)
-        posti.metti_coordinate(connessione, nodo_id, lat, lon)
+        if scatto_id is None:
+            lat, lon = posti.leggi_coordinate(coordinate)
+            posti.metti_coordinate(connessione, nodo_id, lat, lon)
+        else:
+            posti.coordinate_da_uno_scatto(connessione, nodo_id, scatto_id)
     return {"fatto": True}

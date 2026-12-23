@@ -1,0 +1,53 @@
+{% from "_icone.html" import icona %}
+{% if numeri.quanti %}
+<p>{% set cose = [] %}{% if numeri.foto %}{% set _ = cose.append((numeri.foto|numero) ~ ' foto') %}{% endif %}{% if numeri.video %}{% set _ = cose.append((numeri.video|numero) ~ ' video') %}{% endif %}{{ cose|join(' e ') }}{% if numeri.prima %}{% if numeri.prima == numeri.ultima %}, tutto il {{ numeri.prima }}{% else %}. La prima volta il {{ numeri.prima }}, l'ultima il {{ numeri.ultima }}{% endif %}{% endif %}.</p>
+{% endif %}
+
+{% if numeri.anni|length > 1 %}
+<section class="ag-fascia ps-anni">
+    <div class="ag-fascia-testa"><h2>Negli anni</h2></div>
+    <div class="ps-barre" style="--quanti: {{ numeri.anni|length }}">
+        {% for anno in numeri.anni %}
+        <a class="ps-anno {{ 'piu' if numeri.anno_piu and anno.anno == numeri.anno_piu.anno }}" href="{{ in_galleria(anno=anno.anno) }}" title="{{ anno.anno }}: {{ anno.quanti|numero }} {{ 'scatto' if anno.quanti == 1 else 'scatti' }}">
+            <span class="ps-anno-quanti numeri">{{ anno.quanti|numero }}</span>
+            <span class="ps-anno-barra"><i style="height:{{ anno.parte }}%"></i></span>
+            <span class="ps-anno-nome numeri">{{ anno.anno }}</span>
+        </a>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+{% if chi or numeri.nodi %}
+<div class="ps-due">
+    {% if chi %}
+    <section class="ag-fascia ps-insieme">
+        <div class="ag-fascia-testa"><h2>Chi c'era</h2></div>
+        <div class="ps-fila-volti">
+            {% for persona in chi %}
+            <a class="ps-compagno" href="{{ in_galleria(persona=persona.id) }}">
+                <span class="pe-tondo">{% if persona.faccia %}<img src="{{ persona.faccia }}?lato=120" alt="" loading="lazy">{% endif %}</span>
+                <b>{{ persona.nome or 'senza nome' }}</b>
+                <span class="minuscolo tenue numeri">{{ persona.volte|numero }} {{ 'scatto' if persona.volte == 1 else 'scatti' }}</span>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+    {% if numeri.nodi %}
+    <section class="ag-fascia">
+        <div class="ag-fascia-testa"><h2>Nei nodi</h2></div>
+        <div class="ps-righe">
+            {% for nodo in numeri.nodi %}
+            <a class="ps-riga-nodo" href="{{ in_galleria(nodo=nodo.id) }}">
+                <span class="ps-luogo-nome">{{ nodo.nome }}</span>
+                <span class="minuscolo tenue numeri">{{ nodo.volte|numero }}</span>
+                {{ icona('avanti', 14) }}
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+</div>
+{% endif %}
+{% if not numeri.quanti %}<p class="piccolo tenue">Qui non ci sono ancora foto.</p>{% endif %}

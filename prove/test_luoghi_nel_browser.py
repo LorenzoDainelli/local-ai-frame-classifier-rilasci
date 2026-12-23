@@ -57,6 +57,13 @@ def apri(archivio, larghezza, altezza):
     return gestore, browser, pagina, errori
 
 
+def apri_la_voce(pagina, quale):
+    fuori = "#lu-altro" if quale.startswith("#lu-") else "#lg-altro"
+    for dettaglio in (fuori, quale):
+        if not pagina.locator(dettaglio).evaluate("d => d.open"):
+            pagina.locator(f"{dettaglio} > summary").click()
+
+
 @pytest.mark.parametrize("misura", [(1920, 1080), (1440, 900)])
 def test_la_pagina_dei_luoghi_funziona_nel_browser(archivio_pieno, misura):
     p = prepara(archivio_pieno)
@@ -64,17 +71,19 @@ def test_la_pagina_dei_luoghi_funziona_nel_browser(archivio_pieno, misura):
     try:
         pagina.goto("http://prova/luoghi")
         pagina.wait_for_selector(f'.lu-tessera[data-id="{p["paese"]}"]')
-        pagina.wait_for_selector(".lu-giornata")
         assert pagina.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         assert pagina.locator(f'.lu-tessera[data-id="{p["cucina"]}"]').count() == 0, "in cima solo i primi"
-        senza = pagina.locator("#lu-senza").bounding_box()
-        elenco = pagina.locator("#lu-elenco").bounding_box()
-        assert senza["y"] < elenco["y"]
+        assert pagina.locator("#lu-altro").evaluate("d => !d.open")
+        assert "Paese finto" in pagina.locator(".lu-tessera").first.inner_text()
 
         pagina.fill("#lu-cerca", "cuc")
         pagina.wait_for_selector(f'.lu-tessera[data-id="{p["cucina"]}"]')
         assert pagina.locator(".lu-tessera").count() == 1
         assert "Piano terra" in pagina.locator(".lu-tessera").inner_text()
+        pagina.fill("#lu-cerca", "ca")
+        sync_api.expect(pagina.locator(".lu-tessera")).to_have_count(6)
+        assert pagina.locator(".lu-tessera > b").all_inner_texts() == [
+            "Camera", "Casa finta", "Bagno", "Cucina", "Piano terra", "Primo piano"]
         pagina.fill("#lu-cerca", "")
 
         pagina.goto("about:blank")
@@ -85,6 +94,7 @@ def test_la_pagina_dei_luoghi_funziona_nel_browser(archivio_pieno, misura):
         assert "Paese finto" in pagina.locator(".lg-catena").inner_text()
         assert pagina.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
+        apri_la_voce(pagina, "#lg-cambia")
         pagina.locator('[data-azione="dentro"]').click()
         pagina.fill("#lu-pannello-campo", "Soffitta finta")
         with pagina.expect_navigation():
@@ -94,6 +104,7 @@ def test_la_pagina_dei_luoghi_funziona_nel_browser(archivio_pieno, misura):
         assert "Casa finta" in pagina.locator(".lg-catena").inner_text()
 
         pagina.goto(f"http://prova/luoghi/{p['bagno']}")
+        apri_la_voce(pagina, "#lg-cambia")
         pagina.locator('[data-azione="unisci"]').click()
         pagina.fill("#lu-pannello-campo", "Paese finto › Casa finta › Piano terra › Cucina")
         pagina.locator("#lu-pannello-si").click()
@@ -104,13 +115,11 @@ def test_la_pagina_dei_luoghi_funziona_nel_browser(archivio_pieno, misura):
         assert pagina.locator("#lu-esito [data-annulla]").count() == 1
 
         pagina.goto("http://prova/luoghi")
-        pagina.wait_for_selector(".lu-giornata")
-        prima = pagina.locator(".lu-giornata").count()
-        carta = pagina.locator(".lu-giornata").first
-        carta.locator("input[name=luogo]").fill("Piazza")
-        carta.locator("button[type=submit]").click()
-        pagina.wait_for_function("(prima) => document.querySelectorAll('.lu-giornata:not(.fatta)').length < prima"
-                                 " || document.querySelector('#lu-esito').textContent.includes('messi')", arg=prima)
+        apri_la_voce(pagina, "#lu-albero")
+        pagina.wait_for_selector("#pl-albero-mondo .nodo[data-nodo]")
+        apri_la_voce(pagina, "#lu-dove")
+        sync_api.expect(pagina.locator("#lu-dove-stato")).to_contain_text("Tocca una foto fatta lì")
+        assert pagina.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         assert not errori, errori
     finally:
         browser.close()
@@ -132,11 +141,16 @@ def test_il_luogo_si_sceglie_e_si_legge_per_intero(archivio_pieno):
     gestore, browser, pagina, errori = apri(archivio_pieno, 1440, 900)
     try:
         pagina.goto("http://prova/luoghi")
-        pagina.wait_for_selector(".lu-giornata")
-        carta = pagina.locator(".lu-giornata").first
-        campo = carta.locator("input[name=luogo]")
+        pagina.locator(".lu-testa [data-nuovo-luogo]").click()
+        modulo = pagina.locator("#lu-nuovo")
+        modulo.locator("input[name=nome]").fill("Mensola")
+        campo = modulo.locator("input[name=dentro]")
         campo.click()
         assert pagina.locator(".lu-scelta [role=option]").count() == 11
+        campo.fill("cucina")
+        campo.press("ArrowDown")
+        campo.press("Enter")
+        assert campo.input_value().endswith("Piano terra › Cucina")
         campo.fill("angolo cortile")
         voce = pagina.locator(".lu-scelta [role=option]")
         assert voce.count() == 1
@@ -146,20 +160,16 @@ def test_il_luogo_si_sceglie_e_si_legge_per_intero(archivio_pieno):
         assert dentro["y"] >= 0 and dentro["y"] + dentro["height"] <= 900
         voce.click()
         assert campo.input_value() == intero
-        scelto = carta.locator(".lu-scelto")
+        scelto = modulo.locator(".lu-scelto")
         assert intero in scelto.inner_text()
         assert scelto.evaluate("s => s.scrollWidth <= s.clientWidth")
         assert not pagina.locator(".lu-scelta").is_visible()
-        carta.locator("button[type=submit]").click()
-        pagina.wait_for_function("() => document.querySelector('#lu-esito').textContent.includes('Angolo della finestra')")
-
-        campo = pagina.locator(".lu-giornata:not(.fatta) input[name=luogo]").last
-        campo.fill("cucina")
-        campo.press("ArrowDown")
-        campo.press("Enter")
-        assert campo.input_value().endswith("Piano terra › Cucina")
+        modulo.locator("button[type=submit]").click()
+        sync_api.expect(pagina.locator("#lu-esito")).to_contain_text("Aggiunto «Mensola» dentro «Angolo della finestra")
+        assert modulo.is_hidden()
 
         pagina.goto(f"http://prova/luoghi/{p['bagno']}")
+        apri_la_voce(pagina, "#lg-cambia")
         pagina.locator('[data-azione="sposta"]').click()
         pagina.fill("#lu-pannello-campo", "piazz")
         pagina.locator(".lu-scelta [role=option]").click()

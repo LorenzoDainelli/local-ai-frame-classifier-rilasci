@@ -52,7 +52,7 @@
 
 a.st-carta:hover { text-decoration: none; border-color: var(--linea-forte); transform: translateY(-1px); }
 
-.st-grande b { margin-right: 6px; font: 400 30px/1 var(--serif); letter-spacing: -0.02em; color: var(--ink); }
+.st-grande b { margin-right: 6px; font: var(--peso-titolo) 30px/1 var(--serif); letter-spacing: -0.02em; color: var(--ink); }
 
 .st-tre i { min-width: 6px; border-radius: var(--raggio-pillola); }
 .st-tre .nutrire { background: var(--attenzione); }
@@ -75,8 +75,8 @@ a.st-carta:hover { text-decoration: none; border-color: var(--linea-forte); tran
 .st-sx { display: grid; gap: 14px; }
 .st-dx { display: grid; gap: 12px; }
 
-.st-titoletto h2 { margin: 0; font: 400 20px/1.3 var(--serif); }
-.st-titoletto h3, .st-lato h3 { margin: 0; font: 400 16px/1.3 var(--serif); }
+.st-titoletto h2 { margin: 0; font: var(--peso-titolo) 20px/1.3 var(--serif); }
+.st-titoletto h3, .st-lato h3 { margin: 0; font: var(--peso-titolo) 16px/1.3 var(--serif); }
 .st-titoletto a { display: inline-flex; align-items: center; gap: 4px; }
 .st-sx > .st-titoletto:not(:first-child) { margin-top: 14px; }
 .st-serve { margin: -8px 0 0; max-width: 70ch; }
@@ -86,11 +86,11 @@ a.st-carta:hover { text-decoration: none; border-color: var(--linea-forte); tran
 .st-compito { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 14px 16px; }
 .st-compito + .st-compito { border-top: 0.5px solid var(--linea); }
 .st-numero { padding-top: 2px; font-size: 13px; color: var(--tenue); }
-.st-compito-testo { margin: 0 0 2px; font: 400 16px/1.35 var(--serif); }
+.st-compito-testo { margin: 0 0 2px; font: var(--peso-titolo) 16px/1.35 var(--serif); }
 .st-compito-cosa .piccolo { margin: 0; }
 .st-compito-dx { display: grid; justify-items: end; gap: 6px; text-align: right; }
 
-.st-corsia-quanti { font: 400 22px/1 var(--serif); }
+.st-corsia-quanti { font: var(--peso-titolo) 22px/1 var(--serif); }
 .st-corsia > p { margin: 0; }
 .st-nodo { display: grid; gap: 2px; padding: 10px 12px; border-radius: 10px; background: var(--carta); border: 0.5px solid var(--linea); color: var(--ink); transition: border-color var(--gesto) var(--uscita); }
 .st-nodo:hover { text-decoration: none; border-color: var(--linea-forte); }
@@ -117,12 +117,12 @@ a.st-carta:hover { text-decoration: none; border-color: var(--linea-forte); tran
 
 .st-stanze { display: grid; gap: 14px; }
 
-.st-stanza h3 { margin: 0 0 6px; font: 400 18px/1.3 var(--serif); }
+.st-stanza h3 { margin: 0 0 6px; font: var(--peso-titolo) 18px/1.3 var(--serif); }
 
 .stato-b { max-width: 780px; }
 
 .st-b-testa p { margin: 0; }
-.st-b-testa h1 { margin: 2px 0 0; font: 400 30px/1.2 var(--serif); letter-spacing: -0.01em; text-wrap: balance; }
+.st-b-testa h1 { margin: 2px 0 0; font: var(--peso-titolo) 30px/1.2 var(--serif); letter-spacing: -0.01em; text-wrap: balance; }
 .st-b-lettera { display: grid; gap: 16px; }
 
 .st-b-prosa b { color: var(--ink); font-weight: 600; }
@@ -149,7 +149,7 @@ a.st-carta:hover { text-decoration: none; border-color: var(--linea-forte); tran
 .st-c-apri .icona { transform: rotate(-45deg); }
 .st-c-tre { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .st-c-tre > span { display: grid; gap: 4px; padding: 8px 10px; border-radius: 10px; background: var(--pozzo); }
-.st-c-tre b { font: 400 20px/1 var(--serif); }
+.st-c-tre b { font: var(--peso-titolo) 20px/1 var(--serif); }
 .st-c-elenco { list-style: none; margin: 0; padding: 0; display: grid; }
 .st-c-elenco li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; font-size: 13px; border-bottom: 0.5px solid var(--linea); }
 .st-c-elenco li:last-child { border-bottom: 0; }
@@ -163,12 +163,12 @@ a.st-carta:hover { text-decoration: none; border-color: var(--linea-forte); tran
 .st-c-intero::backdrop { background: var(--velo); backdrop-filter: blur(3px); }
 .st-c-intero[open] { animation: nv-sale var(--scena) var(--uscita); }
 .st-c-intero > header { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; padding: 14px 20px; background: var(--fondo); border-bottom: 0.5px solid var(--linea); }
-.st-c-intero h2 { margin: 0; font: 400 20px/1.3 var(--serif); }
+.st-c-intero h2 { margin: 0; font: var(--peso-titolo) 20px/1.3 var(--serif); }
 
 .mm-macchina, .mm-modelli { display: grid; gap: 14px; }
 .mm-tre { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; }
 .mm-voce { display: grid; gap: 3px; align-content: start; }
-.mm-numero { font: 400 20px/1.2 var(--serif); }
+.mm-numero { font: var(--peso-titolo) 20px/1.2 var(--serif); }
 
 .mm-peso { flex: none; white-space: nowrap; }
 .mm-azione { flex: none; display: flex; align-items: center; min-width: 90px; justify-content: flex-end; }
@@ -187,7 +187,7 @@ a.st-carta:hover { text-decoration: none; border-color: var(--linea-forte); tran
 @media (prefers-reduced-motion: reduce) { .lm-scorre > span { animation: none; width: 100%; opacity: .5; } }
 .ar-tre { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }
 .ar-numero { display: grid; gap: 4px; }
-.ar-grande { font: 400 30px/1.1 var(--serif); }
+.ar-grande { font: var(--peso-titolo) 30px/1.1 var(--serif); }
 .ar-spazio, .ar-copie { display: grid; gap: 12px; }
 .ar-spazio p, .ar-copie p { margin: 0; }
 
@@ -228,7 +228,7 @@ a.st-carta:hover { text-decoration: none; border-color: var(--linea-forte); tran
 .st-tessera > .ag-bollo { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .st-tessera > .minuscolo { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .st-tessera-cima { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.st-tessera-cima .ag-icona { background: var(--alone); color: var(--accento); }
+.st-tessera-cima .ag-icona { background: var(--alone); color: var(--accento-scritto); }
 .st-tessera-nome { min-width: 0; overflow: hidden; font-size: 14.5px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
 .st-tessera .st-grande b { font-size: 26px; }
 .st-fascia { display: grid; gap: 14px; align-content: start; padding: 18px 20px; min-width: 0; }

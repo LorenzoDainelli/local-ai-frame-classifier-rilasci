@@ -45,7 +45,7 @@
 .guida-carta p, .guida-carta form, .guida-carta dl, .guida-carta ul, .guida-carta ol { margin: 0; }
 .guida-carta-t { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .guida-carta-t > .icona { color: var(--tenue); flex: none; }
-.guida-carta-t h1, .guida-carta-t h2 { flex: 1; margin: 0; font: 400 19px/1.3 var(--serif); letter-spacing: 0; }
+.guida-carta-t h1, .guida-carta-t h2 { flex: 1; margin: 0; font: var(--peso-titolo) 19px/1.3 var(--serif); letter-spacing: 0; }
 .guida-carta-t form { margin: 0; }
 .guida-sezione { display: grid; gap: 10px; }
 .guida-controlli > summary { list-style: none; cursor: pointer; font-size: var(--testo-minore); color: var(--attenuato); }

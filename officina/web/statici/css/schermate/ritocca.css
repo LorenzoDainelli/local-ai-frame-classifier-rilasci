@@ -135,6 +135,6 @@ span.rtv-parte-nome { cursor: default; }
 .rr-file .pillola[aria-current="true"] { pointer-events: none; }
 .rr-parti { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 12px 0 0; padding: 0; list-style: none; font-size: var(--testo-minore); }
 .rr-parti li { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-.rr-parti .icona { color: var(--accento); flex: none; }
+.rr-parti .icona { color: var(--accento-scritto); flex: none; }
 .rr-dopo { margin: 6px 0 0; text-align: right; }
 .sotto-al-video[hidden] { display: none; }

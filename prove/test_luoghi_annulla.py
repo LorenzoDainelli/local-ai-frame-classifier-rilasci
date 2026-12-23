@@ -176,40 +176,6 @@ def test_dalla_pagina_l_unione_si_annulla_anche_dalla_scheda(cliente, archivio_p
     assert cliente.get(f"/api/luoghi/luogo/{p['casa']}").json()["unioni"] == []
 
 
-def test_la_giornata_resta_annullabile(cliente, archivio_pieno):
-    with archivio_pieno.scrittura() as c:
-        p = _casa(c)
-        scatti = _scatti(c, 2)
-        for scatto in scatti:
-            c.execute("UPDATE scatti SET giorno = '2020-02-02' WHERE id = ?", (scatto,))
-    esito = cliente.post("/api/luoghi/giornata", data={
-        "giorno": "2020-02-02", "posto_id": str(p["piazza"])}).json()
-    assert esito["messi"] >= 2 and esito["mossa"]
-    cliente.post("/api/luoghi/annulla", data={"mossa": esito["mossa"]})
-    with archivio_pieno.lettura() as c:
-        assert all(_dove(c, s) == [] for s in scatti)
-
-
-def test_dalla_pagina_piu_giornate_intere_in_un_colpo(cliente, archivio_pieno):
-    with archivio_pieno.scrittura() as c:
-        p = _casa(c)
-        scatti = _scatti(c, 4)
-        for scatto, giorno in zip(scatti, ["2020-03-01", "2020-03-01", "2020-04-09",
-                                           "2020-05-05"], strict=True):
-            c.execute("UPDATE scatti SET giorno = ? WHERE id = ?", (giorno, scatto))
-    esito = cliente.post("/api/luoghi/scatti", json={
-        "giorni": ["2020-03-01", "2020-04-09"], "scatti": [scatti[3]],
-        "posto_id": p["piazza"]}).json()
-    assert esito["mossa"] and esito["messi"] >= 4
-    with archivio_pieno.lettura() as c:
-        assert all(_dove(c, s) == [p["piazza"]] for s in scatti)
-    cliente.post("/api/luoghi/annulla", data={"mossa": esito["mossa"]})
-    with archivio_pieno.lettura() as c:
-        assert all(_dove(c, s) == [] for s in scatti)
-    assert cliente.post("/api/luoghi/scatti", json={"giorni": ["ieri"], "posto_id": 1}).status_code >= 400
-    assert cliente.post("/api/luoghi/scatti", json={"posto_id": p["piazza"]}).status_code >= 400
-
-
 def test_dalla_galleria_tutti_i_risultati_prendono_il_luogo(cliente, archivio_pieno):
     with archivio_pieno.scrittura() as c:
         p = _casa(c)
@@ -220,3 +186,137 @@ def test_dalla_galleria_tutti_i_risultati_prendono_il_luogo(cliente, archivio_pi
     cliente.post("/api/luoghi/annulla", data={"mossa": esito["mossa"]})
     with archivio_pieno.lettura() as c:
         assert c.execute("SELECT count(*) FROM posti_negli_scatti").fetchone()[0] == 0
+    assert cliente.post("/api/luoghi/scatti", json={"posto_id": p["piazza"]}).status_code >= 400
+
+
+def test_togliere_scollega_soltanto_anche_dai_luoghi_dentro(archivio_pieno):
+    with archivio_pieno.scrittura() as c:
+        p = _casa(c)
+        uno_, due, tre, quattro = _scatti(c, 4)
+        for scatto in (uno_, due, tre):
+            c.execute("UPDATE scatti SET latitudine = 43.0, longitudine = 11.0 WHERE id = ?",
+                      (scatto,))
+            posti.metti(c, scatto, p["cucina"])
+        posti.metti(c, uno_, p["camera"])
+        posti.metti(c, quattro, p["piazza"])
+        c.execute("UPDATE posti_negli_scatti SET messo_il = '2020-01-01T00:00:0' || (id % 10) || 'Z'")
+        assert posti.per_id(c, p["cucina"])["coordinate_da"] == "foto"
+        prima = _quadro(c)
+        altro = {tabella: c.execute(f"SELECT * FROM {tabella}").fetchall()
+                 for tabella in ("etichette", "persone_negli_scatti", "file_media")}
+        scatti = c.execute("SELECT * FROM scatti").fetchall()
+
+        esito = mosse.togli_dal_ramo(c, [uno_, due, quattro], p["casa"])
+        assert esito["tolti"] == 2, "quello in piazza non sta nella casa"
+        assert _dove(c, uno_) == [] == _dove(c, due)
+        assert _dove(c, tre) == [p["cucina"]] and _dove(c, quattro) == [p["piazza"]]
+        assert posti.per_id(c, p["cucina"])["latitudine"] is None, "resta una foto sola col GPS"
+        assert [tuple(r) for r in c.execute("SELECT * FROM scatti")] == [tuple(r) for r in scatti]
+        for tabella, righe in altro.items():
+            assert [tuple(r) for r in c.execute(f"SELECT * FROM {tabella}")] == [
+                tuple(r) for r in righe], tabella
+        assert mosse.ultime(c)[0]["genere"] == mosse.TOLTO
+
+        tornato = mosse.annulla(c, esito["mossa"])
+        assert (tornato["genere"], tornato["rimessi"], tornato["rimasti"]) == (mosse.TOLTO, 2, 0)
+        assert _quadro(c) == prima
+        with pytest.raises(OperazioneNonPermessa):
+            mosse.togli_dal_ramo(c, [quattro], p["casa"])
+
+
+def test_annullare_il_togliere_non_tocca_le_foto_spostate_dopo(archivio_pieno):
+    with archivio_pieno.scrittura() as c:
+        p = _casa(c)
+        uno_, due, tre = _scatti(c, 3)
+        for scatto in (uno_, due, tre):
+            posti.metti(c, scatto, p["cucina"])
+        esito = mosse.togli_dal_ramo(c, [uno_, due, tre], p["casa"])
+        posti.metti(c, due, p["piazza"])
+        posti.non_so(c, tre)
+        tornato = mosse.annulla(c, esito["mossa"])
+        assert (tornato["rimessi"], tornato["rimasti"]) == (1, 2)
+        assert _dove(c, uno_) == [p["cucina"]]
+        assert _dove(c, due) == [p["piazza"]]
+        assert _dove(c, tre) == []
+        assert c.execute("SELECT posto_non_so FROM scatti WHERE id = ?", (tre,)).fetchone()[0] == 1
+
+
+def test_annulla_tutti_i_collegamenti_dal_piu_recente(cliente, archivio_pieno):
+    with archivio_pieno.scrittura() as c:
+        p, doppia, _, _ = _due_case(c)
+        scatti = _scatti(c, 6)
+        posti.metti(c, scatti[5], doppia)
+        prima = _quadro(c)
+        mosse.metti_tanti(c, scatti[:4], p["cucina"])
+        mosse.metti_tanti(c, scatti[1:3], p["piazza"])
+        mosse.non_so_tanti(c, [scatti[4]])
+        unione = mosse.unisci(c, doppia, p["casa"])["mossa"]
+        tolta = mosse.togli_dal_ramo(c, [scatti[5]], p["casa"])["mossa"]
+        mosse.annulla(c, tolta)
+    elenco = cliente.get("/api/luoghi/collegamenti").json()
+    assert [(v["genere"], v["luogo"], v["scatti"]) for v in elenco["collegamenti"]] == [
+        ("non_so", None, 1), ("luogo", "Piazza", 2), ("luogo", "Cucina", 4)]
+    assert elenco["scatti"] == 5, "ogni scatto si conta una volta"
+    esito = cliente.post("/api/luoghi/collegamenti/annulla",
+                         data={"fino_a": elenco["collegamenti"][0]["id"]}).json()
+    assert esito == {"mosse": 3, "rimessi": 5, "rimasti": 0}
+    assert cliente.get("/api/luoghi/collegamenti").json() == {"collegamenti": [], "scatti": 0}
+    with archivio_pieno.scrittura() as c:
+        assert all(_dove(c, s) == [] for s in scatti[:5])
+        assert posti.per_id(c, doppia)["stato"] == "cestino", "le unioni non si toccano"
+        assert _dove(c, scatti[5]) == [p["casa"]]
+        mosse.annulla(c, unione)
+        assert _quadro(c) == prima
+    assert cliente.post("/api/luoghi/collegamenti/annulla", data={"fino_a": 9999}).status_code >= 400
+
+
+def test_annulla_tutti_lascia_cio_che_e_cambiato_dopo_e_i_nuovi(cliente, archivio_pieno):
+    with archivio_pieno.scrittura() as c:
+        p = _casa(c)
+        uno_, due, tre, quattro = _scatti(c, 4)
+        mosse.metti_tanti(c, [uno_, due, tre], p["cucina"])
+        posti.metti(c, due, p["piazza"])
+        mosse.togli_dal_ramo(c, [tre], p["cucina"])
+    visto = cliente.get("/api/luoghi/collegamenti").json()["collegamenti"][0]["id"]
+    with archivio_pieno.scrittura() as c:
+        dopo = mosse.metti_tanti(c, [quattro], p["piazza"])["mossa"]
+    esito = cliente.post("/api/luoghi/collegamenti/annulla", data={"fino_a": visto}).json()
+    assert esito == {"mosse": 1, "rimessi": 1, "rimasti": 2}
+    with archivio_pieno.lettura() as c:
+        assert _dove(c, uno_) == [] == _dove(c, tre)
+        assert _dove(c, due) == [p["piazza"]] == _dove(c, quattro)
+    assert [v["id"] for v in cliente.get("/api/luoghi/collegamenti").json()["collegamenti"]] == [dopo]
+
+
+def test_si_vedono_tutti_i_collegamenti_anche_se_sono_tanti(cliente, archivio_pieno):
+    with archivio_pieno.scrittura() as c:
+        p = _casa(c)
+        scatto = _scatti(c, 1)[0]
+        for numero in range(130):
+            mosse.metti_tanti(c, [scatto], p["piazza"] if numero % 2 else p["casa"])
+    elenco = cliente.get("/api/luoghi/collegamenti").json()
+    assert len(elenco["collegamenti"]) == 130 and elenco["scatti"] == 1
+    esito = cliente.post("/api/luoghi/collegamenti/annulla",
+                         data={"fino_a": elenco["collegamenti"][0]["id"]}).json()
+    assert esito == {"mosse": 130, "rimessi": 1, "rimasti": 0}
+    with archivio_pieno.lettura() as c:
+        assert _dove(c, scatto) == []
+
+
+def test_dalla_pagina_togliere_e_annullare(cliente, archivio_pieno):
+    with archivio_pieno.scrittura() as c:
+        p = _casa(c)
+        uno_, due = _scatti(c, 2)
+        posti.metti(c, uno_, p["cucina"])
+        posti.metti(c, due, p["bagno"])
+    togli = f"/api/luoghi/luogo/{p['casa']}/togli"
+    esito = cliente.post(togli, data={"scatti": f"{uno_},{due}"}).json()
+    assert esito["tolti"] == 2 and esito["mossa"]
+    assert cliente.get(f"/api/luoghi/luogo/{p['casa']}/foto").json()["scatti"] == 0
+    assert cliente.get("/api/luoghi/collegamenti").json()["collegamenti"] == []
+    cliente.post("/api/luoghi/annulla", data={"mossa": esito["mossa"]})
+    with archivio_pieno.lettura() as c:
+        assert _dove(c, uno_) == [p["cucina"]] and _dove(c, due) == [p["bagno"]]
+    assert cliente.post(togli, data={"scatti": ""}).status_code >= 400
+    assert cliente.post(togli, data={"scatti": "a,b"}).status_code >= 400
+    assert cliente.post("/api/luoghi/luogo/999999/togli", data={"scatti": str(uno_)}).status_code >= 400

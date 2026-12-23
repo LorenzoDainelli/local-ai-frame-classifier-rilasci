@@ -20,7 +20,6 @@ def cliente(archivio_pieno):
 def test_il_banco_prove_si_vede_solo_fuori_dalla_versione_finale(cliente, monkeypatch,
                                                                   canale, si_vede):
     monkeypatch.setattr(aggiornamenti, "canale_attuale", lambda: canale)
-    for indirizzo in ("/impostazioni", "/miglioramento"):
-        pagina = cliente.get(indirizzo)
-        assert pagina.status_code == 200
-        assert ("/banco-prove" in pagina.text) is si_vede, indirizzo
+    pagina = cliente.get("/impostazioni")
+    assert pagina.status_code == 200
+    assert ("/banco-prove" in pagina.text) is si_vede

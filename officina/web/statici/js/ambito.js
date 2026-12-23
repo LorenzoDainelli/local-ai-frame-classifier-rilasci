@@ -18,6 +18,7 @@ for (const scelta of document.querySelectorAll("[data-ambito]")) {
     bottone.className = "ambito-bottone";
     bottone.setAttribute("aria-haspopup", "listbox");
     bottone.setAttribute("aria-expanded", "false");
+    bottone.setAttribute("aria-label", `Su cosa lavora: ${scelta.options[scelta.selectedIndex]?.textContent || ""}`);
     const scritta = document.createElement("span");
     scritta.className = "ambito-scritta";
     scritta.textContent = scelta.options[scelta.selectedIndex]?.textContent || "";

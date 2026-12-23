@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import copy
 import sqlite3
 import threading
 from collections import Counter
@@ -79,35 +78,6 @@ def percorso_del_padre(connessione: sqlite3.Connection, posto_id: int) -> str:
     if riga is None or riga["genitore_id"] is None:
         return ""
     return percorso(connessione, riga["genitore_id"])
-
-
-def albero(connessione: sqlite3.Connection) -> list[dict]:
-    dentro: dict[int, set[int]] = {}
-    for riga in tutti(connessione,
-                      "SELECT n.posto_id, n.scatto_id FROM posti_negli_scatti n "
-                      "JOIN scatti s ON s.id = n.scatto_id WHERE s.fuori_archivio = 0"):
-        dentro.setdefault(riga["posto_id"], set()).add(riga["scatto_id"])
-    per_padre: dict[int | None, list[dict]] = {}
-    for riga in attivi(connessione):
-        per_padre.setdefault(riga["genitore_id"], []).append({
-            "posto_id": riga["id"], "nome": riga["nome"],
-            "genitore_id": riga["genitore_id"],
-            "scatti": 0,
-            "ha_coordinate": riga["latitudine"] is not None,
-            "figli": [],
-        })
-
-    def appendi(padre: int | None) -> tuple[list[dict], set[int]]:
-        figli = per_padre.get(padre, [])
-        tutti_qui: set[int] = set()
-        for figlio in figli:
-            figlio["figli"], sotto = appendi(figlio["posto_id"])
-            suoi = dentro.get(figlio["posto_id"], set()) | sotto
-            figlio["scatti"] = len(suoi)
-            tutti_qui |= suoi
-        return figli, tutti_qui
-
-    return appendi(None)[0]
 
 
 def crea(connessione: sqlite3.Connection, nome: str,
@@ -282,27 +252,27 @@ def leggi_coordinate(testo: str) -> tuple[float, float]:
 
 
 def dove_sono(connessione: sqlite3.Connection) -> list[dict]:
-    con_scatti = {r["posto_id"] for r in tutti(
-        connessione, "SELECT DISTINCT posto_id FROM posti_negli_scatti")}
-    fuori = []
-    for riga in attivi(connessione):
-        if riga["genitore_id"] is not None and riga["id"] not in con_scatti:
-            continue
-        if coordinate(connessione, riga["id"]) is None:
-            fuori.append({"posto_id": riga["id"], "nome": riga["nome"],
-                          "percorso": percorso_del_padre(connessione, riga["id"])})
+    return [{"posto_id": voce["id"], "nome": voce["nome"], "percorso": voce["percorso"]}
+            for voce in riepilogo(connessione)
+            if voce["coordinate"] is None and (voce["genitore"] is None or voce["propri"])]
+
+
+def scatti_col_gps(connessione: sqlite3.Connection, quali: list[int],
+                   quanti: int = 12) -> dict[int, list[dict]]:
+    fuori: dict[int, list[dict]] = {}
+    for inizio in range(0, len(quali), 500):
+        pezzo = quali[inizio:inizio + 500]
+        for riga in connessione.execute(
+                "SELECT posto_id, scatto_id, file_id FROM ("
+                "SELECT n.posto_id, s.id AS scatto_id, f.id AS file_id, "
+                "row_number() OVER (PARTITION BY n.posto_id ORDER BY s.id) AS quale "
+                "FROM posti_negli_scatti n JOIN scatti s ON s.id = n.scatto_id "
+                "JOIN file_media f ON f.scatto_id = s.id AND f.ruolo = 'principale' "
+                f"WHERE n.posto_id IN ({','.join('?' * len(pezzo))}) "
+                "AND s.latitudine IS NOT NULL) WHERE quale <= ? ORDER BY posto_id, quale",
+                [*pezzo, quanti]):
+            fuori.setdefault(riga[0], []).append({"scatto_id": riga[1], "file_id": riga[2]})
     return fuori
-
-
-def scatti_col_gps(connessione: sqlite3.Connection, posto_id: int,
-                   quanti: int = 12) -> list[dict]:
-    return [dict(r) for r in tutti(
-        connessione,
-        "SELECT s.id AS scatto_id, f.id AS file_id FROM posti_negli_scatti n "
-        "JOIN scatti s ON s.id = n.scatto_id "
-        "JOIN file_media f ON f.scatto_id = s.id AND f.ruolo = 'principale' "
-        "WHERE n.posto_id = ? AND s.latitudine IS NOT NULL ORDER BY s.id LIMIT ?",
-        posto_id, quanti)]
 
 
 def _momento(testo: str | None) -> datetime | None:
@@ -601,62 +571,48 @@ NON_FINITO = """
 """
 
 
-_non_finiti = memoria.Ricordo("quanti non finiti")
-
-
-def quanti_non_finiti(connessione: sqlite3.Connection) -> int:
-    def conta() -> int:
-        riga = uno(connessione, f"SELECT count(*) AS q FROM scatti s WHERE {NON_FINITO}")
-        return riga["q"] if riga else 0
-
-    return _non_finiti.prendi(connessione, conta)
-
-
-SENZA_LUOGO = """
-    s.fuori_archivio = 0 AND s.posto_non_so = 0 AND NOT EXISTS (
-        SELECT 1 FROM posti_negli_scatti q JOIN posti p ON p.id = q.posto_id
-        WHERE q.scatto_id = s.id AND p.stato = 'attivo')
-"""
-
-GIORNATE_PER_VOLTA = 12
-
-FOTO_PER_GIORNATA = 8
-
-
 def riepilogo(connessione: sqlite3.Connection) -> list[dict]:
-    return copy.deepcopy(_RIEPILOGO.prendi(connessione, lambda: _riepilogo(connessione)))
+    return [{**voce, "coordinate": voce["coordinate"] and dict(voce["coordinate"])}
+            for voce in _RIEPILOGO.prendi(connessione, lambda: _riepilogo(connessione))]
 
 
 def _riepilogo(connessione: sqlite3.Connection) -> list[dict]:
     righe = attivi(connessione)
     vivi = {r["id"]: r for r in righe}
     padri = {r["id"]: (r["genitore_id"] if r["genitore_id"] in vivi else None) for r in righe}
-    dentro: dict[int, set[int]] = {}
-    propri: Counter = Counter()
-    dal: dict[int, str] = {}
-    al: dict[int, str] = {}
-    copertina: dict[int, tuple[str, int]] = {}
+    figli: dict[int | None, list[int]] = {}
+    for posto_id in sorted(vivi, key=lambda x: vivi[x]["nome"].casefold()):
+        figli.setdefault(padri[posto_id], []).append(posto_id)
+    suoi: dict[int, dict[int, str]] = {}
     cursore = connessione.cursor()
     cursore.row_factory = None
     for posto_id, scatto_id, giorno in cursore.execute(
             "SELECT n.posto_id, s.id, s.giorno FROM posti_negli_scatti n "
-            "JOIN scatti s ON s.id = n.scatto_id WHERE s.fuori_archivio = 0").fetchall():
-        if posto_id not in vivi:
-            continue
-        propri[posto_id] += 1
-        quale, visti = posto_id, set()
-        while quale is not None and quale not in visti:
-            visti.add(quale)
-            dentro.setdefault(quale, set()).add(scatto_id)
-            if giorno:
-                if quale not in dal or giorno < dal[quale]:
-                    dal[quale] = giorno
-                if quale not in al or giorno > al[quale]:
-                    al[quale] = giorno
-            chiave = (giorno or "", scatto_id)
-            if quale not in copertina or chiave > copertina[quale]:
-                copertina[quale] = chiave
-            quale = padri[quale]
+            "JOIN scatti s ON s.id = n.scatto_id WHERE s.fuori_archivio = 0"):
+        suoi.setdefault(posto_id, {})[scatto_id] = giorno or ""
+    propri = {posto_id: len(scatti) for posto_id, scatti in suoi.items()}
+    dal: dict[int, str] = {}
+    al: dict[int, str] = {}
+    copertina: dict[int, tuple[str, int]] = {}
+    quanti: dict[int, int] = {}
+
+    def raccogli(posto_id: int) -> dict[int, str]:
+        tutti_qui = suoi.pop(posto_id, {})
+        for figlio in figli.get(posto_id, []):
+            sotto = raccogli(figlio)
+            if len(sotto) > len(tutti_qui):
+                tutti_qui, sotto = sotto, tutti_qui
+            tutti_qui.update(sotto)
+        quanti[posto_id] = len(tutti_qui)
+        if tutti_qui:
+            copertina[posto_id] = max(zip(tutti_qui.values(), tutti_qui, strict=True))
+            giorni = set(tutti_qui.values()) - {""}
+            if giorni:
+                dal[posto_id], al[posto_id] = min(giorni), max(giorni)
+        return tutti_qui
+
+    for cima in figli.get(None, []):
+        raccogli(cima)
     file_di: dict[int, int] = {}
     scelti = sorted({c[1] for c in copertina.values()})
     for inizio in range(0, len(scelti), 500):
@@ -666,9 +622,6 @@ def _riepilogo(connessione: sqlite3.Connection) -> list[dict]:
                 f"AND scatto_id IN ({','.join('?' * len(pezzo))}) GROUP BY scatto_id",
                 pezzo).fetchall():
             file_di[scatto_id] = file_id
-    figli: dict[int | None, list[int]] = {}
-    for posto_id in sorted(vivi, key=lambda x: vivi[x]["nome"].casefold()):
-        figli.setdefault(padri[posto_id], []).append(posto_id)
     fuori: list[dict] = []
 
     def coordinate_di(posto_id: int) -> dict | None:
@@ -691,7 +644,7 @@ def _riepilogo(connessione: sqlite3.Connection) -> list[dict]:
             fuori.append({
                 "id": posto_id, "genitore": padre, "nome": riga["nome"],
                 "percorso": SEPARATORE.join(strada), "profondita": profondita,
-                "scatti": len(dentro.get(posto_id, ())), "propri": propri[posto_id],
+                "scatti": quanti[posto_id], "propri": propri.get(posto_id, 0),
                 "figli": len(figli.get(posto_id, [])),
                 "dal": dal.get(posto_id), "al": al.get(posto_id),
                 "copertina": file_di.get(copia[1]) if copia else None,
@@ -701,119 +654,6 @@ def _riepilogo(connessione: sqlite3.Connection) -> list[dict]:
 
     scendi(None, 0, [])
     return fuori
-
-
-_conti = memoria.Ricordo("conti dei luoghi")
-
-
-def conti(connessione: sqlite3.Connection) -> dict:
-    return dict(_conti.prendi(connessione, lambda: _conta_i_luoghi(connessione)))
-
-
-def _conta_i_luoghi(connessione: sqlite3.Connection) -> dict:
-    riga = uno(
-        connessione,
-        """
-        SELECT
-          (SELECT count(*) FROM posti WHERE stato = 'attivo') AS luoghi,
-          (SELECT count(DISTINCT q.scatto_id) FROM posti_negli_scatti q
-             JOIN posti p ON p.id = q.posto_id JOIN scatti s ON s.id = q.scatto_id
-             WHERE p.stato = 'attivo' AND s.fuori_archivio = 0) AS con_luogo,
-          coalesce(sum(t.posto_non_so = 1 AND NOT t.ha_luogo), 0) AS non_so,
-          coalesce(sum(t.posto_non_so = 0 AND NOT t.ha_luogo), 0) AS senza,
-          coalesce(sum(t.posto_non_so = 0 AND NOT t.ha_luogo AND t.col_gps), 0) AS senza_col_gps
-        FROM (SELECT s.posto_non_so, s.latitudine IS NOT NULL AS col_gps,
-                     EXISTS (SELECT 1 FROM posti_negli_scatti q JOIN posti p ON p.id = q.posto_id
-                             WHERE q.scatto_id = s.id AND p.stato = 'attivo') AS ha_luogo
-                FROM scatti s WHERE s.fuori_archivio = 0) AS t
-        """)
-    return dict(riga) if riga else {"luoghi": 0, "con_luogo": 0, "non_so": 0,
-                                   "senza": 0, "senza_col_gps": 0}
-
-
-def _proposta_della_giornata(connessione: sqlite3.Connection,
-                             scatti_del_giorno: list[int]) -> dict | None:
-    voti: Counter = Counter()
-    perche: dict[int, str] = {}
-    for scatto_id in scatti_del_giorno:
-        trovata = proposta(connessione, scatto_id)
-        if trovata:
-            voti[trovata["posto_id"]] += 1
-            perche.setdefault(trovata["posto_id"], trovata["perche"])
-    if not voti:
-        return None
-    posto_id, quante = voti.most_common(1)[0]
-    riga = per_id(connessione, posto_id)
-    if riga is None or riga["stato"] != "attivo":
-        return None
-    return {"posto_id": posto_id, "nome": riga["nome"],
-            "percorso": percorso_del_padre(connessione, posto_id),
-            "perche": perche[posto_id], "voti": quante, "provati": len(scatti_del_giorno)}
-
-
-def giornate_senza_luogo(connessione: sqlite3.Connection, da: int = 0,
-                         quante: int = GIORNATE_PER_VOLTA) -> dict:
-    tutte = uno(connessione,
-                f"SELECT count(DISTINCT ifnull(s.giorno, '')) AS q FROM scatti s "
-                f"WHERE {SENZA_LUOGO}")
-    giorni = tutti(
-        connessione,
-        f"SELECT s.giorno, count(*) AS quanti, count(s.latitudine) AS col_gps "
-        f"FROM scatti s WHERE {SENZA_LUOGO} GROUP BY s.giorno "
-        f"ORDER BY s.giorno IS NULL, s.giorno DESC LIMIT ? OFFSET ?",
-        max(1, min(quante, 60)), max(0, da))
-    fuori = []
-    for giorno in giorni:
-        foto = [dict(r) for r in tutti(
-            connessione,
-            f"SELECT s.id AS scatto_id, f.id AS file_id, s.genere, "
-            f"s.latitudine IS NOT NULL AS col_gps FROM scatti s "
-            f"JOIN file_media f ON f.scatto_id = s.id AND f.ruolo = 'principale' "
-            f"WHERE {SENZA_LUOGO} AND s.giorno IS ? "
-            f"ORDER BY s.istante_utc, s.id LIMIT ?",
-            giorno["giorno"], FOTO_PER_GIORNATA)]
-        da_provare = [f["scatto_id"] for f in foto if f["col_gps"]][:3]
-        if not da_provare:
-            da_provare = [f["scatto_id"] for f in foto][:2]
-        fuori.append({"giorno": giorno["giorno"], "quanti": giorno["quanti"],
-                      "col_gps": giorno["col_gps"], "foto": foto,
-                      "proposta": _proposta_della_giornata(connessione, da_provare)})
-    return {"giornate": fuori, "tutte": tutte["q"] if tutte else 0, "da": da}
-
-
-def _scatti_della_giornata(connessione: sqlite3.Connection, giorno: str | None,
-                           solo: list[int] | None) -> list[int]:
-    ids = [r["id"] for r in tutti(
-        connessione, f"SELECT s.id FROM scatti s WHERE {SENZA_LUOGO} AND s.giorno IS ?",
-        giorno)]
-    if solo is not None:
-        tenuti = set(solo)
-        ids = [x for x in ids if x in tenuti]
-    return ids
-
-
-def metti_la_giornata(connessione: sqlite3.Connection, giorno: str | None,
-                      posto_id: int, solo: list[int] | None = None) -> int:
-    riga = per_id(connessione, posto_id)
-    if riga is None or riga["stato"] != "attivo":
-        raise OperazioneNonPermessa("Questo luogo non c'è più.")
-    ids = _scatti_della_giornata(connessione, giorno, solo)
-    quando = adesso()
-    connessione.executemany(
-        "INSERT OR IGNORE INTO posti_negli_scatti (scatto_id, posto_id, messo_il) "
-        "VALUES (?, ?, ?)", [(x, posto_id, quando) for x in ids])
-    connessione.executemany("UPDATE scatti SET posto_non_so = 0 WHERE id = ?",
-                            [(x,) for x in ids])
-    ricalcola_coordinate(connessione, posto_id)
-    return len(ids)
-
-
-def non_so_la_giornata(connessione: sqlite3.Connection, giorno: str | None,
-                       solo: list[int] | None = None) -> int:
-    ids = _scatti_della_giornata(connessione, giorno, solo)
-    connessione.executemany("UPDATE scatti SET posto_non_so = 1 WHERE id = ?",
-                            [(x,) for x in ids])
-    return len(ids)
 
 
 def _figlio_di_nome(connessione: sqlite3.Connection, padre: int, nome: str,
@@ -915,3 +755,19 @@ def numeri_del_ramo(connessione: sqlite3.Connection, posto_id: int, ultimi: int 
         "anni": [{"anno": a, "quanti": per_anno[a]} for a in sorted(per_anno)],
         "ultimi": scelti[:ultimi],
     }
+
+
+def foto_del_ramo(connessione: sqlite3.Connection, posto_id: int, da: int = 0,
+                  quante: int = 120) -> list[dict]:
+    return [dict(r) for r in tutti(
+        connessione,
+        "WITH RECURSIVE ramo(id) AS (SELECT id FROM posti WHERE id = ? "
+        "UNION SELECT p.id FROM posti p JOIN ramo r ON p.genitore_id = r.id "
+        "WHERE p.stato = 'attivo'), "
+        "scelti AS (SELECT s.id, s.genere, s.giorno FROM scatti s "
+        "WHERE s.fuori_archivio = 0 AND s.id IN (SELECT n.scatto_id FROM ramo r "
+        "JOIN posti_negli_scatti n ON n.posto_id = r.id) "
+        "ORDER BY s.giorno IS NULL, s.giorno DESC, s.id DESC LIMIT ? OFFSET ?) "
+        "SELECT c.id AS scatto_id, c.genere, c.giorno, (SELECT min(f.id) FROM file_media f "
+        "WHERE f.scatto_id = c.id AND f.ruolo = 'principale') AS file_id FROM scelti c "
+        "ORDER BY c.giorno IS NULL, c.giorno DESC, c.id DESC", posto_id, quante, da)]

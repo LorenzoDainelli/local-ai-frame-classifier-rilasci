@@ -304,7 +304,7 @@ def test_finita_con_gli_scatti_nuovi():
     assert '<span class="ag-grosso numeri">1.500</span>' in testo
     assert "file · finita in 5 minuti</span>" in testo
     assert "Le ultime arrivate" in testo and "Adesso le foto si guardano" in testo
-    assert 'href="/banco-prove#misura"' in testo and "Niente di nuovo" not in testo
+    assert 'href="/banco-prove#misura"' not in testo and "Niente di nuovo" not in testo
     assert 'action="/importazione/prepara"' in testo
     finale = _importa(momento="finita", ultima=_mandata(), laboratorio=False)
     assert 'href="/banco-prove#misura"' not in finale and "Le ultime arrivate" in finale

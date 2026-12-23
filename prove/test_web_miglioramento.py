@@ -55,12 +55,12 @@ def _applica(cliente) -> dict:
 
 def test_la_coda_vuota_dice_come_si_comincia(cliente):
     testo = _pagina(cliente, "/miglioramento")
-    assert "Niente in coda" in testo
+    assert "Quanto sono grandi" in testo and "data-mg-scheda" not in testo
     assert "Migliora" in testo
     assert "SeedVR2" in testo
     assert 'action="/miglioramento/modelli"' in testo
     assert 'class="mg-velato-sotto" inert' in testo
-    assert "Avvia</button>" in testo.replace("\n", "").replace("  ", "")
+    assert "Avvia</button>" not in testo
 
 
 def test_i_modelli_del_miglioramento_si_scaricano_dalla_pagina(cliente, monkeypatch):

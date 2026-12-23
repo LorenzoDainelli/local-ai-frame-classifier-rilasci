@@ -3,12 +3,12 @@
 .nv-apre-testo p { margin: 0; }
 
 .nv-v-testa .pillola { height: 24px; font-size: 12px; }
-.nv-v-titolo { margin: 0; font: 400 20px/1.3 var(--serif); }
+.nv-v-titolo { margin: 0; font: var(--peso-titolo) 20px/1.3 var(--serif); }
 .nv-versione:not(.nv-nuova) .nv-v-titolo { font-size: 18px; }
 
 .nv-righe li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: start; }
 .nv-righe .icona { margin-top: 3px; color: var(--tenue); }
-.nv-nuova .nv-righe .icona { color: var(--accento); }
+.nv-nuova .nv-righe .icona { color: var(--accento-scritto); }
 .nv-righe p { margin: 0; font: 15.5px/1.55 var(--serif); color: var(--attenuato); }
 .nv-righe b { color: var(--ink); font-weight: 600; }
 

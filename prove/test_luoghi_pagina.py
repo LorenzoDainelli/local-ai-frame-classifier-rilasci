@@ -3,7 +3,6 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from officina.archivio.database import uno
 from officina.errori import OperazioneNonPermessa
 from officina.modello import posti
 from prove.test_luoghi_ad_albero import _casa, _scatti
@@ -71,36 +70,6 @@ def test_unire_due_luoghi_sposta_scatti_e_figli(archivio_pieno):
             posti.unisci(c, p["casa"], p["casa"])
 
 
-def test_le_giornate_senza_luogo_e_il_luogo_per_tutta_la_giornata(archivio_pieno):
-    with archivio_pieno.scrittura() as c:
-        p = _casa(c)
-        scatti = _scatti(c, 6)
-        _giorni(c, scatti[:3], "2022-07-10")
-        _giorni(c, scatti[3:5], "2022-07-11")
-        for scatto in scatti[:3]:
-            c.execute("UPDATE scatti SET latitudine = 43.0, longitudine = 11.0 WHERE id = ?",
-                      (scatto,))
-        c.execute("UPDATE scatti SET latitudine = 43.0, longitudine = 11.0, giorno = '2020-01-01' "
-                  "WHERE id IN (SELECT id FROM scatti WHERE id NOT IN (%s) LIMIT 3)"
-                  % ",".join("?" * len(scatti)), scatti)
-        vecchi = [r["id"] for r in c.execute(
-            "SELECT id FROM scatti WHERE giorno = '2020-01-01'").fetchall()]
-        for vecchio in vecchi:
-            posti.metti(c, vecchio, p["camera"])
-        prima = posti.conti(c)
-        giornate = posti.giornate_senza_luogo(c)
-        luglio = next(g for g in giornate["giornate"] if g["giorno"] == "2022-07-10")
-        assert luglio["quanti"] == 3 and luglio["col_gps"] == 3
-        assert luglio["proposta"]["posto_id"] == p["camera"]
-        assert posti.metti_la_giornata(c, "2022-07-10", p["camera"]) == 3
-        assert posti.non_so_la_giornata(c, "2022-07-11", [scatti[3]]) == 1
-        dopo = posti.conti(c)
-        assert dopo["senza"] == prima["senza"] - 4
-        assert dopo["non_so"] == prima["non_so"] + 1
-        assert dopo["con_luogo"] == prima["con_luogo"] + 3
-        assert uno(c, "SELECT posto_non_so FROM scatti WHERE id = ?", scatti[4])[0] == 0
-
-
 def test_la_pagina_nuova_e_le_sue_api(archivio_pieno, cliente):
     with archivio_pieno.scrittura() as c:
         p = _casa(c)
@@ -112,17 +81,10 @@ def test_la_pagina_nuova_e_le_sue_api(archivio_pieno, cliente):
     assert 'id="lu-dati"' in pagina.text and 'id="lu-elenco"' in pagina.text
     elenco = cliente.get("/api/luoghi/elenco").json()
     assert any(v["id"] == p["cucina"] and v["scatti"] == 1 for v in elenco["luoghi"])
-    assert elenco["conti"]["con_luogo"] == 1
     scheda = cliente.get(f"/api/luoghi/luogo/{p['casa']}").json()
     assert scheda["dal"] == "2024-02-03" and scheda["anni"] == [{"anno": "2024", "quanti": 1}]
     assert [f["nome"] for f in scheda["figli"]] == ["Piano terra", "Primo piano"]
     assert [a["nome"] for a in scheda["catena"]] == ["Paese finto"]
-    senza = cliente.get("/api/luoghi/senza-luogo").json()
-    assert senza["tutte"] >= 1 and senza["giornate"]
-    giorno = senza["giornate"][0]["giorno"] or ""
-    messi = cliente.post("/api/luoghi/giornata", data={"giorno": giorno, "posto_id": p["piazza"]})
-    assert messi.json()["messi"] == senza["giornate"][0]["quanti"]
-    assert cliente.post("/api/luoghi/giornata", data={"giorno": "ieri", "non_so": 1}).status_code >= 400
     unito = cliente.post("/api/luoghi/unisci", data={"da": p["bagno"], "verso": p["cucina"]}).json()
     assert unito["fatto"] and unito["percorso"].endswith("Cucina")
     assert cliente.post("/api/luoghi/unisci",
@@ -141,6 +103,7 @@ def test_ogni_luogo_ha_la_sua_pagina(archivio_pieno, cliente):
     assert "pagina pagina-luogo" in pagina and "Casa finta" in pagina
     assert f'href="/luoghi/{p["paese"]}"' in pagina, "la catena porta al luogo sopra"
     assert 'class="lu-tessera"' in pagina and "Primo piano" in pagina
+    assert "‹ Tutti i luoghi" in pagina and "1 foto" in pagina
     assert 'data-azione="unisci"' in pagina and 'data-azione="dentro"' in pagina
     assert 'id="lg-dati"' in pagina
     galleria = [pezzo.split('"', 1)[0] for pezzo in pagina.split('href="/?')[1:]]
@@ -149,10 +112,104 @@ def test_ogni_luogo_ha_la_sua_pagina(archivio_pieno, cliente):
     assert cliente.get("/luoghi/999999", follow_redirects=False).headers["location"] == "/luoghi"
 
 
-def test_la_lista_dei_luoghi_ha_le_giornate_in_alto(archivio_pieno, cliente):
+def test_la_lista_dei_luoghi_ha_solo_gli_album_e_niente_proposte(archivio_pieno, cliente):
+    from officina.modello import nodi
+
     with archivio_pieno.scrittura() as c:
         _casa(c)
+        nodi.crea(c, "Ramo finto")
     pagina = cliente.get("/luoghi").text
-    assert pagina.index('id="lu-senza"') < pagina.index('id="lu-elenco"')
-    assert "Il prossimo passo" in pagina and 'class="lu-tessere" id="lu-elenco"' in pagina
-    assert 'id="lu-scheda"' not in pagina
+    assert "<h1 class=\"titolo-pagina\">Luoghi</h1>" in pagina
+    assert 'class="lu-tessere" id="lu-elenco"' in pagina and "Nuovo luogo" in pagina
+    for sparito in ("lu-senza", "lu-numeri", "lu-giornate", "Il prossimo passo", "Forse",
+                    "Ancora senza luogo", "Scatti non ancora finiti"):
+        assert sparito not in pagina, sparito
+    assert cliente.get("/api/luoghi/senza-luogo").status_code == 404
+    altro = pagina.index('id="lu-altro"')
+    assert '<details class="lu-altro" id="lu-altro">' in pagina, "«Altro» parte chiuso"
+    for frase in ("Collegamenti fatti da questa pagina", "Dov'è questo posto?",
+                  "Vista ad albero", "Usa un albero che hai già come Luoghi"):
+        assert pagina.index(frase) > altro, frase
+    assert pagina.rindex('href="/tempo"') > altro
+
+
+def test_i_luoghi_senza_punto_sulla_mappa_e_il_punto_da_una_foto(archivio_pieno, cliente):
+    with archivio_pieno.scrittura() as c:
+        p = _casa(c)
+        scatto = _scatti(c, 1)[0]
+        c.execute("UPDATE scatti SET latitudine = 43.1, longitudine = 11.1 WHERE id = ?", (scatto,))
+        posti.metti(c, scatto, p["piazza"])
+    senza = {v["posto_id"]: v for v in cliente.get("/api/luoghi/senza-coordinate").json()["luoghi"]}
+    assert set(senza) == {p["paese"], p["piazza"]}
+    assert [f["scatto_id"] for f in senza[p["piazza"]]["foto"]] == [scatto]
+    assert senza[p["paese"]]["foto"] == []
+    assert cliente.post("/api/luoghi/coordinate", data={
+        "nodo_id": p["piazza"], "scatto_id": scatto}).status_code == 200
+    with archivio_pieno.lettura() as c:
+        riga = posti.per_id(c, p["piazza"])
+        assert (riga["latitudine"], riga["coordinate_da"]) == (43.1, "scatto")
+    dopo = cliente.get("/api/luoghi/senza-coordinate").json()["luoghi"]
+    assert [v["posto_id"] for v in dopo] == [p["paese"]]
+
+
+def test_le_foto_del_luogo_a_pezzi_dalla_piu_recente(archivio_pieno, cliente):
+    with archivio_pieno.scrittura() as c:
+        p = _casa(c)
+        scatti = _scatti(c, 4)
+        for scatto, giorno in zip(scatti, ["2020-01-01", "2024-01-01", None, "2022-01-01"],
+                                  strict=True):
+            c.execute("UPDATE scatti SET giorno = ? WHERE id = ?", (giorno, scatto))
+        posti.metti(c, scatti[0], p["cucina"])
+        posti.metti(c, scatti[0], p["camera"])
+        for scatto in scatti[1:]:
+            posti.metti(c, scatto, p["bagno"])
+    indirizzo = f"/api/luoghi/luogo/{p['casa']}/foto"
+    prime = cliente.get(indirizzo, params={"quante": 3}).json()
+    assert [f["scatto_id"] for f in prime["foto"]] == [scatti[1], scatti[3], scatti[0]]
+    assert prime["scatti"] == 4 and all(f["file_id"] for f in prime["foto"])
+    assert {v["nome"]: v["scatti"] for v in prime["figli"]} == {"Piano terra": 4, "Primo piano": 1}
+    resto = cliente.get(indirizzo, params={"da": 3, "quante": 3}).json()
+    assert [f["scatto_id"] for f in resto["foto"]] == [scatti[2]]
+    assert "La prima volta" in cliente.get(f"/luoghi/{p['casa']}/riassunto").text
+
+
+def test_la_pagina_non_fa_una_lettura_per_ogni_luogo(archivio_pieno, cliente, monkeypatch):
+    from contextlib import contextmanager
+
+    from officina.archivio import accesso
+
+    domande: list[str] = []
+    vera = accesso.Archivio.lettura
+
+    @contextmanager
+    def spiata(archivio):
+        with vera(archivio) as c:
+            c.set_trace_callback(lambda testo: domande.append(testo) if "posti" in testo else None)
+            try:
+                yield c
+            finally:
+                c.set_trace_callback(None)
+
+    monkeypatch.setattr(accesso.Archivio, "lettura", spiata)
+
+    def letture(pagina) -> int:
+        domande.clear()
+        assert cliente.get(pagina).status_code == 200
+        return len(domande)
+
+    with archivio_pieno.scrittura() as c:
+        p = _casa(c)
+        posti.metti(c, _scatti(c, 1)[0], p["cucina"])
+    pagine = ["/luoghi", "/api/luoghi/senza-coordinate", f"/luoghi/{p['casa']}",
+              f"/api/luoghi/luogo/{p['casa']}/foto"]
+    for x in pagine:
+        letture(x)
+    with archivio_pieno.scrittura() as c:
+        posti.rinomina(c, p["cucina"], "Cucina grande")
+    prima = [letture(x) for x in pagine]
+    with archivio_pieno.scrittura() as c:
+        for numero in range(60):
+            posti.crea(c, f"Stanza {numero}", p["casa"])
+            posti.crea(c, f"Paese {numero}")
+    assert [letture(x) for x in pagine] == prima
+    assert max(prima) > 0

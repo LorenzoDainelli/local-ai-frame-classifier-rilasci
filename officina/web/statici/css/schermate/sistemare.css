@@ -2,7 +2,7 @@
 .dc-indice button:hover { background: var(--carta-sopra); }
 .dc-indice button.ora { background: var(--carta-sopra); box-shadow: inset 3px 0 0 var(--accento); }
 .dc-indice button.zero { color: var(--tenue); }
-.dc-indice .q { font: 400 17px/1 var(--serif); }
+.dc-indice .q { font: var(--peso-titolo) 17px/1 var(--serif); }
 .dc-due .dc-righe { padding: 4px 20px 16px; }
 .dc-due .dc-riga:not(.ora) { display: none; }
 .dc-due .dc-riga { border-top: 0; }
@@ -22,9 +22,9 @@
 .dc-vuoto p { margin: 0; }
 
 .dc-riga > form { margin: 0; }
-.dc-quanti { font: 400 26px/1 var(--serif); text-align: right; letter-spacing: var(--tracciato-numero); }
+.dc-quanti { font: var(--peso-titolo) 26px/1 var(--serif); text-align: right; letter-spacing: var(--tracciato-numero); }
 
-.dc-cosa h2 { margin: 0; font: 400 17px/1.3 var(--serif); text-wrap: balance; }
+.dc-cosa h2 { margin: 0; font: var(--peso-titolo) 17px/1.3 var(--serif); text-wrap: balance; }
 .dc-cosa h2 .conchiglia { margin-left: 6px; }
 .dc-cosa p { margin: 0; font-size: var(--testo-minore); color: var(--attenuato); }
 .dc-riga.zero { order: 1; }

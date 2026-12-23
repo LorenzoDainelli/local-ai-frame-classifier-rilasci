@@ -682,13 +682,6 @@ function revisioneArriva() {
     anima(coppia, [{ opacity: 0 }, { opacity: 1 }], { d: 250 });
 }
 
-export function barreDellaQualita(riquadro) {
-    if (!riquadro || !acceso()) return;
-    const righe = [...riquadro.querySelectorAll(".qa-tabella tbody tr")];
-    righe.forEach((riga, i) => anima(riga, [{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)" }],
-                                     { d: 700, r: 200 + i * 180, e: "io", f: "backwards" }));
-}
-
 const CARTELLA = '<svg viewBox="0 0 60 46" width="60" height="46" aria-hidden="true"><path d="M3 9a4 4 0 0 1 4-4h13l5 5h28a4 4 0 0 1 4 4v25a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z" fill="var(--carta-sopra)" stroke="var(--linea-forte)" stroke-width="1.5"/><path class="bocca" d="M3 17h54v22a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z" fill="var(--carta)" stroke="var(--linea-forte)" stroke-width="1.5"/></svg>';
 
 export async function cartellaAperta(vicino) {
@@ -814,7 +807,7 @@ Object.assign(window.movimenti || (window.movimenti = {}), {
     saltello, scuoti, spunta, disegnaSpunta, copiaVolante, vola, riordina, strisciaScende, salvato,
     striscia, molteEtichettate, inCoda, anelloLive, fuoriArchivio, inFila, scintille, daQui, mazzo,
     rimessaDentro, finito, nomeDato, saltato, nonELui, unisciPersone, contaFinoA, decisoInRevisione,
-    barreDellaQualita, cartellaAperta, arrivanoInArchivio, riepilogo, linguettaScivola, forziereAcceso,
+    cartellaAperta, arrivanoInArchivio, riepilogo, linguettaScivola, forziereAcceso,
 });
 
 function molleNelloStile() {

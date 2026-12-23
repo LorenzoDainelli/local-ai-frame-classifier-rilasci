@@ -426,13 +426,13 @@ def esci(ponte: "Ponte") -> None:
 
 PAGINA_CHIUSA = """<!doctype html><html lang="it"><head><meta charset="utf-8">
 <title>Collegamento chiuso</title><style>
-body{margin:0;min-height:100vh;display:grid;place-items:center;background:#262624;
-color:#F5F4EE;font:15px/1.5 system-ui,sans-serif}
-@media (prefers-color-scheme: light){body{background:#FAF9F5;color:#141413}}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#1B1C1D;
+color:#F1F2F2;font:15px/1.5 system-ui,sans-serif}
+@media (prefers-color-scheme: light){body{background:#F5F6F6;color:#17191A}}
 main{display:grid;gap:14px;justify-items:center;text-align:center;max-width:420px;padding:24px}
 h1{font:400 26px/1.2 Georgia,serif;margin:0}p{margin:0;opacity:.75}
-button{height:36px;padding:0 16px;border-radius:10px;border:0;background:#D97757;
-color:#1F1E1D;font:inherit;cursor:pointer}</style></head><body><main>
+button{height:36px;padding:0 16px;border-radius:10px;border:0;background:#FF8A66;
+color:#17191A;font:inherit;cursor:pointer}</style></head><body><main>
 <h1>Il collegamento con il fisso è chiuso</h1>
 <p>Il fisso l'ha chiuso, oppure non risponde più. Sul portatile non è rimasto niente.</p>
 <button type="button" onclick="window.pywebview && window.pywebview.api.ricollegati()">Ricollegati</button>
@@ -441,8 +441,8 @@ color:#1F1E1D;font:inherit;cursor:pointer}</style></head><body><main>
 
 PAGINA_AGGIORNA = """<!doctype html><html lang="it"><head><meta charset="utf-8">
 <title>Il fisso si aggiorna</title><style>
-:root{--fondo:#262624;--testo:#F5F4EE;--tenue:rgba(245,244,238,.6);--riga:rgba(245,244,238,.14);--accento:#D97757}
-@media (prefers-color-scheme: light){:root{--fondo:#FAF9F5;--testo:#141413;--tenue:rgba(20,20,19,.6);--riga:rgba(20,20,19,.12)}}
+:root{--fondo:#1B1C1D;--testo:#F1F2F2;--tenue:rgba(241,242,242,.6);--riga:rgba(241,242,242,.14);--accento:#FF8A66}
+@media (prefers-color-scheme: light){:root{--fondo:#F5F6F6;--testo:#17191A;--tenue:rgba(23,25,26,.6);--riga:rgba(23,25,26,.12)}}
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--fondo);
 color:var(--testo);font:15px/1.5 system-ui,sans-serif}
 main{display:grid;gap:16px;width:min(440px,calc(100% - 48px))}
@@ -458,7 +458,7 @@ li.ora{color:var(--testo)}li.ora::before{border-color:var(--accento);border-top-
 .barra i{display:block;height:100%;width:0;background:var(--accento);transition:width .4s}
 #avviso{display:grid;gap:10px;justify-items:center}
 button{height:36px;padding:0 16px;border-radius:10px;border:0;background:var(--accento);
-color:#1F1E1D;font:inherit;cursor:pointer}</style></head><body><main>
+color:#17191A;font:inherit;cursor:pointer}</style></head><body><main>
 <h1>Il fisso si sta aggiornando</h1>
 <p id="detto">Resto qui: quando il fisso riparte mi ricollego da solo.</p>
 <div class="barra"><i id="barra"></i></div>

@@ -39,9 +39,9 @@ def _carattere() -> str:
 
     from markupsafe import Markup
 
-    dati = (STILI.parent / "caratteri" / "source-serif-4.woff2").read_bytes()
+    dati = (STILI.parent / "caratteri" / "figtree.woff2").read_bytes()
     codificato = base64.b64encode(dati).decode("ascii")
-    return Markup('@font-face { font-family: "Source Serif 4"; font-weight: 400 600; '
+    return Markup('@font-face { font-family: "Figtree"; font-weight: 300 900; '
                   f'src: url(data:font/woff2;base64,{codificato}) format("woff2"); }}')
 
 

@@ -17,7 +17,9 @@ def test_negli_appunti_scrive_solo_appunti_js():
 def test_i_tasti_copia_usano_la_stessa_funzione():
     usano = {str(file.relative_to(WEB)) for file in WEB.rglob("*")
              if file.suffix in {".js", ".html"} and "copiaDalTasto(" in file.read_text(encoding="utf-8")}
-    assert {"statici/js/tempi.js", "statici/js/miglioramento.js", "statici/js/fuori.js",
+    assert {"statici/js/tempi.js", "statici/js/fuori.js",
             "statici/js/travaso.js", "statici/js/sagoma.js", "templates/chiavi.html",
             "templates/perche-mancano.html", "templates/intelligenza.html",
             "templates/_stato_misura_coda.html", "templates/gara_motori.html"} <= usano
+    miglioramento = (WEB / "statici/js/miglioramento.js").read_text(encoding="utf-8")
+    assert "copiaNegliAppunti(" in miglioramento and "seleziona(" in miglioramento

@@ -14,7 +14,7 @@ from officina.miglioria import gara_motori
 from officina.programma import peso_archivio
 from officina import VERSIONE
 from officina.web import lavori, tempi
-from officina.web.strade import base, misura
+from officina.web.strade import base
 from officina.archivio import motore
 
 strada = APIRouter()
@@ -34,7 +34,6 @@ def pagina_banco_prove(richiesta: Request):
 
     return base.pagine.TemplateResponse(richiesta, "banco-prove.html", {
         **_a_pezzi("parti comuni", lambda: base.comune(richiesta, "banco-prove")),
-        **_a_pezzi("misura", misura.dati_della_misura),
         "gara_video_pronta": _a_pezzi("gara dei video", lambda: coda_ritocco.la_gara(archivio).pronta()),
         "gara_motori_c_e": (archivio.dove.modelli / gara_motori.CARTELLA).is_dir(),
     })

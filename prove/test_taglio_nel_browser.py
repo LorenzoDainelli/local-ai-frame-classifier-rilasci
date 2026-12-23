@@ -15,15 +15,15 @@ AL_SECONDO = 10
 QUANTI = 60
 
 
-def _webm(dove: Path) -> Path:
+def _webm(dove: Path, largo: int = 96, alto: int = 64) -> Path:
     av = pytest.importorskip("av")
     dove.parent.mkdir(parents=True, exist_ok=True)
     with av.open(str(dove), "w") as fuori:
         traccia = fuori.add_stream("libvpx-vp9", rate=AL_SECONDO)
-        traccia.width, traccia.height, traccia.pix_fmt = 96, 64, "yuv420p"
+        traccia.width, traccia.height, traccia.pix_fmt = largo, alto, "yuv420p"
         traccia.options = {"g": "10", "keyint_min": "10", "lag-in-frames": "0"}
         for numero in range(QUANTI):
-            tela = numpy.full((64, 96, 3), (numero * 4) % 256, dtype=numpy.uint8)
+            tela = numpy.full((alto, largo, 3), (numero * 4) % 256, dtype=numpy.uint8)
             for pacchetto in traccia.encode(av.VideoFrame.from_ndarray(tela, format="rgb24")):
                 fuori.mux(pacchetto)
         for pacchetto in traccia.encode():
@@ -31,14 +31,13 @@ def _webm(dove: Path) -> Path:
     return dove
 
 
-@pytest.fixture
-def con_un_video(archivio, tmp_path, monkeypatch):
+def _con(archivio, tmp_path, monkeypatch, largo: int = 96, alto: int = 64):
     from officina.archivio import accesso
     from officina.importazione.motore import Motore
     from officina.web.server import app
 
     cartella = tmp_path / "foto"
-    _webm(cartella / "giro.webm")
+    _webm(cartella / "giro.webm", largo, alto)
     motore = Motore(archivio)
     motore.prepara([cartella])
     motore.esegui()
@@ -46,6 +45,11 @@ def con_un_video(archivio, tmp_path, monkeypatch):
     with archivio.lettura() as connessione:
         scatto = uno(connessione, "SELECT id FROM scatti WHERE genere = 'video'")["id"]
     return TestClient(app, client=("127.0.0.1", 51000)), scatto, cartella
+
+
+@pytest.fixture
+def con_un_video(archivio, tmp_path, monkeypatch):
+    return _con(archivio, tmp_path, monkeypatch)
 
 
 def _vai(pagina, secondi: float) -> None:
@@ -181,4 +185,21 @@ def test_tra_i_pezzi_si_sceglie_la_dissolvenza_e_si_vede_quanto_si_ricomprime(co
         assert pagina.locator("#tg-elenco .tg-giunta .tg-costo").count() == 0
         assert "nemmeno un bit" in pagina.locator("#tg-sicuro-testo").inner_text()
         assert not errori, errori
+        browser.close()
+
+
+@pytest.mark.parametrize("misura", [(72, 128), (128, 72), (40, 160)])
+def test_il_video_si_vede_intero_anche_se_e_verticale(archivio, tmp_path, monkeypatch, misura):
+    cliente, scatto, _ = _con(archivio, tmp_path, monkeypatch, *misura)
+    with sync_api.sync_playwright() as p:
+        browser, pagina, _ = _apri(p, cliente)
+        pagina.goto(f"http://prova/taglio/{scatto}")
+        _pronta(pagina)
+        for largo, alto in ((1440, 900), (1920, 1080), (1280, 640)):
+            pagina.set_viewport_size({"width": largo, "height": alto})
+            video, palco = pagina.evaluate("""() => ['#tg-video', '.tg-palco'].map((quale) => {
+                const r = document.querySelector(quale).getBoundingClientRect();
+                return [r.left, r.top, r.right, r.bottom];
+            })""")
+            assert video == pytest.approx(palco, abs=1), (largo, alto)
         browser.close()

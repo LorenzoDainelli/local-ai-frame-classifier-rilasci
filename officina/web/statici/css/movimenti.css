@@ -26,7 +26,7 @@ html.mv-tema-B::view-transition-old(root), html.mv-tema-B::view-transition-new(r
 .mv-acceso { box-shadow: 0 0 0 3px var(--alone) !important; }
 
 .mv-lampo { animation: mv-lampo 500ms var(--uscita); }
-@keyframes mv-lampo { 20% { color: var(--accento); } }
+@keyframes mv-lampo { 20% { color: var(--accento-scritto); } }
 
 .mv-giusto { box-shadow: 0 0 0 2px var(--bene) !important; }
 
@@ -64,7 +64,7 @@ html.mv-tema-B::view-transition-old(root), html.mv-tema-B::view-transition-new(r
 .mv-avviso.pillola:not(:has(.mv-avviso-icona)) { padding-left: 16px; }
 .mv-avviso b { display: block; font-weight: 600; line-height: 1.3; }
 .mv-avviso small { display: block; color: var(--tenue); line-height: 1.3; }
-.mv-avviso-icona { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--alone); color: var(--accento); }
+.mv-avviso-icona { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--alone); color: var(--accento-scritto); }
 .mv-avviso-testo { min-width: 0; }
 .mv-avviso > * { transition: opacity .22s; }
 .mv-avviso.dietro > * { opacity: 0; }

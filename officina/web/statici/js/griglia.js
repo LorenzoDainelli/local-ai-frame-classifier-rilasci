@@ -1,4 +1,4 @@
-import { chiedi, leggiDatiIncorporati, qualcosaSopraLaPagina, quandoSiFerma,
+import { chiedi, leggiDatiIncorporati, movimentoAcceso, qualcosaSopraLaPagina, quandoSiFerma,
          siStaScrivendo,
          scattiAParole } from "./comune.js";
 import { e as tastoDi, usaZona } from "./tasti.js";
@@ -17,6 +17,9 @@ const SPUNTA_SCELTA = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidd
 const MINIMA = 90;
 const MASSIMA = 320;
 const PASSO = 10;
+
+const ATTESA_DEL_FILMATO = 250;
+const DOPO_LO_SCORRIMENTO = 200;
 
 function chiaveDellaMemoria(schermata) {
     return `officina.griglia.${schermata}`;
@@ -46,39 +49,10 @@ export function limita(altezza) {
     return Math.max(MINIMA, Math.min(MASSIMA, Math.round(altezza)));
 }
 
-function prepara(didascalia) {
-    const pillole = [...didascalia.querySelectorAll(".pillola")];
-    pillole[0]?.classList.toggle("sola", pillole.length === 1);
-    if (pillole.length < 2) return null;
-    didascalia.querySelector(".altre")?.remove();
-    pillole.forEach((pillola) => { pillola.hidden = false; });
-    const altre = document.createElement("span");
-    altre.className = "nessuna altre";
-    didascalia.append(altre);
-    const tutte = Number(didascalia.dataset.tutte || pillole.length);
-    const visibili = pillole.length;
-    altre.hidden = tutte === visibili;
-    altre.textContent = `+${tutte - visibili}`;
-    return { didascalia, pillole, altre, tutte, visibili };
-}
-
-export function stringi(didascalie) {
-    const stati = didascalie.map(prepara).filter(Boolean);
-    let ancora = stati;
-    while (ancora.length) {
-        ancora = ancora.filter((stato) => stato.visibili > 1
-            && stato.didascalia.scrollWidth > stato.didascalia.clientWidth + 1);
-        ancora.forEach((stato) => {
-            stato.visibili -= 1;
-            stato.pillole[stato.visibili].hidden = true;
-            stato.altre.hidden = false;
-            stato.altre.textContent = `+${stato.tutte - stato.visibili}`;
-        });
-    }
-    stati.forEach(({ pillole, altre, visibili }) => {
-        pillole[0].classList.toggle("sola", visibili === 1);
-        if (altre.hidden) altre.remove();
-    });
+function spegni(filmato) {
+    filmato.removeAttribute("src");
+    filmato.load();
+    filmato.remove();
 }
 
 export class Griglia {
@@ -98,9 +72,21 @@ export class Griglia {
         this.staCaricando = false;
         this.osservatore = this._creaOsservatore();
         this.alCambioSelezione = opzioni.alCambioSelezione || (() => {});
+        this._passaggio = null;
+        this._scorsoAlle = -Infinity;
 
         window.addEventListener("resize", quandoSiFerma(() => this.disegna()));
-        this.elemento.addEventListener("scroll", () => this._forseAltraPagina());
+        this.elemento.addEventListener("scroll", () => {
+            this._scorsoAlle = performance.now();
+            this._fermaIlFilmato();
+            this._forseAltraPagina();
+        });
+        this.elemento.addEventListener("mousedown", () => this._fermaIlFilmato());
+        this.elemento.addEventListener("dragstart", () => this._fermaIlFilmato());
+        window.addEventListener("pagehide", () => this._fermaIlFilmato());
+        document.addEventListener("visibilitychange", () => {
+            if (document.hidden) this._fermaIlFilmato();
+        });
         document.addEventListener("keydown", (evento) => {
 
             if (qualcosaSopraLaPagina()) return;
@@ -141,29 +127,25 @@ export class Griglia {
                 || fatto.altezzaRiga !== this.altezzaRiga || !fatto.ultima?.isConnected) return false;
         const larghezza = this._larghezza();
         if (larghezza !== fatto.larghezza) return false;
-        const nuove = [];
         if (!this.mosaico) {
             for (let indice = da; indice < this.scatti.length; indice += 1) {
-                const scheda = this._scheda(this.scatti[indice], indice);
-                fatto.ultima.append(scheda);
-                nuove.push(scheda);
+                fatto.ultima.append(this._scheda(this.scatti[indice], indice));
             }
         } else {
+            if (fatto.ultima.contains(this._passaggio?.zona)) this._fermaIlFilmato();
             fatto.ultima.remove();
-            this._mettiInRighe(fatto.inizioUltima, larghezza, nuove);
+            this._mettiInRighe(fatto.inizioUltima, larghezza);
         }
-        this._stringi(nuove);
         return true;
     }
 
-    _mettiInRighe(da, larghezza, nuove = null) {
+    _mettiInRighe(da, larghezza) {
         let riga = [];
         let sommaProporzioni = 0;
         let inizio = da;
         let ultima = null;
         const metti = (elemento) => {
             this.elemento.append(elemento);
-            if (nuove) nuove.push(...elemento.children);
             ultima = elemento;
         };
         for (let indice = da; indice < this.scatti.length; indice += 1) {
@@ -190,6 +172,7 @@ export class Griglia {
     }
 
     disegna() {
+        this._fermaIlFilmato();
         this._disegnato = null;
         const larghezza = this._larghezza();
         this.elemento.classList.toggle("senza-mosaico", !this.mosaico);
@@ -215,22 +198,10 @@ export class Griglia {
             this.elemento.append(riga);
             this._disegnato = { larghezza, mosaico: false, altezzaRiga: this.altezzaRiga,
                                 inizioUltima: 0, ultima: riga };
-            this._stringi();
             return;
         }
 
         this._mettiInRighe(0, larghezza);
-        this._stringi();
-    }
-
-    _stringi(schede = null) {
-        const didascalie = () => (schede
-            ? schede.map((scheda) => scheda.querySelector(".didascalia")).filter(Boolean)
-            : [...this.elemento.querySelectorAll(".scheda .didascalia")]);
-        const tutte = () => stringi(didascalie());
-        tutte();
-        requestAnimationFrame(tutte);
-        document.fonts?.ready.then(tutte);
     }
 
     _posizioni() {
@@ -331,13 +302,11 @@ export class Griglia {
             });
             zona.addEventListener("mouseleave", () => {
                 const filmato = zona.querySelector("video.live-al-passaggio");
-                if (filmato) {
-                    filmato.removeAttribute("src");
-                    filmato.load();
-                    filmato.remove();
-                }
+                if (filmato) spegni(filmato);
             });
         }
+
+        if (scatto.genere === "video" && scatto.file_id) this._videoAlPassaggio(zona, apri, scatto);
 
         if (scatto.doppia) {
             const bollo = document.createElement("button");
@@ -364,25 +333,6 @@ export class Griglia {
         });
         zona.append(scelta);
         scheda.append(zona);
-
-        const didascalia = document.createElement("div");
-        didascalia.className = "didascalia";
-        if (!scatto.etichette || scatto.etichette.length === 0) {
-            const niente = document.createElement("span");
-            niente.className = "nessuna";
-            niente.textContent = "nessuna";
-            didascalia.append(niente);
-        } else {
-            scatto.etichette.slice(0, 4).forEach((etichetta) => {
-                const pillola = document.createElement("span");
-                pillola.className = "pillola " + (etichetta.confermata ? "piena" : "proposta");
-                pillola.textContent = etichetta.nome;
-                pillola.title = etichetta.nome;
-                didascalia.append(pillola);
-            });
-            didascalia.dataset.tutte = scatto.etichette.length;
-        }
-        scheda.append(didascalia);
 
         scheda.addEventListener("contextmenu", (evento) => {
             if (!scatto.file_id) return;
@@ -411,6 +361,57 @@ export class Griglia {
             this.osservatore.observe(figura);
         }
         return scheda;
+    }
+
+    _videoAlPassaggio(zona, apri, scatto) {
+        const sopra = (evento) => this._aspettaIlFilmato(evento, zona, apri, scatto);
+        zona.addEventListener("mouseenter", sopra);
+        zona.addEventListener("mousemove", sopra);
+        zona.addEventListener("mouseleave", () => {
+            if (this._passaggio?.zona === zona) this._fermaIlFilmato();
+        });
+    }
+
+    _puoPartireUnFilmato(evento) {
+        return !this.selezione.size
+            && !(evento && (evento.buttons || evento.shiftKey || evento.ctrlKey || evento.metaKey))
+            && performance.now() - this._scorsoAlle > DOPO_LO_SCORRIMENTO
+            && !qualcosaSopraLaPagina() && !document.querySelector(".anteprima")
+            && movimentoAcceso();
+    }
+
+    _aspettaIlFilmato(evento, zona, apri, scatto) {
+        if (this._passaggio?.zona === zona || !this._puoPartireUnFilmato(evento)) return;
+        this._fermaIlFilmato();
+        const passaggio = { zona, filmato: null };
+        passaggio.attesa = setTimeout(() => {
+            if (!zona.matches(":hover") || !this._puoPartireUnFilmato()) {
+                this._passaggio = null;
+                return;
+            }
+            const filmato = document.createElement("video");
+            filmato.className = "video-al-passaggio";
+            filmato.muted = filmato.loop = filmato.playsInline = true;
+            filmato.preload = "metadata";
+            filmato.addEventListener("loadedmetadata", () => {
+                if (!filmato.videoWidth) { spegni(filmato); return; }
+                filmato.play().catch(() => {});
+            }, { once: true });
+            filmato.addEventListener("loadeddata", () => filmato.classList.add("pronta"), { once: true });
+            filmato.addEventListener("error", () => spegni(filmato), { once: true });
+            filmato.src = `/originale/${scatto.file_id}?sfiora=1`;
+            apri.append(filmato);
+            passaggio.filmato = filmato;
+        }, ATTESA_DEL_FILMATO);
+        this._passaggio = passaggio;
+    }
+
+    _fermaIlFilmato() {
+        const passaggio = this._passaggio;
+        if (!passaggio) return;
+        this._passaggio = null;
+        clearTimeout(passaggio.attesa);
+        if (passaggio.filmato) spegni(passaggio.filmato);
     }
 
     _comeSiChiama(scatto) {
@@ -482,6 +483,7 @@ export class Griglia {
     }
 
     _aggiornaSegni() {
+        if (this.selezione.size) this._fermaIlFilmato();
         const onda = this.inOnda || new Map();
         this.inOnda = null;
         this.elemento.querySelectorAll(".scheda").forEach((scheda) => {
@@ -533,6 +535,7 @@ export class Griglia {
         if (document.querySelector(".anteprima")) { this._chiudiAnteprima(); return; }
         const scatto = this.scatti[indice];
         if (!scatto || !scatto.file_id) return;
+        this._fermaIlFilmato();
         const scheda = this.elemento.querySelector(`.scheda[data-indice="${indice}"]`);
         const zona = scheda?.querySelector(".immagine");
         const mini = zona?.querySelector("img");

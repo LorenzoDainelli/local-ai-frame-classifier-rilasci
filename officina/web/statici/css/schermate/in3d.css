@@ -44,7 +44,7 @@ dialog.in3d[open] { animation: entra var(--passo) var(--uscita); }
 .in3d-miniatura { display: grid; gap: 3px; padding: 3px; border-radius: 8px; border: 0.5px solid transparent; background: transparent; font: inherit; text-align: left; min-width: 0; cursor: pointer; }
 .in3d-miniatura img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 5px; display: block; background: var(--pozzo); }
 .in3d-miniatura span { font-size: 10.5px; line-height: 1.25; color: var(--tenue); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.in3d-miniatura.questa span { color: var(--accento); font-weight: 600; }
+.in3d-miniatura.questa span { color: var(--accento-scritto); font-weight: 600; }
 .in3d-miniatura:hover { background: var(--carta-sopra); }
 .in3d-miniatura[aria-pressed="true"] { border-color: var(--accento); background: var(--carta); }
 .in3d-miniatura[aria-pressed="true"] span { color: var(--ink); }

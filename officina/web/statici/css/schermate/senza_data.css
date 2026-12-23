@@ -8,7 +8,7 @@
 
 .sd-gruppo-t { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
 .sd-gruppo-t > div { flex: 1; display: grid; gap: 2px; min-width: 240px; }
-.sd-gruppo-t h2 { margin: 0; font: 400 19px/1.25 var(--serif); }
+.sd-gruppo-t h2 { margin: 0; font: var(--peso-titolo) 19px/1.25 var(--serif); }
 .sd-gruppo-t form { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
 .sd-miniature { display: flex; flex-wrap: wrap; gap: 12px; }
 

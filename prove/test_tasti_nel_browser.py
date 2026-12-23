@@ -89,6 +89,15 @@ def test_un_tasto_cambiato_funziona_nella_pagina_e_cambia_la_scritta(cliente, ar
         pagina.wait_for_load_state("networkidle")
         segno = pagina.locator('[data-tasto-di="ovunque.albero_cose"]').first
         assert segno.text_content() == "Z"
+        assert pagina.locator("nav a.voce kbd").count() == 0
+        scorre = """() => [...document.querySelectorAll('html, body, main, .pagina, .zona-principale > *, .nav-a')]
+            .filter((x) => /auto|scroll/.test(getComputedStyle(x).overflowY))
+            .map((x) => getComputedStyle(x).scrollbarWidth)"""
+        for dove in ("/luoghi", "/impostazioni", "/miglioramento", "/"):
+            pagina.goto(f"http://prova{dove}")
+            pagina.wait_for_load_state("networkidle")
+            barre = pagina.evaluate(scorre)
+            assert barre and set(barre) == {"none"}, (dove, barre)
         pagina.keyboard.press("a")
         pagina.wait_for_timeout(300)
         assert not pagina.evaluate("document.body.classList.contains('con-albero-sopra')")

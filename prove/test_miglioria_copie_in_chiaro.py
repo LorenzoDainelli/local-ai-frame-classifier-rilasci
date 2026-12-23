@@ -31,7 +31,7 @@ _di = dall_archivio._di
 _eventi = dall_archivio._eventi
 
 UN_RIQUADRO = re.compile(
-    r'<section class="carta mg-in-chiaro" id="copie-in-chiaro".*?</section>', re.S)
+    r'<section class="mg-avviso" id="copie-in-chiaro".*?</section>', re.S)
 CAMBIATA = "È cambiata dopo il sì: non la tocco. Se non ti serve, cancellala tu."
 
 

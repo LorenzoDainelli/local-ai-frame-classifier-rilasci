@@ -1,8 +1,8 @@
 
 
-.pc-grande-dice h2 { font: 400 24px/1.25 var(--serif); }
+.pc-grande-dice h2 { font: var(--peso-titolo) 24px/1.25 var(--serif); }
 .pc-grande-dice p { margin: 0; color: var(--attenuato); max-width: 62ch; }
-.pc-eti { font-size: var(--testo-minore); font-weight: 600; color: var(--accento); letter-spacing: var(--tracciato-maiuscolo); }
+.pc-eti { font-size: var(--testo-minore); font-weight: 600; color: var(--accento-scritto); letter-spacing: var(--tracciato-maiuscolo); }
 .pc-eti.bene { color: var(--bene); }
 .pc-grande .fotina.dorme .occhi span { height: 2px; margin-top: 4px; animation: none; }
 
@@ -16,7 +16,7 @@
 .pc-tondo.qui { background: var(--accento); color: var(--su-accento); box-shadow: 0 0 0 4px var(--alone); }
 .pc-tondo.gira::before { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 1.5px solid var(--accento); border-right-color: transparent; animation: gira 1.1s var(--andirivieni) infinite; }
 
-.pc-carta h2 { font: 400 17px/1.3 var(--serif); }
+.pc-carta h2 { font: var(--peso-titolo) 17px/1.3 var(--serif); }
 .pc-carta h2 a { color: inherit; }
 .pc-carta p { margin: 0; font-size: var(--testo-comando); color: var(--attenuato); line-height: 1.45; }
 .pc-carta .tasto-comando { justify-self: start; }

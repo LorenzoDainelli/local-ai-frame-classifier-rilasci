@@ -399,7 +399,7 @@ select.campo option { background: var(--superficie); color: var(--ink); }
 .etichetta { font-size: var(--testo-minore); font-weight: 500; color: var(--tenue); }
 .prosa { font: 16px/1.6 var(--serif); color: var(--attenuato); max-width: 62ch; }
 .sottotitolo { color: var(--tenue); font-size: 14px; }
-.titolo-pagina { font: 400 var(--testo-grosso)/1.15 var(--serif); letter-spacing: var(--tracciato-numero); }
+.titolo-pagina { font: var(--peso-titolo) var(--testo-grosso)/1.15 var(--serif); letter-spacing: var(--tracciato-numero); }
 
 .bollino { display: inline-flex; align-items: center; gap: 6px; font-size: var(--testo-minore); color: var(--attenuato); }
 .bollino[hidden] { display: none; }
@@ -472,6 +472,31 @@ kbd { font: 500 11px/1 var(--mono); padding: 3px 5px; border-radius: 5px; border
 .ambito-voce { display: block; width: 100%; text-align: left; min-height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--attenuato); font-size: var(--testo-comando); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .ambito-voce:hover, .ambito-voce:focus-visible { background: var(--superficie); color: var(--ink); }
 .ambito-voce.scelta { color: var(--ink); font-weight: 600; }
+.ambito.nel-testo { display: inline-flex; margin: 0; }
+.nel-testo .ambito-bottone { height: auto; max-width: 320px; padding: 0 2px; border: 0; border-radius: 6px; background: none; font-size: inherit; font-weight: 600; text-decoration: underline; text-decoration-color: var(--altre); text-underline-offset: 4px; }
+.nel-testo .ambito-bottone::after { display: none; }
+.nel-testo .ambito-bottone:hover, .nel-testo .ambito-scelta.aperta .ambito-bottone { text-decoration-color: var(--ink); }
+.nel-testo .ambito-lista { left: -14px; min-width: 210px; transform-origin: 30px 0; animation: ambito-apre var(--gesto) var(--uscita); }
+.nel-testo .ambito-voce { min-height: 40px; }
+@keyframes ambito-apre { from { opacity: 0; transform: translateY(-6px) scale(.97); } }
+
+.tasto-linea { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border: 1px solid var(--altre); border-radius: 8px; background: transparent; color: var(--ink); font-size: 15px; font-weight: 600; line-height: 1; white-space: nowrap; list-style: none; cursor: pointer; transition: background var(--gesto) var(--uscita), color var(--gesto) var(--uscita), transform var(--gesto) var(--uscita); }
+.tasto-linea:hover { background: var(--superficie); text-decoration: none; }
+.tasto-linea:active { transform: scale(.97); }
+.tasto-linea:disabled { opacity: .45; cursor: default; }
+.tasto-linea.quieto { border-color: transparent; color: var(--tenue); }
+.tasto-linea.quieto:hover { color: var(--ink); }
+.tasto-linea[hidden] { display: none; }
+.tasto-linea::-webkit-details-marker { display: none; }
+.tasto-forte { position: relative; isolation: isolate; overflow: hidden; display: inline-flex; align-items: center; gap: 10px; height: 46px; padding: 0 20px 0 17px; border: 0; border-radius: 12px; background: var(--accento); color: var(--su-accento); font-size: 15px; font-weight: 650; line-height: 1; white-space: nowrap; cursor: pointer; transition: transform var(--gesto) var(--uscita), box-shadow var(--scelta) var(--uscita); }
+.tasto-forte:hover { transform: translateY(-1px); box-shadow: 0 0 0 4px var(--alone); }
+.tasto-forte:active { transform: scale(.97); }
+.tasto-forte:disabled { opacity: .5; cursor: default; }
+.tasto-forte svg { transition: transform var(--scelta) var(--molla); }
+.tasto-forte:hover svg { transform: rotate(-8deg) scale(1.12); }
+.tasto-forte::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(105deg, transparent 30%, color-mix(in srgb, var(--su-foto) 34%, transparent) 50%, transparent 70%); transform: translateX(-120%); }
+.tasto-forte:hover::after { transform: translateX(120%); transition: transform 800ms var(--uscita); }
+.solo-lettori { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .avanza { display: grid; gap: 4px; max-width: 420px; }
 .avanza-barra { height: 6px; border-radius: 3px; background: var(--linea); overflow: hidden; }
 .avanza-barra > span { display: block; height: 100%; width: 0; background: var(--accento); transition: width var(--gesto) var(--uscita); }

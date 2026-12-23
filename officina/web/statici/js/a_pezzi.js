@@ -6,9 +6,12 @@ export function chiScorre(elemento) {
 
 export function quantiPerVista(contenitore, ultimo, radice = chiScorre(contenitore)) {
     const stile = getComputedStyle(contenitore);
-    const colonne = stile.display.includes("grid")
-        ? Math.max(1, stile.gridTemplateColumns.split(" ").filter(Boolean).length)
-        : 1;
+    let colonne = 1;
+    if (stile.display.includes("grid")) {
+        colonne = Math.max(1, stile.gridTemplateColumns.split(" ").filter(Boolean).length);
+    } else if (stile.flexWrap === "wrap") {
+        colonne = Math.max(1, Math.ceil(contenitore.clientWidth / Math.max(80, ultimo.getBoundingClientRect().width)));
+    }
     const alta = ultimo.getBoundingClientRect().height
         + (parseFloat(getComputedStyle(ultimo).marginTop) || 0)
         + (parseFloat(stile.rowGap) || 0);

@@ -558,7 +558,7 @@ def test_l_aggiornamento_mostra_la_finestra_coi_colori_del_programma(casa, tmp_p
     comando = lanciati[0]
     assert "/SILENT" in comando and "/VERYSILENT" not in comando and "/RIAPRI=1" in comando
     assert "/VERSIONE=2.0.0-beta.321" in comando
-    assert "/COLORI=262624,1B1B19,55534D,F5F4EE,A6A49A,D97757,1F1E1D" in comando
+    assert "/COLORI=1B1C1D,131415,565B5E,F1F2F2,A9ADAF,FF8A66,17191A" in comando
     assert carta.leggi().get("aggiornamento_scaricato") is None
 
 
@@ -579,11 +579,11 @@ def test_una_versione_strana_non_entra_nel_comando(casa, tmp_path):
 
 
 @pytest.mark.parametrize(("tema", "accento", "chiaro_di_sistema", "attesi"), [
-    ("scuro", "arancio", True, "262624,1B1B19,55534D,F5F4EE,A6A49A,D97757,1F1E1D"),
-    ("chiaro", "arancio", False, "FAF9F5,EDEAE0,C9C4B5,141413,6B6962,C2603F,FFFFFF"),
-    ("sistema", "arancio", True, "FAF9F5,EDEAE0,C9C4B5,141413,6B6962,C2603F,FFFFFF"),
-    ("sistema", "bianco", False, "262624,1B1B19,55534D,F5F4EE,A6A49A,F5F4EE,262624"),
-    ("chiaro", "bianco", False, "FAF9F5,EDEAE0,C9C4B5,141413,6B6962,141413,FAF9F5"),
+    ("scuro", "arancio", True, "1B1C1D,131415,565B5E,F1F2F2,A9ADAF,FF8A66,17191A"),
+    ("chiaro", "arancio", False, "F5F6F6,E6E9E9,B4B9BB,17191A,5B6164,FF8A66,17191A"),
+    ("sistema", "arancio", True, "F5F6F6,E6E9E9,B4B9BB,17191A,5B6164,FF8A66,17191A"),
+    ("sistema", "bianco", False, "1B1C1D,131415,565B5E,F1F2F2,A9ADAF,F1F2F2,1B1C1D"),
+    ("chiaro", "bianco", False, "F5F6F6,E6E9E9,B4B9BB,17191A,5B6164,17191A,F5F6F6"),
 ])
 def test_i_colori_della_finestra_vengono_dalle_pagine(tema, accento, chiaro_di_sistema, attesi):
     from officina.programma import aspetto

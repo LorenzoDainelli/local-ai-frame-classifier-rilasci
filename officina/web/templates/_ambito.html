@@ -1,8 +1,8 @@
-{% macro ambito(zona, gruppi, scelto, dove) -%}
+{% macro ambito(zona, gruppi, scelto, dove, nel_testo=false) -%}
 {% if gruppi %}
-<form class="ambito" method="post" action="/ambito/{{ zona }}">
+<form class="ambito{% if nel_testo %} nel-testo{% endif %}" method="post" action="/ambito/{{ zona }}">
     <input type="hidden" name="dove" value="{{ dove }}">
-    <label class="ambito-riga"><span class="maiuscoletto">Su cosa lavora</span>
+    <label class="ambito-riga"><span class="{{ 'solo-lettori' if nel_testo else 'maiuscoletto' }}">Su cosa lavora</span>
         <select class="campo" name="gruppo" data-ambito>
             <option value="" {% if not scelto %}selected{% endif %}>Tutto l'archivio</option>
             {% for g in gruppi %}<option value="{{ g.id }}" {% if scelto == g.id %}selected{% endif %}>Gruppo {{ g.nome }}</option>{% endfor %}

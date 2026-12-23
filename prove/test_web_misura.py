@@ -87,12 +87,7 @@ def test_il_rapporto_nel_browser_e_pulito(cliente, archivio_misurabile):
     assert cliente.post("/misura/esegui", follow_redirects=False).status_code == 303
     assert comune.lavoro_misura.aspetta_che_finisca(120), "la misura va in sottofondo e finisce"
     assert not comune.lavoro_misura.guasto
-    pagina = cliente.get("/banco-prove").text
-    assert "Felpa di Dublino" in pagina, "la pagina deve mostrarti i tuoi mucchi"
-
-    dentro = re.search(r'<pre class="rapporto-misura"[^>]*>(.*?)</pre>', pagina, re.S)
-    assert dentro, "il rapporto non è stato mostrato"
-    rapporto = dentro.group(1)
+    rapporto = comune.ultima_misura["testo"]
     assert "MISURA DELLE SCELTE" in rapporto
     assert "Felpa di Dublino" not in rapporto
     assert "nodo_1" in rapporto
@@ -110,9 +105,7 @@ def test_nodi_chiamati_come_le_parole_del_rapporto_non_lo_fermano(
     assert cliente.post("/misura/esegui", follow_redirects=False).status_code == 303
     assert comune.lavoro_misura.aspetta_che_finisca(120)
     assert not comune.lavoro_misura.guasto
-    pagina = cliente.get("/banco-prove").text
-    assert "non doveva uscire" not in pagina
-    assert re.search(r'<pre class="rapporto-misura"', pagina)
+    assert "MISURA DELLE SCELTE" in comune.ultima_misura["testo"]
 
 
 def test_un_rapporto_sporco_si_ferma_senza_dire_cosa_c_era(
@@ -216,12 +209,6 @@ def test_il_banco_sparge_il_campione(archivio_misurabile):
     assert min(posti) < len(tutti_in_ordine) * 0.2
 
 
-def test_il_banco_dice_quanto_manca_per_un_voto(cliente, archivio_misurabile):
-    pagina = cliente.get("/banco-prove").text
-    assert "gruppi «sì»" in pagina
-    assert "Basta per un voto" in pagina or "Mancano " in pagina
-
-
 def test_la_misura_si_segue_mentre_lavora(cliente):
     dati = cliente.get("/api/misura").json()
     assert set(dati) >= {"sta_lavorando", "righe", "guasto"}
@@ -244,13 +231,6 @@ def test_il_periodo_dice_in_quali_mesi_ci_sono_foto(cliente):
     assert all(quanti > 0 for quanti in mesi.values())
 
 
-def test_lo_stato_manda_al_laboratorio_nel_banco_prove(cliente):
-    stato = cliente.get("/stato").text
-    assert 'href="/banco-prove#misura"' in stato
-    assert 'id="lm-confronto"' not in stato
+def test_il_banco_prove_non_ha_piu_il_laboratorio(cliente):
     banco = cliente.get("/banco-prove").text
-    assert 'id="lm-confronto"' in banco and 'id="misura"' in banco
-    risposta = cliente.post("/misura/nodo", data={"nome": "mucchio_del_banco"},
-                            follow_redirects=False)
-    assert risposta.status_code == 303
-    assert risposta.headers["location"] == "/banco-prove#misura"
+    assert 'id="lm-confronto"' not in banco and 'id="misura"' not in banco

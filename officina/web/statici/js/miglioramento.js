@@ -1,5 +1,5 @@
 import { righeAPezzi } from "./a_pezzi.js";
-import { copiaDalTasto } from "./appunti.js";
+import { copiaNegliAppunti, seleziona } from "./appunti.js";
 import { chiedi, leggiDatiIncorporati, numeroAParole } from "./comune.js";
 import "./finestrina.js";
 
@@ -10,6 +10,7 @@ const dati = leggiDatiIncorporati("dati-miglioramento")
     || { sta_lavorando: false, conti: {}, genere: "" };
 
 const fatto = document.getElementById("fatto-miglioramento");
+const percento = document.getElementById("percento-miglioramento");
 const numeri = document.getElementById("numeri-miglioramento");
 const righe = document.getElementById("righe-miglioramento");
 let vivo = true;
@@ -42,10 +43,11 @@ async function comeVa() {
     const ram = JSON.stringify((stato.adesso || {}).ram || null);
     if (stato.sta_lavorando !== dati.sta_lavorando || cambiati(dati.conti, stato.conti)
         || ram !== JSON.stringify(dati.ram || null)) {
-        window.location.reload();
+        document.dispatchEvent(new CustomEvent("miglioramento-cambiato"));
         return;
     }
-    if (fatto) fatto.style.width = `${stato.percento || 0}%`;
+    if (fatto) fatto.style.setProperty("--fatto", `${stato.percento || 0}%`);
+    if (percento) percento.textContent = `${Math.floor(stato.percento || 0)}%`;
     if (numeri) numeri.textContent = aParole(stato.adesso);
     if (righe) righe.textContent = (stato.righe || []).slice(-1).join(" ");
     if (stato.sta_lavorando) setTimeout(comeVa, OGNI_QUANTO);
@@ -99,16 +101,91 @@ if (scaricaModelli) {
     }, 1500);
 }
 
-const tecnici = document.querySelector("[data-mg-tecnici]");
-if (tecnici) {
-    const tasto = tecnici.querySelector("[data-mg-copia]");
-    const testo = tecnici.querySelector("[data-mg-resoconto]");
-    const prendi = async () => {
-        testo.textContent = (await chiedi("/api/miglioramento/resoconto")).testo || "";
-        return testo.textContent;
+const COPIATI_MS = 3000;
+const tecnici = document.querySelector("[data-mg-copia]");
+if (tecnici && !tecnici.dataset.pronto) {
+    tecnici.dataset.pronto = "1";
+    const testa = tecnici.parentElement;
+    const riserva = testa.querySelector("[data-mg-riserva]");
+    const testo = testa.querySelector("[data-mg-resoconto]");
+    const detto = testa.querySelector("[data-mg-detto]");
+    const larga = (nome) => {
+        const pezzo = tecnici.querySelector(nome);
+        const riga = document.createRange();
+        riga.selectNodeContents(pezzo);
+        tecnici.style.width = `${Math.ceil(riga.getBoundingClientRect().width) + 36}px`;
     };
-    tecnici.addEventListener("toggle", () => { if (tecnici.open) prendi().catch(() => {}); });
-    tasto.addEventListener("click", () => copiaDalTasto(tasto, testo, { prendi }));
+    let orologio;
+    tecnici.addEventListener("click", async () => {
+        if (tecnici.hasAttribute("aria-busy")) return;
+        tecnici.setAttribute("aria-busy", "true");
+        const preso = chiedi("/api/miglioramento/resoconto").then((r) => r.testo || "");
+        try {
+            const copiato = await copiaNegliAppunti(preso);
+            riserva.hidden = copiato;
+            if (!copiato) {
+                testo.textContent = await preso;
+                seleziona(testo);
+                return;
+            }
+            larga(".mg-t-prima");
+            tecnici.getBoundingClientRect();
+            tecnici.classList.add("copiati");
+            larga(".mg-t-dopo");
+            detto.textContent = "Copiati!";
+            clearTimeout(orologio);
+            orologio = setTimeout(() => {
+                tecnici.classList.remove("copiati");
+                larga(".mg-t-prima");
+                detto.textContent = "";
+            }, COPIATI_MS);
+        } catch (errore) {
+            riserva.hidden = false;
+            testo.textContent = errore.message;
+        } finally {
+            tecnici.removeAttribute("aria-busy");
+        }
+    });
+}
+
+const QUALE_SCHEDA = "miglioramento.scheda";
+const linguette = [...document.querySelectorAll("[data-mg-scheda]")];
+if (linguette.length) {
+    const segno = document.querySelector(".mg-segno-scheda");
+    const misura = () => {
+        const accesa = linguette.find((l) => l.getAttribute("aria-selected") === "true");
+        segno.style.width = `${accesa.offsetWidth}px`;
+        segno.style.transform = `translateX(${accesa.offsetLeft}px)`;
+    };
+    const apri = (nome, muovi) => {
+        linguette.forEach((l) => {
+            const sua = l.dataset.mgScheda === nome;
+            l.setAttribute("aria-selected", String(sua));
+            l.tabIndex = sua ? 0 : -1;
+            const pannello = document.getElementById(l.getAttribute("aria-controls"));
+            pannello.hidden = !sua;
+            pannello.classList.toggle("arriva", sua && muovi);
+        });
+        misura();
+        try { sessionStorage.setItem(QUALE_SCHEDA, nome); } catch (errore) { return; }
+    };
+    let ricordata = null;
+    try { ricordata = sessionStorage.getItem(QUALE_SCHEDA); } catch (errore) { ricordata = null; }
+    const nomi = linguette.map((l) => l.dataset.mgScheda);
+    apri(nomi.includes(ricordata) ? ricordata : nomi[0], false);
+    linguette.forEach((l, i) => {
+        l.addEventListener("click", () => apri(l.dataset.mgScheda, true));
+        l.addEventListener("keydown", (evento) => {
+            const passo = { ArrowRight: 1, ArrowLeft: -1 }[evento.key];
+            if (!passo) return;
+            evento.preventDefault();
+            evento.stopPropagation();
+            const altra = linguette[(i + passo + linguette.length) % linguette.length];
+            apri(altra.dataset.mgScheda, true);
+            altra.focus();
+        });
+    });
+    new ResizeObserver(misura).observe(segno.parentElement);
 }
 
 righeAPezzi(document.querySelector(".pagina-miglioramento") || document);

@@ -23,9 +23,10 @@ def test_il_banco_prove_raccoglie_gare_e_misura(cliente):
     pagina = cliente.get("/banco-prove", headers={"accept": "text/html"})
     assert pagina.status_code == 200
     testo = pagina.text
-    for sezione in ('id="gare"', 'id="misura"'):
+    assert 'id="misura"' not in testo and "laboratorio di misura" not in testo.lower()
+    for sezione in ('id="gare"',):
         assert sezione in testo, sezione
-    for traccia in ('href="/gara-motori"', 'id="lm-confronto"',
+    for traccia in ('href="/gara-motori"',
                     'type="module" src="/statici/js/gara_video.js'):
         assert traccia in testo, traccia
     for tolta in ('id="velocita"', 'href="/gara-120"', "data-gara-120", "data-prova-veloce",
@@ -45,10 +46,10 @@ def test_le_impostazioni_tengono_solo_le_scelte(cliente):
     assert 'href="/banco-prove"' in testo
 
 
-def test_il_miglioramento_porta_al_banco_senza_la_sfida(cliente):
+def test_il_miglioramento_non_porta_al_banco_ne_alla_sfida(cliente):
     testo = cliente.get("/miglioramento", headers={"accept": "text/html"}).text
     assert 'id="riquadro-sfida"' not in testo and "/miglioramento/sfida" not in testo
-    assert 'href="/banco-prove#gare"' in testo
+    assert 'href="/banco-prove#gare"' not in testo
     assert 'href="/gara-motori"' not in testo
 
 

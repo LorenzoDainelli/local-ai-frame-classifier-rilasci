@@ -9,7 +9,7 @@
 <div class="pagina impostazioni banco-prove" id="pagina-banco-prove">
     <header>
         <h1 class="titolo-pagina">Banco prove{% call spiega("A cosa serve") %}
-            <p>Qui stanno le prove che scelgono i modelli: le gare su foto e video pubblici e il laboratorio di misura.</p>
+            <p>Qui stanno le prove che scelgono i modelli: le gare su foto e video pubblici.</p>
             <p>Non sono impostazioni: le scelte che ne escono si leggono e si cambiano nelle <a href="/impostazioni#c2">Impostazioni</a>.</p>
         {% endcall %}</h1>
         <p class="sottotitolo">Le prove che decidono quali modelli usare. Le scelte restano nelle <a href="/impostazioni#c2">Impostazioni</a>.</p>
@@ -155,18 +155,12 @@
             </div>
         </div>
     </section>
-
-    <section id="misura">
-        <h2>Il laboratorio di misura</h2>
-        {% include "_stato_misura.html" %}
-    </section>
 </div>
 </main>
 </div>
 {% endblock %}
 
 {% block coda %}
-{% include "_stato_misura_coda.html" %}
 <script type="module" src="{{ statico('/statici/js/gara_video.js') }}"></script>
 <script type="module" src="{{ statico('/statici/js/tempi.js') }}"></script>
 {% endblock %}

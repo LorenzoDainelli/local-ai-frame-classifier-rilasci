@@ -6,21 +6,9 @@
 
 {% macro comando() %}
 {% if lavoro.sta_lavorando %}
-<form method="post" action="/miglioramento/ferma">
-    <button class="tasto-comando piccolo" type="submit">Ferma</button>
-</form>
-{% else %}
-<form method="post" action="/miglioramento/avvia">
-    <button class="tasto-comando accento piccolo" type="submit" {% if not pronto or not conti.in_coda %}disabled{% endif %}>Avvia</button>
-</form>
-{% endif %}
-{% endmacro %}
-
-{% macro cosa_fa() %}
-{% if lavoro.sta_lavorando and al_lavoro %}<b>{{ al_lavoro.nome }}</b> <span class="tenue numeri">{{ al_lavoro.prima }} &rarr; {{ al_lavoro.dopo }}</span>
-{% elif lavoro.sta_lavorando %}Sto cominciando.
-{% elif conti.in_coda %}Si lavora quando premi Avvia, e si ferma quando vuoi: un file lasciato a metà ricomincia da capo.
-{% else %}Niente in coda. Nella galleria seleziona le foto o i video e premi &laquo;Migliora&raquo;.
+<form method="post" action="/miglioramento/ferma"><button class="tasto-linea" type="submit">Ferma</button></form>
+{% elif conti.in_coda %}
+<form method="post" action="/miglioramento/avvia"><button class="tasto-linea" type="submit" {% if not pronto %}disabled{% endif %}>Avvia</button></form>
 {% endif %}
 {% endmacro %}
 
@@ -34,27 +22,27 @@
         <span class="minuscolo tenue numeri">{{ riga.prima }} &rarr; {{ riga.dopo }}{% if riga.durata %} &middot; {{ riga.durata }}{% endif %}</span>
     </span>
     <form method="post" action="/miglioramento/{{ riga.id }}/togli">
-        <button class="tasto-comando nudo piccolo" type="submit">Togli</button>
+        <button class="tasto-linea quieto" type="submit">Togli</button>
     </form>
 </li>
 {% endmacro %}
 
 {% macro quanto_manca() %}
 {% if previsione %}
-<p class="minuscolo mg-previsione" id="previsione-miglioramento">{{ previsione.riga }}{% if previsione.errore %}<br><span class="tenue">{{ previsione.errore }}</span>{% endif %}</p>
+<p class="mg-previsione" id="previsione-miglioramento">{{ previsione.riga }}{% if previsione.errore %}<br><span class="tenue">{{ previsione.errore }}</span>{% endif %}</p>
 {% endif %}
 {% endmacro %}
 
 {% macro togli_tutte() %}
 {% if conti.in_coda > 1 and ultima_in_coda %}
 <details class="mg-togli-tutte">
-    <summary class="tasto-comando nudo piccolo">Togli tutti</summary>
+    <summary class="tasto-linea quieto">Togli tutti</summary>
     <form method="post" action="/miglioramento/coda/togli-tutte">
         <input type="hidden" name="fino_a" value="{{ ultima_in_coda }}">
         <p class="minuscolo tenue">Escono dalla coda tutti i {{ conti.in_coda|numero }} file in attesa.
             {% if lavoro.sta_lavorando and al_lavoro %}Quello che si sta migliorando adesso finisce normalmente.{% endif %}
             Le foto e i video restano come sono.</p>
-        <button class="tasto-comando piccolo" type="submit">Sì, toglili tutti</button>
+        <button class="tasto-linea" type="submit">Sì, toglili tutti</button>
     </form>
 </details>
 {% endif %}
@@ -66,7 +54,7 @@
     <span class="nome"><b>{{ riga.nome }}</b>
         <span class="minuscolo tenue">{{ riga.guasto }}</span></span>
     <form method="post" action="/miglioramento/{{ riga.id }}/rimetti">
-        <button class="tasto-comando piccolo" type="submit">Rimetti in coda</button>
+        <button class="tasto-linea quieto" type="submit">Riprova</button>
     </form>
 </li>
 {% endmacro %}
@@ -124,7 +112,7 @@
 {% endcall %}{% endmacro %}
 
 {% macro riquadro_ram(ram) %}
-<section class="carta mg-ram" id="riquadro-ram" role="alert" aria-labelledby="mg-ram-titolo">
+<section class="mg-avviso" id="riquadro-ram" role="alert" aria-labelledby="mg-ram-titolo">
     <h2 id="mg-ram-titolo">La RAM non basta per migliorare{% call spiega("Cosa vuol dire") %}
         <p>Il motore del miglioramento tiene nella scheda video solo una parte dei suoi blocchi: gli altri
         aspettano nella RAM e passano nella scheda a turno. Se la RAM libera non basta,
@@ -161,12 +149,10 @@
 {% set SUBITO_LARGHE = 28 %}
 <div class="corpo">
 <main class="zona-principale">
-<div class="pagina pagina-miglioramento mg-b">
-    {{ ambito('miglioramento', gruppi_ambito|default([]), gruppo_ambito|default(none), '/miglioramento') }}
-
+<div class="pagina pagina-miglioramento mg-foglio">
     <div class="mg-testa">
         <div>
-            <h1 class="titolo-pagina">Miglioramento{% call spiega("Cosa fa, e cosa non tocca") %}
+            <h1 class="titolo-pagina mg-titolo">Miglioramento{% call spiega("Cosa fa, e cosa non tocca") %}
                 <p>Porta le foto e i video piccoli alla misura scelta nelle
                 Impostazioni: 4K (tanti pixel quanti ne ha un 3840 &times; 2160),
                 2K o FHD, senza cambiarne la forma. I
@@ -179,17 +165,25 @@
                 Se rifiuti, la copia si cancella e l'originale resta
                 dov'era.</p>
                 <p>Si mette in coda dalla galleria, selezionando e premendo
-                &laquo;Migliora&raquo;, oppure dalla pagina di una foto o di un
+                &laquo;Migliora&raquo;, da questa pagina, oppure dalla pagina di una foto o di un
                 video.</p>
             {% endcall %}</h1>
-            <p class="sottotitolo">Porta a 4K, 2K o FHD foto e video piccoli, qui sul computer. <b>Nessun originale si tocca</b> finché non approvi.</p>
+            {% if gruppi_ambito|default([]) %}
+            <div class="mg-sotto-titolo"><span>Lavora su</span> {{ ambito('miglioramento', gruppi_ambito, gruppo_ambito|default(none), '/miglioramento', true) }}<span>L'originale non si tocca finché non approvi.</span></div>
+            {% else %}
+            <p class="mg-sotto-titolo">Porta gli scatti piccoli fino al 4K, qui sul computer. L'originale non si tocca finché non approvi.</p>
+            {% endif %}
         </div>
-        <a class="tasto-comando nudo piccolo" href="/stampa">Stampa veloce: foto a parte da portare a 4096</a>
-        {% if laboratorio %}<a class="tasto-comando nudo piccolo" href="/banco-prove#gare">Banco prove: le gare dei motori e degli altri modelli</a>{% endif %}
+        <button class="tasto-linea mg-tecnici" type="button" data-mg-copia><span class="mg-t-prima">Dettagli tecnici</span><span class="mg-t-dopo" aria-hidden="true">{{ icona('spunta', 16) }}Copiati!</span></button>
+        <div class="mg-resoconto-riserva" data-mg-riserva hidden>
+            <p>Non sono riuscito a copiare. Il testo è selezionato: premi Ctrl+C.</p>
+            <pre class="mg-resoconto" data-mg-resoconto></pre>
+        </div>
+        <span class="solo-lettori" role="status" data-mg-detto></span>
     </div>
 
     {% if in_chiaro %}
-    <section class="carta mg-in-chiaro" id="copie-in-chiaro" aria-labelledby="mg-in-chiaro-titolo">
+    <section class="mg-avviso" id="copie-in-chiaro" aria-labelledby="mg-in-chiaro-titolo">
         <h2 id="mg-in-chiaro-titolo">Copie rimaste in chiaro <span class="tenue numeri">{{ in_chiaro|length }}</span>{{ spiega_in_chiaro() }}</h2>
         <p class="piccolo attenuato">Queste foto e questi video stanno solo nell'Archivio sicuro, ma la loro copia migliorata è rimasta anche sul disco, senza cifratura.</p>
         <ul class="righe-coda">
@@ -199,7 +193,7 @@
     {% endif %}
 
     {% if in_grande %}
-    <section class="carta mg-non-rifatte" id="in-grande" aria-labelledby="mg-in-grande-titolo">
+    <section class="mg-avviso" id="in-grande" aria-labelledby="mg-in-grande-titolo">
         <h2 id="mg-in-grande-titolo">Da rifare in {{ in_grande.misura }}</h2>
         <p class="piccolo"><b class="numeri">{{ in_grande.rimesse|numero }}</b>
         {{ 'file è' if in_grande.rimesse == 1 else 'file sono' }} di nuovo in coda: premi Avvia
@@ -222,7 +216,7 @@
     {% endif %}
 
     {% if a_centoventi %}
-    <section class="carta mg-non-rifatte" id="a-120" aria-labelledby="mg-a-120-titolo">
+    <section class="mg-avviso" id="a-120" aria-labelledby="mg-a-120-titolo">
         <h2 id="mg-a-120-titolo">Da rifare a 120 FPS</h2>
         <p class="piccolo"><b class="numeri">{{ a_centoventi.rimesse|numero }}</b>
         {{ 'video è' if a_centoventi.rimesse == 1 else 'video sono' }} di nuovo in coda:
@@ -245,7 +239,7 @@
     {% endif %}
 
     {% if non_rifatte %}
-    <section class="carta mg-non-rifatte" id="non-rifatte" aria-labelledby="mg-non-rifatte-titolo">
+    <section class="mg-avviso" id="non-rifatte" aria-labelledby="mg-non-rifatte-titolo">
         <h2 id="mg-non-rifatte-titolo">Restano fatti con la versione vecchia <span class="tenue numeri">{{ non_rifatte|length }}</span></h2>
         <p class="piccolo attenuato">Questi li ha lasciati com'erano, per il motivo scritto accanto.{% call spiega("Perché si rifanno") %}
             <p>Il motore del miglioramento è passato a una versione più precisa e il programma rifà da solo i file migliorati con quella vecchia.</p>
@@ -255,13 +249,6 @@
         </ul>
     </section>
     {% endif %}
-
-    <details class="carta mg-tecnici" data-mg-tecnici>
-        <summary>Dettagli tecnici</summary>
-        <p class="piccolo attenuato">Tempi di ogni fase, guasti e ultimi file lavorati. Solo numeri e pezzi del programma: niente nomi di foto, di persone o di cartelle.</p>
-        <p><button class="tasto-comando" type="button" data-mg-copia>Copia i dettagli tecnici</button></p>
-        <pre class="mg-resoconto minuscolo" data-mg-resoconto></pre>
-    </details>
 
     {% set velo = not pronto or modelli_mg.scarica %}
     {% if velo %}
@@ -330,106 +317,90 @@
 
     {% if lavoro.sta_lavorando and lavoro.adesso and lavoro.adesso.ram %}{{ riquadro_ram(lavoro.adesso.ram) }}{% endif %}
 
-    {% set passo = 'migliora' if lavoro.sta_lavorando else ('rivedi' if conti.da_rivedere_ora else ('coda' if conti.in_coda else '')) %}
-    {% set PASSI = [('coda', 'In coda'), ('migliora', 'Migliora'), ('rivedi', 'Rivedi'), ('posto', 'Al suo posto')] %}
-    {% set dove_sono = PASSI|map(attribute=0)|list %}
-    <div class="carta ia-fila mg-fila">
-        <span class="etichetta">La fila</span>
-        <div class="ia-passi">
-            {% for chiave, nome in PASSI %}
-            {% set fatto = passo and loop.index0 < dove_sono.index(passo) %}
-            {% if not loop.first %}<span class="tra" aria-hidden="true"></span>{% endif %}
-            <span class="p {{ 'qui' if chiave == passo }} {{ 'fatto' if fatto }}" data-passo="{{ chiave }}">
-                <span class="ia-tondo">{% if fatto %}{{ icona('spunta', 13) }}{% else %}{{ loop.index }}{% endif %}</span>{{ nome }}
-            </span>
-            {% endfor %}
-        </div>
-        <span class="ag-bollo {{ 'arancio' if lavoro.sta_lavorando }}">{{ "Al lavoro" if lavoro.sta_lavorando else "Fermo" }}</span>
-        {{ comando() }}
-    </div>
-
-    <div class="mg-colonne">
-        <section class="carta mg-col">
-            <div class="mg-col-testa"><h2>In coda</h2><span class="mg-quanti numeri">{{ conti.in_coda|numero }}</span></div>
-            {{ quanto_manca() }}
-            {% if in_coda %}
-            <ul class="righe-coda">
-                {% for riga in in_coda[:3] %}{{ riga_in_coda(riga) }}{% endfor %}
-            </ul>
-            {% if in_coda|length > 3 %}
-            <details class="mg-tutte">
-                <summary class="tasto-comando nudo piccolo">Mostra tutte</summary>
-                <ul class="righe-coda">
-                    {% call(riga) a_pezzi(in_coda[3:], 1) %}{{ riga_in_coda(riga) }}{% endcall %}
-                </ul>
-                {% if conti.in_coda > in_coda|length %}
-                <p class="minuscolo tenue">e altri {{ (conti.in_coda - in_coda|length)|numero }}</p>
-                {% endif %}
-            </details>
-            {% endif %}
-            {{ togli_tutte() }}
-            {% else %}
-            <p class="piccolo tenue">{{ cosa_fa() }}</p>
-            {% endif %}
-        </section>
-
-        <section class="carta mg-col {{ 'attiva' if lavoro.sta_lavorando }}" id="riquadro-miglioramento">
-            <div class="mg-col-testa"><h2>Sta migliorando</h2></div>
-            {% if lavoro.sta_lavorando and al_lavoro %}
-            <div class="mg-pezzo">
-                <img src="/miniatura/{{ al_lavoro.file_id }}" alt="">
-                <span><b>{{ al_lavoro.nome }}</b></span>
-                <span class="minuscolo tenue numeri">{{ al_lavoro.prima }} &rarr; {{ al_lavoro.dopo }}</span>
-                <span class="barretta" aria-hidden="true"><span id="fatto-miglioramento" style="width:{{ lavoro.percento or 0 }}%"></span></span>
-                <span class="minuscolo tenue numeri" id="numeri-miglioramento"></span>
+    {% set c_e_lavoro = lavoro.sta_lavorando or conti.in_coda %}
+    {% set c_e_da_rivedere = conti.da_rivedere_ora or sospese or applico.sta_lavorando %}
+    {% set non_riuscite = conti.fallita + non_applicate|length + ferme|length %}
+    {% if c_e_lavoro or c_e_da_rivedere or non_riuscite %}
+    <section class="mg-lavoro" id="mg-lavoro" aria-label="Il lavoro"><div>
+        <div class="mg-schede">
+            <div class="mg-linguette" role="tablist" aria-label="Il lavoro">
+                {% if c_e_lavoro %}<button type="button" role="tab" id="mg-l-ora" data-mg-scheda="ora" aria-controls="riquadro-miglioramento">{{ "Sta migliorando" if lavoro.sta_lavorando else "Fermo" }}</button>{% endif %}
+                {% if conti.in_coda %}<button type="button" role="tab" id="mg-l-coda" data-mg-scheda="coda" aria-controls="mg-coda">In coda <b class="numeri">{{ conti.in_coda|numero }}</b></button>{% endif %}
+                {% if c_e_da_rivedere %}<button type="button" role="tab" id="mg-l-rive" data-mg-scheda="rive" aria-controls="mg-rive">Da rivedere <b class="numeri">{{ conti.da_rivedere_ora|numero }}</b></button>{% endif %}
+                {% if non_riuscite %}<button type="button" role="tab" id="mg-l-rotte" data-mg-scheda="rotte" aria-controls="mg-rotte">Non riuscite <b class="numeri mg-male">{{ non_riuscite|numero }}</b></button>{% endif %}
+                <span class="mg-segno-scheda" aria-hidden="true"></span>
             </div>
-            {% elif lavoro.sta_lavorando %}
-            <p class="piccolo tenue">{{ cosa_fa() }}</p>
-            {% else %}
-            <p class="piccolo tenue">Fermo. {{ 'Premi Avvia quando vuoi.' if conti.in_coda else '' }}</p>
-            {% endif %}
-            <p class="minuscolo tenue" id="righe-miglioramento"></p>
-        </section>
+            {{ comando() }}
+        </div>
 
-        <section class="carta mg-col">
-            <div class="mg-col-testa"><h2>Da rivedere</h2><span class="mg-quanti numeri {{ 'accento' if conti.da_rivedere_ora }}">{{ conti.da_rivedere_ora|numero }}</span></div>
+        {% if c_e_lavoro %}
+        <div class="mg-pannello" id="riquadro-miglioramento" role="tabpanel" aria-labelledby="mg-l-ora" data-mg-pannello="ora">
+            {% set in_scena = al_lavoro if lavoro.sta_lavorando else (in_coda|first) %}
+            {% if in_scena %}
+            <div class="mg-scena {{ 'gira' if lavoro.sta_lavorando }}" id="fatto-miglioramento" style="--fatto:{{ (lavoro.percento or 0) if lavoro.sta_lavorando else 0 }}%">
+                <div class="mg-foto">
+                    <img src="/miniatura/{{ in_scena.file_id }}" alt="">
+                    <img class="mg-foto-fatta" src="/miniatura/{{ in_scena.file_id }}" alt="">
+                    <i aria-hidden="true"></i>
+                </div>
+                <div class="mg-scena-dati">
+                    {% if lavoro.sta_lavorando %}<p class="mg-percento numeri" id="percento-miglioramento">{{ (lavoro.percento or 0)|int }}%</p>{% endif %}
+                    <p class="mg-scena-nome"><b>{{ in_scena.nome }}</b><span class="tenue numeri">{{ in_scena.prima }} &rarr; {{ in_scena.dopo }}</span></p>
+                    {% if lavoro.sta_lavorando %}<p class="piccolo tenue numeri" id="numeri-miglioramento"></p>
+                    {% else %}<p class="piccolo tenue">Parte quando premi Avvia. Un file lasciato a metà ricomincia da capo.</p>{% endif %}
+                    {{ quanto_manca() }}
+                    <p class="minuscolo tenue" id="righe-miglioramento"></p>
+                </div>
+            </div>
+            {% else %}
+            <p class="tenue">Sto cominciando.</p>
+            {{ quanto_manca() }}
+            <p class="minuscolo tenue" id="righe-miglioramento"></p>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        {% if conti.in_coda %}
+        <div class="mg-pannello" id="mg-coda" role="tabpanel" aria-labelledby="mg-l-coda" data-mg-pannello="coda" hidden>
+            <ul class="righe-coda">
+                {% call(riga) a_pezzi(in_coda, SUBITO_COLONNA) %}{{ riga_in_coda(riga) }}{% endcall %}
+            </ul>
+            {% if conti.in_coda > in_coda|length %}<p class="piccolo tenue">e altri {{ (conti.in_coda - in_coda|length)|numero }}</p>{% endif %}
+            {{ togli_tutte() }}
+        </div>
+        {% endif %}
+
+        {% if c_e_da_rivedere %}
+        <div class="mg-pannello" id="mg-rive" role="tabpanel" aria-labelledby="mg-l-rive" data-mg-pannello="rive" hidden>
             {% if da_guardare %}
             <div class="mg-mosaico">
-                {% for riga in da_guardare[:4] %}<img src="/miniatura/{{ riga.file_id }}" alt="{{ riga.nome }}" title="{{ riga.nome }}" loading="lazy">{% endfor %}
+                {% for riga in da_guardare[:12] %}<img src="/miniatura/{{ riga.file_id }}" alt="{{ riga.nome }}" title="{{ riga.nome }}" loading="lazy">{% endfor %}
             </div>
-            <p class="minuscolo tenue"><kbd data-tasto-di="rivedi.approva">A</kbd> approva, <kbd data-tasto-di="rivedi.rifiuta">R</kbd> rifiuta.</p>
-            {% else %}
-            <p class="piccolo tenue">Niente da rivedere. Quando una foto migliorata è pronta, la trovi qui per dire sì o no.</p>
             {% endif %}
             {% if applico.sta_lavorando %}
-            <p class="piccolo" id="mg-applico" role="status">Sto applicando le scelte di Rivedi: <b class="numeri">{{ applico.fatte|numero }} di {{ applico.totale|numero }}</b>.</p>
+            <p id="mg-applico" role="status">Sto applicando le scelte di Rivedi: <b class="numeri">{{ applico.fatte|numero }} di {{ applico.totale|numero }}</b>.</p>
             {% elif sospese %}
             <div class="in-fila" id="mg-sospese">
-                <span class="piccolo"><b class="numeri">{{ sospese|numero }}</b> {{ "scelta da applicare" if sospese == 1 else "scelte da applicare" }}{% call spiega("Cosa vuol dire") %}
+                <span><b class="numeri">{{ sospese|numero }}</b> {{ "scelta da applicare" if sospese == 1 else "scelte da applicare" }}{% call spiega("Cosa vuol dire") %}
                     <p>In Rivedi, Approva e Rifiuta segnano solo la scelta: così puoi tornare
                     indietro e cambiare idea. I file si spostano o si cancellano quando premi
                     «Ho finito» o esci da Rivedi, oppure alla prossima apertura del programma.</p>
                     <p>Se una scelta aspetta l'Archivio sicuro chiuso, resta segnata e si
                     applica quando lo riapri e premi qui.</p>
                 {% endcall %}</span>
-                <form method="post" action="/miglioramento/scelte/applica">
-                    <button class="tasto-comando piccolo" type="submit">Applica ora</button>
-                </form>
+                <form method="post" action="/miglioramento/scelte/applica"><button class="tasto-linea" type="submit">Applica ora</button></form>
             </div>
             {% endif %}
-            {% if conti.da_rivedere_ora or sospese %}
-            <a class="tasto-comando accento" href="/miglioramento/rivedi">Rivedi tutte</a>
-            {% endif %}
-        </section>
+            <a class="tasto-linea" href="/miglioramento/rivedi">Confronta e scegli</a>
+        </div>
+        {% endif %}
 
-        <section class="carta mg-col">
-            <div class="mg-col-testa"><h2>Non riuscite</h2><span class="mg-quanti numeri">{{ conti.fallita|numero }}</span></div>
+        {% if non_riuscite %}
+        <div class="mg-pannello" id="mg-rotte" role="tabpanel" aria-labelledby="mg-l-rotte" data-mg-pannello="rotte" hidden>
             {% if fallite %}
             <ul class="righe-coda">
                 {% call(riga) a_pezzi(fallite, SUBITO_COLONNA) %}{{ riga_fallita(riga) }}{% endcall %}
             </ul>
-            {% else %}
-            <p class="piccolo tenue">Nessuna.</p>
             {% endif %}
             {% if non_applicate %}
             <h3 class="mg-sotto">Scelte non applicate <span class="tenue numeri">{{ non_applicate|length }}</span></h3>
@@ -439,12 +410,14 @@
             {% endif %}
             {% if ferme %}
             <h3 class="mg-sotto">Scambi fermi <span class="tenue numeri">{{ ferme|length }}</span>{{ spiega_ferme() }}</h3>
-            <ul class="righe-coda">
+            <ul class="righe-coda" id="mg-ferme">
                 {% call(riga) a_pezzi(ferme, SUBITO_COLONNA) %}{{ riga_ferma(riga) }}{% endcall %}
             </ul>
             {% endif %}
-        </section>
-    </div>
+        </div>
+        {% endif %}
+    </div></section>
+    {% endif %}
 
     {% include "_qualita.html" %}
 

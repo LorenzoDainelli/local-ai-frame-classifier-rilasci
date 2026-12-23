@@ -13,6 +13,9 @@
 
     <nav class="indice" id="indice">
         <a href="#programma" data-solo-nel-programma hidden><span class="imp-ico">{{ icona('info', 15) }}</span>Il programma</a>
+    <script>
+        try { if (sessionStorage.getItem("officina.nel_programma")) document.querySelector("#indice a[href='#programma']").hidden = false; } catch (guasto) { }
+    </script>
         <a href="#aspetto" class="qui"><span class="imp-ico">{{ icona('pennello', 15) }}</span>Aspetto</a>
         <a href="#c1"><span class="imp-ico">{{ icona('computer', 15) }}</span>Questo computer</a>
         <a href="#c2"><span class="imp-ico">{{ icona('chip', 15) }}</span>Elaborazione</a>
@@ -67,7 +70,7 @@
         <p class="piccolo tenue" id="imp-niente" hidden>Niente per «<span></span>». Prova con un'altra parola.</p>
 
         <section id="programma" data-solo-nel-programma hidden>
-            <h2>Il programma</h2>
+            <h2><span class="imp-ico">{{ icona('info', 15) }}</span>Il programma</h2>
             <p class="sd">La versione, gli aggiornamenti, i motori dei modelli e
                 la chiave di Hugging Face. Queste voci passano dalla finestra del
                 programma e non dalla rete.</p>
@@ -128,11 +131,14 @@
                 </div>
             </div>
         </section>
+    <script>
+        try { if (sessionStorage.getItem("officina.nel_programma")) document.querySelector("#programma").hidden = false; } catch (guasto) { }
+    </script>
 
         {{ sezione_aspetto(aspetto) }}
 
         <section id="c1">
-            <h2>Questo computer</h2>
+            <h2><span class="imp-ico">{{ icona('computer', 15) }}</span>Questo computer</h2>
             <p class="sd">Le cose che dipendono dalla macchina su cui stai
                 lavorando. Sul portatile avranno valori diversi, ed è giusto
                 così.</p>
@@ -198,7 +204,7 @@
         </section>
 
         <section id="c2">
-            <h2>Elaborazione</h2>
+            <h2><span class="imp-ico">{{ icona('chip', 15) }}</span>Elaborazione</h2>
             <p class="sd">Come vengono lette le foto e i video la prima volta
                 che entrano nell'archivio.</p>
             <p class="sd"><a class="tasto-comando piccolo" href="/intelligenza/parti">Oggetti e parti del corpo</a>
@@ -337,7 +343,7 @@
                     <div class="lato">
                         <div class="nome">Gare e prove dei modelli</div>
                         <p class="ds">Le gare e le prove stanno tutte nel Banco prove: qui restano solo le scelte.{% call spiega("Cosa c'è nel Banco prove") %}
-                            <p>Le gare dei video per «Togli», della pelle e dei motori e il laboratorio di misura.</p>
+                            <p>Le gare dei video per «Togli», della pelle e dei motori.</p>
                         {% endcall %}</p>
                     </div>
                     <div class="in-fila">
@@ -355,7 +361,7 @@
         </section>
 
         <section id="c3">
-            <h2>Galleria</h2>
+            <h2><span class="imp-ico">{{ icona('quadretti', 15) }}</span>Galleria</h2>
             <div class="riquadro scheda-righe">
 
                 {% call riga("Mosaico nella galleria", "griglia_mosaico", False,
@@ -397,7 +403,7 @@
         </section>
 
         <section id="c4">
-            <h2>Etichettatura</h2>
+            <h2><span class="imp-ico">{{ icona('etichetta', 15) }}</span>Etichettatura</h2>
             <div class="riquadro scheda-righe">
 
                 {% call riga("Quante proposte mostrare", "quante_proposte", False,
@@ -424,7 +430,7 @@
         </section>
 
         <section id="c5">
-            <h2>Dati e copie</h2>
+            <h2><span class="imp-ico">{{ icona('disco', 15) }}</span>Dati e copie</h2>
             <p class="sd">Dove stanno le cose e come sono protette. Il programma
                 non scrive mai dentro la cartella degli originali.</p>
 
@@ -586,7 +592,7 @@
         </section>
 
         <section id="c6">
-            <h2>Sicurezza</h2>
+            <h2><span class="imp-ico">{{ icona('scudo', 15) }}</span>Sicurezza</h2>
             <p class="sd" style="margin:var(--s6) 0 var(--s3)">
                 Il forziere <span class="tenue"></span></p>
 
@@ -653,7 +659,7 @@
         </section>
 
         <section id="tasti">
-            <h2>Tasti</h2>
+            <h2><span class="imp-ico">{{ icona('tastiera', 15) }}</span>Tasti</h2>
             <p class="sd">
                 Scegli il comando, premi «Aggiungi tasto» e poi il tasto.{% call spiega("Come si sceglie un tasto") %}
                 Va bene anche una combinazione o un tasto laterale del mouse. Questi tasti valgono
@@ -672,7 +678,7 @@
         </section>
 
         <section id="novita">
-            <h2>Novità e guida</h2>
+            <h2><span class="imp-ico">{{ icona('regalo', 15) }}</span>Novità e guida</h2>
             <div class="riquadro scheda-righe">
                 <div class="riga">
                     <div class="lato">
@@ -691,8 +697,8 @@
             </div>
         </section>
 
-        <section id="c7">
-            <h2>Cose che fanno danni</h2>
+        <section id="c7" class="imp-rossa">
+            <h2><span class="imp-ico">{{ icona('avviso', 15) }}</span>Cose che fanno danni</h2>
             <p class="sd">Stanno tutte qui in fondo, e ognuna dice <strong>quanto
                 tempo costa</strong> e <strong>cosa perdi</strong>. Nessuna parte
                 senza che tu scriva una parola.</p>

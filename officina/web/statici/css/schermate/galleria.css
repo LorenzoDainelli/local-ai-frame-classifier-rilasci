@@ -150,7 +150,7 @@
 
 .scheda.in-onda { animation: onda var(--passo) var(--uscita) both; animation-delay: calc(var(--onda, 0) * 16ms); }
 
-.testa-foto-titolo h1 { margin: 0; font: 400 28px/1.2 var(--serif); letter-spacing: -0.01em; }
+.testa-foto-titolo h1 { margin: 0; font: var(--peso-titolo) 28px/1.2 var(--serif); letter-spacing: -0.01em; }
 .testa-foto-titolo .sottotitolo { margin: 0; color: var(--tenue); }
 
 .fila-filtri > .stacco { width: 0.5px; height: 22px; margin: 0 4px; background: var(--linea-forte); }
@@ -159,7 +159,7 @@
 .tendina-filtro > summary::-webkit-details-marker { display: none; }
 .tendina-filtro > summary .icona { color: var(--tenue); flex: none; display: block; }
 .tendina-filtro > summary { padding: 0 10px 0 12px; gap: 7px; }
-.tendina-filtro > summary.accesa .icona:first-child { color: var(--accento); }
+.tendina-filtro > summary.accesa .icona:first-child { color: var(--accento-scritto); }
 .tendina-filtro[open] > summary { background: var(--carta-sopra); border-color: var(--ink-2); }
 .tendina-freccia { transition: transform var(--gesto) var(--uscita); }
 .tendina-filtro[open] .tendina-freccia { transform: rotate(180deg); }

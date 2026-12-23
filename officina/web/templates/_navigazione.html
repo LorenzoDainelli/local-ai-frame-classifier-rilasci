@@ -2,8 +2,7 @@
 {% macro voce(s) -%}
 <a class="voce {{ 'qui' if s.qui }}" href="{{ s.dove }}" {% if s.dove == '/albero' %}data-apri-albero{% endif %}{% if s.qui %} aria-current="page"{% endif %}>
     {{ icona(s.icona) }}<span class="voce-nome">{{ s.nome }}</span>
-    {% if s.tasto %}<kbd data-tasto-di="{{ s.tasto }}"></kbd>
-    {% elif s.conto %}<span class="conto numeri {{ 'chiama' if s.chiama }}">{{ s.conto|numero }}</span>{% endif %}
+    {% if s.conto %}<span class="conto numeri {{ 'chiama' if s.chiama }}">{{ s.conto|numero }}</span>{% endif %}
 </a>
 {%- endmacro %}
 {% macro cerca(classe='') -%}
@@ -55,7 +54,7 @@
     {{ bande() }}
     <div class="nav-a-fondo">
         {% for sez in barra if sez.chiave == 'impostazioni' %}
-        {{ voce({'dove': sez.dove, 'nome': sez.nome, 'icona': sez.icona, 'qui': sez.qui, 'conto': None, 'tasto': ''}) }}
+        {{ voce({'dove': sez.dove, 'nome': sez.nome, 'icona': sez.icona, 'qui': sez.qui, 'conto': None}) }}
         {% endfor %}
         {{ novita_carta() }}
     </div>

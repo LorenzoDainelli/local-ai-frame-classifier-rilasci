@@ -3,9 +3,9 @@
 
 .ia-carta.attiva .ia-icona { background: var(--alone); color: var(--ink); }
 
-.ia-dice h2 { font: 400 19px/1.25 var(--serif); }
+.ia-dice h2 { font: var(--peso-titolo) 19px/1.25 var(--serif); }
 .ia-dice p { margin: 0; color: var(--attenuato); font-size: var(--testo-comando); line-height: 1.45; }
-.ia-num { align-self: end; font: 400 28px/1 var(--serif); letter-spacing: var(--tracciato-numero); }
+.ia-num { align-self: end; font: var(--peso-titolo) 28px/1 var(--serif); letter-spacing: var(--tracciato-numero); }
 .ia-num small { font: var(--testo-comando) var(--sans); color: var(--tenue); letter-spacing: 0; }
 
 .ia-con { margin: 0; }
@@ -58,7 +58,7 @@ li.pm-sistemato [data-pm-via-detto] { font-weight: 600; }
 .pdc-pagina [hidden] { display: none !important; }
 .pdc-carta { display: grid; gap: 14px; padding: 18px; min-width: 0; }
 .pdc-carta > p { margin: 0; }
-.pdc-carta h2 { margin: 0; font: 400 19px/1.25 var(--serif); }
+.pdc-carta h2 { margin: 0; font: var(--peso-titolo) 19px/1.25 var(--serif); }
 .pdc-carta-t { display: flex; align-items: center; gap: 14px; }
 .pdc-carta-dice { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .pdc-carta-dice p { margin: 0; }

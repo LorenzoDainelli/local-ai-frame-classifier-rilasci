@@ -155,7 +155,7 @@ function rimetti() {
 export function rimettiLaGriglia(lei, posto) {
     const el = lei.elemento;
     const voce = posto.scorrono.find(([dove]) => trova(dove) === el);
-    if (voce) el.scrollTop = voce[1];
+    if (voce) el.scrollTo({ top: voce[1], behavior: "instant" });
     const scheda = posto.scheda && el.querySelector(`.scheda[data-id="${CSS.escape(posto.scheda)}"]`);
     if (!scheda) return;
     const r = scheda.getBoundingClientRect(), z = el.getBoundingClientRect();

@@ -128,7 +128,7 @@ def test_all_apertura_si_disegna_solo_quello_che_si_vede(navigatore):
     assert elementi <= TETTO_ALL_APERTURA < ELEMENTI_PRIMA
     assert 0 < _schede(pagina) < QUANTE_VOCI // 10
     assert pagina.locator(".righe-coda li").count() < 60
-    assert pagina.locator("[data-quanti]").inner_text() == "5.000 file con questi filtri"
+    assert pagina.locator("[data-quanti]").inner_text() == "5.000 scatti con questi filtri"
     assert not errori, errori
 
 
@@ -138,32 +138,32 @@ def test_scorrendo_arrivano_tutte_le_schede_e_tutte_le_righe(navigatore):
     ultime = pagina.evaluate(
         "[...document.querySelectorAll('.qa-scheda')].slice(-2).map((s) => s.dataset.scatto)")
     assert ultime == [str(QUANTE_VOCI - 1), str(QUANTE_VOCI)]
+    pagina.locator('[data-mg-scheda="rotte"]').click()
+    pagina.evaluate("document.querySelector('.zona-principale').scrollTop = 0")
     fallite = pagina.locator('form[action^="/miglioramento/1"][action$="/rimetti"]')
-    assert fallite.count() == QUANTE_FALLITE
-    ferme = pagina.locator(".mg-col .righe-coda li:not(:has(form))")
-    assert ferme.count() == QUANTE_FERME
+    assert _scorri_fino_in_fondo(pagina, QUANTE_FALLITE, fallite.count) == QUANTE_FALLITE
+    ferme = pagina.locator("#mg-ferme li")
+    assert _scorri_fino_in_fondo(pagina, QUANTE_FERME, ferme.count) == QUANTE_FERME
     assert pagina.locator("template[data-a-pezzi]").count() == 1
     assert not errori, errori
 
 
-def test_mostra_tutte_apre_le_altre_righe_della_coda(navigatore):
+def test_la_scheda_in_coda_mostra_tutte_le_righe(navigatore):
     pagina, errori = navigatore
     togli = pagina.locator('form[action$="/togli"]')
-    assert togli.count() == 4
-    pagina.locator(".mg-tutte > summary").click()
-    pagina.wait_for_function("() => document.querySelectorAll('form[action$=\"/togli\"]').length > 4")
-    pagina.locator(".mg-tutte").scroll_into_view_if_needed()
+    assert togli.count() < 60
+    pagina.locator('[data-mg-scheda="coda"]').click()
     quante = miglioramento_web.QUANTI_IN_CODA
     assert _scorri_fino_in_fondo(pagina, quante, togli.count) == quante
-    assert "e altri 250" in pagina.locator(".mg-tutte").inner_text()
+    assert "e altri 250" in pagina.locator("#mg-coda").inner_text()
     assert not errori, errori
 
 
 def test_seleziona_tutti_vale_anche_per_le_schede_non_ancora_disegnate(navigatore):
     pagina, errori = navigatore
     pagina.locator("[data-tutti]").click()
-    assert "(5.000)" in pagina.locator("[data-metti]").inner_text()
-    assert pagina.locator("[data-tutti]").inner_text() == "Deseleziona tutti"
+    assert pagina.locator("[data-scelti]").inner_text() == "5.000 scelti"
+    assert pagina.locator("[data-tutti]").inner_text() == "Togli la scelta"
     _scorri_fino_in_fondo(pagina, 600, lambda: _schede(pagina))
     assert pagina.locator(".qa-scheda.scelta-attiva").count() == _schede(pagina)
     assert pagina.locator('.qa-scheda .qa-spunta[aria-pressed="false"]').count() == 0
@@ -177,7 +177,7 @@ def test_cambiare_filtro_ridisegna_dall_inizio_e_conta_giusto(navigatore):
     _scorri_fino_in_fondo(pagina, 800, lambda: _schede(pagina))
     pagina.locator('[data-tipo="video"]').click()
     attesi = sum(1 for n in range(1, QUANTE_VOCI + 1) if n % 5 == 3)
-    detto = f"{attesi:,} file con questi filtri".replace(",", ".")
+    detto = f"{attesi:,} scatti con questi filtri".replace(",", ".")
     pagina.wait_for_function(
         "(detto) => document.querySelector('[data-quanti]').textContent === detto", arg=detto)
     assert 0 < _schede(pagina) < 800

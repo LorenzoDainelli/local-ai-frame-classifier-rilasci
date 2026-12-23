@@ -198,9 +198,9 @@ def barra_di_navigazione(qui: str, totale_scatti: int, conti: dict) -> list[dict
     voce_attiva = _DOVE_STA.get(qui, "")
 
     def stanza(dove: str, nome: str, icona: str, conto: int | None = None,
-               chiama: bool = False, tasto: str = "") -> dict:
+               chiama: bool = False) -> dict:
         return {"dove": dove, "nome": nome, "icona": icona, "conto": conto,
-                "chiama": bool(chiama and conto), "tasto": tasto,
+                "chiama": bool(chiama and conto),
                 "qui": (dove == qui or dove.lstrip("/") == qui
                         or (dove == "/" and qui == "galleria")
                         or (dove == "/sistemare" and qui in ("doppioni", "elenchi", "senza-data")))}
@@ -229,7 +229,7 @@ def barra_di_navigazione(qui: str, totale_scatti: int, conti: dict) -> list[dict
                chiama=True),
     ]
     archivio_stanze = [
-        stanza("/albero", "Albero dei nodi", "albero", tasto="ovunque.albero_cose"),
+        stanza("/albero", "Albero dei nodi", "albero"),
         stanza("/stato", "Stato", "stato"),
     ]
     if laboratorio_visibile():

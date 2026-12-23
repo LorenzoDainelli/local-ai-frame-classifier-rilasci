@@ -57,14 +57,14 @@ SOLO_DALLA_FINESTRA = (
 
 NON_RISPONDE_DA_QUI = "Questo programma non risponde da qui."
 
-COLORI = (":root{--fondo:#262624;--testo:#F5F4EE;--tenue:rgba(245,244,238,.65);"
-          "--riga:rgba(245,244,238,.14);--accento:#D97757}"
-          "@media (prefers-color-scheme: light){:root{--fondo:#FAF9F5;--testo:#141413;"
-          "--tenue:rgba(20,20,19,.65);--riga:rgba(20,20,19,.12)}}"
+COLORI = (":root{--fondo:#1B1C1D;--testo:#F1F2F2;--tenue:rgba(241,242,242,.65);"
+          "--riga:rgba(241,242,242,.14);--accento:#FF8A66}"
+          "@media (prefers-color-scheme: light){:root{--fondo:#F5F6F6;--testo:#17191A;"
+          "--tenue:rgba(23,25,26,.65);--riga:rgba(23,25,26,.12)}}"
           "body{margin:0;min-height:100vh;display:grid;place-items:center;"
           "background:var(--fondo);color:var(--testo);font:16px/1.5 system-ui,sans-serif}"
           "main{display:grid;gap:16px;width:min(460px,calc(100% - 40px));text-align:center}"
-          "h1{font:400 26px/1.2 Georgia,serif;margin:0}p{margin:0;color:var(--tenue)}"
+          "h1{font:650 26px/1.2 system-ui,sans-serif;margin:0}p{margin:0;color:var(--tenue)}"
           ".codice{font:600 44px/1 ui-monospace,Consolas,monospace;letter-spacing:.12em;"
           "color:var(--testo);padding:18px 0;border:1px solid var(--riga);border-radius:14px}")
 

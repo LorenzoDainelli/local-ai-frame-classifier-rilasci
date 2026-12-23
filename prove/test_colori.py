@@ -127,9 +127,9 @@ def test_nessun_colore_della_tavolozza_ricopiato_a_mano():
 
 
 def test_la_prova_dei_colori_a_mano_saprebbe_accorgersene():
-    assert _terzine("rgba(38, 38, 36, 0.62)") == (38, 38, 36)
-    assert _terzine("#262624") == (38, 38, 36)
-    assert "#%02X%02X%02X" % _terzine("rgba(38,38,36,0.94)") in {
+    assert _terzine("rgba(27, 28, 29, 0.62)") == (27, 28, 29)
+    assert _terzine("#1B1C1D") == (27, 28, 29)
+    assert "#%02X%02X%02X" % _terzine("rgba(27,28,29,0.94)") in {
         v.upper() for v in tavolozza().values()}
     assert "#%02X%02X%02X" % _terzine("rgba(0, 0, 0, 0.55)") not in {
         v.upper() for v in tavolozza().values()}

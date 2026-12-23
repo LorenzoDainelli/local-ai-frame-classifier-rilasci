@@ -1,4 +1,4 @@
-import { scattiAParole } from "/statici/js/comune.js";
+import { numeroAParole, scattiAParole } from "/statici/js/comune.js";
 
 export const $ = (id) => document.getElementById(id);
 export const SEPARATORE = " › ";
@@ -14,23 +14,11 @@ export function semplice(testo) {
     return String(testo || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLocaleLowerCase("it-IT");
 }
 
-export function giornoAParole(giorno, conIlNome = false) {
-    if (!giorno) return "";
-    const [anno, mese, di] = giorno.split("-").map(Number);
-    if (!anno || !mese || !di) return giorno;
-    if (conIlNome) {
-        const data = new Date(anno, mese - 1, di);
-        const nome = data.toLocaleDateString("it-IT", { weekday: "long" });
-        return `${nome} ${di} ${MESI[mese - 1]} ${anno}`;
-    }
-    return `${di} ${MESI[mese - 1]} ${anno}`;
-}
-
-export function periodoBreve(voce) {
-    if (!voce.dal) return "";
-    const da = voce.dal.slice(0, 4);
-    const a = voce.al ? voce.al.slice(0, 4) : da;
-    return da === a ? da : `${da} – ${a}`;
+export function momentoAParole(istante) {
+    const quando = new Date(istante || "");
+    if (Number.isNaN(quando.getTime())) return "";
+    const ora = quando.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+    return `${quando.getDate()} ${MESI[quando.getMonth()]} ${quando.getFullYear()}, ${ora}`;
 }
 
 export function crea(tag, classe, testo) {
@@ -40,11 +28,32 @@ export function crea(tag, classe, testo) {
     return elemento;
 }
 
-export function avvisa(testo, male = false, mossa = null) {
+export function tessera(voce, colPercorso = false) {
+    const scheda = crea("a", "lu-tessera");
+    scheda.href = `/luoghi/${Number(voce.id)}`;
+    scheda.dataset.id = String(voce.id);
+    const foto = crea("span", "lu-tessera-foto");
+    if (voce.copertina) {
+        const immagine = document.createElement("img");
+        immagine.src = `/miniatura/${Number(voce.copertina)}`;
+        immagine.alt = "";
+        immagine.loading = "lazy";
+        immagine.decoding = "async";
+        foto.append(immagine);
+    } else {
+        foto.append($("lu-segno-luogo").content.cloneNode(true));
+    }
+    scheda.append(foto, crea("b", "", voce.nome));
+    if (colPercorso && voce.percorso) scheda.append(crea("span", "piccolo tenue lu-tessera-dove", voce.percorso));
+    scheda.append(crea("span", "tenue numeri", `${numeroAParole(voce.scatti)} foto`));
+    return scheda;
+}
+
+export function avvisa(testo, male = false, mossa = null, resta = false) {
     const esito = $("lu-esito");
     esito.replaceChildren(crea("span", "", testo));
     if (mossa) {
-        const tasto = crea("button", "tasto-comando nudo piccolo lu-annulla", "Annulla");
+        const tasto = crea("button", "lu-annulla", "Annulla");
         tasto.type = "button";
         tasto.dataset.annulla = String(mossa);
         esito.append(tasto);
@@ -52,13 +61,13 @@ export function avvisa(testo, male = false, mossa = null) {
     esito.classList.toggle("male", male);
     esito.hidden = !testo;
     clearTimeout(avvisa.timer);
-    if (testo) avvisa.timer = setTimeout(() => { esito.hidden = true; }, mossa ? 20000 : (male ? 9000 : 5000));
+    if (testo && !resta) avvisa.timer = setTimeout(() => { esito.hidden = true; }, mossa ? 20000 : (male ? 9000 : 5000));
 }
 
 export function comeTornato(esito) {
-    const parti = [esito.rimessi ? `${scattiAParole(esito.rimessi)} ${esito.rimessi === 1 ? "è tornato" : "sono tornati"} com'erano.` : "Annullato."];
+    const parti = [esito.rimessi ? `${scattiAParole(esito.rimessi)} ${esito.rimessi === 1 ? "è tornato com'era" : "sono tornati com'erano"}.` : (esito.rimasti ? "Non ho rimesso niente." : "Annullato.")];
     if (esito.rimasti) {
-        parti.push(`${scattiAParole(esito.rimasti)} nel frattempo ${esito.rimasti === 1 ? "è stato cambiato" : "sono stati cambiati"}: ${esito.rimasti === 1 ? "resta" : "restano"} dove li hai messi.`);
+        parti.push(`${scattiAParole(esito.rimasti)} nel frattempo ${esito.rimasti === 1 ? "è stato cambiato" : "sono stati cambiati"}: ${esito.rimasti === 1 ? "resta" : "restano"} com'${esito.rimasti === 1 ? "è" : "sono"}.`);
     }
     return parti.join(" ");
 }

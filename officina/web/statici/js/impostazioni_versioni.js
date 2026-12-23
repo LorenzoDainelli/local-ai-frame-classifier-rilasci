@@ -10,12 +10,6 @@ function sezioneDi(indirizzo) {
 function unGruppoAllaVolta() {
     const campo = document.getElementById("imp-cerca");
     let filtra = null;
-    sezioni.forEach((sezione) => {
-        const titolo = sezione.querySelector(":scope > h2");
-        const icona = voci.find((voce) => voce.getAttribute("href") === `#${sezione.id}`)?.querySelector(".imp-ico");
-        if (titolo && icona && !titolo.querySelector(".imp-ico")) titolo.prepend(icona.cloneNode(true));
-        if (sezione.id === "c7") sezione.classList.add("imp-rossa");
-    });
     const mostra = (sezione, scrivi = true) => {
         const scelta = sezione || sezioni.find((altra) => !altra.hidden && altra.id !== "programma") || sezioni[0];
         sezioni.forEach((altra) => altra.classList.toggle("in-vista", altra === scelta));
@@ -28,6 +22,7 @@ function unGruppoAllaVolta() {
         const sezione = sezioneDi(voce.getAttribute("href"));
         if (!sezione) return;
         evento.preventDefault();
+        pagina.classList.add("cambiata");
         mostra(sezione);
     }));
     window.addEventListener("hashchange", () => mostra(sezioneDi(location.hash), false));
@@ -36,6 +31,7 @@ function unGruppoAllaVolta() {
         if (chiesta && chiesta.id === "programma") mostra(chiesta, false);
     });
     mostra(sezioneDi(location.hash), false);
+    pagina.classList.add("pronta");
     if (campo) {
         filtra = cercaNelleRighe(campo, document.getElementById("imp-niente"), (cercando) => {
             pagina.classList.toggle("cercando", cercando);

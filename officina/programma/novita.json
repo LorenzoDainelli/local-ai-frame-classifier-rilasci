@@ -6,6 +6,22 @@
     "titolo": "Quale faccia è, e prove video più svelte",
     "semplice": [
       [
+        "foto",
+        "Aspetto nuovo: grigi neutri, un color pesca acceso solo dove serve e un carattere più morbido, in tutte le pagine."
+      ],
+      [
+        "foto",
+        "Miglioramento è rifatta su una pagina sola: le schede del lavoro compaiono solo quando servono, clicchi gli scatti e premi «Migliora». «Dettagli tecnici» è un tasto in alto a destra che copia subito."
+      ],
+      [
+        "foto",
+        "Galleria: sotto le foto non ci sono più i nomi dei nodi, e passando il mouse su un video parte da solo, senza audio. I filtri restano in alto."
+      ],
+      [
+        "luoghi",
+        "Luoghi è tutta nuova: ogni luogo è un album. Aprendolo tocchi le foto messe per sbaglio, premi «Togli da qui» e puoi annullare. Gli scatti da collegare non te li propone più."
+      ],
+      [
         "persone",
         "Su ogni faccia c'è una piccola lente: apre la foto intera con un riquadro sulla faccia di cui si parla."
       ],
@@ -24,14 +40,36 @@
       [
         "foto",
         "Foto live della fotocamera davanti: se il movimento è girato come allo specchio, la sagoma della foto si gira da sola e finisce al posto giusto. Quelle già storte vanno rifatte."
+      ],
+      [
+        "avviso",
+        "Taglia: i video verticali si vedono interi. Prima l'editor li ingrandiva e ne mostrava solo un pezzo."
+      ],
+      [
+        "impostazioni",
+        "Impostazioni: il riquadro e la voce «Il programma» compaiono insieme al resto della pagina, non un attimo dopo."
+      ],
+      [
+        "migliora",
+        "Controllo qualità: gli scatti portati a 4K ora hanno sempre il voto Massima, anche se sono lunghi e stretti o se al lato corto manca qualche pixel."
+      ],
+      [
+        "foto",
+        "Le pagine non hanno più la barra di scorrimento a destra: si scorre come prima, con la rotella o le due dita. Nel menu, accanto ad «Albero dei nodi», non c'è più la «A»; il tasto A continua ad aprirlo."
       ]
     ],
     "tecnico": [
+      [
+        "I",
+        "Guida di stile in STILE.md; colori, carattere Figtree (OFL) e tempi delle animazioni in fondamenta.css."
+      ],
       "I volti tolti stanno in una tabella a parte con tutti i loro dati. Quando i volti si ricalcolano, quelli nello stesso punto dello stesso fotogramma si saltano.",
       "Ciò che SAM vede di ogni fotogramma resta nella RAM fino a 12 GB, lasciandone 8 liberi. Se il video non ci sta, la prova va avanti parte per parte.",
       "I fotogrammi seguenti si preparano mentre la scheda video lavora. Le prove già finite restano valide.",
       "Foto e movimento si confrontano dritti e specchiati. Se nessuno dei due versi combacia abbastanza, la sagoma non si porta nel movimento e il programma te lo scrive.",
-      "«Copia i dettagli tecnici» della prova sul video dice anche quanto è durata ogni pausa e che cosa la teneva ferma."
+      "«Copia i dettagli tecnici» della prova sul video dice anche quanto è durata ogni pausa e che cosa la teneva ferma.",
+      "Al passaggio del mouse parte un video solo alla volta, dopo un quarto di secondo. Non si converte niente e la scheda video del fisso non lavora: se il browser non legge quel video resta la foto ferma.",
+      "I collegamenti già fatti si annullano in Luoghi, «Altro», «Collegamenti fatti da questa pagina»: uno per uno o tutti insieme, anche quelli messi dalla Galleria."
     ]
   },
   {
