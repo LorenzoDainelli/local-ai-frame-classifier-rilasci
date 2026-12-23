@@ -20,12 +20,17 @@
       [
         "foto",
         "In Etichetta il pallino non c'è più: per aprire Sagome clicchi il riquadro «Tipologia». I nodi dentro il riquadro funzionano come prima, e per l'albero c'è «Tipologia» in alto o il tasto Q."
+      ],
+      [
+        "foto",
+        "Foto live della fotocamera davanti: se il movimento è girato come allo specchio, la sagoma della foto si gira da sola e finisce al posto giusto. Quelle già storte vanno rifatte."
       ]
     ],
     "tecnico": [
       "I volti tolti stanno in una tabella a parte con tutti i loro dati. Quando i volti si ricalcolano, quelli nello stesso punto dello stesso fotogramma si saltano.",
       "Ciò che SAM vede di ogni fotogramma resta nella RAM fino a 12 GB, lasciandone 8 liberi. Se il video non ci sta, la prova va avanti parte per parte.",
-      "I fotogrammi seguenti si preparano mentre la scheda video lavora. Le prove già finite restano valide."
+      "I fotogrammi seguenti si preparano mentre la scheda video lavora. Le prove già finite restano valide.",
+      "Foto e movimento si confrontano dritti e specchiati. Se nessuno dei due versi combacia abbastanza, la sagoma non si porta nel movimento e il programma te lo scrive."
     ]
   },
   {

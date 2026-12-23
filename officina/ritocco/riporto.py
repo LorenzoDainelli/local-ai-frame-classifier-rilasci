@@ -10,6 +10,8 @@ from officina.ritocco import maschere
 LATO = 256
 SCALE = tuple(round(0.85 + passo * 0.01, 2) for passo in range(41))
 CANDIDATI = 3
+SOMIGLIA_ABBASTANZA = 0.6
+DISTACCO = 0.05
 
 
 @dataclass(frozen=True)
@@ -23,6 +25,12 @@ class Allineamento:
     taglio: tuple[float, float, float, float]
     larghezza: int
     altezza: int
+    specchiato: bool = False
+    distacco: float = 1.0
+
+    @property
+    def sicuro(self) -> bool:
+        return self.somiglianza >= SOMIGLIA_ABBASTANZA and self.distacco >= DISTACCO
 
 
 def taglio_al_formato(larghezza: int, altezza: int, formato: float) -> tuple[float, float,
@@ -126,6 +134,15 @@ def allinea(foto: Image.Image, fotogrammi: dict[int, Image.Image]) -> Allineamen
              if immagine is not None}
     if not grigi:
         return None
+    dritto = _il_migliore(grigi, piccola)
+    girato = _il_migliore({numero: grigio[:, ::-1] for numero, grigio in grigi.items()}, piccola)
+    specchiato = girato[0] > dritto[0]
+    punti, numero, scala, dx, dy = girato if specchiato else dritto
+    return Allineamento(numero, scala, dx, dy, punti, taglio, larga, alta, specchiato,
+                        abs(girato[0] - dritto[0]))
+
+
+def _il_migliore(grigi: dict, piccola) -> tuple[float, int, float, float, float]:
     primi = sorted(grigi, key=lambda numero: -_prova(grigi[numero], piccola, 1.0)[0])
     migliore = None
     for numero in primi[:CANDIDATI]:
@@ -133,8 +150,7 @@ def allinea(foto: Image.Image, fotogrammi: dict[int, Image.Image]) -> Allineamen
             punti, dx, dy = _prova(grigi[numero], piccola, scala)
             if migliore is None or punti > migliore[0]:
                 migliore = (punti, numero, scala, dx, dy)
-    punti, numero, scala, dx, dy = migliore
-    return Allineamento(numero, scala, dx, dy, punti, taglio, larga, alta)
+    return migliore
 
 
 def trasforma(pezzo: maschere.Pezzo, allineamento: Allineamento, larghezza: int, altezza: int):
@@ -158,4 +174,5 @@ def trasforma(pezzo: maschere.Pezzo, allineamento: Allineamento, larghezza: int,
     righe, righe_ok = indici(altezza, h, allineamento.dy, y0, alta, pezzo.altezza, pezzo.y,
                              alta_p)
     fuori = pezzo.maschera[righe[:, None], colonne[None, :]]
-    return fuori & righe_ok[:, None] & colonne_ok[None, :]
+    fatta = fuori & righe_ok[:, None] & colonne_ok[None, :]
+    return fatta[:, ::-1] if allineamento.specchiato else fatta

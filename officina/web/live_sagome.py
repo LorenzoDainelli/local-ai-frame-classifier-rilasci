@@ -19,6 +19,8 @@ from officina.web.strade import ritocco_video
 QUIETE = 1.5
 ATTESA_DEL_VIDEO = 900.0
 LATO_FOTO = 1024
+NON_COMBACIA = ("Non sono sicuro di dove vada nel movimento, quindi non l'ho portata: "
+                "disegnala su un fotogramma e la seguo da lì.")
 
 
 def chiave_del_ricordo(movimento_id: int, nodo_id: int) -> str:
@@ -56,6 +58,16 @@ class Riportatore:
         self._richieste: dict[tuple[int, int], tuple] = {}
         self._sveglia = threading.Event()
         self._filo: threading.Thread | None = None
+        self._avvisi: dict[tuple[int, int], str] = {}
+
+    def avviso(self, movimento_id: int, nodo_id: int) -> str | None:
+        return self._avvisi.get((int(movimento_id), int(nodo_id)))
+
+    def avvisa(self, movimento_id: int, nodo_id: int, testo: str | None) -> None:
+        if testo is None:
+            self._avvisi.pop((int(movimento_id), int(nodo_id)), None)
+        else:
+            self._avvisi[(int(movimento_id), int(nodo_id))] = testo
 
     def chiedi(self, scatto_id: int, foto_id: int, nodo_id: int, come: str,
                maschera: bytes) -> None:
@@ -116,6 +128,7 @@ def riporta(scatto_id: int, foto_id: int, nodo_id: int, come: str, maschera: byt
         movimento_id = movimento_di(connessione, scatto_id)
     if movimento_id is None:
         return None
+    riportatore.avvisa(movimento_id, nodo_id, None)
     pezzo = maschere.apri(maschera)
     if pezzo is None:
         return None
@@ -143,6 +156,12 @@ def riporta(scatto_id: int, foto_id: int, nodo_id: int, come: str, maschera: byt
                                           if immagine is not None})
     if allineamento is None:
         return None
+    if not allineamento.sicuro:
+        riportatore.avvisa(movimento_id, nodo_id, NON_COMBACIA)
+        registro.evento("sagome.live_non_combacia",
+                        somiglianza=round(allineamento.somiglianza, 3),
+                        distacco=round(allineamento.distacco, 3))
+        return None
     larghezza, altezza = int(preparato["larghezza"]), int(preparato["altezza"])
     nuova = maschere.comprimi(riporto.trasforma(pezzo, allineamento, larghezza, altezza),
                               (0, 0), larghezza, altezza)
@@ -164,7 +183,8 @@ def riporta(scatto_id: int, foto_id: int, nodo_id: int, come: str, maschera: byt
     archivio.imposta(ricordo_chiave, f"{sagoma_id}:{salvata['cambiata_il']}")
     registro.evento("sagome.live_riportata", fotogramma=fotogramma,
                     scala=round(allineamento.scala, 2),
-                    somiglianza=round(allineamento.somiglianza, 3))
+                    somiglianza=round(allineamento.somiglianza, 3),
+                    specchiato=allineamento.specchiato)
     seguire_sagome.seguitore.parti(movimento_id, nodo_id, cartella, percorso, chiave,
                                    preparato, fotogramma)
     return {"sagoma_id": sagoma_id, "fotogramma": fotogramma}

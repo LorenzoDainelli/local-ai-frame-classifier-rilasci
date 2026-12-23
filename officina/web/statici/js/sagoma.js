@@ -303,7 +303,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
             if (!s.vivo || chi !== nodo) return;
             segue = STATI_IN_CORSO.includes((dati.seguita || {}).stato);
             disegnaLaLive(dati.fotogrammi, dati.assenti || []);
-            $("sg-live-stato").textContent = segue ? "La porto nel movimento…" : "";
+            $("sg-live-stato").textContent = segue ? "La porto nel movimento…" : dati.avviso || "";
         } catch (errore) {
             if (s.vivo) $("sg-live-stato").textContent = errore.message;
             return;

@@ -255,7 +255,8 @@ def _nel_video(file_id: int, nodo_id: int, proponi: bool = False) -> dict:
     if proponi and proposta is None and not righe and not vuoti:
         proposta = _proponi(file_id, nodo_id)
     return {"seguita": seguire_sagome.seguitore.stato(file_id, nodo_id), "fotogrammi": righe,
-            "assenti": vuoti, "proposta": proposta}
+            "assenti": vuoti, "proposta": proposta,
+            "avviso": live_sagome.riportatore.avviso(file_id, nodo_id)}
 
 
 def _proponi(file_id: int, nodo_id: int) -> dict | None:

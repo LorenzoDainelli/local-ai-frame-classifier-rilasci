@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy
 import pytest
-from PIL import Image, ImageFilter
+from PIL import Image, ImageFilter, ImageOps
 
 from officina.archivio.database import tutti
 from officina.modello import sagome
@@ -90,6 +90,50 @@ def test_la_sagoma_della_foto_finisce_al_posto_giusto_nel_movimento():
     assert _sovrapposizione(fatta, vera) > 0.95
 
 
+def _peggiora(immagine: Image.Image, come: str) -> Image.Image:
+    caso = numpy.random.default_rng(3)
+    numeri = numpy.asarray(immagine, dtype=float)
+    if come == "buio":
+        numeri = numeri * 0.18
+    elif come == "mosso":
+        numeri = numpy.mean([numpy.roll(numeri, passo, 1) for passo in range(9)], 0)
+    elif come == "sfocato":
+        numeri = numpy.asarray(immagine.filter(ImageFilter.GaussianBlur(3)), dtype=float)
+    rumore = 45 if come == "rumore" else 6
+    return Image.fromarray(numpy.clip(numeri + caso.normal(0, rumore, numeri.shape), 0, 255)
+                           .astype(numpy.uint8))
+
+
+@pytest.mark.parametrize("specchiato", [False, True])
+@pytest.mark.parametrize("come", ["facile", "buio", "mosso", "sfocato", "rumore"])
+def test_se_il_movimento_e_specchiato_la_sagoma_si_gira(come, specchiato):
+    foto, mosse, fotogrammi = _video_finto()
+    visti = {numero: _peggiora(ImageOps.mirror(uno) if specchiato else uno, come)
+             for numero, uno in fotogrammi.items()}
+    allineamento = riporto.allinea(foto, visti)
+    assert allineamento.specchiato is specchiato and allineamento.sicuro
+    pezzo = maschere.apri(maschere.comprimi(_piena(), (0, 0), LARGA_FOTO, ALTA_FOTO))
+    fatta = riporto.trasforma(pezzo, allineamento, 480, 360)
+    vera = numpy.asarray(_scena(Image.fromarray(_piena()), *mosse[allineamento.fotogramma],
+                                maschera=True))
+    assert _sovrapposizione(fatta, vera[:, ::-1] if specchiato else vera) > 0.9
+
+
+@pytest.mark.parametrize("quale", ["altra scena", "simmetrica", "tinta unita"])
+def test_nel_dubbio_non_si_riporta(quale):
+    foto, _, fotogrammi = _video_finto()
+    if quale == "altra scena":
+        fotogrammi = {numero: uno.transpose(Image.Transpose.ROTATE_180)
+                      for numero, uno in fotogrammi.items()}
+    elif quale == "simmetrica":
+        mezza = numpy.asarray(foto, dtype=float)
+        foto = Image.fromarray(((mezza + mezza[:, ::-1]) / 2).astype(numpy.uint8))
+        fotogrammi = {0: foto.resize((480, 360))}
+    else:
+        fotogrammi = {0: Image.new("RGB", (480, 360), (90, 90, 90))}
+    assert not riporto.allinea(foto, fotogrammi).sicuro
+
+
 def test_la_maschera_puo_avere_una_misura_diversa_dalla_foto():
     foto, mosse, fotogrammi = _video_finto()
     allineamento = riporto.allinea(foto, fotogrammi)
@@ -167,6 +211,28 @@ def test_il_riporto_salva_la_guida_e_fa_partire_il_seguito(pronto, sam3, monkeyp
         connessione.execute("UPDATE sagome SET cambiata_il = '2099' WHERE fotogramma >= 0")
     assert live_sagome.riporta(pronto["scatto_id"], movimento, pronto["cosa"], sagome.MANO,
                                maschera) is None
+
+
+def test_se_non_combacia_si_avvisa_e_non_si_salva(cliente, pronto, sam3, monkeypatch):
+    foto, _, _ = _video_finto()
+    movimento = pronto["file_id"]
+    grigio = Image.new("RGB", (480, 360), (90, 90, 90))
+    preparato = {"stato": seguire.PRONTO, "chiave": "k", "quanti": 1, "larghezza": 480,
+                 "altezza": 360, "inizio": 0, "istanti": [0]}
+    monkeypatch.setattr(ritocco_strade, "_cartella_di_sam3", lambda: sam3)
+    monkeypatch.setattr(live_sagome, "movimento_di", lambda connessione, scatto: movimento)
+    monkeypatch.setattr(ritocco_video, "_il_video", lambda file_id: (None, Path("finto"), "k"))
+    monkeypatch.setattr(live_sagome, "_aspetta_il_video", lambda *dati: preparato)
+    monkeypatch.setattr(live_sagome.fotogrammi, "tanti", lambda *dati: iter({0: grigio}.items()))
+    monkeypatch.setattr(live_sagome.copia, "base_da_guardare",
+                        lambda archivio, file_id: (Path("foto"), None))
+    monkeypatch.setattr(live_sagome.lettura, "copia_di_lavoro", lambda percorso, lato: foto)
+    maschera = maschere.comprimi(_piena(), (0, 0), LARGA_FOTO, ALTA_FOTO)
+    assert live_sagome.riporta(pronto["scatto_id"], movimento, pronto["cosa"], sagome.MANO,
+                               maschera) is None
+    dati = cliente.get(f"/api/sagome/video/{movimento}/{pronto['cosa']}").json()
+    assert dati["avviso"] == live_sagome.NON_COMBACIA and dati["fotogrammi"] == []
+    live_sagome.riportatore.avvisa(movimento, pronto["cosa"], None)
 
 
 def test_la_live_ha_una_schermata_sola():
