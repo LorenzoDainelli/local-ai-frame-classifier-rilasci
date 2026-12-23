@@ -230,7 +230,7 @@ def test_tolta_mentre_si_apre_non_dice_che_non_si_legge(cliente, pronto, trattie
         ferme = []
         pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
         pagina.locator('#pallino-sagome.con').wait_for()
-        pagina.route(trattieni, ferme.append)
+        pagina.route(trattieni, lambda rotta: ferme.append(rotta))
         pagina.locator('#pallino-sagome.con').click()
         for _ in range(250):
             if ferme:

@@ -149,7 +149,7 @@ def test_un_video_specchiato_si_ritocca_fino_in_fondo(apri, importato):
     assert lavoro["stato"] == coda.DA_RIVEDERE, lavoro["guasto"]
 
 
-def test_una_scelta_fatta_col_verso_sbagliato_non_si_usa(apri, importato):
+def test_una_scelta_fatta_col_verso_sbagliato_non_si_usa(apri, importato, monkeypatch):
     cliente = apri()
     file_id = _file_di(importato, "giro.mp4")
     nel_video._pronto(cliente, file_id)
@@ -164,12 +164,15 @@ def test_una_scelta_fatta_col_verso_sbagliato_non_si_usa(apri, importato):
     with importato.scrittura() as connessione:
         connessione.execute("UPDATE seguiti SET impronta = impronta || ? WHERE id = ?",
                             (quicktime.A_SPECCHIO, seguito_id))
+    parte_davvero = coda_ritocco.avvia
+    monkeypatch.setattr(coda_ritocco, "avvia", lambda archivio: False)
     salvato = cliente.post(f"/api/ritocco-video/{file_id}/salva", json={
         "parti": [{"seguito": seguito_id, "cosa": elenco.OGGETTO}]}).json()
     with importato.scrittura() as connessione:
         connessione.execute("UPDATE seguiti SET impronta = replace(impronta, ?, '') WHERE id = ?",
                             (quicktime.A_SPECCHIO, seguito_id))
     cliente.post(f"/api/ritocco-video/{file_id}/chiudi", json={})
+    assert parte_davvero(importato)
     assert coda_ritocco.il_ritoccatore(importato).lavoro.aspetta_che_finisca(60)
     with importato.lettura() as connessione:
         assert coda.per_id(connessione, salvato["lavoro"])["stato"] != coda.DA_RIVEDERE

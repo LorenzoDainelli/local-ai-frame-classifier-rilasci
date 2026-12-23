@@ -16,4 +16,4 @@ def test_ogni_maschera_caricata_perde_il_fondo_nero():
 
 def test_la_sagoma_della_foto_riaperta_passa_da_solo_il_bianco():
     testo = SAGOMA.read_text(encoding="utf-8")
-    assert "soloIlBianco(await carica(`/api/sagome/${sagoma.id}/maschera" in testo
+    assert "soloIlBianco(await carica(`/api/sagome/${quale.id}/maschera" in testo
