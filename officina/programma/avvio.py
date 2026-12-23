@@ -825,8 +825,20 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
             filo.join(max(0.0, fine - time.monotonic()))
         return not self.sistema_ancora_l_avvio()
 
+    @staticmethod
+    def _lavori_lunghi() -> list[str]:
+        lavori = sys.modules.get("officina.web.lavori")
+        if lavori is None:
+            return []
+        lunghi = lavori.lunghi_in_corso()
+        seguire = sys.modules.get("officina.web.seguire_sagome")
+        if seguire is not None and seguire.seguitore.sta_girando():
+            lunghi.append("le sagome da seguire nel video")
+        return lunghi
+
     def _niente_in_corso(self) -> None:
         in_corso = self.lavori_in_corso() + self._lavori_dell_archivio()
+        in_corso += [nome for nome in self._lavori_lunghi() if nome not in in_corso]
         if self.sistema_ancora_l_avvio():
             in_corso.append("le sistemazioni dell'archivio dopo l'avvio")
         if in_corso or self._disco_occupato():

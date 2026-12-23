@@ -36,6 +36,14 @@
       [
         "avviso",
         "Quando apri uno scatto, accanto al cuore c'è la stella per metterlo da parte."
+      ],
+      [
+        "avviso",
+        "Quando metti la password vedi cosa sta facendo il programma, a che punto è e quanto manca."
+      ],
+      [
+        "avviso",
+        "Se sta girando una prova sul video o un altro lavoro lungo, il programma te lo dice prima di mettere la password, e non tocca niente."
       ]
     ],
     "tecnico": [
@@ -43,7 +51,8 @@
       "I numeri dei singoli fotogrammi stanno nell'archivio e valgono solo con le stesse sagome, gli stessi tratti e le stesse opzioni. Le pagine non li leggono.",
       "Un volto nuovo va a un ignorato solo se la somiglianza è almeno 0,70 e supera di 0,08 quella con ogni persona che ha un nome.",
       "Con l'archivio cifrato in memoria vanno solo le pagine del database che servono al programma, con un tetto di 512 MB per lettore: maschere e impronte grandi restano sul disco finché non servono.",
-      "Le foto a misura di schermo sono JPEG a qualità 95 senza sottocampionamento dei colori, al posto dell'AVIF."
+      "Le foto a misura di schermo sono JPEG a qualità 95 senza sottocampionamento dei colori, al posto dell'AVIF.",
+      "L'avanzamento della cifratura conta i byte: ogni database vale due volte, una per la copia e una per la rilettura."
     ]
   },
   {

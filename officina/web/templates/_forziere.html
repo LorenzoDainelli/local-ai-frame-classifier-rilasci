@@ -46,7 +46,8 @@
             legge tutto.</p>
             <p>Con la password l'archivio è cifrato sul disco, anche mentre il
             programma è aperto. La prima volta il programma lo trasforma: serve
-            spazio libero per circa il doppio dell'archivio e qualche minuto.</p>
+            spazio libero quanto pesa tutto l'archivio, copie di riserva comprese. Con un
+            archivio grande può volerci parecchio: vedi a che punto è.</p>
         {% endcall %}
     </p>
 
@@ -103,6 +104,13 @@
             {% if nella_guida %}
             <a class="tasto-comando nudo" href="/benvenuto/chiave">Lo faccio dopo</a>
             {% endif %}
+        </div>
+
+        <div class="in-colonna" data-password-avanza hidden role="status" style="gap:var(--s2);max-width:62ch">
+            <b>Sto mettendo la password. Non chiudere il programma.</b>
+            <div class="avanzamento"><div class="fatto" style="width:0%"></div></div>
+            <span class="piccolo"><span data-password-cosa></span> · <span class="numeri" data-password-numeri></span></span>
+            <span class="minuscolo tenue">L'archivio di prima resta al suo posto finché quello cifrato non è pronto e controllato.</span>
         </div>
     </form>
 

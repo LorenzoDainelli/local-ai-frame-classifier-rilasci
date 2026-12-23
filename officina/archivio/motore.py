@@ -255,8 +255,19 @@ def _valore_esatto(valore):
     return (type(valore).__name__, valore)
 
 
+def peso_pieno(percorso: Path, chiave: bytes | None) -> int:
+    connessione = _solo_cifrato(percorso, chiave)
+    try:
+        pagine, vuote, grande = (
+            int(connessione.execute(f"PRAGMA {nome}").fetchone()[0])
+            for nome in ("page_count", "freelist_count", "page_size"))
+        return max(0, pagine - vuote) * grande
+    finally:
+        connessione.close()
+
+
 def confronta(uno: Path, chiave_uno: bytes | None, due: Path,
-              chiave_due: bytes | None) -> int:
+              chiave_due: bytes | None, letti=None) -> int:
     prima = _solo_cifrato(uno, chiave_uno)
     seconda = _solo_cifrato(due, chiave_due)
     righe = 0
@@ -274,7 +285,7 @@ def confronta(uno: Path, chiave_uno: bytes | None, due: Path,
         for nome, _ in _tabelle(prima, "main"):
             if nome in ("sqlite_stat1", "sqlite_stat4"):
                 continue
-            righe += _confronta_la_tabella(prima, seconda, nome)
+            righe += _confronta_la_tabella(prima, seconda, nome, letti)
         prima.execute("COMMIT")
         seconda.execute("COMMIT")
     finally:
@@ -283,7 +294,7 @@ def confronta(uno: Path, chiave_uno: bytes | None, due: Path,
     return righe
 
 
-def _confronta_la_tabella(prima, seconda, nome: str) -> int:
+def _confronta_la_tabella(prima, seconda, nome: str, letti=None) -> int:
     colonne = _colonne(prima, "main", nome)
     elenco = ", ".join(_nome(c) for c in colonne)
     if _senza_rowid(prima, "main", nome):
@@ -305,6 +316,8 @@ def _confronta_la_tabella(prima, seconda, nome: str) -> int:
             if tuple(map(_valore_esatto, riga_a)) != tuple(map(_valore_esatto, riga_b)):
                 raise Diversi(f"una riga diversa nella tabella {nome}")
         contate += len(pezzo_a)
+        if letti is not None:
+            letti(sum(len(v) for riga in pezzo_a for v in riga if isinstance(v, (bytes, str))))
 
 
 def _fsync(percorso: Path) -> None:

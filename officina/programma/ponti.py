@@ -182,6 +182,11 @@ class PontePrincipale:
     def spegni_il_forziere(self, password: str) -> dict:
         return self._programma.fai(lambda: self._programma.spegni_il_forziere(password))
 
+    def come_va_la_password(self) -> dict:
+        from officina.sicuro import avanzamento
+
+        return avanzamento.come_va()
+
     def accendi_il_forziere(self, password: str, ancora: str, su_carta: bool,
                             dove_torno: str = "") -> dict:
         return self._programma.fai(lambda: self._programma.accendi_il_forziere(

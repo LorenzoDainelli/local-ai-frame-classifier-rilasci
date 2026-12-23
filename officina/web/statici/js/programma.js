@@ -263,6 +263,43 @@ function mostraLErrore(modulo, testo) {
     avviso.textContent = testo;
 }
 
+function quantoManca(secondi) {
+    if (secondi === null || secondi === undefined) return "";
+    const minuti = Math.max(1, Math.round(secondi / 60));
+    if (minuti < 60) return ` · circa ${minuti} min`;
+    return ` · circa ${Math.floor(minuti / 60)} h ${minuti % 60} min`;
+}
+
+function seguiLaPassword(modulo) {
+    const riquadro = modulo.querySelector("[data-password-avanza]");
+    if (!riquadro) return () => { };
+    const cosa = riquadro.querySelector("[data-password-cosa]");
+    const numeri = riquadro.querySelector("[data-password-numeri]");
+    const barra = riquadro.querySelector(".fatto");
+    let giro = null;
+    let basta = false;
+    const guarda = async () => {
+        try {
+            const come = await api().come_va_la_password();
+            if (basta) return;
+            if (come && come.in_corso) {
+                riquadro.hidden = false;
+                cosa.textContent = come.cosa;
+                const percento = come.percento === null ? 0 : come.percento;
+                barra.style.width = `${percento}%`;
+                numeri.textContent = `${percento}%${quantoManca(come.mancano)}`;
+            }
+        } catch (guasto) { }
+        if (!basta) giro = setTimeout(guarda, 700);
+    };
+    guarda();
+    return () => {
+        basta = true;
+        clearTimeout(giro);
+        riquadro.hidden = true;
+    };
+}
+
 function passwordDalPonte() {
     const forziere = document.getElementById("modulo-forziere");
     if (forziere) {
@@ -270,9 +307,19 @@ function passwordDalPonte() {
             evento.preventDefault();
             const dati = new FormData(forziere);
             const campi = forziere.querySelectorAll('input[type="password"]');
-            const esito = await api().accendi_il_forziere(
-                String(dati.get("password") || ""), String(dati.get("ancora") || ""),
-                dati.get("su_carta") === "1", String(dati.get("dove_torno") || ""));
+            const tasto = forziere.querySelector('button[type="submit"]');
+            tasto.disabled = true;
+            forziere.querySelector("[data-errore-del-ponte]")?.remove();
+            const smetti = seguiLaPassword(forziere);
+            let esito;
+            try {
+                esito = await api().accendi_il_forziere(
+                    String(dati.get("password") || ""), String(dati.get("ancora") || ""),
+                    dati.get("su_carta") === "1", String(dati.get("dove_torno") || ""));
+            } finally {
+                smetti();
+                tasto.disabled = false;
+            }
             campi.forEach((campo) => { campo.value = ""; });
             if (esito && esito.errore) { mostraLErrore(forziere, esito.errore); return; }
             if (window.movimenti?.forziereAcceso) await window.movimenti.forziereAcceso();

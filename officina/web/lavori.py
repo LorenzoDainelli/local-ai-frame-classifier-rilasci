@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import threading
 import time
+import weakref
 from collections import deque
 from typing import Callable
 
@@ -114,6 +115,16 @@ class TurnoDellaScheda:
 turno = TurnoDellaScheda()
 
 
+_nati: weakref.WeakSet = weakref.WeakSet()
+_serratura_dei_nati = threading.Lock()
+
+
+def lunghi_in_corso() -> list[str]:
+    with _serratura_dei_nati:
+        tutti = list(_nati)
+    return sorted({uno.cosa for uno in tutti if uno.avvisa and uno.sta_lavorando})
+
+
 class Lavoro:
 
     def __init__(self, cosa: str, quante_righe: int = QUANTE_RIGHE, scheda: bool = False,
@@ -121,6 +132,8 @@ class Lavoro:
         self.cosa = cosa
         self.scheda = scheda
         self.avvisa = avvisa
+        with _serratura_dei_nati:
+            _nati.add(self)
         self.figli: tuple[Lavoro, ...] = ()
         self.righe: deque[str] = deque(maxlen=quante_righe)
         self.numeri: dict = {}

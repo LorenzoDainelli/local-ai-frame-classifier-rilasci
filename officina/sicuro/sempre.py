@@ -11,7 +11,7 @@ from pathlib import Path
 from officina import forziere, registro
 from officina.archivio import motore
 from officina.errori import ErroreOfficina
-from officina.sicuro import blocchi, cache_cifrata, figli, originali_chiusi
+from officina.sicuro import avanzamento, blocchi, cache_cifrata, figli, originali_chiusi
 
 TESTA_DI_RISERVA = ".forziere-testa"
 SEGNO = forziere.SEGNO_SEMPRE
@@ -659,6 +659,10 @@ def costruisci(origine: Path, arrivo: Path, chiave: bytes, cifra: bool,
     del_database = forziere.figlia(chiave, forziere.DATABASE)
     arrivo.mkdir(parents=True)
     tutti = sorted(origine.rglob("*"))
+    pesi = _pesi(origine, tutti, None if cifra else del_database)
+    riserve = [uno for uno in pesi if _e_un_database(uno.relative_to(origine).parts)
+               and uno.parent != origine]
+    avanzamento.comincia(_da_fare(origine, pesi))
     for numero, sorgente in enumerate(tutti, start=1):
         relativo = sorgente.relative_to(origine).parts
         if _salta(relativo) or _e_un_resto(sorgente, relativo):
@@ -675,8 +679,10 @@ def costruisci(origine: Path, arrivo: Path, chiave: bytes, cifra: bool,
         try:
             if _e_un_database(relativo):
                 _metti_il_database(sorgente, destinazione, del_database, cifra, chiave,
-                                   relativo, conti)
+                                   relativo, conti, pesi.get(sorgente, 0),
+                                   _nome_del_database(sorgente, riserve))
             elif cifra:
+                avanzamento.di(f"{avanzamento.COPIA} {avanzamento.FILE}")
                 _metti_cifrato(origine, sorgente, destinazione, chiave, relativo, conti)
             else:
                 _metti_in_chiaro(origine, sorgente, destinazione, chiave, relativo, conti)
@@ -684,6 +690,8 @@ def costruisci(origine: Path, arrivo: Path, chiave: bytes, cifra: bool,
             restano.append(errore.relativo)
         if al_passo is not None and numero % 500 == 0:
             al_passo(numero, len(tutti))
+        if not _e_un_database(relativo):
+            avanzamento.fatto(pesi.get(sorgente, 0))
     if restano:
         registro.avviso("forziere.non_spento", quanti=len(restano))
         raise ErroreOfficina(RESTANO_CIFRATI.format(quanti=len(restano), primo=restano[0]),
@@ -692,6 +700,43 @@ def costruisci(origine: Path, arrivo: Path, chiave: bytes, cifra: bool,
         "Questa cartella è pronta.\n", encoding="utf-8")
     _fsync_della_cartella(arrivo)
     return conti
+
+
+class _Resta:
+
+    def __init__(self, quanti: int):
+        self.quanti = quanti
+
+    def letti(self, byte: int) -> None:
+        presi = min(byte, self.quanti)
+        self.quanti -= presi
+        avanzamento.fatto(presi)
+
+
+def _pesi(origine: Path, tutti: list[Path], del_database: bytes | None) -> dict[Path, int]:
+    pesi = {}
+    for uno in tutti:
+        relativo = uno.relative_to(origine).parts
+        if _salta(relativo) or uno.is_symlink() or not uno.is_file():
+            continue
+        try:
+            pesi[uno] = (motore.peso_pieno(uno, del_database) if _e_un_database(relativo)
+                         else uno.stat().st_size)
+        except (OSError, *motore.Error):
+            pesi[uno] = 0
+    return pesi
+
+
+def _da_fare(origine: Path, pesi: dict[Path, int]) -> int:
+    return sum(peso * (avanzamento.VOLTE_DI_UN_DATABASE
+                       if _e_un_database(uno.relative_to(origine).parts) else 1)
+               for uno, peso in pesi.items())
+
+
+def _nome_del_database(sorgente: Path, riserve: list[Path]) -> str:
+    if sorgente not in riserve:
+        return avanzamento.DATABASE
+    return avanzamento.RISERVA.format(numero=riserve.index(sorgente) + 1, quante=len(riserve))
 
 
 def _rifai_il_collegamento(sorgente: Path, destinazione: Path) -> None:
@@ -713,11 +758,19 @@ class RestaCifrato(ErroreOfficina):
 
 
 def _metti_il_database(sorgente: Path, destinazione: Path, del_database: bytes, cifra: bool,
-                       chiave: bytes, relativo: tuple[str, ...], conti: _Conti) -> None:
+                       chiave: bytes, relativo: tuple[str, ...], conti: _Conti,
+                       peso: int = 0, nome_chiaro: str = avanzamento.DATABASE) -> None:
     chiave_da, chiave_verso = (None, del_database) if cifra else (del_database, None)
+    resta = _Resta(peso)
     try:
+        avanzamento.di(f"{avanzamento.COPIA} {nome_chiaro}" if cifra else avanzamento.PREPARA)
+        avanzamento.cresce(destinazione, peso)
         motore.esporta(sorgente, destinazione, chiave_da, chiave_verso)
-        conti.righe += motore.confronta(sorgente, chiave_da, destinazione, chiave_verso)
+        avanzamento.fatto(peso)
+        avanzamento.di(f"{avanzamento.CONTROLLA} {nome_chiaro}")
+        conti.righe += motore.confronta(sorgente, chiave_da, destinazione, chiave_verso,
+                                        resta.letti)
+        avanzamento.fatto(resta.quanti)
         conti.database += 1
         return
     except (motore.Diversi, *motore.Error) as errore:
@@ -873,6 +926,8 @@ def _costruisci_o_butta(cassa, chiave: bytes, cifra: bool, testo: str) -> _Conti
     except BaseException:
         _butta_il_cantiere(cassa)
         raise
+    finally:
+        avanzamento.finisci()
 
 
 def accendi(cassa, password: str) -> None:
