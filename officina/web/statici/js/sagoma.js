@@ -835,6 +835,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         s.cambiata = false;
         try {
             const dati = await chiedi(`/api/sagome/${quale.id}/togli`, { method: "POST" });
+            s.tolta = true;
             if (quandoCambia) quandoCambia(dati.sagome);
             if (!s.video && pannello) { rileggiLaFoto("Tolta. L'etichetta resta."); return; }
             if (!s.video) { chiudi(); return; }
@@ -1407,6 +1408,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         if (pronta) return pronta.promessa;
         const voce = { fatta: false };
         voce.promessa = sorgenteDi(indirizzo).then((url) => {
+            if (!s.vivo) throw new Error("chiusa");
             usaUrl(url);
             return carica(url).finally(() => lasciaUrl(url));
         }).then((img) => {
@@ -1521,18 +1523,20 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
             ...righeDegliAltri(nuovo).map((altra) => preparaLaBase(indirizzoDellaMaschera(altra)).catch(() => null))]);
         sorgenteDi(indirizzo).then(async (sorgente) => {
             if (nuovo !== s.fotogramma || !s.vivo) return;
+            usaUrl(sorgente);
             if (immagine.getAttribute("src") !== sorgente || !immagine.complete) {
                 const pronta = new Image();
                 pronta.src = sorgente;
                 await pronta.decode().catch(() => {});
             }
             await base;
-            if (nuovo !== s.fotogramma || !s.vivo) return;
+            if (nuovo !== s.fotogramma || !s.vivo) { lasciaUrl(sorgente); return; }
             const mostra = () => { if (nuovo === s.fotogramma && s.vivo) { ridisegna(); segnaMostrato(nuovo); } };
-            if (immagine.getAttribute("src") === sorgente && immagine.complete) mostra();
+            if (immagine.getAttribute("src") === sorgente && immagine.complete) { lasciaUrl(sorgente); mostra(); }
             else {
                 immagine.onload = mostra;
                 immagine.src = sorgente;
+                immagine.decode().catch(() => {}).finally(() => lasciaUrl(sorgente));
                 if (immagine.complete) { immagine.onload = null; mostra(); }
             }
             precaricaIntorno();
@@ -1608,7 +1612,12 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
                 usaUrl(url);
                 pronta.src = url;
                 voce.immagine = pronta;
-                const fatta = () => { voce.decodificata = true; lasciaUrl(url); return url; };
+                const fatta = () => {
+                    voce.decodificata = true;
+                    lasciaUrl(url);
+                    if (vc.pronti.get(indirizzo) !== voce) throw new Error("superata");
+                    return url;
+                };
                 return pronta.decode().then(fatta, fatta);
             });
         voce.promessa.catch(() => {});
@@ -2591,19 +2600,24 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
             [larga, alta] = [vera.larghezza, vera.altezza];
         } catch (errore) {
             if (!s.vivo) return;
-            scrivi(`${errore.message} Il pennello e il contorno funzionano lo stesso.`, true);
+            if (!s.tolta) scrivi(`${errore.message} Il pennello e il contorno funzionano lo stesso.`, true);
         }
         const k = Math.min(1, LATO_DI_LAVORO / Math.max(larga, alta));
         s.griglia = [Math.max(1, Math.round(larga * k)), Math.max(1, Math.round(alta * k))];
         if (sagoma) {
+            const quale = sagoma;
+            const numero = s.caricando;
+            const superata = () => sagoma !== quale || numero !== s.caricando;
             try {
-                const img = soloIlBianco(await carica(`/api/sagome/${sagoma.id}/maschera?v=${encodeURIComponent(sagoma.cambiata_il || sagoma.id)}`));
+                const img = soloIlBianco(await carica(`/api/sagome/${quale.id}/maschera?v=${encodeURIComponent(quale.cambiata_il || quale.id)}`));
                 if (!s.vivo) return;
+                if (superata()) { ridisegna(); preparaLaLive(); return; }
                 const [gl, ga] = s.griglia;
                 s.base = { img, come: sagoma.come, x: sagoma.x * gl, y: sagoma.y * ga, w: sagoma.w * gl, h: sagoma.h * ga };
                 if (!stato.textContent) scrivi("Questa è la sagoma salvata: correggila o togli.");
             } catch (errore) {
-                scrivi("Non riesco a leggere la sagoma salvata.", true);
+                if (!s.vivo) return;
+                if (!superata()) scrivi("Non riesco a leggere la sagoma salvata.", true);
             }
         } else if (!stato.textContent && modoDi(nodo) !== "parole") {
             scrivi("Clicca sulla cosa: SAM la contorna. Se sbaglia, usa il pennello o il contorno.");

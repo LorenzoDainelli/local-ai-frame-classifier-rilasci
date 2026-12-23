@@ -217,3 +217,32 @@ def test_la_sagoma_di_sam_segue_la_forma_e_non_il_rettangolo(cliente, pronto, co
     pieni = int(pezzo.maschera.sum())
     assert 0.6 * LATO * LATO <= pieni <= 0.85 * LATO * LATO
     assert pieni < 0.9 * pezzo.maschera.size
+
+
+@pytest.mark.parametrize("trattieni", ["**/api/sagome/*/maschera*", "**/api/sagome/*/guarda"])
+def test_tolta_mentre_si_apre_non_dice_che_non_si_legge(cliente, pronto, trattieni):
+    from prove.test_sagome import _da_salvare
+
+    assert cliente.post("/api/sagome/salva", json=_da_salvare(
+        {**pronto, "cosa": pronto["nodo"]})).status_code == 200
+    with sync_api.sync_playwright() as p:
+        browser, pagina, _ = _apri(p, cliente, 1440, 900)
+        ferme = []
+        pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
+        pagina.locator('#pallino-sagome.con').wait_for()
+        pagina.route(trattieni, ferme.append)
+        pagina.locator('#pallino-sagome.con').click()
+        for _ in range(250):
+            if ferme:
+                break
+            pagina.wait_for_timeout(20)
+        assert ferme
+        pagina.locator('[data-sg="togli"]').click()
+        pagina.wait_for_function(
+            "() => document.querySelector('#sg-stato').textContent.startsWith('Tolta')")
+        pagina.unroute(trattieni)
+        for rotta in ferme:
+            rotta.fallback()
+        pagina.wait_for_timeout(700)
+        assert pagina.locator("#sg-stato").text_content().startswith("Tolta")
+        browser.close()

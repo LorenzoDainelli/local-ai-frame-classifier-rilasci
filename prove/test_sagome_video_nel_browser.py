@@ -482,3 +482,45 @@ def _aree(pronto) -> dict[int, float]:
     with pronto["archivio"].lettura() as connessione:
         return {r["fotogramma"]: r["area"] for r in tutti(
             connessione, "SELECT fotogramma, area FROM sagome")}
+
+
+DECODIFICA_LENTA = """
+const vera = HTMLImageElement.prototype.decode;
+HTMLImageElement.prototype.decode = function () {
+    return vera.call(this).then(() => new Promise((via) => setTimeout(via, 400)));
+};
+"""
+
+
+def test_chi_chiude_o_si_sposta_in_fretta_non_legge_immagini_buttate(apri, pronto):  # noqa: F811
+    cliente = apri()
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, 1440, 900)
+        pagina.add_init_script(DECODIFICA_LENTA)
+        pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
+        pagina.locator('#pallino-sagome').click()
+        pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
+        pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
+        pagina.mouse.click(*_punto(pagina, 0.3, 0.4))
+        pagina.wait_for_function(
+            "() => document.querySelector('#sg-stato').textContent.startsWith('Fatto')")
+        pagina.keyboard.press("Enter")
+        quanti = pagina.locator(".sg-fg").count()
+        pagina.wait_for_function(
+            f"() => document.querySelectorAll('.sg-fg.sicura').length === {quanti - 1}",
+            timeout=30000)
+        for attesa in (30, 120, 250, 60):
+            pagina.keyboard.press("ArrowRight")
+            pagina.wait_for_timeout(attesa)
+        for attesa in (50, 150, 250, 350, 450, 600):
+            pagina.keyboard.press("Escape")
+            pagina.wait_for_selector(".sg-velo", state="detached")
+            pagina.wait_for_timeout(500)
+            pagina.locator('#pallino-sagome.con').click()
+            pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
+            pagina.wait_for_timeout(attesa)
+        pagina.keyboard.press("Escape")
+        pagina.wait_for_selector(".sg-velo", state="detached")
+        pagina.wait_for_timeout(900)
+        assert not errori, errori
+        browser.close()
