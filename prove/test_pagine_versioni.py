@@ -55,17 +55,16 @@ def test_una_foto_apre_l_ultima_guardata(cliente, archivio_pieno):
     assert risposta.headers["location"] == f"/scatto/{scatto}"
 
 
-def test_il_miglioramento_ha_la_fila_e_le_quattro_corsie(cliente):
+def test_il_miglioramento_senza_lavori_e_un_foglio_solo(cliente):
     from officina.programma import aspetto
 
     assert "miglioramento" not in aspetto.SCELTE
     pagina = cliente.get("/miglioramento").text
-    assert "pagina-miglioramento mg-b" in pagina
-    assert 'class="carta ia-fila mg-fila"' in pagina
-    for colonna in ("In coda", "Sta migliorando", "Da rivedere", "Non riuscite"):
-        assert f"<h2>{colonna}</h2>" in pagina, colonna
-    assert "Niente da rivedere" in pagina
-    assert "Avvia</button>" in pagina
+    assert "mg-foglio" in pagina
+    assert "data-mg-copia" in pagina
+    for scheda in ("ora", "coda", "rive", "rotte"):
+        assert f'data-mg-scheda="{scheda}"' not in pagina, scheda
+    assert 'href="/stampa"' not in pagina
 
 
 def test_i_doppioni_hanno_anche_i_gia_decisi(cliente, archivio_pieno):

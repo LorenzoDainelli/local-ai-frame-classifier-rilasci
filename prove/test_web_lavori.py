@@ -81,14 +81,14 @@ def cliente(archivio_pieno):
 
 
 def test_la_pagina_salute_elenca_i_modelli_con_la_loro_licenza(cliente):
-    testo = cliente.get("/stato").text
+    testo = cliente.get("/impostazioni/dettagli").text
     assert "I modelli" in testo
     assert "licenza" in testo
     assert ">Scarica</button>" in testo
 
 
 def test_nessuna_pagina_chiede_il_gettone(cliente):
-    for indirizzo in ("/stato", "/persone"):
+    for indirizzo in ("/impostazioni/dettagli", "/persone"):
         testo = cliente.get(indirizzo).text.lower()
         assert "hf_token" not in testo
         assert "gettone" not in testo
@@ -138,20 +138,20 @@ def test_le_due_domande_rispondono_anche_quando_non_c_e_niente(cliente):
 
 
 def test_il_riquadro_del_perche_c_e_sempre_anche_da_vuoto(cliente):
-    testo = cliente.get("/stato").text
+    testo = cliente.get("/impostazioni/dettagli").text
     assert 'id="guasto-modelli"' in testo
     assert "hidden" in testo
 
 
 def test_la_pagina_viva_scrive_il_motivo_e_non_solo_che_e_fallito(cliente):
-    testo = cliente.get("/stato").text
+    testo = cliente.get("/statici/js/modelli_in_corso.js").text
     assert "guasto.textContent = dati.guasto" in testo
 
 
 def test_non_ricarica_la_pagina_se_non_c_era_niente_da_scaricare(cliente):
-    testo = cliente.get("/stato").text
+    testo = cliente.get("/impostazioni/dettagli").text
     assert 'data-lavorava="0"' in testo
-    assert "visto_lavorare && !dati.guasto" in testo
+    assert "visto_lavorare && !dati.guasto" in cliente.get("/statici/js/modelli_in_corso.js").text
 
 
 def test_uno_alla_volta_vuol_dire_uno_anche_se_arrivano_insieme():
@@ -200,7 +200,7 @@ def test_seedvr2_ha_la_sua_riga_e_si_scarica_con_un_clic(cliente, monkeypatch):
     from officina.miglioria import preparazione
     from officina.web.strade import comune
 
-    testo = cliente.get("/stato").text
+    testo = cliente.get("/impostazioni/dettagli").text
     assert "SeedVR2, che migliora i video" in testo
     assert 'value="seedvr2"' in testo
 
@@ -222,7 +222,7 @@ def test_kandinsky_si_scarica_dalla_sua_riga_e_con_quel_che_manca(cliente, monke
     from officina.miglioria import kandinsky_pesi, preparazione
     from officina.web.strade import comune, modelli
 
-    testo = cliente.get("/stato").text
+    testo = cliente.get("/impostazioni/dettagli").text
     assert "Kandinsky, che migliora le foto" in testo
     assert "LucidFlux" not in testo
 

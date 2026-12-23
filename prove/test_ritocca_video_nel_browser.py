@@ -39,8 +39,8 @@ def test_nel_video_un_clic_sceglie_l_ia_la_segue_e_va_in_coda(apri, importato): 
     file_id = _file_di(importato, "giro.mp4")
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente)
-        pagina.goto(f"http://prova/scatto/{_scatto_di(importato, file_id)}")
-        pagina.locator("[data-apri-ritocca][data-video]").click()
+        pagina.goto("http://prova/officina")
+        pagina.locator("#b-ritocca:not([disabled])").click()
         _pronto(pagina)
         pagina.wait_for_function(_testo("[data-rv-stato]", "Pronto"))
         assert pagina.locator("[data-rv-nome]").inner_text() == "giro.mp4"
@@ -73,8 +73,8 @@ def test_uscendo_senza_mettere_in_coda_la_parte_si_butta(apri, importato):  # no
     file_id = _file_di(importato, "giro.mp4")
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente)
-        pagina.goto(f"http://prova/scatto/{_scatto_di(importato, file_id)}")
-        pagina.locator("[data-apri-ritocca][data-video]").click()
+        pagina.goto("http://prova/officina")
+        pagina.locator("#b-ritocca:not([disabled])").click()
         _pronto(pagina)
         pagina.wait_for_function(_testo("[data-rv-stato]", "Pronto"))
         _clic(pagina, 0.15, 0.45)

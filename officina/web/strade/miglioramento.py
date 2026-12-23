@@ -139,7 +139,7 @@ def avvia_il_miglioramento(archivio) -> None:
                 "Miglioramento aspetta che la scarichi, qui sopra.")
         raise ErroreOfficina(
             "Per migliorare serve il suo modello, che non è ancora sul computer: "
-            "si scarica da Stato, nella parte «La salute».")
+            "si scarica da Impostazioni, sotto «Dettagli tecnici».")
     if sosta.per_la_copia.aspetta(sosta.MIGLIORAMENTO):
         return
     miglioratore = miglioramento_web.il_miglioratore(archivio)
@@ -152,6 +152,15 @@ def avvia_il_miglioramento(archivio) -> None:
                            ascolta="officina.web.miglioramento:ascolta_di_la")
     else:
         miglioratore.parti()
+
+
+def _parti_da_solo(archivio) -> bool:
+    from officina.miglioria import preparazione
+
+    if miglioramento_web.sta_lavorando() or not preparazione.e_pronto(archivio.dove.modelli):
+        return False
+    avvia_il_miglioramento(archivio)
+    return True
 
 
 def ferma_il_miglioramento(archivio) -> None:
@@ -479,6 +488,8 @@ def _metti_in_coda_per_qualita(dati: dict) -> dict:
                                      fps120=_a_120())
     registro.evento("miglioria.messi_dalla_qualita", messi=esito.messi,
                     scelti=len(numeri))
+    if esito.messi:
+        _parti_da_solo(accesso.aperto())
     return _risposta(esito)
 
 

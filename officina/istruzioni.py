@@ -5,10 +5,10 @@ import sys
 from pathlib import Path
 
 RIGA_MOTORI = "    dalle Impostazioni, alla voce «Il programma», con «Prepara i motori»"
-RIGA_MODELLO = ("    dalla pagina Stato, alla voce «Modelli e macchina», con il tasto "
-                "del modello")
+RIGA_MODELLO = ("    dalle Impostazioni, sotto «Dettagli tecnici», alla voce «Modelli e "
+                "macchina», con il tasto del modello")
 RIGA_CHIAVE = ("    mettilo nelle Impostazioni, alla voce «Il programma», e poi "
-               "riprova dalla pagina Stato")
+               "riprova dalle Impostazioni, sotto «Dettagli tecnici»")
 
 
 def nel_programma() -> bool:

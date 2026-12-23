@@ -151,28 +151,3 @@ def test_a_caso_le_due_strade_danno_gli_stessi_esempi(archivio_pieno, seme):
                 assert altro.no_dedotti == suoi.no_dedotti
                 assert altro.scelti_qui == suoi.scelti_qui
                 assert all(type(scatto) is int for scatto in altro.si + altro.no)
-
-
-@pytest.mark.parametrize("seme", range(8))
-def test_a_caso_quanto_manca_conta_come_con_gli_elenchi(archivio_pieno, seme):
-    from officina.apprendimento import gruppi as divisione
-    from officina.apprendimento.pagella import MINIMO_NO, MINIMO_SI
-    from officina.web.strade import misura
-
-    with archivio_pieno.scrittura() as connessione:
-        _albero_a_caso(connessione, 100 + seme)
-    with archivio_pieno.lettura() as connessione:
-        con_esempi = raccolta.nodi_con_esempi(connessione, minimo=1)
-        tutti_gli_scatti = sorted({s for _, suoi in con_esempi for s in suoi.si + suoi.no})
-        gruppo_di = divisione.per_divisione(connessione, tutti_gli_scatti)
-        nomi = {r["id"]: r["nome"] for r in connessione.execute("SELECT id, nome FROM nodi")}
-        attesi = []
-        for nodo_id, suoi in con_esempi:
-            conta = [len({gruppo_di.get(s, ("solo", s)) for s in elenco})
-                     for elenco in (suoi.si, suoi.no)]
-            attesi.append({
-                "nome": nomi[nodo_id], "gruppi_si": conta[0], "gruppi_no": conta[1],
-                "manca_si": max(0, MINIMO_SI - conta[0]),
-                "manca_no": max(0, MINIMO_NO - conta[1]),
-                "pronto": conta[0] >= MINIMO_SI and conta[1] >= MINIMO_NO})
-        assert misura._quanto_manca_per_un_voto(connessione) == attesi

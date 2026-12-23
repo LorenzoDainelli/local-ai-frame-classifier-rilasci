@@ -5,7 +5,7 @@
 ## La procedura guidata
 
 La prima volta che si apre la finestra grande parte una procedura in sei
-passi. Si vede una volta sola, e si riapre quando vuoi da **Stato** o dalle
+passi. Si vede una volta sola, e si riapre quando vuoi dalle
 Impostazioni.
 
 1. **Il computer**: il programma controlla che il computer ce la faccia, ti
@@ -43,7 +43,7 @@ sono scritti dentro le pillole, quindi non c'è niente da imparare a memoria.
 | **Foto**: Galleria, Persone, Luoghi, Tempo e mappa | guardare e filtrare, i volti, i posti, dove e quando hai scattato |
 | **Lavoro**: Aggiungi scatti, Intelligenza artificiale, Da sistemare | importare, far lavorare i modelli, doppioni e file rovinati |
 | **Lavoro**: Etichetta, Miglioramento, Ritocco | etichettare, migliorare, pixelare, togliere e tagliare |
-| **Archivio**: Albero dei nodi, Stato | le tue categorie; la pagella, i modelli e la salute dell'archivio |
+| **Archivio**: Albero dei nodi | le tue categorie |
 | **Collegamenti**: Dispositivi | il Visore per iPhone, un altro PC, il portatile come schermo |
 | **Impostazioni** | aggiornamenti, aspetto, chiave di Hugging Face, tasti, sicurezza |
 

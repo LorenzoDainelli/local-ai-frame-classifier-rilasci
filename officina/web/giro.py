@@ -43,12 +43,12 @@ PASSI = (
     },
     {
         "numero": 4,
-        "dove": "/stato",
-        "bersaglio": "#pagella",
+        "dove": "/impostazioni#dettagli",
+        "bersaglio": "#dettagli",
         "titolo": "Come sta l'archivio",
-        "prova": "Guarda la pagella: adesso che hai etichettato qualcosa, dice "
-                 "cosa conviene fare dopo.",
-        "nota": "Più in basso ci sono la misura e la salute, con i modelli.",
+        "prova": "Sotto «Dettagli tecnici» c'è la pagella: adesso che hai "
+                 "etichettato qualcosa, dice cosa conviene fare dopo.",
+        "nota": "Lì sotto ci sono anche i modelli, le copie e i numeri.",
     },
     {
         "numero": 5,

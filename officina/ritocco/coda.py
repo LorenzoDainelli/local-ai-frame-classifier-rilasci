@@ -51,6 +51,10 @@ NON_SI_RIMETTE = "Si rimettono in coda solo i ritocchi non riusciti o scartati."
 NON_IN_CODA = ("Questo ritocco non è più in coda: se lo sto già facendo, aspetta che finisca e "
                "scartalo quando lo rivedi.")
 NON_FALLITO = "Si lascia stare solo un ritocco non riuscito."
+IN_LAVORO_ADESSO = ("Sto coprendo proprio adesso una parte di questi video: aspetta che finisca "
+                    "e riprova.")
+GIA_APPROVATO = ("ha già una parte coperta che hai approvato: prima toglila dalla sua pagina, "
+                 "poi annulla.")
 GIA_IN_CODA = ("Questo scatto ha già un ritocco in coda: aspetta che finisca, poi riprova.")
 
 AGGIORNA = {
@@ -246,6 +250,77 @@ def _preparato(connessione: sqlite3.Connection, nuovo: dict) -> tuple[int, int, 
     return file_id, media["scatto_id"], campi
 
 
+def _scrivi_i_preparati(connessione: sqlite3.Connection, scatto_id: int,
+                        preparati: list[tuple]) -> tuple[int, list, list[int]]:
+    lavoro_id, buttare = _per_aggiungere(connessione, scatto_id)
+    messi: list[int] = []
+    for primo, secondo in preparati:
+        primo_id = elenco.aggiungi(connessione, primo[0], **primo[2],
+                                   stato=elenco.IN_CODA, lavoro_id=lavoro_id)
+        messi.append(primo_id)
+        if secondo is not None:
+            secondo_id = elenco.aggiungi(connessione, secondo[0], **secondo[2],
+                                         stato=elenco.IN_CODA, lavoro_id=lavoro_id,
+                                         gemello_id=primo_id)
+            messi.append(secondo_id)
+            connessione.execute("UPDATE ritocchi SET gemello_id = ? WHERE id = ?",
+                                (secondo_id, primo_id))
+    segna(connessione, lavoro_id, IN_CODA, stima=stima(connessione, lavoro_id))
+    return lavoro_id, buttare, messi
+
+
+def metti_dentro(connessione: sqlite3.Connection,
+                 nuovi_ritocchi: list[dict]) -> tuple[int, list, list[int]]:
+    preparati = [(_preparato(connessione, nuovo), None) for nuovo in nuovi_ritocchi]
+    scatti = {primo[1] for primo, _ in preparati}
+    if len(scatti) != 1 or None in scatti:
+        raise RitoccoFermato(SOLO_UNO_SCATTO)
+    return _scrivi_i_preparati(connessione, scatti.pop(), preparati)
+
+
+def lavori_dei_ritocchi(connessione: sqlite3.Connection, ritocchi: list[int]) -> list[dict]:
+    return [dict(riga) for riga in tutti(
+        connessione,
+        "SELECT DISTINCT l.id, l.stato, l.scatto_id FROM ritocchi AS r JOIN ritocchi_lavori AS l "
+        "ON l.id = r.lavoro_id WHERE r.id IN (SELECT value FROM json_each(?)) ORDER BY l.id",
+        json.dumps([int(numero) for numero in ritocchi]))]
+
+
+def disfa(connessione: sqlite3.Connection, ritocchi: list[int]) -> tuple[list, list]:
+    buttare: list[tuple] = []
+    toppe: list[sqlite3.Row] = []
+    scritti = json.dumps([int(numero) for numero in ritocchi])
+    for lavoro in lavori_dei_ritocchi(connessione, ritocchi):
+        if lavoro["stato"] == IN_LAVORO:
+            raise RitoccoFermato(IN_LAVORO_ADESSO)
+        if lavoro["stato"] in (IN_SCAMBIO, FATTO):
+            raise RitoccoFermato(GIA_APPROVATO)
+        righe = tutti(connessione, "SELECT * FROM ritocchi WHERE lavoro_id = ? AND id IN "
+                      "(SELECT value FROM json_each(?))", lavoro["id"], scritti)
+        buttare += _togli_i_pronti(connessione, lavoro["id"])
+        toppe += righe
+        for riga in righe:
+            connessione.execute("DELETE FROM ritocchi WHERE id = ?", (riga["id"],))
+            if riga["seguito_id"]:
+                connessione.execute(
+                    "DELETE FROM seguiti WHERE id = ? AND NOT EXISTS "
+                    "(SELECT 1 FROM ritocchi WHERE seguito_id = seguiti.id)",
+                    (riga["seguito_id"],))
+        if uno(connessione, "SELECT 1 FROM ritocchi WHERE lavoro_id = ? LIMIT 1",
+               lavoro["id"]) is None:
+            connessione.execute("DELETE FROM ritocchi_lavori WHERE id = ?", (lavoro["id"],))
+        elif lavoro["stato"] in (IN_CODA, DA_RIVEDERE):
+            cambiato(connessione, lavoro["id"])
+            segna(connessione, lavoro["id"], IN_CODA, finito_il=None, guasto=None,
+                  stima=stima(connessione, lavoro["id"]))
+    return buttare, toppe
+
+
+def butta_i_disfatti(archivio, buttare: list[tuple], toppe: list) -> None:
+    _butta(archivio, buttare)
+    copia.butta_le_toppe(toppe, archivio)
+
+
 def metti(archivio, nuovi_ritocchi: list[dict]) -> int:
     if not nuovi_ritocchi:
         raise RitoccoFermato(NIENTE)
@@ -261,17 +336,7 @@ def metti(archivio, nuovi_ritocchi: list[dict]) -> int:
     scatto_id = scatti.pop()
     with copia._UNO_ALLA_VOLTA:
         with archivio.scrittura() as connessione:
-            lavoro_id, buttare = _per_aggiungere(connessione, scatto_id)
-            for primo, secondo in preparati:
-                primo_id = elenco.aggiungi(connessione, primo[0], **primo[2],
-                                           stato=elenco.IN_CODA, lavoro_id=lavoro_id)
-                if secondo is not None:
-                    secondo_id = elenco.aggiungi(connessione, secondo[0], **secondo[2],
-                                                 stato=elenco.IN_CODA, lavoro_id=lavoro_id,
-                                                 gemello_id=primo_id)
-                    connessione.execute("UPDATE ritocchi SET gemello_id = ? WHERE id = ?",
-                                        (secondo_id, primo_id))
-            segna(connessione, lavoro_id, IN_CODA, stima=stima(connessione, lavoro_id))
+            lavoro_id, buttare, _ = _scrivi_i_preparati(connessione, scatto_id, preparati)
     _butta(archivio, buttare)
     registro.evento("ritocco.in_coda", lavoro=lavoro_id, quanti=len(preparati))
     return lavoro_id

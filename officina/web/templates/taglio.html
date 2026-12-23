@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% from "_icone.html" import icona %}
-{% block titolo %}Taglia — Local AI Frame Classifier{% endblock %}
+{% from "_ritocca_video.html" import scelta_delle_parti %}
+{% block titolo %}{{ 'Anteprima dell\'unione' if unione else 'Modifica' }} — Local AI Frame Classifier{% endblock %}
 
 {% block corpo %}
-<div class="corpo tg-pagina" id="tg-pagina" data-scatto="{{ scatto_id }}"{% if unione %} data-unione="{{ unione }}"{% endif %}>
+<div class="corpo tg-pagina" id="tg-pagina" data-scatto="{{ scatto_id }}"{% if unione %} data-unione="{{ unione }}"{% else %} data-file="{{ file_id }}"{% if not perche_non_si_copre %} data-si-copre{% endif %}{% if not perche_non_si_taglia %} data-si-taglia{% endif %}{% endif %}>
 <main class="zona-principale tg-principale">
     <div class="tg-barra">
         {% if unione %}
@@ -11,7 +12,7 @@
         <span class="torna-titolo"><span class="minuscolo tenue">Tagli ›</span><b>Anteprima dell'unione</b></span>
         {% else %}
         <a class="torna-tondo" id="tg-indietro" href="/scatto/{{ scatto_id }}" aria-label="Indietro allo scatto" title="Indietro allo scatto (Esc)">{{ icona('indietro', 17) }}</a>
-        <span class="torna-titolo"><span class="minuscolo tenue">Scatto ›</span><b>Taglia</b></span>
+        <span class="torna-titolo"><span class="minuscolo tenue">Scatto ›</span><b>Modifica</b></span>
         {% endif %}
         <span class="tenue piccolo tg-chi numeri" id="tg-chi"></span>
         <span class="tg-spinta"></span>
@@ -24,6 +25,17 @@
     <div class="tg-editor">
         <div class="tg-palco">
             <video id="tg-video" playsinline preload="auto"></video>
+            {% if not unione and not perche_non_si_copre %}
+            <div class="rt-tela tg-copre" data-rv-tela>
+                <div class="rt-foglio" data-rv-foglio>
+                    <canvas data-rv-quadro hidden></canvas>
+                    <canvas data-rv-anteprima></canvas>
+                    <canvas data-rv-segni></canvas>
+                    <canvas data-rv-mano aria-label="Il video: clicca quello che vuoi coprire"></canvas>
+                </div>
+                <p class="rt-stato" role="status" data-rv-stato></p>
+            </div>
+            {% endif %}
             <div class="tg-cartello"><span id="tg-modo">Video intero</span><span class="tg-pezzo-qui" id="tg-pezzo-qui" hidden></span></div>
             <div class="tg-tempo numeri" id="tg-tempo">00:00:00.00</div>
             <p class="tg-stato piccolo" id="tg-stato" role="status">Preparo il video…</p>
@@ -34,14 +46,36 @@
                 <span class="tg-sep"></span>
                 <span class="tg-vel numeri" id="tg-vel" title="J indietro · K ferma · L avanti (premi di più per andare più veloce)">1×</span>
                 <span class="tg-sep"></span>
-                <button type="button" id="tg-inizio" title="Inizio del pezzo">[ Inizio <kbd data-tasto-di="taglia.inizio">I</kbd></button>
-                <button type="button" id="tg-fine" title="Fine del pezzo">Fine ] <kbd data-tasto-di="taglia.fine">O</kbd></button>
+                <button type="button" id="tg-inizio" title="Inizio del pezzo"{% if perche_non_si_taglia %} disabled{% endif %}>[ Inizio <kbd data-tasto-di="taglia.inizio">I</kbd></button>
+                <button type="button" id="tg-fine" title="Fine del pezzo"{% if perche_non_si_taglia %} disabled{% endif %}>Fine ] <kbd data-tasto-di="taglia.fine">O</kbd></button>
             </div>
         </div>
 
         <aside class="tg-pezzi" aria-label="Pezzi">
             <div class="tg-pezzi-testa"><b>Pezzi</b><span class="tenue piccolo">{% if unione %}In ordine di tempo. Diventano un video solo, uno dopo l'altro.{% else %}In ordine di tempo. Diventano (1), (2), (3)…{% endif %}</span></div>
-            <div class="tg-elenco" id="tg-elenco"></div>
+            <div class="tg-scorre">
+            {% if perche_non_si_taglia %}<p class="tg-perche piccolo" id="tg-perche">{{ perche_non_si_taglia }}</p>{% endif %}
+            <div class="tg-elenco" id="tg-elenco"{% if perche_non_si_taglia %} hidden{% endif %}></div>
+            {% if not unione %}
+            <section class="tg-coperte-lato" aria-labelledby="tg-t-coperte">
+                <div class="tg-pezzi-testa"><b id="tg-t-coperte">Parti coperte</b><span class="tenue piccolo">{% if perche_non_si_copre %}{{ perche_non_si_copre }}{% else %}L'IA le segue nei pezzi che tieni.{% endif %}</span></div>
+                {% if not perche_non_si_copre %}
+                <div class="tg-coperte-corpo">
+                    <p class="rtv-nota" id="tg-gia-coperte" hidden></p>
+                    {{ scelta_delle_parti("Clicca sul video quello che vuoi coprire, o trascina un riquadro.") }}
+                    <p class="rtv-nota" data-rv-spiega></p>
+                    <button class="tasto-comando piccolo" type="button" data-rv-comincia hidden>Prepara il video</button>
+                    <div class="tg-coperte-tasti">
+                        <button class="tg-b" type="button" data-rv-nuova title="Finisci questa parte e comincia una nuova (Invio)" data-tasto-titolo="taglia.finisci_parte" disabled>{{ icona('piu', 14) }} Nuova parte</button>
+                        <button class="tg-b" type="button" data-rv-vedi-sotto title="Tieni premuto per vedere il video scoperto (V)" data-tasto-titolo="taglia.vedi_sotto" disabled>Vedi sotto</button>
+                        <button class="tg-b" type="button" data-rv-togli-correzione hidden>Togli questa correzione</button>
+                    </div>
+                    <p class="tenue tg-gesti">Maiusc + clic toglie dalla scelta. <kbd data-tasto-di="taglia.vedi_sotto">V</kbd> tenuto mostra sotto. <kbd data-tasto-di="taglia.finisci_parte">Invio</kbd> finisce la parte.</p>
+                </div>
+                {% endif %}
+            </section>
+            {% endif %}
+            </div>
             <div class="tg-ultimo" id="tg-ultimo" hidden></div>
             <div class="tg-pezzi-piede">
                 <div class="tg-riga"><span>In tutto</span><b class="numeri" id="tg-totale">0:00</b></div>
@@ -65,7 +99,8 @@
                 <span class="tg-etic">Suono</span><div class="tg-pista tg-suono" id="tg-suono"></div>
                 <span class="tg-etic">Tagli</span><div class="tg-pista tg-chiavi" id="tg-chiavi"></div>
                 <span class="tg-etic">Chi</span><div class="tg-pista tg-segni" id="tg-segni"></div>
-                <div class="tg-sopra" id="tg-sopra"></div>
+                {% if not unione and not perche_non_si_copre %}<span class="tg-etic" id="tg-etic-coperte" hidden>Coperte</span><div class="tg-pista tg-coperte" id="tg-coperte" hidden></div>
+                {% endif %}<div class="tg-sopra" id="tg-sopra"></div>
                 <div class="tg-prendi" id="tg-prendi"></div>
             </div>
         </div>
@@ -78,8 +113,10 @@
                 <label class="tg-scelta"><input type="radio" name="tg-come" value="separati"><b>Pezzi separati</b><small>Un video per ogni pezzo.</small></label>
                 <label class="tg-scelta"><input type="radio" name="tg-come" value="unico"><b>Un video unico</b><small>I pezzi uno dopo l'altro, in ordine di tempo: a stacco netto o con la dissolvenza dove l'hai scelta.</small></label>
                 <label class="tg-scelta"><input type="radio" name="tg-come" value="entrambi" checked><b>Tutti e due</b><small>I pezzi separati e anche il video unico.</small></label>
+                {% if not unione %}<label class="tg-scelta" id="tg-scelta-intero" hidden><input type="radio" name="tg-come" value="intero"><b>Il video intero, senza tagli</b><small>I pezzi non si salvano.</small></label>{% endif %}
             </div>
             <div class="tg-nomi numeri" id="tg-nomi"></div>
+            {% if not unione %}<div class="tg-attento" id="tg-attento" role="note" hidden><b id="tg-attento-titolo"></b><span id="tg-attento-testo"></span><span class="tenue" id="tg-attento-stima"></span></div>{% endif %}
             {% if unione %}
             <ul class="tenue piccolo tg-note">
                 <li>I tagli scelti non si toccano. Il video nuovo nasce accanto all'originale del primo, nella stessa cartella.</li>
@@ -87,7 +124,10 @@
                 <li>Prende i nodi di tutti i tagli uniti.</li>
             </ul>
             {% else %}
-            <ul class="tenue piccolo tg-note">
+            <ul class="tenue piccolo tg-note" id="tg-note-intero" hidden>
+                <li>L'originale resta conservato. Il video si rifà alla qualità più alta.</li>
+            </ul>
+            <ul class="tenue piccolo tg-note" id="tg-note-tagli">
                 <li>L'originale non si tocca. I nuovi stanno accanto a lui, nella stessa cartella.</li>
                 <li>Data, luogo, metadati, HDR e 10-bit uguali all'originale. In galleria vengono prima dell'originale: (1), (2), (3), poi l'originale.</li>
                 <li>Tornano in Etichettatura con i nodi dell'originale già messi: togli quelli che non servono.</li>
@@ -113,6 +153,31 @@
             <div class="tg-piede-dialogo">
                 <button class="tasto-comando" type="button" data-tg-chiudi>Indietro</button>
                 <button class="tasto-comando principale" type="button" id="tg-salva-cambiato">Salva</button>
+            </div>
+        </div>
+    </div>
+
+    {% if not unione %}
+    <div class="tg-velo" id="tg-velo-manca" hidden>
+        <div class="tg-dialogo" role="dialog" aria-modal="true" aria-labelledby="tg-t-manca">
+            <h3 id="tg-t-manca">Qui l'IA non vede la parte da coprire</h3>
+            <div class="tg-cambiato numeri" id="tg-mancano"></div>
+            <p class="piccolo">Se c'è, cliccala in quel punto: altrimenti lì resta scoperta.</p>
+            <div class="tg-piede-dialogo">
+                <button class="tasto-comando" type="button" id="tg-salva-senza">Non c'è: salva</button>
+                <button class="tasto-comando principale" type="button" id="tg-vai-a-vedere">Vai a vedere</button>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="tg-velo" id="tg-velo-esci" hidden>
+        <div class="tg-dialogo" role="alertdialog" aria-modal="true" aria-labelledby="tg-t-esci" aria-describedby="tg-esci-testo">
+            <h3 id="tg-t-esci">Esci senza salvare?</h3>
+            <p class="piccolo" id="tg-esci-testo"></p>
+            <div class="tg-piede-dialogo">
+                <button class="tasto-comando" type="button" id="tg-esci-davvero">Esci senza salvare</button>
+                <button class="tasto-comando principale" type="button" id="tg-resta">Resta</button>
             </div>
         </div>
     </div>

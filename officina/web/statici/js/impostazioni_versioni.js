@@ -1,10 +1,13 @@
+import { neiDettagli } from "./dettagli_tecnici.js";
+
 const pagina = document.getElementById("pagina-impostazioni");
 const sezioni = [...(pagina?.querySelectorAll(".due-colonne > div > section[id]") || [])];
 const voci = [...document.querySelectorAll("#indice a[href^='#']")];
 
 function sezioneDi(indirizzo) {
     const quale = decodeURIComponent((indirizzo || "").replace(/^#/, ""));
-    return sezioni.find((sezione) => sezione.id === quale && !sezione.hidden) || null;
+    return sezioni.find((sezione) => sezione.id === quale && !sezione.hidden)
+        || (neiDettagli(quale) && document.getElementById("dettagli")) || null;
 }
 
 function unGruppoAllaVolta() {

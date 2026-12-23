@@ -41,7 +41,7 @@ scritti tutti e due: quale sia meglio lo decide la misura, non un'opinione.
 con le tre prove del piano più due che il piano non chiedeva, e con la pagina
 «Le facce raddrizzate» da guardare con gli occhi (facce inventate, mai le tue).
 SCRFD-10GF e AdaFace R100 ci sono, e ci sono **accanto** ai due di sempre, non
-al loro posto: si scaricano da Stato, si accendono dalle Impostazioni, e finché
+al loro posto: si scaricano da Impostazioni › Dettagli tecnici, si accendono dalle Impostazioni, e finché
 non lo fai non cambia niente. Il conto che legge le loro risposte è provato con
 uscite note, senza avere i modelli. Resta da fare l'unica cosa che qui non si
 poteva fare: **accenderli su una macchina vera e guardare**.

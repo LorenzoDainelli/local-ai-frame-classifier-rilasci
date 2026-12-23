@@ -8,9 +8,11 @@ from fastapi.responses import HTMLResponse, Response
 from officina.archivio import accesso
 from officina.errori import ErroreOfficina
 from officina.immagini import consegna
-from officina.modello import scatti
-from officina.ritocco import tagli, taglio
-from officina.web.strade import base
+from officina.miglioria import video
+from officina.modello import file_media, scatti
+from officina.ritocco import coda, coperte, tagli, taglio
+from officina.web import coda_ritocco, seguire
+from officina.web.strade import base, ritocco_video
 from officina.web.strade import scatto as scatto_web
 
 strada = APIRouter()
@@ -21,6 +23,11 @@ ONDA_AL_MASSIMO = 20000
 NON_SI_TAGLIA = "Questo scatto non è un video che si può tagliare."
 SCELTI_SBAGLIATI = "I video scelti non si leggono: chiudi e riprova."
 SCELTI_AL_MASSIMO = 100
+NON_SI_TAGLIA_QUESTO = ("Questo video non si può tagliare senza ricomprimerlo: qui puoi solo "
+                        "coprire le parti che scegli.")
+NON_SI_COPRE_QUESTO = ("In questo video non si possono coprire parti: so riscrivere tenendo tutto "
+                       "com'è solo i video .mov, .mp4 e .m4v. Tagliarlo invece si può.")
+ASPETTA_LA_CODA = 30.0
 ANTEPRIMA_SPARITA = "L'anteprima non c'è più: torna ai tagli e riaprila."
 
 
@@ -122,12 +129,61 @@ def _salva_dall_anteprima(scelti: list[int], pezzi, giunte: list[dict] | None = 
 
 
 def _mappa(scatto_id: int) -> dict:
-    return tagli.mappa(accesso.aperto(), scatto_id)
+    archivio = accesso.aperto()
+    mappa = tagli.mappa(archivio, scatto_id)
+    with archivio.lettura() as connessione:
+        mappa["coperte"] = coperte.gia_coperte(connessione, mappa["file"])
+    return mappa
+
+
+def _quanti_istanti(dati, chiave: str) -> float:
+    valore = float(dati[chiave])
+    if not math.isfinite(valore) or valore < 0:
+        raise ValueError
+    return valore
+
+
+def _leggi_senza(dati) -> list[dict]:
+    senza = dati.get("senza") or []
+    if not isinstance(senza, list) or len(senza) > PEZZI_AL_MASSIMO * \
+            ritocco_video.PARTI_AL_MASSIMO:
+        raise ValueError
+    if not all(isinstance(voce, dict) for voce in senza):
+        raise ValueError
+    return [{"seguito": ritocco_video._intero(voce.get("seguito"), minimo=1),
+             "da": _quanti_istanti(voce, "da"), "a": _quanti_istanti(voce, "a")}
+            for voce in senza]
+
+
+def _leggi_le_coperte(dati) -> tuple[list[dict], list[dict]]:
+    if dati.get("parti") is None:
+        return [], []
+    parti = ritocco_video._leggi_le_parti(dati)
+    if any(parte["foto"] is not None for parte in parti):
+        raise ValueError
+    return parti, _leggi_senza(dati)
+
+
+def _controlla_le_parti(archivio, scatto_id: int, parti: list[dict]) -> None:
+    with archivio.lettura() as connessione:
+        _, riga = tagli._principale(connessione, scatto_id)
+    _, _, chiave = ritocco_video._il_video(riga["id"])
+    with archivio.lettura() as connessione:
+        ritocco_video._le_parti(connessione, riga["id"], chiave, parti)
 
 
 def _fai(scatto_id: int, pezzi, come: str, sostituisci: bool | None,
-         giunte: list[dict] | None = None) -> dict:
-    esito = tagli.fai(accesso.aperto(), scatto_id, pezzi, come, sostituisci, giunte)
+         giunte: list[dict] | None = None, parti: list[dict] | None = None,
+         senza: list[dict] | None = None) -> dict:
+    archivio = accesso.aperto()
+    if parti:
+        _controlla_le_parti(archivio, scatto_id, parti)
+        esito = tagli.fai(archivio, scatto_id, pezzi, come, sostituisci, giunte, parti, senza)
+    else:
+        esito = tagli.fai(archivio, scatto_id, pezzi, come, sostituisci, giunte)
+    if esito.get("coperte", {}).get("lavori"):
+        seguire.inseguitore.lascia_tutto()
+        coda_ritocco.avvia(archivio)
     if "scatto" in esito:
         esito["indirizzo"] = f"/scatto/{esito['scatto']}"
     return esito
@@ -146,7 +202,31 @@ def _onda(scatto_id: int, quante: int) -> dict:
 
 
 def _annulla(salvataggio_id: int) -> dict:
-    return tagli.annulla(accesso.aperto(), salvataggio_id)
+    archivio = accesso.aperto()
+    ritocchi = tagli.ritocchi_del_salvataggio(archivio, salvataggio_id)
+    if not ritocchi:
+        return tagli.annulla(archivio, salvataggio_id)
+    with archivio.lettura() as connessione:
+        adesso = any(lavoro["stato"] == coda.IN_LAVORO
+                     for lavoro in coda.lavori_dei_ritocchi(connessione, ritocchi))
+    if adesso:
+        coda_ritocco.ferma_la_coda(ASPETTA_LA_CODA)
+    try:
+        return {**tagli.annulla(archivio, salvataggio_id), "ritocchi": len(ritocchi)}
+    finally:
+        if adesso:
+            coda_ritocco.riparti_se_accesa(archivio)
+
+
+def _cosa_si_puo(connessione, scatto_id: int) -> dict:
+    riga = file_media.quello_da_guardare(file_media.di_scatto(connessione, scatto_id))
+    if riga is None or riga["genere"] != "video":
+        raise ErroreOfficina(NON_SI_TAGLIA)
+    formato = f".{(riga['formato'] or '').lower()}"
+    return {"file_id": riga["id"],
+            "perche_non_si_taglia": "" if taglio.si_puo_tagliare(riga) else NON_SI_TAGLIA_QUESTO,
+            "perche_non_si_copre": "" if formato in video.CONTENITORI_TENUTI
+            else NON_SI_COPRE_QUESTO}
 
 
 def _rivisto(scatto_id: int) -> dict:
@@ -162,10 +242,12 @@ def pagina_taglio(richiesta: Request, scatto_id: int):
         scatto = scatti.per_id(connessione, scatto_id)
         if scatto is None or scatto["genere"] != "video":
             raise ErroreOfficina(NON_SI_TAGLIA)
+        si_puo = _cosa_si_puo(connessione, scatto_id)
     return base.pagine.TemplateResponse(richiesta, "taglio.html", {
         **base.comune(richiesta, "ritocco"),
         "pieno": True,
         "scatto_id": scatto_id,
+        **si_puo,
     })
 
 
@@ -219,9 +301,10 @@ async def api_taglia(scatto_id: int, richiesta: Request):
         come = _leggi_come(dati)
         sostituisci = _leggi_sostituisci(dati)
         giunte = _leggi_le_giunte(dati)
+        parti, senza = _leggi_le_coperte(dati)
     except (ValueError, TypeError, KeyError):
         raise ErroreOfficina(PEZZI_SBAGLIATI, codice="taglio_pezzi_sbagliati") from None
-    return await consegna.subito(_fai, scatto_id, pezzi, come, sostituisci, giunte)
+    return await consegna.subito(_fai, scatto_id, pezzi, come, sostituisci, giunte, parti, senza)
 
 
 @strada.post("/api/taglio/salvataggi/{salvataggio_id}/annulla")

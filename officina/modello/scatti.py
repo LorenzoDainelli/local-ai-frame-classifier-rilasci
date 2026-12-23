@@ -947,3 +947,10 @@ def marca_senza_data(connessione: sqlite3.Connection, scatto_id: int) -> None:
         "UPDATE segnalazioni SET risolta = 1 WHERE tipo = 'senza_data' AND scatto_id = ?",
         (scatto_id,),
     )
+    connessione.execute(
+        "INSERT INTO segnalazioni (tipo, scatto_id, creata_il, risolta) "
+        "SELECT 'senza_data', s.id, ?, 1 FROM scatti s WHERE s.id = ? AND s.data_locale IS NULL "
+        "AND NOT EXISTS (SELECT 1 FROM segnalazioni g WHERE g.scatto_id = s.id "
+        "AND g.tipo = 'senza_data')",
+        (adesso(), scatto_id),
+    )

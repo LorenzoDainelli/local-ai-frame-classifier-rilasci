@@ -20,8 +20,8 @@ lavora dal codice le installa a mano:
 pip install -r requirements-modelli.txt
 ```
 
-I **pesi** si scaricano dal programma, dalla procedura del primo avvio o dalla
-pagina **Stato**: una riga per modello — a cosa serve, da dove arriva, quanto
+I **pesi** si scaricano dal programma, dalla procedura del primo avvio o da
+**Impostazioni › Dettagli tecnici**: una riga per modello — a cosa serve, da dove arriva, quanto
 pesa, con che licenza — e accanto il tasto.
 
 **Perché un tasto non tradisce la regola 74.** La regola non chiede che toccare
@@ -159,7 +159,7 @@ rimasti i loro due file, il programma li cancella quando scarica i nuovi.
 la faccia girata dritta dentro un quadrato di 112 pixel prima di essere
 misurata. È il pezzo che se sbaglia di poco funziona lo stesso e dà il
 risultato sbagliato, ed è per questo che ha un file suo, tre prove al pixel, e
-una pagina — «Le facce raddrizzate», da Stato — dove lo si guarda con gli occhi
+una pagina — «Le facce raddrizzate» — dove lo si guarda con gli occhi
 su facce inventate.
 
 ### Kandinsky — quello che migliora le foto
@@ -194,7 +194,7 @@ una parte separata, e tutto gira in un processo a parte, a rete spenta.
 
 PE-Core-G14 non si usa più (regola 574): il programma cancella da solo le sue
 impronte e i suoi file. Nemmeno LucidFlux, CodeFormer e FaceMe si usano più: se
-i loro file sono ancora sul disco, si tolgono da **Stato › Libera il disco**.
+i loro file sono ancora sul disco, si tolgono da **Impostazioni › Dettagli tecnici › Libera il disco**.
 
 ### Qwen3.5 9B — quello che legge, descrive e capisce la domanda
 

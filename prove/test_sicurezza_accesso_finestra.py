@@ -63,15 +63,15 @@ def test_una_chiave_sbagliata_non_apre(archivio_pieno):
 
 def test_la_finestra_entra_col_suo_indirizzo_e_poi_si_muove_libera(archivio_pieno):
     cliente = _locale()
-    risposta = cliente.get(_entrata("/stato"))
+    risposta = cliente.get(_entrata("/lavoro"))
     assert risposta.status_code == 303
-    assert risposta.headers["location"] == "/stato"
+    assert risposta.headers["location"] == "/lavoro"
     biscotto = risposta.headers["set-cookie"]
     assert biscotto.startswith(origine.BISCOTTO_DELLA_FINESTRA + "=")
     for pezzo in ("HttpOnly", "SameSite=strict", "Path=/"):
         assert pezzo.lower() in biscotto.lower(), pezzo
     assert "max-age" not in biscotto.lower()
-    assert cliente.get("/stato").status_code == 200
+    assert cliente.get("/lavoro").status_code == 200
     assert cliente.get("/api/in-corso").status_code == 200
 
 
@@ -141,21 +141,21 @@ def test_il_server_vero_vuole_la_chiave_anche_da_questo_computer(archivio_pieno)
     servitore.parti()
     try:
         connessione = http.client.HTTPConnection("127.0.0.1", servitore.porta, timeout=20)
-        connessione.request("GET", "/stato", headers={"accept": "text/html"})
+        connessione.request("GET", "/lavoro", headers={"accept": "text/html"})
         risposta = connessione.getresponse()
         assert risposta.status == 403
         assert "sua finestra" in risposta.read().decode("utf-8")
 
-        connessione.request("GET", _entrata("/stato"))
+        connessione.request("GET", _entrata("/lavoro"))
         risposta = connessione.getresponse()
         risposta.read()
         assert risposta.status == 303
         biscotto = risposta.getheader("set-cookie").split(";", 1)[0]
 
-        connessione.request("GET", "/stato", headers={"accept": "text/html", "cookie": biscotto})
+        connessione.request("GET", "/lavoro", headers={"accept": "text/html", "cookie": biscotto})
         risposta = connessione.getresponse()
         assert risposta.status == 200
-        assert b"Stato" in risposta.read()
+        assert b"Impostazioni" in risposta.read()
         connessione.close()
     finally:
         servitore.ferma()

@@ -6,9 +6,10 @@ export function segueLoScorrimento(dentro = "#indice") {
         document.querySelector(voce.getAttribute("href")));
 
     function segnaDoveSiamo() {
-        let quale = 0;
+        const siVede = (sezione) => Boolean(sezione?.getClientRects().length);
+        let quale = Math.max(0, sezioni.findIndex(siVede));
         sezioni.forEach((sezione, indice) => {
-            if (sezione && sezione.getBoundingClientRect().top <= 120) quale = indice;
+            if (siVede(sezione) && sezione.getBoundingClientRect().top <= 120) quale = indice;
         });
         voci.forEach((voce, indice) => voce.classList.toggle("qui", indice === quale));
     }

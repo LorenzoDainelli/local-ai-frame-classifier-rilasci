@@ -1,0 +1,54 @@
+{% from "_icone.html" import icona %}
+{% set da_scegliere = caso in ('senza-data', 'data-indovinata', 'schermate') %}
+{% if da_scegliere and not da %}
+<div class="ds-barra" data-barra>
+    <span class="piccolo" data-scelti role="status">Tocca le foto per sceglierle</span>
+    <button class="tasto-comando nudo piccolo" type="button" data-tutte>Scegli tutte</button>
+    {% if caso == 'schermate' %}
+    <button class="tasto-comando accento piccolo" type="button" data-azione="non_schermata" disabled>È una foto</button>
+    <button class="tasto-comando piccolo" type="button" data-azione="fuori_archivio" disabled>Togli dalla Galleria</button>
+    {% else %}
+    {% if caso == 'data-indovinata' %}<button class="tasto-comando accento piccolo" type="button" data-azione="data_giusta" disabled>La data è giusta</button>{% endif %}
+    <input class="campo" type="date" data-giorno aria-label="La data da scrivere">
+    <button class="tasto-comando piccolo {{ 'accento' if caso == 'senza-data' }}" type="button" data-azione="data" disabled>Scrivi questa data</button>
+    {% if caso == 'senza-data' %}<button class="tasto-comando piccolo" type="button" data-azione="lascia_senza_data" disabled>Non lo so</button>{% endif %}
+    {% endif %}
+</div>
+<p class="piccolo errore" data-guasto role="alert" hidden></p>
+{% endif %}
+{% if da_scegliere %}
+<div class="ds-griglia" data-pezzo>
+    {% for v in voci %}
+    <button class="ds-voce" type="button" data-scatto="{{ v.id }}" aria-pressed="false" aria-label="{{ v.giorno or 'Scatto' }}">{% if v.file_id %}<img src="/miniatura/{{ v.file_id }}" alt="" loading="lazy">{% endif %}<span class="ds-spunta" aria-hidden="true">{{ icona('spunta', 13) }}</span>{% if v.giorno %}<span class="ds-giorno">{{ v.giorno }}</span>{% endif %}</button>
+    {% endfor %}
+</div>
+{% else %}
+<ul class="ds-file" data-pezzo>
+    {% for v in voci %}
+    <li>
+        {% if v.file_id %}<img src="/miniatura/{{ v.file_id }}" alt="" loading="lazy">{% else %}<span class="ds-senza">{{ icona('nota', 18) }}</span>{% endif %}
+        <div class="ds-righe">
+            {% if v.nome %}<span class="nome-di-file"{% if v.percorso %} title="{{ v.percorso }}"{% endif %}>{{ v.nome }}</span>{% endif %}
+            {% if caso == 'non-importati' %}<span>{{ v.dettaglio }}</span>
+            {% elif caso == 'coppie' %}<span>{{ v.dettaglio }}</span>
+            {% elif caso == 'stesso-file' %}<span>in {{ v.cartelle|length|numero }} cartelle: {% for c in v.cartelle %}<span class="nome-di-file">{{ c }}</span>{{ ', ' if not loop.last }}{% endfor %}</span>
+            {% elif caso == 'rovinati' %}<span>{% if v.esito == 'rovinato' %}Si è rovinato sul disco.{% else %}L'ha cambiato un altro programma.{% endif %}{% if not v.ha_un_doppione %} Non ne ho un'altra copia: rimetti tu quella buona nella stessa cartella.{% endif %}</span>
+            {% elif caso == 'messi-da-parte' %}<span>{{ v.perche }}</span>
+            {% if v.inizio_di %}<span data-inizio-di="{{ v.inizio_di }}">È solo l'inizio di uno scatto sano già in Galleria: si è copiato a metà. Puoi toglierlo dal programma da <a href="/intelligenza/perche-mancano">«Perché mancano»</a>. <a href="/scatto/{{ v.inizio_di }}">Guarda quello sano</a></span>{% endif %}
+            {% if v.gemello_di %}<span data-gemello-di="{{ v.gemello_di }}">Probabilmente è un doppione rovinato di uno scatto che hai già: stessa data e ora, stessa misura, stesso telefono. <a href="/scatto/{{ v.gemello_di }}">Guarda quello sano</a></span>{% endif %}
+            {% endif %}
+        </div>
+        <div class="ds-tasti">
+            {% if v.scatto_id %}<a class="tasto-comando nudo piccolo" href="/scatto/{{ v.scatto_id }}">Guarda</a>{% endif %}
+            {% if caso == 'messi-da-parte' and v.scatto_id %}<form method="post" action="/elenchi/togli-messo-da-parte/{{ v.scatto_id }}"><button class="tasto-comando piccolo" type="submit" title="Il file resta sul disco: lo ritrovi in Galleria, col filtro «fuori archivio»">Togli dalla Galleria</button></form>{% endif %}
+            {% if caso == 'non-importati' %}<form method="post" action="/elenchi/riprova/{{ v.id }}"><button class="tasto-comando piccolo" type="submit">Riprova</button></form>{% endif %}
+            {% if caso == 'rovinati' %}
+            {% if v.ha_un_doppione %}<form method="post" action="/elenchi/salute/ripara/{{ v.percorso_id }}"><button class="tasto-comando piccolo" type="submit">Rimettilo com'era</button></form>{% endif %}
+            {% if v.esito == 'cambiato' %}<form method="post" action="/elenchi/salute/va-bene/{{ v.percorso_id }}"><button class="tasto-comando piccolo" type="submit">Va bene così</button></form>{% endif %}
+            {% endif %}
+        </div>
+    </li>
+    {% endfor %}
+</ul>
+{% endif %}
+{% if prossimo is not none %}<button class="tasto-comando ds-altre" type="button" data-altre="{{ prossimo }}" data-in-tutto="{{ quanti }}">Mostra altri</button>{% endif %}

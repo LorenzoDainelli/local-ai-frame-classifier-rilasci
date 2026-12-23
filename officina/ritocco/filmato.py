@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
@@ -37,6 +38,36 @@ def misura_di_lavoro(larga: int, alta: int, lato: int = LATO) -> tuple[int, int]
         return larga, alta
     scala = lato / max(larga, alta)
     return max(1, round(larga * scala)), max(1, round(alta * scala))
+
+
+@dataclass(frozen=True)
+class Tempi:
+
+    istanti: list[int]
+    larghezza: int
+    altezza: int
+
+
+def tempi(percorso) -> Tempi:
+    av = fotogrammi.decodificatore()
+    istanti: list[int] = []
+    misura = (0, 0)
+    try:
+        with per_av(percorso) as sorgente, av.open(sorgente) as contenitore:
+            traccia = fotogrammi._la_traccia(contenitore)
+            if traccia is None:
+                raise ErroreOfficina(SENZA_FOTOGRAMMI, codice="ritocco_video_vuoto")
+            lato, _ = misura_per(fotogrammi._quanti_e_ritmo(contenitore, traccia)[0])
+            base = float(traccia.time_base or 0) * 1000
+            for quadro in contenitore.decode(traccia):
+                if not istanti:
+                    misura = fotogrammi._quadro_a_immagine(quadro, lato).size
+                istanti.append(round((quadro.pts or 0) * base))
+    except (OSError, ValueError, av.error.FFmpegError) as guasto:
+        raise ErroreOfficina(NON_SI_APRE, codice="ritocco_video_non_si_apre") from guasto
+    if not istanti:
+        raise ErroreOfficina(SENZA_FOTOGRAMMI, codice="ritocco_video_vuoto")
+    return Tempi([istante - istanti[0] for istante in istanti], *misura)
 
 
 class Filmato:

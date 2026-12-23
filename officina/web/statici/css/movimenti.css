@@ -105,16 +105,6 @@ html.mv-tema-B::view-transition-old(root), html.mv-tema-B::view-transition-new(r
 .mv-con-scintille { position: relative; overflow: visible !important; }
 .mv-scintilla { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; border-radius: 50%; pointer-events: none; }
 .mv-carta-via { background: var(--carta); border-radius: 12px; box-shadow: var(--ombra); }
-.dc-spunta { color: var(--bene); vertical-align: middle; }
-.dc-spunta path { stroke-width: 2.4; }
-.mv-controllo { grid-column: 1 / -1; display: grid; gap: 8px; margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--pozzo); }
-.mv-controllo p { margin: 0; }
-.mv-caselle { position: relative; display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; overflow: hidden; }
-.mv-caselle > i:not(.mv-radar) { height: 14px; border-radius: 3px; background: var(--carta-sopra); transition: background-color 240ms var(--uscita); }
-.mv-caselle > i.fatta { background: color-mix(in srgb, var(--bene) 45%, transparent); }
-.mv-radar { position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--bene); pointer-events: none; }
-.mv-barra { height: 4px; border-radius: 2px; background: var(--linea); overflow: hidden; }
-.mv-barra i { display: block; height: 100%; background: var(--bene); transform-origin: left; transform: scaleX(0); }
 .mv-data-volante, .mv-data-posata { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; background: var(--fill); color: var(--su-fill); font-size: 11px; font-weight: 500; white-space: nowrap; pointer-events: none; }
 .mv-data-volante { position: fixed; z-index: 90; }
 .sd-mini-foto { position: relative; }

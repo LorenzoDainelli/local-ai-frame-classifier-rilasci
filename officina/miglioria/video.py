@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import contextlib
-from collections import deque
+import math
+from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from fractions import Fraction
@@ -362,6 +363,21 @@ def dritti(originale, profondo: bool = False, colori: Colori | None = None) -> I
         yield from _in_anticipo(produci)
 
 
+def _si_scontrano(originale) -> bool:
+    from officina.immagini import fotogrammi
+
+    av = fotogrammi.decodificatore()
+    with per_av(originale) as sorgente, av.open(sorgente) as dentro:
+        traccia = dentro.streams.video[0]
+        if not traccia.average_rate or not traccia.time_base:
+            return False
+        a_passi = Fraction(traccia.time_base) * Fraction(traccia.average_rate)
+        visti = [pacchetto.pts for pacchetto in dentro.demux(traccia)
+                 if pacchetto.pts is not None and pacchetto.size]
+    doppi = Counter(math.floor(tempo * a_passi + Fraction(1, 2)) for tempo in set(visti))
+    return any(quanti > 1 for quanti in doppi.values())
+
+
 def lavora(originale, verso: Path, larghezza: int, altezza: int,
            trasforma: Callable[[Iterable], Iterator],
            al_passo: Callable[[int, int], None] | None = None,
@@ -375,6 +391,7 @@ def lavora(originale, verso: Path, larghezza: int, altezza: int,
     arrivo = codec_di_arrivo(piano.codec, profondo)
     formato_pixel = formato_di_arrivo(profondo)
     formato = contenitore(suffisso_di_arrivo(originale))
+    scontri = _si_scontrano(originale)
     verso.parent.mkdir(parents=True, exist_ok=True)
 
     with per_av(originale) as sorgente, av.open(sorgente) as dentro, \
@@ -391,6 +408,9 @@ def lavora(originale, verso: Path, larghezza: int, altezza: int,
         uscita.pix_fmt = formato_pixel
         segna_i_colori(uscita, colori)
         uscita.time_base = entrata.time_base or Fraction(1, 600)
+        if scontri:
+            uscita.codec_context.time_base = entrata.time_base
+            uscita.codec_context.framerate = entrata.guessed_rate or entrata.average_rate
         uscita.options = {**OPZIONI[arrivo], **CHIAVE_VERA}
         if arrivo == HEVC and formato in ("mov", "mp4"):
             uscita.codec_tag = "hvc1"

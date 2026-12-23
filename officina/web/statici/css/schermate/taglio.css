@@ -16,6 +16,10 @@
 .tg-editor { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr) auto; }
 .tg-palco { position: relative; background: var(--tg-palco); overflow: hidden; min-height: 240px; }
 .tg-palco video { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; }
+.tg-palco .tg-copre { position: absolute; inset: 0; border-radius: 0; background: transparent; }
+.tg-copre [data-rv-mano] { cursor: crosshair; }
+.tg-copre .sotto [data-rv-anteprima], .tg-copre .sotto [data-rv-segni] { visibility: hidden; }
+.tg-copre .rt-stato { top: 46px; border: 0; box-shadow: none; background: var(--tg-vetro); color: var(--tg-su-foto); backdrop-filter: blur(8px); }
 .tg-palco .tg-ombra { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
 .tg-cartello { position: absolute; top: 10px; left: 10px; display: flex; gap: 6px; z-index: 1; }
 .tg-cartello span { background: var(--tg-vetro); color: var(--tg-su-foto); font: 500 12px var(--sans); padding: 4px 10px; border-radius: var(--raggio-pillola); backdrop-filter: blur(8px); }
@@ -33,14 +37,31 @@
 .tg-pezzi { grid-row: 1 / 3; grid-column: 2; border-left: 1px solid var(--linea); background: var(--superficie); display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .tg-pezzi-testa { padding: 14px 16px 10px; border-bottom: 1px solid var(--linea); display: grid; gap: 2px; }
 .tg-pezzi-testa b { font-family: var(--serif); font-size: 17px; font-weight: 400; }
-.tg-elenco { padding: 10px 12px; display: grid; gap: 8px; align-content: start; overflow: auto; flex: 1; min-height: 0; }
+.tg-scorre { flex: 1; min-height: 0; overflow: auto; }
+.tg-elenco { padding: 10px 12px; display: grid; gap: 8px; align-content: start; }
+.tg-perche { margin: 0; padding: 10px 16px 14px; }
+.tg-coperte-lato { border-top: 1px solid var(--linea); }
+.tg-coperte-lato .tg-pezzi-testa { border-bottom: 0; padding-bottom: 6px; }
+.tg-coperte-corpo { padding: 0 12px 14px; display: grid; gap: 8px; justify-items: start; }
+.tg-coperte-corpo > p { margin: 0 4px; }
+.tg-coperte-corpo .rtv-parti { width: 100%; gap: 8px; }
+.tg-coperte-corpo .rtv-parte { padding: 9px 10px; border: 1px solid transparent; background: var(--superficie-alta); }
+.tg-coperte-corpo .rtv-parte.qui { border-color: var(--accento); background: color-mix(in srgb, var(--accento) 9%, var(--superficie)); }
+.tg-coperte-corpo .rtv-parte-nome i { display: none; }
+.tg-coperte-corpo .rtv-genere { display: inline-flex; margin: 0; background: var(--superficie-alta); border-radius: 999px; padding: 2px; gap: 2px; }
+.tg-coperte-corpo .rtv-genere .rt-tasto { height: auto; border: 0; background: transparent; color: var(--tenue); font: 500 11.5px var(--sans); padding: 3px 10px; }
+.tg-coperte-corpo .rtv-genere .rt-tasto[aria-pressed="true"] { background: var(--superficie); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+.tg-coperte-corpo:not(:has(.rtv-parte)) :is(.rtv-genere, .rt-cursore, .tg-coperte-tasti, .tg-gesti) { display: none; }
+.tg-coperte-tasti { display: flex; flex-wrap: wrap; margin-left: -6px; }
+.tg-gesti { font-size: 12px; line-height: 1.6; }
+.tg-gesti kbd { font: 600 11px var(--mono); }
 .tg-pz { display: grid; grid-template-columns: 26px 1fr auto; gap: 2px 10px; align-items: center; padding: 9px 10px; border-radius: 10px; background: var(--superficie-alta); border: 1px solid transparent; cursor: pointer; }
 .tg-pz:hover { border-color: var(--linea-forte); }
 .tg-pz.scelto { border-color: var(--accento); background: color-mix(in srgb, var(--accento) 9%, var(--superficie)); }
 .tg-pz .tg-n { grid-row: 1 / 3; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--accento); color: var(--su-accento); font: 600 12px var(--mono); }
 .tg-pz .tg-q { font: 500 12.5px var(--mono); font-variant-numeric: tabular-nums; }
 .tg-pz small { font-size: 11.5px; color: var(--tenue); overflow-wrap: anywhere; }
-.tg-pz .tg-via { grid-row: 1 / 3; border: 0; background: transparent; color: var(--tenue); font-size: 16px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+.tg-pz .tg-via { grid-column: 3; grid-row: 1 / 3; border: 0; background: transparent; color: var(--tenue); font-size: 16px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
 .tg-pz .tg-via:hover { background: var(--linea); color: var(--ink); }
 .tg-pz .tg-gia { grid-column: 2 / 4; font-size: 11px; color: var(--bene); }
 .tg-giunta { display: grid; justify-items: center; gap: 3px; padding: 1px 0; position: relative; }
@@ -87,6 +108,10 @@
 .tg-chiavi.lontano::after { content: "Ingrandisci per vedere i punti di taglio"; position: absolute; left: 6px; top: -1px; font-size: 10.5px; color: var(--tenue); white-space: nowrap; }
 .tg-segni { height: 18px; }
 .tg-segni b { position: absolute; top: 4px; width: 10px; height: 10px; border-radius: 50%; translate: -5px 0; border: 1.5px solid var(--superficie); background: var(--accento); }
+.tg-coperto { position: absolute; background: var(--ink-2); border: solid var(--pozzo); border-width: 1px 0; border-radius: 3px; }
+.tg-coperto.qui { background: var(--ink); }
+.tg-coperto.gia { opacity: .5; }
+.tg-scelta-qui { position: absolute; width: 3px; translate: -1px 0; background: var(--accento); }
 .tg-sopra { position: absolute; top: 0; bottom: 0; left: var(--tg-pista); right: 0; pointer-events: none; overflow: hidden; }
 .tg-fetta { position: absolute; top: 20px; bottom: 0; background: color-mix(in srgb, var(--accento) 22%, transparent); border-left: 2px solid var(--accento); border-right: 2px solid var(--accento); }
 .tg-fetta.scelta { background: color-mix(in srgb, var(--accento) 34%, transparent); }
@@ -108,6 +133,8 @@
 .tg-scelta small { color: var(--tenue); font-size: 12.5px; }
 .tg-nomi, .tg-cambiato { font: 500 12.5px var(--mono); background: var(--superficie-alta); border-radius: 10px; padding: 10px 12px; display: grid; gap: 3px; overflow-wrap: anywhere; }
 .tg-nomi .tg-orig, .tg-nomi .tg-gia-c { color: var(--tenue); }
+.tg-attento { display: grid; gap: 3px; font-size: 13px; }
+.tg-attento b { color: var(--male); font-weight: 600; }
 .tg-note { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
 .tg-piede-dialogo { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 .tt-pagina { display: grid; gap: 22px; align-content: start; }

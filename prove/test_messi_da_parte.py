@@ -157,7 +157,7 @@ def test_il_conto_della_barra_li_comprende(archivio_pieno, tmp_path):
     from officina.web.strade import base
 
     with archivio_pieno.lettura() as connessione:
-        prima = base._conta_la_barra(connessione)["da_guardare"]
+        prima = base.conti_della_barra(connessione)["da_guardare"]
 
     scatto_id, _ = _rompi_un_file(archivio_pieno, tmp_path)
     with archivio_pieno.scrittura() as connessione:
@@ -165,7 +165,7 @@ def test_il_conto_della_barra_li_comprende(archivio_pieno, tmp_path):
                            dettaglio="vuoto")
 
     with archivio_pieno.lettura() as connessione:
-        dopo = base._conta_la_barra(connessione)["da_guardare"]
+        dopo = base.conti_della_barra(connessione)["da_guardare"]
 
     assert dopo == prima + 1
 

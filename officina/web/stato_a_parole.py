@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 
-from officina.archivio.database import ora_a_parole
 from officina.web import vista
 
 IN_LETTERE = ("nessuno", "uno", "due", "tre", "quattro", "cinque", "sei", "sette",
@@ -61,7 +60,7 @@ def da_sistemare(salute: dict) -> list[dict]:
             "titolo": (f"{vista.numero_a_parole(persi)} file non si trovano più sul disco"
                        if persi > 1 else "Un file non si trova più sul disco"),
             "testo": "Le etichette restano. Se hai spostato una cartella, il programma li ritrova da solo quando la ricolleghi.",
-            "azione": {"nome": "Guarda quali", "dove": "/sistemare"},
+            "azione": {"nome": "Guarda quali", "dove": "/sistemare#non-trovati"},
             "dove": "archivio",
         })
     rovinati = _numero(salute["numeri"], "File rovinati")
@@ -83,14 +82,6 @@ def da_sistemare(salute: dict) -> list[dict]:
             "azione": {"nome": "Falla adesso", "modulo": "/impostazioni/copia"},
             "dove": "archivio",
         })
-    vecchia = salute.get("misura_vecchia")
-    if vecchia:
-        fuori.append({
-            "titolo": vecchia["titolo"],
-            "testo": vecchia["testo"],
-            "azione": {"nome": "Misura adesso", "modulo": "/misura/esegui"},
-            "dove": "misura",
-        })
     for voce, valore, nota in salute["capacita"]:
         if not valore and voce != "Scrive i WebP":
             fuori.append({
@@ -100,26 +91,6 @@ def da_sistemare(salute: dict) -> list[dict]:
                 "dove": "modelli",
             })
     return fuori
-
-
-MISURA_MINIMA = 40
-
-
-def misura_da_rifare(ultima, decisi: int) -> dict | None:
-    if ultima is None:
-        if decisi < MISURA_MINIMA:
-            return None
-        return {"titolo": "La misura non è mai stata fatta",
-                "testo": (f"Hai già deciso {vista.numero_a_parole(decisi)} scatti: "
-                          "bastano per sapere quale modo di guardare le foto sbaglia meno.")}
-    allora = int(ultima["scatti"] or 0)
-    if decisi < max(allora * 3 // 2, allora + 50):
-        return None
-    return {"titolo": "L'ultima misura è vecchia",
-            "testo": (f"È del {ora_a_parole(ultima['fatta_il']).split(',')[0]} e guardava "
-                      f"{vista.numero_a_parole(allora)} scatti decisi; adesso sono "
-                      f"{vista.numero_a_parole(decisi)}. Rifarla dice se il "
-                      "migliore è ancora lo stesso.")}
 
 
 def semaforo(problemi: list) -> dict:

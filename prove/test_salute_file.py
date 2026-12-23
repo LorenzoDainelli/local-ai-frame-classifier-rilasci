@@ -221,8 +221,8 @@ def test_la_pagina_mostra_i_rovinati_e_ripara(archivio, foto, tmp_path):
     assert 'id="rovinati"' in pagina.text
     assert "/elenchi/salute/ripara/" in pagina.text
     assert "Ho ricontrollato" in pagina.text
-    assert "si sono rovinati da soli" in cliente.get("/stato").text or \
-        "si è rovinato da solo" in cliente.get("/stato").text
+    assert "Questo file si è rovinato. Lo rimetto com" in pagina.text
+    assert "File rovinati" in cliente.get("/impostazioni/dettagli").text
 
     percorso_id = salute_file.da_riparare(archivio.connessione)[0]["percorso_id"]
     risposta = cliente.post(f"/elenchi/salute/ripara/{percorso_id}", follow_redirects=False)

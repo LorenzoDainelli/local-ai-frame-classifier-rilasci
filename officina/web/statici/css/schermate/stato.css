@@ -174,14 +174,6 @@ a.st-carta:hover { text-decoration: none; border-color: var(--linea-forte); tran
 .mm-azione { flex: none; display: flex; align-items: center; min-width: 90px; justify-content: flex-end; }
 .mm-dettagli summary { cursor: pointer; width: fit-content; }
 
-.lm-parte { display: grid; gap: 12px; margin-bottom: var(--s5); }
-.lm-crea { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
-.lm-modulo { display: grid; gap: 6px; align-content: start; }
-.lm-modulo p { margin: 0; }
-.lm-in-fila { display: flex; gap: 8px; flex-wrap: wrap; }
-.lm-in-fila .campo { flex: 1; min-width: 140px; }
-.lm-corre { display: grid; gap: 6px; }
-.lm-corre p { margin: 0; }
 .lm-scorre > span { width: 30%; animation: lm-va 1.6s var(--andirivieni) infinite alternate; }
 @keyframes lm-va { from { margin-left: 0; } to { margin-left: 70%; } }
 @media (prefers-reduced-motion: reduce) { .lm-scorre > span { animation: none; width: 100%; opacity: .5; } }
@@ -215,12 +207,11 @@ a.st-carta:hover { text-decoration: none; border-color: var(--linea-forte); tran
 .st-testa-testo { display: grid; gap: 4px; min-width: 0; }
 .stato-a .st-semaforo { margin: 0; padding: 0 11px; height: 26px; gap: 7px; border: 0; border-radius: var(--raggio-pillola); background: color-mix(in srgb, var(--semaforo) 15%, transparent); color: var(--semaforo); font-size: 12px; font-weight: 600; }
 .stato-a .st-semaforo-luce { width: 7px; height: 7px; box-shadow: none; }
-.stato-a .st-semaforo-detto .piccolo { display: none; }
 .stato-a .st-semaforo-detto b { font-weight: 600; }
 .st-prossimo-tasti { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .st-avviso { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0; border-color: color-mix(in srgb, var(--attenzione) 45%, var(--linea)); }
 .st-avviso-testo { flex: 1 1 260px; min-width: 0; font-size: 13.5px; color: var(--attenuato); }
-.st-tessere { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.st-tessere { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .st-tessera { display: grid; gap: 8px; align-content: start; min-width: 0; padding: 14px 16px; border: 0.5px solid var(--linea); color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: border-color var(--gesto) var(--uscita), box-shadow var(--gesto) var(--uscita), transform var(--gesto) var(--uscita); }
 .st-tessera:hover { border-color: var(--linea-forte); }
 .st-tessera[aria-selected="true"] { border-color: var(--accento); box-shadow: 0 0 0 3px var(--alone-lontano); }
@@ -237,8 +228,29 @@ a.st-carta:hover { text-decoration: none; border-color: var(--linea-forte); tran
 .st-tutti[open] > summary { margin-bottom: 12px; }
 .st-tutti > .st-serve { margin: 0 0 12px; }
 .st-in-corso { display: grid; gap: 8px; }
-.st-in-corso .st-lavori:not(:empty) + [data-lavori-vuoto] { display: none; }
+.st-in-corso .st-lavori:has(*) + [data-lavori-vuoto] { display: none; }
 .st-finestra .st-compiti { border: 0; background: none; }
 .st-finestra .finestra-dentro { display: grid; gap: 12px; }
-@media (max-width: 1100px) { .st-tessere { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 900px) { .stato-a .st-corsie { grid-template-columns: 1fr; } }
+.st-dentro .st-semaforo { justify-self: start; height: auto; min-height: 26px; padding-block: 4px; }
+.imp-dettagli > summary { display: flex; align-items: center; justify-content: space-between; list-style: none; cursor: pointer; padding: 13px 0; }
+.imp-dettagli > summary::-webkit-details-marker { display: none; }
+.imp-dettagli > summary .icona { transition: transform var(--gesto) var(--uscita); }
+.imp-dettagli[open] > summary .icona { transform: rotate(180deg); }
+.imp-dettagli > [data-dentro] { padding-top: 14px; }
+.con-indice .st-dentro section { margin: 0; }
+.st-dentro :is(.st-tessere, #st-nodi-tutti, #pagella) { scroll-margin-top: 72px; }
+.st-dentro .st-prossimo { padding: 0; border: 0; background: none; box-shadow: none; }
+.st-dentro .st-tessera { background: none; box-shadow: none; }
+.st-dentro .st-tessera[aria-selected="true"] { border-color: var(--accento); }
+.st-dentro .st-tessera:focus-visible { outline: 2px solid var(--fill); outline-offset: 2px; }
+.st-dentro .st-manca { color: var(--attenzione); }
+.st-dentro .st-bene { color: var(--bene); }
+.st-dentro .st-semaforo { padding-inline: 0; background: none; }
+.st-dentro .st-stanza { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.st-dentro .st-stanza + .st-stanza:not(.ar-numero), .st-dentro * + .ar-spazio { padding-top: 16px; border-top: 0.5px solid var(--linea); }
+.st-in-corso:not(:has(.st-lavori *)) { display: none; }
+.st-dentro .st-corsia { padding: 0; border: 0; border-radius: 0; background: none; }
+.st-dentro .mm-elenco { border-width: 0.5px 0 0; border-radius: 0; }
+.st-dentro .mm-elenco .mm-riga { padding-inline: 0; }
+.st-dentro .st-corsie { column-gap: 28px; }

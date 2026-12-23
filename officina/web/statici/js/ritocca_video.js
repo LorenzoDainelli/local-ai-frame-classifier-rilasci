@@ -10,11 +10,13 @@ const BLOCCO = 48;
 const OGNI_QUANTO = 700;
 const STIMA_DOPO = 1200;
 const MESSAGGIO_PER = 4200;
+const LATO_PRIMA = 640;
 
 let st = null;
 let chiave = 0;
+let ospite = null;
 
-const finestra = () => document.getElementById("ritocca-video");
+const finestra = () => (ospite ? ospite.radice : document.getElementById("ritocca-video"));
 const qui = (selettore) => finestra().querySelector(selettore);
 const pausa = (ms) => new Promise((fatto) => setTimeout(fatto, ms));
 
@@ -294,6 +296,7 @@ function ridisegna() {
 }
 
 function comeSta(parte) {
+    if (parte.salvata && parte.salvata === firmaDi(parte)) return "Salvata coi tagli: la rivedi in «Ritocco»";
     if (parte.bloccata) return parte.fatta ? "Già pixelata: si toglie dal pannello «i»" : "Già in coda: la rivedi in «Ritocco»";
     const stato = parte.stato;
     if (!parte.seguito) return parte.foto !== null ? "Dalla foto: clicca dove sta nel video" : "Cerco il contorno…";
@@ -382,6 +385,11 @@ function voce(parte, i) {
 }
 
 function scriviLinea() {
+    if (ospite) {
+        ospite.cambiato();
+        spiega();
+        return;
+    }
     const righe = qui("[data-rv-righe]");
     const quanti = Math.max(1, st.quanti);
     righe.replaceChildren(...tutteLeParti().map((parte) => {
@@ -413,6 +421,10 @@ function scriviLinea() {
 }
 
 function aggiornaLinea() {
+    if (ospite) {
+        spiega();
+        return;
+    }
     const quanti = Math.max(1, st.quanti);
     qui("[data-rv-testina]").style.left = `${(st.n + 0.5) / quanti * 100}%`;
     const linea = qui("[data-rv-linea]");
@@ -455,22 +467,9 @@ function siPuoMettere() {
 }
 
 function aggiornaTasti() {
+    if (!ospite) aggiornaTastiDellaFinestra();
     const pronto = Boolean(st.quanti) && !st.salvando && !st.messo;
-    qui("[data-rv-gira]").disabled = !st.quanti || !st.siGuarda;
-    qui("[data-rv-gira]").title = !st.quanti ? "Il video non è ancora pronto"
-        : st.siGuarda ? (st.gira ? "Ferma (K)" : "Guarda il video (K)")
-        : "Questo video non si riesce a guardare qui: scorri i fotogrammi con ← → o con la linea";
-    qui("[data-rv-gira]").setAttribute("aria-label", st.gira ? "Ferma il video" : "Guarda il video");
-    qui("[data-rv-gira]").innerHTML = st.gira
-        ? '<svg class="icona" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg>'
-        : '<svg class="icona" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg>';
-    finestra().querySelectorAll("[data-rv-passo]").forEach((tasto) => { tasto.disabled = !st.quanti; });
     qui("[data-rv-nuova]").disabled = !pronto || st.corrente < 0;
-    qui("[data-rv-metti]").disabled = !siPuoMettere();
-    qui("[data-rv-metti]").textContent = st.salvando ? "Metto in coda…" : "Metti in coda";
-    qui("[data-rv-metti]").hidden = st.messo;
-    qui("[data-rv-annulla]").textContent = st.messo ? "Chiudi" : "Annulla";
-    qui("[data-rv-annulla]").classList.toggle("principale", st.messo);
     const parte = st.parti[st.corrente];
     const cursore = qui("[data-rv-cursore]");
     cursore.value = String(parte ? parte.per : 1);
@@ -484,10 +483,28 @@ function aggiornaTasti() {
         tasto.setAttribute("aria-pressed", String((parte ? parte.genere || "pixela" : "pixela") === suo));
         tasto.disabled = !parte || !pronto || parte.bloccata || (suo === "togli" && parte.foto != null);
     });
+}
+
+function aggiornaTastiDellaFinestra() {
+    qui("[data-rv-gira]").disabled = !st.quanti || !st.siGuarda;
+    qui("[data-rv-gira]").title = !st.quanti ? "Il video non è ancora pronto"
+        : st.siGuarda ? (st.gira ? "Ferma (K)" : "Guarda il video (K)")
+        : "Questo video non si riesce a guardare qui: scorri i fotogrammi con ← → o con la linea";
+    qui("[data-rv-gira]").setAttribute("aria-label", st.gira ? "Ferma il video" : "Guarda il video");
+    qui("[data-rv-gira]").innerHTML = st.gira
+        ? '<svg class="icona" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg>'
+        : '<svg class="icona" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg>';
+    finestra().querySelectorAll("[data-rv-passo]").forEach((tasto) => { tasto.disabled = !st.quanti; });
+    qui("[data-rv-metti]").disabled = !siPuoMettere();
+    qui("[data-rv-metti]").textContent = st.salvando ? "Metto in coda…" : "Metti in coda";
+    qui("[data-rv-metti]").hidden = st.messo;
+    qui("[data-rv-annulla]").textContent = st.messo ? "Chiudi" : "Annulla";
+    qui("[data-rv-annulla]").classList.toggle("principale", st.messo);
     qui("[data-rv-live]").hidden = !st.live;
 }
 
 function aggiornaStima() {
+    if (ospite) return;
     clearTimeout(st.stimaTra);
     const mio = st;
     const parti = daMettere();
@@ -518,10 +535,11 @@ function nuovaParte(cosa, foto = null) {
     st.contatore += 1;
     const parte = {
         chiave: ++chiave, numero: st.contatore, nome: `${NOMI[cosa]} ${st.contatore}`, cosa, foto,
-        seguito: null, stato: null, misure: null, segni: new Map(), maschere: new Map(),
+        seguito: null, stato: null, misure: null, segni: new Map(), maschere: new Map(), buoni: new Map(),
         blocchi: new Map(), tinta: null, giro: 0, per: 1, genere: "pixela", partita: 0, secondi: null, bloccata: false,
-        quadretto: null, perso: false,
+        quadretto: null, perso: false, salvata: "",
     };
+    st.tutte.set(parte.chiave, parte);
     st.parti.push(parte);
     st.corrente = st.parti.length - 1;
     return parte;
@@ -537,8 +555,12 @@ function daScegliere() {
 }
 
 function clicQui(x, y, dentro) {
+    ospite?.ricorda();
     const parte = daScegliere();
-    if (!parte) return;
+    if (!parte) {
+        ospite?.scartaUguale();
+        return;
+    }
     const prima = parte.segni.get(st.n) || { punti: [], riquadro: null };
     parte.segni.set(st.n, { punti: [...prima.punti, { x: x / st.larga, y: y / st.alta, dentro }].slice(-40), riquadro: prima.riquadro });
     scriviParti();
@@ -547,8 +569,12 @@ function clicQui(x, y, dentro) {
 }
 
 function riquadroQui(x0, y0, x1, y1) {
+    ospite?.ricorda();
     const parte = daScegliere();
-    if (!parte) return;
+    if (!parte) {
+        ospite?.scartaUguale();
+        return;
+    }
     const prima = parte.segni.get(st.n) || { punti: [], riquadro: null };
     parte.segni.set(st.n, {
         punti: prima.punti,
@@ -563,7 +589,7 @@ function riquadroQui(x0, y0, x1, y1) {
 }
 
 function chiediScelta(parte, numero) {
-    st.daChiedere.set(parte.chiave, { parte, numero });
+    st.daChiedere.set(`${parte.chiave}:${numero}`, { parte, numero });
     if (!st.chiedendo) st.chiedendo = giraLeScelte(st);
 }
 
@@ -573,7 +599,11 @@ async function giraLeScelte(mio) {
             const [prossima, { parte, numero }] = mio.daChiedere.entries().next().value;
             mio.daChiedere.delete(prossima);
             const segno = parte.segni.get(numero);
-            if (!segno || !mio.parti.includes(parte)) continue;
+            if (!mio.parti.includes(parte)) continue;
+            if (!segno) {
+                await riprendiSenza(mio, parte, numero);
+                continue;
+            }
             avvisa("Cerco il contorno…", true);
             let dati;
             try {
@@ -583,6 +613,10 @@ async function giraLeScelte(mio) {
             } catch (errore) {
                 if (st !== mio) return;
                 avvisa(errore.message);
+                if (ospite) {
+                    nonTrovata(mio, parte, numero, segno);
+                    ospite.scartaUguale();
+                }
                 continue;
             }
             if (st !== mio) return;
@@ -591,21 +625,22 @@ async function giraLeScelte(mio) {
                 parte.partita = performance.now();
             }
             if (!mio.parti.includes(parte)) {
-                if (parte.seguito) manda(`/api/ritocco-video/seguito/${parte.seguito}/togli`, {}).catch(() => {});
+                if (ospite && parte.seguito) {
+                    parte.stato = dati.seguito;
+                    smettiDiSeguire(parte);
+                } else if (parte.seguito) manda(`/api/ritocco-video/seguito/${parte.seguito}/togli`, {}).catch(() => {});
                 continue;
             }
             if (parte.segni.get(numero) !== segno) continue;
             if (dati.vuota) {
-                parte.segni.delete(numero);
-                if (!parte.seguito && parte.foto === null) {
-                    mio.parti.splice(mio.parti.indexOf(parte), 1);
-                    mio.corrente = -1;
-                }
+                nonTrovata(mio, parte, numero, segno);
                 avvisa(parte.foto !== null && !parte.seguito ? "Nel video non l'ho trovata da sola: clicca dove sta." : dati.messaggio);
                 scriviParti();
                 ridisegna();
+                ospite?.scartaUguale();
                 continue;
             }
+            parte.buoni.set(numero, segno);
             parte.stato = dati.seguito;
             parte.secondi = null;
             daRileggere(parte);
@@ -623,6 +658,40 @@ async function giraLeScelte(mio) {
     } finally {
         if (st === mio) mio.chiedendo = null;
     }
+}
+
+function nonTrovata(mio, parte, numero, segno) {
+    if (parte.segni.get(numero) !== segno) return;
+    const buono = parte.buoni.get(numero);
+    if (buono && ospite) parte.segni.set(numero, buono);
+    else parte.segni.delete(numero);
+    if (parte.seguito || parte.foto !== null || !mio.parti.includes(parte)) return;
+    mio.parti.splice(mio.parti.indexOf(parte), 1);
+    mio.corrente = -1;
+    scriviParti();
+    ridisegna();
+}
+
+async function riprendiSenza(mio, parte, numero) {
+    if (!parte.seguito || !parte.stato?.scelte.includes(numero)) return;
+    try {
+        parte.stato = await manda(`/api/ritocco-video/seguito/${parte.seguito}/togli-correzione`, { fotogramma: numero });
+    } catch (errore) {
+        if (st === mio) avvisa(errore.message);
+        return;
+    }
+    if (st !== mio) return;
+    parte.buoni.delete(numero);
+    parte.maschere.delete(numero);
+    daRileggere(parte);
+    scriviParti();
+    ridisegna();
+    seguiLeParti(mio);
+}
+
+function smettiDiSeguire(parte) {
+    if (!parte.seguito || !staSeguendo(parte)) return;
+    manda(`/api/ritocco-video/seguito/${parte.seguito}/ferma`, {}).then((stato) => { parte.stato = stato; }, () => {});
 }
 
 function seguiLeParti(mio) {
@@ -675,6 +744,10 @@ function indiceDi(ms) {
 function vaiA(numero) {
     if (!st.quanti) return;
     const n = Math.max(0, Math.min(st.quanti - 1, Math.round(numero)));
+    if (ospite) {
+        ospite.vaiA(st.istanti[n] || 0);
+        return;
+    }
     if (st.gira) fermaIlVideo();
     st.n = n;
     aggiornaLinea();
@@ -703,7 +776,7 @@ async function caricaQuadro(n) {
     mio.fondo.drawImage(immagine, 0, 0, mio.larga, mio.alta);
     mio.quadroDi = n;
     quadro.hidden = false;
-    qui("[data-rv-video]").hidden = true;
+    if (!ospite) qui("[data-rv-video]").hidden = true;
     disegna();
 }
 
@@ -735,8 +808,13 @@ async function giraIlVideo() {
         avvisa("Questo video non si riesce a guardare qui: scorri i fotogrammi con ← → o con la linea.");
         return;
     }
+    seguiIQuadri(mio, video);
+}
+
+function seguiIQuadri(mio, video) {
+    const corsa = ++mio.corsa;
     const passo = (_adesso, notizie) => {
-        if (st !== mio || !mio.gira) return;
+        if (st !== mio || !mio.gira || mio.corsa !== corsa) return;
         const ms = (notizie && Number.isFinite(notizie.mediaTime) ? notizie.mediaTime : video.currentTime) * 1000;
         mio.n = indiceDi(ms);
         mio.fondo.drawImage(video, 0, 0, mio.larga, mio.alta);
@@ -755,7 +833,7 @@ async function giraIlVideo() {
 function fermaIlVideo() {
     if (!st.gira) return;
     st.gira = false;
-    qui("[data-rv-video]").pause();
+    if (!ospite) qui("[data-rv-video]").pause();
     aggiornaTasti();
     spiega();
 }
@@ -776,10 +854,11 @@ function finisciLaParte() {
 async function togliParte(i) {
     const parte = st.parti[i];
     if (!parte) return;
+    ospite?.ricorda();
     st.parti.splice(i, 1);
     if (st.corrente === i) st.corrente = -1;
     else if (st.corrente > i) st.corrente -= 1;
-    st.daChiedere.delete(parte.chiave);
+    for (const [voce, { parte: sua }] of [...st.daChiedere]) if (sua === parte) st.daChiedere.delete(voce);
     if (parte.foto !== null && st.foto) {
         st.foto.pezzi.splice(parte.foto, 1);
         for (const altra of st.parti) if (altra.foto !== null && altra.foto > parte.foto) altra.foto -= 1;
@@ -788,6 +867,10 @@ async function togliParte(i) {
     scriviParti();
     ridisegna();
     aggiornaStima();
+    if (ospite) {
+        smettiDiSeguire(parte);
+        return;
+    }
     if (!parte.seguito) return;
     try {
         await manda(`/api/ritocco-video/seguito/${parte.seguito}/togli`, {});
@@ -816,20 +899,27 @@ async function togliCorrezione() {
     const parte = st.parti[st.corrente];
     if (!parte || !parte.seguito) return;
     const mio = st, numero = st.n;
+    ospite?.ricorda();
     try {
         parte.stato = await manda(`/api/ritocco-video/seguito/${parte.seguito}/togli-correzione`, { fotogramma: numero });
     } catch (errore) {
         if (st === mio) avvisa(errore.message);
+        ospite?.scartaUguale();
         return;
     }
     if (st !== mio) return;
     parte.segni.delete(numero);
+    parte.buoni.delete(numero);
     parte.maschere.delete(numero);
     daRileggere(parte);
     avvisa("Correzione tolta: l'IA la segue di nuovo.");
     scriviParti();
     ridisegna();
     seguiLeParti(mio);
+}
+
+function comeSiSalvano() {
+    return daMettere().map((parte) => ({ seguito: parte.seguito, cosa: parte.cosa, quadretto: quadrettoDi(parte), foto: parte.foto, genere: parte.genere || "pixela" }));
 }
 
 async function mettiInCoda() {
@@ -843,9 +933,7 @@ async function mettiInCoda() {
     mio.salvando = true;
     aggiornaTasti();
     fermaIlVideo();
-    const corpo = {
-        parti: daMettere().map((parte) => ({ seguito: parte.seguito, cosa: parte.cosa, quadretto: quadrettoDi(parte), foto: parte.foto, genere: parte.genere || "pixela" })),
-    };
+    const corpo = { parti: comeSiSalvano() };
     if (mio.foto && mio.foto.pezzi.length) {
         corpo.foto = { file: mio.foto.file, larghezza: mio.foto.larghezza, altezza: mio.foto.altezza, pezzi: mio.foto.pezzi };
     }
@@ -975,13 +1063,14 @@ function nelFoglio(evento) {
 }
 
 function quandoPreme(evento) {
-    if (!st || !st.quanti || st.salvando || st.messo || evento.button !== 0) return;
+    if (!st || !(st.quanti || (ospite && st.larga)) || st.salvando || st.messo || evento.button !== 0) return;
     evento.preventDefault();
-    if (st.gira) {
-        giraIlVideo();
+    if (ospite ? ospite.gira() : st.gira) {
+        if (ospite) ospite.ferma();
+        else giraIlVideo();
         return;
     }
-    if (st.quadroDi !== st.n) {
+    if (st.quanti && st.quadroDi !== st.n) {
         avvisa("Un attimo: carico il fotogramma…");
         return;
     }
@@ -1003,6 +1092,11 @@ function quandoLascia() {
     if (!st || !st.trascina) return;
     const t = st.trascina;
     st.trascina = null;
+    if (!st.quanti) {
+        disegnaMano();
+        accendi({ x0: t.x0 / st.larga, y0: t.y0 / st.alta, x: t.x / st.larga, y: t.y / st.alta, riquadro: t.riquadro, dentro: t.dentro, ms: ospite.adesso() });
+        return;
+    }
     if (t.riquadro) riquadroQui(t.x0, t.y0, t.x, t.y);
     else clicQui(t.x0, t.y0, t.dentro);
 }
@@ -1028,9 +1122,34 @@ function pronto(mio, video) {
     fondo.width = mio.larga;
     fondo.height = mio.alta;
     mio.fondo = fondo.getContext("2d", { willReadFrequently: true });
+    if (!mio.osserva) osservaLaTela(mio);
+    adatta();
+}
+
+function osservaLaTela(mio) {
     mio.osserva = new ResizeObserver(adatta);
     mio.osserva.observe(qui("[data-rv-tela]"));
-    adatta();
+}
+
+async function aspettaIlVideo(mio, video) {
+    while (video.stato === "in_preparazione") {
+        avvisa(video.attesi ? `Preparo il video: ${video.preparati} di ${video.attesi} fotogrammi…` : "Preparo il video…", true);
+        await pausa(400);
+        if (st !== mio) return null;
+        video = await chiedi(`/api/ritocco-video/${mio.fileId}/video`);
+        if (st !== mio) return null;
+    }
+    if (video.stato !== "pronto") throw new Error(video.guasto || "Il video non si riesce a preparare: chiudi e riprova.");
+    return video;
+}
+
+function leGia(gia) {
+    return gia.map((una, i) => ({
+        chiave: ++chiave, nome: `${NOMI[una.cosa] || NOMI.oggetto} ${i + 1}`, cosa: una.cosa, foto: null,
+        seguito: una.seguito, stato: null, fatta: una.stato === "fatto", misure: null, segni: new Map(), buoni: new Map(),
+        maschere: new Map(), blocchi: new Map(), tinta: null, giro: 0, per: 1, genere: "pixela", partita: 0, secondi: null,
+        bloccata: true, quadretto: una.quadretto || null, perso: false, salvata: "",
+    }));
 }
 
 async function prepara(mio) {
@@ -1042,22 +1161,10 @@ async function prepara(mio) {
     qui("[data-rv-nome]").textContent = dati.nome;
     const misure = [dati.durata ? tempo(dati.durata) : "", qualita(dati.larghezza, dati.altezza)].filter(Boolean);
     qui("[data-rv-misure]").textContent = misure.length ? ` · ${misure.join(" · ")}` : "";
-    mio.gia = dati.gia.map((gia, i) => ({
-        chiave: ++chiave, nome: `${NOMI[gia.cosa] || NOMI.oggetto} ${i + 1}`, cosa: gia.cosa, foto: null,
-        seguito: gia.seguito, stato: null, fatta: gia.stato === "fatto", misure: null, segni: new Map(),
-        maschere: new Map(), blocchi: new Map(), tinta: null, giro: 0, per: 1, genere: "pixela", partita: 0, secondi: null,
-        bloccata: true, quadretto: gia.quadretto || null, perso: false,
-    }));
+    mio.gia = leGia(dati.gia);
     aggiornaTasti();
-    let video = dati.video;
-    while (video.stato === "in_preparazione") {
-        avvisa(video.attesi ? `Preparo il video: ${video.preparati} di ${video.attesi} fotogrammi…` : "Preparo il video…", true);
-        await pausa(400);
-        if (st !== mio) return;
-        video = await chiedi(`/api/ritocco-video/${mio.fileId}/video`);
-        if (st !== mio) return;
-    }
-    if (video.stato !== "pronto") throw new Error(video.guasto || "Il video non si riesce a preparare: chiudi e riprova.");
+    const video = await aspettaIlVideo(mio, dati.video);
+    if (!video) return;
     pronto(mio, video);
     const elemento = qui("[data-rv-video]");
     elemento.onloadedmetadata = () => { if (st === mio) { mio.siGuarda = true; aggiornaTasti(); } };
@@ -1085,18 +1192,23 @@ async function prepara(mio) {
     ridisegna();
 }
 
-export function apriRitoccaVideo(fileId, opzioni = {}) {
-    const dialogo = finestra();
-    if (!dialogo || st) return;
-    leghi();
-    st = {
+function nuovoStato(fileId, opzioni) {
+    return {
         fileId: Number(fileId), opzioni, foto: opzioni.foto || null, live: Boolean(opzioni.foto),
         quanti: 0, larga: 0, alta: 0, istanti: [], inizio: 0, durata: 0, massimo: 30, n: 0,
         quadroDi: -1, vuole: -1, fondo: null, parti: [], gia: [], corrente: -1, contatore: 0,
         daChiedere: new Map(), chiedendo: null, giraLeParti: 0, stimaTra: 0, trascina: null,
         gira: false, siGuarda: false, sotto: false, salvando: false, messo: false, inArrivo: 0,
         silenzio: 0, osserva: null, colore: coloreAccento(), dettoProcessore: false,
+        tutte: new Map(), corsa: 0, accendo: null, toccaIlCursore: false,
     };
+}
+
+export function apriRitoccaVideo(fileId, opzioni = {}) {
+    const dialogo = finestra();
+    if (!dialogo || st) return;
+    leghi();
+    st = nuovoStato(fileId, opzioni);
     const mio = st;
     qui("[data-rv-nome]").textContent = "";
     qui("[data-rv-misure]").textContent = "";
@@ -1131,12 +1243,7 @@ function leghi() {
         esci();
     });
     dialogo.addEventListener("close", () => { if (st) chiudi(); });
-    const mano = qui("[data-rv-mano]");
-    mano.addEventListener("pointerdown", quandoPreme);
-    mano.addEventListener("pointermove", quandoMuove);
-    mano.addEventListener("pointerup", quandoLascia);
-    mano.addEventListener("pointercancel", quandoLascia);
-    mano.addEventListener("contextmenu", (evento) => evento.preventDefault());
+    legaLeParti(dialogo);
     const linea = qui("[data-rv-linea]");
     linea.addEventListener("pointerdown", (evento) => {
         if (!st || !st.quanti || evento.button !== 0) return;
@@ -1159,11 +1266,25 @@ function leghi() {
         if (!tasto || tasto.disabled) return;
         if (tasto.hasAttribute("data-rv-gira")) giraIlVideo();
         else if (tasto.dataset.rvPasso) vaiA(st.n + Number(tasto.dataset.rvPasso));
-        else if (tasto.hasAttribute("data-rv-nuova")) finisciLaParte();
         else if (tasto.hasAttribute("data-rv-metti")) mettiInCoda();
         else if (tasto.hasAttribute("data-rv-annulla") || tasto.hasAttribute("data-rv-esci")) esci();
         else if (tasto.hasAttribute("data-rv-resta")) qui("[data-rv-conferma]").hidden = true;
         else if (tasto.hasAttribute("data-rv-esci-davvero")) chiudi();
+    });
+}
+
+function legaLeParti(radice) {
+    const mano = qui("[data-rv-mano]");
+    mano.addEventListener("pointerdown", quandoPreme);
+    mano.addEventListener("pointermove", quandoMuove);
+    mano.addEventListener("pointerup", quandoLascia);
+    mano.addEventListener("pointercancel", quandoLascia);
+    mano.addEventListener("contextmenu", (evento) => evento.preventDefault());
+    radice.addEventListener("click", (evento) => {
+        if (!st) return;
+        const tasto = evento.target.closest("button");
+        if (!tasto || tasto.disabled) return;
+        if (tasto.hasAttribute("data-rv-nuova")) finisciLaParte();
         else if (tasto.hasAttribute("data-rv-togli-correzione")) togliCorrezione();
         else if (tasto.dataset.rvScegli !== undefined) {
             const i = Number(tasto.dataset.rvScegli);
@@ -1177,10 +1298,11 @@ function leghi() {
         else if (tasto.dataset.rvSegui !== undefined) seguiOFerma(Number(tasto.dataset.rvSegui), true);
         else if (tasto.dataset.rvFerma !== undefined) seguiOFerma(Number(tasto.dataset.rvFerma), false);
     });
-    dialogo.addEventListener("change", (evento) => {
+    radice.addEventListener("change", (evento) => {
         if (!st || evento.target.dataset.rvCosa === undefined) return;
         const parte = st.parti[Number(evento.target.dataset.rvCosa)];
         if (!parte) return;
+        ospite?.ricorda();
         parte.cosa = evento.target.value;
         rinomina(parte);
         scriviParti();
@@ -1190,8 +1312,9 @@ function leghi() {
         if (!st) return;
         const parte = st.parti[st.corrente];
         if (!parte || parte.bloccata) return;
+        if (parte.genere !== tasto.dataset.rvGenere) ospite?.ricorda();
         parte.genere = tasto.dataset.rvGenere;
-        aggiornaTasti();
+        scriviParti();
         aggiornaStima();
         ridisegna();
     }));
@@ -1199,8 +1322,195 @@ function leghi() {
         if (!st) return;
         const parte = st.parti[st.corrente];
         if (!parte) return;
+        if (!st.toccaIlCursore) ospite?.ricorda();
+        st.toccaIlCursore = true;
         parte.per = Number(evento.target.value);
-        aggiornaTasti();
+        scriviParti();
         ridisegna();
     });
+    qui("[data-rv-cursore]").addEventListener("change", () => { if (st) st.toccaIlCursore = false; });
+}
+
+function firmaDi(parte) {
+    return JSON.stringify([parte.cosa, parte.genere, parte.per, [...parte.segni].sort(([a], [b]) => a - b)]);
+}
+
+async function accendi(gesto) {
+    const mio = st;
+    if (mio.accendo) {
+        avvisa("Un attimo: preparo il video, poi cerco quello che hai cliccato.", true);
+        return;
+    }
+    mio.accendo = gesto || {};
+    try {
+        const dati = await chiedi(`/api/ritocco-video/${mio.fileId}/pronto`);
+        if (st !== mio) return;
+        mio.durata = dati.durata;
+        mio.massimo = dati.massimo;
+        mio.gia = leGia(dati.gia);
+        const video = await aspettaIlVideo(mio, dati.video);
+        if (!video) return;
+        pronto(mio, video);
+        mio.n = indiceDi(gesto ? gesto.ms : ospite.adesso());
+        await caricaQuadro(mio.n);
+        if (st !== mio) return;
+        qui("[data-rv-vedi-sotto]").disabled = false;
+        avvisa(gesto ? "" : "Pronto: clicca sul video quello che vuoi coprire.");
+        scriviParti();
+        if (mio.gia.length) seguiLeParti(mio);
+        if (!gesto) return;
+        const adesso = mio.n;
+        mio.n = indiceDi(gesto.ms);
+        if (gesto.riquadro) riquadroQui(gesto.x0 * mio.larga, gesto.y0 * mio.alta, gesto.x * mio.larga, gesto.y * mio.alta);
+        else clicQui(gesto.x0 * mio.larga, gesto.y0 * mio.alta, gesto.dentro);
+        mio.n = adesso;
+    } catch (errore) {
+        if (st === mio) avvisa(errore.message, true);
+    } finally {
+        mio.accendo = null;
+    }
+}
+
+function fotografia() {
+    return st.parti.filter((parte) => parte.seguito || parte.segni.size).map((parte) => ({
+        chiave: parte.chiave, cosa: parte.cosa, genere: parte.genere, per: parte.per, segni: [...parte.segni],
+    }));
+}
+
+function rimettiISegni(parte, voluti) {
+    for (const numero of new Set([...parte.segni.keys(), ...voluti.keys()])) {
+        const segno = voluti.get(numero);
+        const uguale = JSON.stringify(parte.segni.get(numero)) === JSON.stringify(segno);
+        if (uguale && (parte.seguito || !segno)) continue;
+        if (segno) parte.segni.set(numero, segno);
+        else parte.segni.delete(numero);
+        chiediScelta(parte, numero);
+    }
+}
+
+function rimetti(foto) {
+    const corrente = st.parti[st.corrente];
+    const prima = st.parti;
+    const voci = foto.map((voce) => [voce, st.tutte.get(voce.chiave)]).filter(([, parte]) => parte);
+    st.parti = voci.map(([, parte]) => parte);
+    st.corrente = st.parti.indexOf(corrente);
+    prima.filter((parte) => !st.parti.includes(parte)).forEach(smettiDiSeguire);
+    for (const [voce, parte] of voci) {
+        parte.cosa = voce.cosa;
+        parte.genere = voce.genere;
+        parte.per = voce.per;
+        rinomina(parte);
+        rimettiISegni(parte, new Map(voce.segni));
+        if (prima.includes(parte) || !parte.seguito || parte.stato?.stato === "seguito") continue;
+        seguiOFerma(st.parti.indexOf(parte), true);
+    }
+    scriviParti();
+    ridisegna();
+}
+
+function sei(ms, vel) {
+    if (!st || !st.quanti) return;
+    if (vel) {
+        if (st.gira) return;
+        st.gira = true;
+        qui("[data-rv-quadro]").hidden = true;
+        spiega();
+        seguiIQuadri(st, ospite.video);
+        return;
+    }
+    const n = indiceDi(ms);
+    if (st.gira) st.gira = false;
+    else if (n === st.vuole) return;
+    if (n !== st.quadroDi) qui("[data-rv-quadro]").hidden = true;
+    st.n = n;
+    spiega();
+    caricaQuadro(n);
+    ridisegna();
+}
+
+function perLaLinea() {
+    const secondi = (numero) => (st.istanti[numero] ?? st.durata) / 1000;
+    return tutteLeParti().map((parte) => ({
+        nome: parte.nome, qui: st.parti[st.corrente] === parte, bloccata: parte.bloccata,
+        tratti: (parte.stato?.presenze || []).map(([a, b]) => [secondi(a), b + 1 < st.quanti ? secondi(b + 1) : Infinity]),
+        scelte: parte.bloccata ? [] : (parte.stato?.scelte || []).map(secondi),
+    }));
+}
+
+function comeVa() {
+    const mie = daMettere();
+    const seguite = mie.filter((parte) => parte.stato.stato === "seguito" && !staSeguendo(parte));
+    const indietro = mie.filter((parte) => !seguite.includes(parte));
+    const fatti = mie.reduce((somma, parte) => somma + parte.stato.fatti, 0);
+    const tutti = mie.reduce((somma, parte) => somma + parte.stato.quanti, 0);
+    return {
+        quante: mie.length,
+        cerca: Boolean(st.chiedendo || st.accendo),
+        ferme: indietro.filter((parte) => !staSeguendo(parte)).map((parte) => parte.nome),
+        seguono: indietro.filter(staSeguendo).map((parte) => parte.nome),
+        percento: Math.min(99, Math.floor((fatti / Math.max(1, tutti)) * 100)),
+        toglie: mie.some((parte) => parte.genere === "togli"),
+        daApprovare: st.gia.some((parte) => !parte.fatta),
+    };
+}
+
+function messeInCoda() {
+    st.parti.forEach((parte) => {
+        parte.bloccata = true;
+        parte.fatta = false;
+        parte.quadretto = parte.quadretto || quadrettoDi(parte);
+        st.tutte.delete(parte.chiave);
+    });
+    st.gia.push(...st.parti);
+    st.parti = [];
+    st.corrente = -1;
+    scriviParti();
+    ridisegna();
+}
+
+export function montaNellaPagina(chi) {
+    ospite = chi;
+    st = nuovoStato(chi.fileId, {});
+    osservaLaTela(st);
+    legaLeParti(chi.radice);
+    const sotto = qui("[data-rv-vedi-sotto]");
+    sotto.addEventListener("pointerdown", (evento) => {
+        sotto.setPointerCapture(evento.pointerId);
+        vediSotto(true);
+    });
+    ["pointerup", "pointercancel", "blur"].forEach((nome) => sotto.addEventListener(nome, () => vediSotto(false)));
+    qui("[data-rv-comincia]").addEventListener("click", () => { if (!st.quanti) accendi(null); });
+    aggiornaTasti();
+    return {
+        sei, fotografia, rimetti, comeVa, messeInCoda, vediSotto,
+        tratti: () => (st.quanti ? perLaLinea() : []),
+        acceso: () => Boolean(st.quanti || st.accendo),
+        daSalvare: () => comeSiSalvano(),
+        nomeDi: (seguito) => st.parti.find((parte) => parte.seguito === seguito)?.nome || "Una parte",
+        finisci: () => { if (st.corrente >= 0) finisciLaParte(); },
+        salvate: () => {
+            daMettere().forEach((parte) => { parte.salvata = firmaDi(parte); });
+            scriviParti();
+        },
+        nonSalvate: () => st.parti.filter((parte) => parte.salvata !== firmaDi(parte)).length,
+        dimenticaISalvataggi: () => {
+            [...st.tutte.values()].forEach((parte) => { parte.salvata = ""; });
+            scriviParti();
+        },
+        aspetta: async () => { while (st.chiedendo) await st.chiedendo; },
+        misura(larga, alta) {
+            if (st.quanti || !larga || !alta) return;
+            const scala = Math.min(1, LATO_PRIMA / Math.max(larga, alta));
+            st.larga = Math.max(1, Math.round(larga * scala));
+            st.alta = Math.max(1, Math.round(alta * scala));
+            qui("[data-rv-mano]").width = st.larga;
+            qui("[data-rv-mano]").height = st.alta;
+            adatta();
+        },
+        async stima() {
+            const dati = await manda(`/api/ritocco-video/${st.fileId}/stima`, { parti: comeSiSalvano(), con_la_foto: false });
+            return `${quanto(dati.secondi)} ${dati.scheda ? "con la scheda video" : "sul processore"}.`;
+        },
+        senzaVideo: () => { if (!st.quanti) qui("[data-rv-comincia]").hidden = false; },
+    };
 }

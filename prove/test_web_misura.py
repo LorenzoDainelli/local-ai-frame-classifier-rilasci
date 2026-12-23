@@ -20,7 +20,7 @@ def cliente_da_fuori(archivio_misurabile):
     return TestClient(app, client=("203.0.113.7", 51000))
 
 
-PAGINE = ["/stato", "/banco-prove", "/misura/banco", "/misura/banco?da=3", "/api/impronte"]
+PAGINE = ["/stato", "/banco-prove", "/api/impronte"]
 
 
 @pytest.mark.parametrize("indirizzo", PAGINE)
@@ -37,98 +37,9 @@ def test_da_fuori_non_risponde(cliente_da_fuori, indirizzo):
 def test_le_pagine_non_chiedono_niente_a_internet(cliente):
     import re
 
-    for indirizzo in ("/stato", "/banco-prove", "/misura/banco"):
+    for indirizzo in ("/stato", "/banco-prove"):
         testo = cliente.get(indirizzo).text
         assert not re.search(r'(src|href)=["\']https?://', testo)
-
-
-def test_il_banco_salva_nell_istante_in_cui_decidi(cliente, archivio_misurabile):
-    from officina.modello import etichette
-
-    with archivio_misurabile.lettura() as connessione:
-        scatto = connessione.execute("SELECT id FROM scatti ORDER BY id LIMIT 1").fetchone()["id"]
-        nodo = connessione.execute(
-            "SELECT id FROM nodi WHERE genitore_id IS NOT NULL ORDER BY id LIMIT 1"
-        ).fetchone()["id"]
-
-    assert cliente.post("/misura/segna", data={
-        "scatto_id": scatto, "nodo_id": nodo, "stato": "no"}).json()["fatto"]
-    with archivio_misurabile.lettura() as connessione:
-        assert etichette.stato_di(connessione, scatto, nodo) == "no"
-
-    cliente.post("/misura/segna", data={
-        "scatto_id": scatto, "nodo_id": nodo, "stato": "niente"})
-    with archivio_misurabile.lettura() as connessione:
-        assert etichette.stato_di(connessione, scatto, nodo) == "non_deciso"
-
-
-def test_nessuno_di_questi_e_un_no_su_tutti(cliente, archivio_misurabile):
-    from officina.modello import etichette
-
-    with archivio_misurabile.lettura() as connessione:
-        scatto = connessione.execute("SELECT id FROM scatti ORDER BY id DESC LIMIT 1").fetchone()["id"]
-    cliente.post("/misura/nessuno", data={"scatto_id": scatto})
-    with archivio_misurabile.lettura() as connessione:
-        stati = [riga["stato"] for riga in etichette.di_scatto(
-            connessione, scatto, solo_si=False)]
-    assert stati and all(stato == "no" for stato in stati)
-
-
-def test_il_rapporto_nel_browser_e_pulito(cliente, archivio_misurabile):
-    import re
-
-    from officina.modello import nodi
-
-    with archivio_misurabile.scrittura() as connessione:
-        nodi.crea(connessione, "Felpa di Dublino", None)
-
-    from officina.web.strade import comune
-
-    assert cliente.post("/misura/esegui", follow_redirects=False).status_code == 303
-    assert comune.lavoro_misura.aspetta_che_finisca(120), "la misura va in sottofondo e finisce"
-    assert not comune.lavoro_misura.guasto
-    rapporto = comune.ultima_misura["testo"]
-    assert "MISURA DELLE SCELTE" in rapporto
-    assert "Felpa di Dublino" not in rapporto
-    assert "nodo_1" in rapporto
-
-
-def test_nodi_chiamati_come_le_parole_del_rapporto_non_lo_fermano(
-        cliente, archivio_misurabile):
-    from officina.modello import nodi
-    from officina.web.strade import comune
-
-    with archivio_misurabile.scrittura() as connessione:
-        for nome in ("pecore", "notte", "descrittore", "foto", "intera"):
-            nodi.crea(connessione, nome, None, criterio=f"solo {nome}")
-
-    assert cliente.post("/misura/esegui", follow_redirects=False).status_code == 303
-    assert comune.lavoro_misura.aspetta_che_finisca(120)
-    assert not comune.lavoro_misura.guasto
-    assert "MISURA DELLE SCELTE" in comune.ultima_misura["testo"]
-
-
-def test_un_rapporto_sporco_si_ferma_senza_dire_cosa_c_era(
-        cliente, archivio_misurabile, monkeypatch):
-    import dataclasses
-
-    from officina.misura import banco
-    from officina.web.strade import comune
-
-    vera = banco.misura
-
-    def sporca(*argomenti, **chiavi):
-        misurato = vera(*argomenti, **chiavi)
-        misurato.righe[0] = dataclasses.replace(misurato.righe[0],
-                                                inquadratura="Felpa di Dublino")
-        return misurato
-
-    monkeypatch.setattr(banco, "misura", sporca)
-    assert cliente.post("/misura/esegui", follow_redirects=False).status_code == 303
-    assert comune.lavoro_misura.aspetta_che_finisca(120)
-    assert "non doveva uscire" in str(comune.lavoro_misura.guasto)
-    pagina = cliente.get("/banco-prove").text
-    assert "Felpa di Dublino" not in pagina
 
 
 def _uno_con_impronta(archivio) -> int:
@@ -209,9 +120,11 @@ def test_il_banco_sparge_il_campione(archivio_misurabile):
     assert min(posti) < len(tutti_in_ordine) * 0.2
 
 
-def test_la_misura_si_segue_mentre_lavora(cliente):
-    dati = cliente.get("/api/misura").json()
-    assert set(dati) >= {"sta_lavorando", "righe", "guasto"}
+def test_il_laboratorio_di_misura_non_c_e_piu(cliente):
+    assert cliente.get("/misura/banco").status_code == 404
+    assert cliente.get("/api/misura").status_code == 404
+    for strada in ("nodo", "ramo", "segna", "nessuno", "usa-il-migliore", "esegui"):
+        assert cliente.post(f"/misura/{strada}").status_code == 404
 
 
 def test_lo_spazio_si_conta_in_sottofondo_e_si_ricorda(cliente):
@@ -231,6 +144,9 @@ def test_il_periodo_dice_in_quali_mesi_ci_sono_foto(cliente):
     assert all(quanti > 0 for quanti in mesi.values())
 
 
-def test_il_banco_prove_non_ha_piu_il_laboratorio(cliente):
+def test_i_dettagli_tecnici_non_hanno_il_laboratorio_e_nemmeno_il_banco_prove(cliente):
+    stato = cliente.get("/impostazioni/dettagli").text
+    assert 'href="/banco-prove#misura"' not in stato
+    assert 'id="lm-confronto"' not in stato
     banco = cliente.get("/banco-prove").text
     assert 'id="lm-confronto"' not in banco and 'id="misura"' not in banco

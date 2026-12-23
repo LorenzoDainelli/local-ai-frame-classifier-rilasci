@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 PAGINE = ["/", "/scatto/1", "/officina", "/importazione", "/elenchi", "/sistemare",
           "/doppioni", "/albero", "/persone", "/persone/mazzo", "/persone/cassetto",
-          "/luoghi", "/tempo", "/lavoro", "/novita", "/stato", "/misura/banco",
+          "/luoghi", "/tempo", "/lavoro", "/novita", "/stato",
           "/impostazioni", "/persone/1", "/intelligenza", "/senza-data", "/fuori", "/telefono",
           "/miglioramento", "/miglioramento/rivedi", "/sincronia", "/benvenuto", "/benvenuto/chiave",
           "/benvenuto/modelli", "/benvenuto/cartella", "/benvenuto/lavoro", "/benvenuto/pronto",

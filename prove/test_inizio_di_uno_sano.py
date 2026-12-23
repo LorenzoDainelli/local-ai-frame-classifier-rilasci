@@ -104,7 +104,7 @@ def test_le_pagine_lo_dicono_con_il_collegamento_al_sano(coppia):
     pagina = cliente.get("/intelligenza/perche-mancano").text
     assert f'data-pm-inizio="{sano}"' in pagina
     assert f'href="/scatto/{sano}">Guarda quello sano' in pagina
-    sistemare = cliente.get("/sistemare").text
+    sistemare = cliente.get("/sistemare/elenco/messi-da-parte").text
     assert f'data-inizio-di="{sano}"' in sistemare
 
 
@@ -188,7 +188,7 @@ def test_le_pagine_dicono_il_probabile_doppione(rovinato):
     pagina = cliente.get("/intelligenza/perche-mancano").text
     assert f'data-pm-gemello="{sano}"' in pagina
     assert "Probabilmente è un doppione rovinato" in pagina
-    assert f'data-gemello-di="{sano}"' in cliente.get("/sistemare").text
+    assert f'data-gemello-di="{sano}"' in cliente.get("/sistemare/elenco/messi-da-parte").text
 
 
 def _senza_lavoro(archivio, scatto_id: int) -> None:

@@ -106,8 +106,8 @@ pip install -r requirements-modelli.txt
 ```
 
 Le librerie sì, da qui: installare una libreria non si fa da una pagina web.
-I **pesi** dei modelli invece si scaricano dal programma, dalla pagina
-**Stato**: una riga per modello, con scritto da dove arriva, quanto pesa e con
+I **pesi** dei modelli invece si scaricano dal programma, in
+**Impostazioni › Dettagli tecnici**: una riga per modello, con scritto da dove arriva, quanto pesa e con
 che licenza, e accanto il tasto. La regola 74 non chiede che sia scomodo, chiede
 che sia voluto e visibile. Quando motori e modelli sono al loro posto, si lavora
 anche a rete spenta.

@@ -434,72 +434,6 @@ export async function mazzo(cont, cambia) {
 }
 
 
-function daControllare() {
-    const righe = [...document.querySelectorAll(".dc-righe .dc-riga[id]")];
-    if (!righe.length) return;
-    let era = {};
-    try { era = JSON.parse(leggi("mv.dc", localStorage) || "{}"); } catch { }
-    const cont = righe[0].parentElement;
-    const adesso = {};
-    righe.forEach((riga) => {
-        const quanti = riga.querySelector(".dc-quanti");
-        const n = Number((quanti?.textContent || "").replace(/\D/g, "")) || 0;
-        adesso[riga.id] = { n, y: riga.offsetTop };
-        if (!riga.classList.contains("zero") || !quanti) return;
-        quanti.textContent = "";
-        const segno = spunta(22);
-        segno.classList.add("dc-spunta");
-        segno.querySelector("path").style.strokeDashoffset = 0;
-        quanti.append(segno);
-        const prima = era[riga.id];
-        if (!prima || !prima.n || !acceso()) return;
-        disegnaSpunta(segno, 200);
-        const dy = prima.y - riga.offsetTop;
-        if (Math.abs(dy) > 2) {
-            anima(riga, [{ transform: `translateY(${dy}px)`, opacity: .6 }, { transform: "none", opacity: 1 }], { e: "morbida", r: 450 });
-        }
-        const aPosto = cont.querySelector(".dc-a-posto");
-        if (aPosto) setTimeout(() => saltello(aPosto, 1.12), 900);
-    });
-    scrivi("mv.dc", JSON.stringify(adesso), localStorage);
-
-    const controlla = document.querySelector('form[action="/sistemare/controlla-i-file"]');
-    if (controlla) controlla.addEventListener("submit", (evento) => {
-        if (!acceso() || evento.defaultPrevented) return;
-        evento.preventDefault();
-        controllaAdesso(controlla);
-    });
-}
-
-async function controllaAdesso(modulo) {
-    const riga = modulo.closest(".dc-riga");
-    const pannello = nuovo('<div class="mv-controllo" aria-live="polite"><div class="mv-caselle"></div><div class="mv-barra"><i></i></div><p class="minuscolo tenue">Controllo i file sul disco…</p></div>');
-    const caselle = pannello.querySelector(".mv-caselle");
-    for (let i = 0; i < 32; i++) caselle.append(nuovo("<i></i>"));
-    riga.append(pannello);
-    modulo.querySelector("button").disabled = true;
-    anima(pannello, [{ opacity: 0, transform: "translateY(-4px)" }, { opacity: 1, transform: "none" }], { d: 220 });
-    const barra = pannello.querySelector(".mv-barra i");
-    const riempie = anima(barra, [{ transform: "scaleX(0)" }, { transform: "scaleX(.92)" }], { d: 1600, e: "out", f: "forwards" });
-    const onda = nuovo('<i class="mv-radar" aria-hidden="true"></i>');
-    caselle.append(onda);
-    anima(onda, [{ transform: "translate(-50%,-50%) scale(1)", opacity: 1 }, { transform: "translate(-50%,-50%) scale(16)", opacity: 0 }], { d: 1300, e: "out", n: Infinity, f: "none" });
-    [...caselle.querySelectorAll(":scope > i:not(.mv-radar)")].forEach((c, i) => {
-        const dx = (i % 8) - 3.5, dy = Math.floor(i / 8) - 1.5;
-        setTimeout(() => c.classList.add("fatta"), Math.hypot(dx, dy * 1.4) * 230);
-    });
-    const [risposta] = await Promise.all([
-        fetch(modulo.action, { method: "POST", body: new FormData(modulo) }).catch(() => null),
-        aspetta(1500),
-    ]);
-    riempie?.cancel();
-    await finito(anima(barra, [{ transform: "scaleX(.92)" }, { transform: "scaleX(1)" }], { d: 200, f: "forwards" }));
-    if (!risposta || !risposta.ok) { modulo.submit(); return; }
-    history.replaceState(null, "", "/sistemare#non-trovati");
-    window.location.reload();
-}
-
-
 const aGiorno = (giorno) => {
     try {
         return new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "short", year: "numeric" })
@@ -743,21 +677,6 @@ export function riepilogo(elenco) {
     });
 }
 
-function carteDelloStato() {
-    const carte = [...document.querySelectorAll(".st-carte .st-carta")];
-    if (!carte.length || !acceso()) return;
-    carte.forEach((carta, i) => {
-        const r = 200 + i * 150;
-        const numero = carta.querySelector(".st-grande b.numeri");
-        if (numero) {
-            const fino = Number(numero.textContent.replace(/\D/g, "")) || 0;
-            contaFinoA(numero, fino, { d: 900, r, forma: (n) => n.toLocaleString("it-IT") });
-        }
-        const barra = carta.querySelector(".st-tre");
-        if (barra) anima(barra, [{ clipPath: "inset(0 100% 0 0 round 999px)" }, { clipPath: "inset(0 0% 0 0 round 999px)" }], { d: 900, r, e: "io", f: "backwards" });
-    });
-}
-
 export function linguettaScivola(fila, da, a) {
     if (!fila || !a) return;
     let sfondo = fila.querySelector(".mv-linguetta-sfondo");
@@ -825,13 +744,11 @@ function parti() {
     chiamano();
     interruttori();
     pilloleDeiFiltri();
-    daControllare();
     senzaData();
     mazzoArriva();
     puntiDellaMappa();
     scansione();
     revisioneArriva();
-    carteDelloStato();
 }
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", parti, { once: true });

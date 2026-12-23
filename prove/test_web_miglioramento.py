@@ -109,13 +109,13 @@ def test_senza_niente_selezionato_lo_dice(cliente):
     assert "selezionato" in risposta.json()["messaggio"]
 
 
-def test_avvia_senza_seedvr2_rimanda_alla_salute(cliente, importato):
+def test_avvia_senza_seedvr2_rimanda_ai_dettagli(cliente, importato):
     _metti(importato, "piccola.jpg")
     risposta = cliente.post("/miglioramento/avvia", headers=JSON)
     assert risposta.status_code == 400
     assert "SeedVR2" not in risposta.json()["messaggio"]
     assert "modello" in risposta.json()["messaggio"]
-    assert "La salute" in risposta.json()["messaggio"]
+    assert "Dettagli tecnici" in risposta.json()["messaggio"]
     assert "disabled" in _pagina(cliente, "/miglioramento")
 
 
@@ -199,7 +199,7 @@ def test_il_menu_conta_quelli_da_rivedere(cliente, importato):
     _metti(importato, "piccola.jpg")
     _gira(importato)
     with importato.lettura() as connessione:
-        conti = base._conta_la_barra(connessione)
+        conti = base.conti_della_barra(connessione)
     assert conti["da_rivedere"] == 1
     stanze = base.barra_di_navigazione("miglioramento", 0, conti)[1]["stanze"]
     [voce] = [s for s in stanze if s["dove"] == "/miglioramento"]

@@ -1,11 +1,15 @@
 import { chiedi, manda } from "/statici/js/comune.js";
 import { quale, usaZona } from "/statici/js/tasti.js";
 import { videoCheSiVede } from "/statici/js/video_che_si_vede.js";
+import { chiediPrimaDiUscire } from "/statici/js/esci_senza_salvare.js";
+import { montaNellaPagina } from "/statici/js/ritocca_video.js";
 
 usaZona("taglia");
 
 const pagina = document.getElementById("tg-pagina");
 const scattoId = Number(pagina.dataset.scatto);
+const fileId = Number(pagina.dataset.file || 0);
+const siTaglia = !fileId || "siTaglia" in pagina.dataset;
 const unione = pagina.dataset.unione ? pagina.dataset.unione.split(",").map(Number) : null;
 const $ = (id) => document.getElementById(id);
 const video = $("tg-video");
@@ -25,7 +29,10 @@ let aperto = null;
 let scelto = -1;
 let vel = 0;
 let guarda = false;
-let modificato = false;
+let salvati = "";
+let copre = null;
+let accettate = [];
+let tenuto = null;
 let picchi = null;
 let lavora = false;
 let ultimoDisegno = -1;
@@ -43,6 +50,11 @@ video.after(ombra);
 const vista = { da: 0, larga: 1 };
 const prima = [];
 const dopo = [];
+const FOTOGRAMMI = ["taglia.fotogramma_dopo", "taglia.fotogramma_prima"];
+const uscita = chiediPrimaDiUscire({
+    siPerde, velo: $("tg-velo-esci"), testo: $("tg-esci-testo"), resta: $("tg-resta"), esci: $("tg-esci-davvero"),
+    casa: () => $("tg-indietro").href, primaDiAndare: buttaLeScelte,
+});
 
 const due = (n) => String(n).padStart(2, "0");
 
@@ -88,6 +100,24 @@ const aPerc = (s) => ((s - vista.da) / vista.larga) * 100;
 const daX = (x) => vista.da + (x / larghezza()) * vista.larga;
 const uguali = (x, y) => x.length === y.length && x.every((p, i) => Math.abs(p[0] - y[i][0]) <= UGUALE && Math.abs(p[1] - y[i][1]) <= UGUALE);
 const comeCoppie = () => pezzi.map((p) => [p.a, p.b]);
+const comeSono = () => JSON.stringify([pezzi, sfumate]);
+const tuttoIlVideo = () => pezzi.length === 1 && pezzi[0].a <= SCARTO && pezzi[0].b >= durata() - SCARTO;
+const siTagliaDavvero = () => pezzi.length > 0 && !tuttoIlVideo();
+const quanteParti = () => (copre ? copre.comeVa().quante : 0);
+const passoDiOra = () => JSON.stringify({ pezzi, parti: copre ? copre.fotografia() : [] });
+
+function siPerde() {
+    if (!mappa || lavora) return "";
+    const tagli = comeSono() !== salvati;
+    if (unione) return tagli ? "Perdi i cambiamenti a questa unione." : "";
+    const parti = copre ? copre.nonSalvate() : 0;
+    const restano = (mappa.ricordati || []).length ? " Restano ricordati quelli dell'ultimo salvataggio." : "";
+    const quali = parti === 1 ? "la parte da coprire che hai scelto" : `le ${parti} parti da coprire che hai scelto`;
+    if (tagli && parti) return `Perdi i pezzi cambiati e ${quali}.${restano}`;
+    if (tagli) return `Perdi i pezzi che hai scelto e non hai salvato.${restano}`;
+    if (parti) return `Perdi ${quali}: il video resta com'è.`;
+    return "";
+}
 
 function dici(testo) {
     $("tg-errore").classList.remove("tg-fatto");
@@ -171,7 +201,6 @@ function sfumateDaMandare() {
 function scegliGiunta(giunta, sfuma) {
     sfumate = sfumate.filter((s) => !stessaGiunta(s, giunta));
     if (sfuma) sfumate.push({ fine: giunta.fine, inizio: giunta.inizio });
-    modificato = true;
     tutto();
 }
 
@@ -211,10 +240,22 @@ function decimale(s) {
 }
 
 function ricorda() {
-    prima.push(JSON.stringify(pezzi));
+    prima.push(passoDiOra());
     if (prima.length > 200) prima.shift();
     dopo.length = 0;
-    modificato = true;
+}
+
+function scartaUguale() {
+    if (prima.length && prima[prima.length - 1] === passoDiOra()) prima.pop();
+    disegnaTasti();
+}
+
+function rimettiIlPasso(scritto) {
+    const passo = JSON.parse(scritto);
+    pezzi = passo.pezzi;
+    scelto = Math.min(scelto, pezzi.length - 1);
+    copre?.rimetti(passo.parti);
+    tutto();
 }
 
 function ordina() {
@@ -345,6 +386,47 @@ function disegnaSegni() {
     }));
 }
 
+function disegnaCoperte() {
+    const pista = $("tg-coperte");
+    if (!pista) return;
+    const parti = copre ? copre.tratti() : [];
+    const tenuti = siTagliaDavvero() ? pezzi : [{ a: 0, b: durata() }];
+    const alta = 100 / Math.max(1, parti.length);
+    const segni = [];
+    pista.hidden = !parti.length;
+    $("tg-etic-coperte").hidden = !parti.length;
+    pista.style.height = `${Math.max(14, Math.min(48, parti.length * 9))}px`;
+    const metti = (classe, da, a, riga, titolo) => {
+        if (a < vista.da || da > vista.da + vista.larga) return;
+        const segno = document.createElement(classe === "tg-scelta-qui" ? "b" : "i");
+        segno.className = classe;
+        segno.style.left = `${aPerc(da)}%`;
+        if (a > da) segno.style.width = `${Math.max(0.2, aPerc(a) - aPerc(da))}%`;
+        segno.style.top = `${riga * alta}%`;
+        segno.style.height = `${alta}%`;
+        segno.title = titolo;
+        segni.push(segno);
+    };
+    parti.forEach((parte, riga) => {
+        const classe = `tg-coperto${parte.qui ? " qui" : ""}${parte.bloccata ? " gia" : ""}`;
+        tenuti.forEach((p) => parte.tratti.forEach(([a, b]) => {
+            const da = Math.max(a, p.a);
+            const fino = Math.min(b, p.b);
+            if (fino > da) metti(classe, da, fino, riga, parte.nome);
+        }));
+        parte.scelte.forEach((dove) => metti("tg-scelta-qui", dove, dove, riga, `${parte.nome}: scelta tua a ${orologio(dove)}`));
+    });
+    pista.replaceChildren(...segni);
+}
+
+function cambiateLeParti() {
+    if (!mappa) return;
+    disegnaCoperte();
+    disegnaTotale();
+    disegnaTasti();
+    if (!$("tg-velo-salva").hidden) disegnaNomi();
+}
+
 function disegnaLinea() {
     if (!mappa) return;
     disegnaRighello();
@@ -352,6 +434,7 @@ function disegnaLinea() {
     disegnaSuono();
     disegnaChiavi();
     disegnaSegni();
+    disegnaCoperte();
     $("tg-dove").textContent = vista.larga >= durata() - SCARTO ? "Tutto il video"
         : `${orologio(vista.da)} → ${orologio(vista.da + vista.larga)}`;
     disegnaSopra();
@@ -474,19 +557,29 @@ function disegnaElenco() {
         });
         elenco.replaceChildren(...fuori);
     }
+    disegnaTotale();
+    disegnaTasti();
+    if (tuttoIlVideo() && !quanteParti()) dici("Il pezzo è tutto il video: non c'è niente da tagliare.");
+}
+
+function disegnaTotale() {
     const scelte = giunte().filter((g) => g.sfuma && !g.corto);
     const lunghezza = pezzi.reduce((somma, p) => somma + (p.b - p.a), 0) - scelte.reduce((s, g) => s + g.d, 0);
-    $("tg-sicuro-testo").textContent = scelte.length
+    $("tg-sicuro-testo").textContent = quanteParti()
+        ? `Dove copri, il video si rifà alla qualità più alta.${pezzi.length ? " I tagli cadono sul punto di taglio vero più vicino, sempre allargando." : ""}`
+        : scelte.length
         ? `Pezzi senza ricomprimere. Nel video ${unione ? "nuovo" : "unico"} si ricomprimono solo circa ${decimale(scelte.reduce((s, g) => s + g.ricompressi, 0))} s attorno ${scelte.length === 1 ? "alla dissolvenza" : `alle ${scelte.length} dissolvenze`}, alla qualità più alta: il resto resta identico.`
         : "Senza ricomprimere: nemmeno un bit perso. I tagli cadono sul punto di taglio vero più vicino, sempre allargando.";
     if (mappa && mappa.nell_archivio) $("tg-sicuro-testo").textContent += " Il video nuovo entra solo cifrato nell'Archivio sicuro: sul disco non resta niente in chiaro.";
     $("tg-totale").textContent = `${breve(lunghezza)} su ${breve(durata())}`;
-    const tutto_ = pezzi.length === 1 && pezzi[0].a <= SCARTO && pezzi[0].b >= durata() - SCARTO;
-    $("tg-apri-salva").disabled = lavora || !pezzi.length || tutto_;
+}
+
+function disegnaTasti() {
+    $("tg-apri-salva").disabled = lavora || !(siTagliaDavvero() || quanteParti());
     $("tg-guarda").disabled = !pezzi.length;
     $("tg-annulla-mossa").disabled = !prima.length;
     $("tg-rifai-mossa").disabled = !dopo.length;
-    if (tutto_) dici("Il pezzo è tutto il video: non c'è niente da tagliare.");
+    uscita.cambiato();
 }
 
 function disegnaUltimo() {
@@ -530,14 +623,14 @@ function tutto() {
 }
 
 function mettiInizio() {
-    if (!mappa) return;
+    if (!mappa || !siTaglia) return;
     dici("");
     aperto = chiaveSotto(adesso());
     disegnaSopra();
 }
 
 function mettiFine() {
-    if (!mappa) return;
+    if (!mappa || !siTaglia) return;
     if (aperto === null) {
         dici("Prima scegli dove comincia il pezzo: vai lì e premi I.");
         return;
@@ -641,19 +734,14 @@ function fotogramma(verso) {
 
 function annullaMossa() {
     if (!prima.length) return;
-    dopo.push(JSON.stringify(pezzi));
-    pezzi = JSON.parse(prima.pop());
-    modificato = true;
-    scelto = Math.min(scelto, pezzi.length - 1);
-    tutto();
+    dopo.push(passoDiOra());
+    rimettiIlPasso(prima.pop());
 }
 
 function rifaiMossa() {
     if (!dopo.length) return;
-    prima.push(JSON.stringify(pezzi));
-    pezzi = JSON.parse(dopo.pop());
-    modificato = true;
-    tutto();
+    prima.push(passoDiOra());
+    rimettiIlPasso(dopo.pop());
 }
 
 function guardaIlRisultato() {
@@ -697,6 +785,7 @@ function passo(ora) {
             else disegnaSopra();
             ultimoDisegno = t;
         }
+        copre?.sei(t * 1000, vel);
     }
     ultimoPasso = ora;
     requestAnimationFrame(passo);
@@ -711,8 +800,79 @@ function chiudiVeli() {
     document.querySelectorAll(".tg-velo").forEach((velo) => { velo.hidden = true; });
 }
 
+function comeSalvo() {
+    if (!unione && !siTagliaDavvero()) return "intero";
+    return document.querySelector('input[name="tg-come"]:checked').value;
+}
+
+function aParole(nomi) {
+    return nomi.length < 2 ? nomi.join("") : `${nomi.slice(0, -1).join(", ")} e ${nomi[nomi.length - 1]}`;
+}
+
+function cheAttenzione(come) {
+    const va = copre ? copre.comeVa() : { quante: 0, seguono: [], ferme: [] };
+    const inSospeso = va.daApprovare || (mappa.coperte || []).some((una) => una.stato !== "fatto");
+    if (come === "intero") {
+        return {
+            titolo: "Finché non lo approvi, il video si vede scoperto",
+            testo: "Il ritocco va in coda. Quando è pronto lo guardi e lo approvi in «Ritocco».",
+        };
+    }
+    if (va.quante && va.cerca) return { ferma: true, titolo: "L'IA sta cercando la parte che hai cliccato", testo: "Un attimo, poi puoi salvare." };
+    if (va.seguono.length) {
+        return {
+            ferma: true,
+            titolo: `L'IA sta ancora seguendo ${aParole(va.seguono)}: ${va.percento}%`,
+            testo: "Appena finisce puoi salvare.",
+        };
+    }
+    if (va.ferme.length) {
+        return {
+            ferma: true,
+            titolo: `L'IA non ha seguito fino in fondo ${aParole(va.ferme)}`,
+            testo: "Torna indietro e premi «Segui» accanto al nome, oppure togli quella parte.",
+        };
+    }
+    if (va.quante) {
+        return {
+            titolo: "Finché non li approvi, i video tagliati si vedono scoperti",
+            testo: "I tagli nascono subito, i ritocchi vanno in coda. Quando sono pronti li guardi e li approvi in «Ritocco».",
+        };
+    }
+    if (inSospeso) {
+        return {
+            titolo: "Qui ci sono parti coperte che non hai ancora approvato",
+            testo: "Nei tagli si vedrebbero. Per averle coperte approva prima il ritocco.",
+        };
+    }
+    return null;
+}
+
+function disegnaAttenzione(come) {
+    const scatola = $("tg-attento");
+    if (!scatola) return false;
+    const attenzione = cheAttenzione(come);
+    scatola.hidden = !attenzione;
+    $("tg-attento-titolo").textContent = attenzione?.titolo || "";
+    $("tg-attento-testo").textContent = attenzione?.testo || "";
+    if (!quanteParti()) $("tg-attento-stima").textContent = "";
+    $("tg-note-intero").hidden = come !== "intero";
+    $("tg-note-tagli").hidden = come === "intero";
+    return Boolean(attenzione?.ferma);
+}
+
 function disegnaNomi() {
-    const come = document.querySelector('input[name="tg-come"]:checked').value;
+    const come = comeSalvo();
+    const aspetta = disegnaAttenzione(come);
+    if (come === "intero") {
+        const riga = document.createElement("span");
+        riga.textContent = `${mappa.nome} · tutto il video, ${breve(durata())}`;
+        $("tg-nomi").replaceChildren(riga);
+        $("tg-salva").textContent = "Metti in coda";
+        $("tg-salva").disabled = !quanteParti();
+        return;
+    }
+    $("tg-salva").textContent = "Salva";
     const righe = [];
     const originale = document.createElement("span");
     originale.className = "tg-orig";
@@ -728,7 +888,7 @@ function disegnaNomi() {
         const tipo = nome ? `${nome}${sfumano.length ? " con dissolvenza" : ""} · ` : "";
         if (gia) {
             riga.className = "tg-gia-c";
-            riga.textContent = `${gia.nome || nomeCon(gia.numero)} · ${tipo}${breve(lunghezza)} · c'è già, non si rifà`;
+            riga.textContent = `${gia.nome || nomeCon(gia.numero)} · ${tipo}${breve(lunghezza)} · c'è già, ${quanteParti() ? "si copre quello" : "non si rifà"}`;
         } else {
             riga.textContent = `${nomeCon(numero)} · ${tipo}${breve(lunghezza)}`;
             numero += 1;
@@ -736,22 +896,68 @@ function disegnaNomi() {
         righe.push(riga);
     });
     $("tg-nomi").replaceChildren(...righe);
-    $("tg-salva").disabled = uscite(come).every((u) => giaFatto(u.genere, u.pezzi));
+    $("tg-salva").disabled = aspetta || (!quanteParti() && uscite(come).every((u) => giaFatto(u.genere, u.pezzi)));
 }
 
 function apriSalva() {
-    if (!pezzi.length || lavora) return;
+    if (lavora || !(siTagliaDavvero() || quanteParti())) return;
     ferma();
+    accettate = [];
     const unPezzo = pezzi.length === 1;
-    $("tg-scelte-come").hidden = unPezzo || Boolean(unione);
+    const conLeParti = !unione && quanteParti() > 0;
+    $("tg-scelte-come").hidden = Boolean(unione) || !siTagliaDavvero() || (unPezzo && !conLeParti);
+    if (!unione) preparaLeScelte(unPezzo, conLeParti);
     disegnaNomi();
     $("tg-velo-salva").hidden = false;
     $("tg-salva").focus();
 }
 
+function preparaLeScelte(unPezzo, conLeParti) {
+    const radio = (valore) => document.querySelector(`input[name="tg-come"][value="${valore}"]`);
+    $("tg-t-salva").textContent = siTagliaDavvero() ? "Come salvo i pezzi?" : "Copro il video intero?";
+    $("tg-scelta-intero").hidden = !conLeParti;
+    ["unico", "entrambi"].forEach((valore) => { radio(valore).closest("label").hidden = unPezzo && conLeParti; });
+    if (unPezzo && conLeParti && !radio("intero").checked) radio("separati").checked = true;
+    if (!conLeParti && radio("intero").checked) radio("entrambi").checked = true;
+    $("tg-attento-stima").textContent = "";
+    if (conLeParti) copre.stima().then((testo) => { $("tg-attento-stima").textContent = testo; }, () => {});
+}
+
+function togliLePartiDaiPassi() {
+    [prima, dopo].forEach((passi) => {
+        const senza = passi.map((scritto) => JSON.stringify({ ...JSON.parse(scritto), parti: [] }));
+        const diversi = senza.filter((scritto, i) => scritto !== (senza[i + 1] ?? passoDiOra()));
+        passi.splice(0, passi.length, ...diversi);
+    });
+}
+
+async function copriIntero() {
+    chiudiVeli();
+    lavora = true;
+    disegnaTasti();
+    dici("");
+    try {
+        await copre.aspetta();
+        await manda(`/api/ritocco-video/${fileId}/salva`, { parti: copre.daSalvare() });
+        copre.messeInCoda();
+        togliLePartiDaiPassi();
+        dici("In coda. Finché non lo approvi in «Ritocco», il video si vede scoperto.");
+        $("tg-errore").classList.add("tg-fatto");
+    } catch (sbaglio) {
+        dici(sbaglio.message);
+    } finally {
+        lavora = false;
+        disegnaElenco();
+    }
+}
+
 async function salva(sostituisci) {
     if (lavora) return;
-    const come = document.querySelector('input[name="tg-come"]:checked').value;
+    const come = comeSalvo();
+    if (come === "intero") {
+        await copriIntero();
+        return;
+    }
     chiudiVeli();
     lavora = true;
     $("tg-lavoro-testo").textContent = (come !== "separati" || unione) && sfumateDaMandare().length
@@ -763,24 +969,43 @@ async function salva(sostituisci) {
     try {
         if (unione) {
             const fatta = await manda("/api/tagli/anteprima/salva", { scatti: unione, pezzi: comeCoppie(), giunte: sfumateDaMandare() });
-            modificato = false;
+            salvati = comeSono();
             window.location.href = fatta.indirizzo;
             return;
         }
-        const esito = await manda(`/api/taglio/${scattoId}`, { pezzi: comeCoppie(), come, sostituisci, giunte: come === "separati" ? [] : sfumateDaMandare() });
+        const corpo = { pezzi: comeCoppie(), come, sostituisci, giunte: come === "separati" ? [] : sfumateDaMandare() };
+        if (quanteParti()) {
+            await copre.aspetta();
+            corpo.parti = copre.daSalvare();
+            corpo.senza = accettate;
+        }
+        const esito = await manda(`/api/taglio/${scattoId}`, corpo);
+        if (esito.chiedi_coperte) {
+            lavora = false;
+            $("tg-velo-lavoro").hidden = true;
+            chiediDoveManca(esito.chiedi_coperte, sostituisci);
+            return;
+        }
         if (esito.chiedi) {
             lavora = false;
             $("tg-velo-lavoro").hidden = true;
             chiediDeiVecchi(esito.chiedi);
             return;
         }
-        modificato = false;
+        salvati = comeSono();
+        if (corpo.parti) copre.salvate();
         await ricarica(false);
         const fatte = (esito.giunte || []).map((g, i) => (g.dissolvenza
             ? `Unione ${i + 1}: dissolvenza di ${decimale(g.secondi)} s, ricompressi ${decimale(g.ricompressi)} s attorno all'unione, alla qualità più alta.`
             : `Unione ${i + 1}: stacco netto, nemmeno un bit perso.`));
         if (fatte.some((riga) => riga.includes("dissolvenza"))) {
             dici(`${fatte.join(" ")} Il resto del video è identico all'originale.`);
+            $("tg-errore").classList.add("tg-fatto");
+        }
+        if (esito.coperte?.quante) {
+            dici(esito.coperte.quante === 1
+                ? "Un ritocco è in coda. Finché non lo approvi in «Ritocco», il video tagliato si vede scoperto."
+                : `${esito.coperte.quante} ritocchi sono in coda. Finché non li approvi in «Ritocco», i video tagliati si vedono scoperti.`);
             $("tg-errore").classList.add("tg-fatto");
         }
     } catch (sbaglio) {
@@ -790,6 +1015,26 @@ async function salva(sostituisci) {
         $("tg-velo-lavoro").hidden = true;
         disegnaElenco();
     }
+}
+
+function chiediDoveManca(mancano, sostituisci) {
+    const righe = mancano.map((una) => {
+        const riga = document.createElement("span");
+        const quale = pezzi.findIndex((p) => Math.abs(p.a - una.da) <= UGUALE && Math.abs(p.b - una.a) <= UGUALE);
+        riga.textContent = `${copre.nomeDi(una.seguito)} · Pezzo ${quale + 1} · ${orologio(una.da)} → ${orologio(una.a)}`;
+        return riga;
+    });
+    $("tg-mancano").replaceChildren(...righe);
+    $("tg-salva-senza").onclick = () => {
+        accettate = [...accettate, ...mancano];
+        salva(sostituisci);
+    };
+    $("tg-vai-a-vedere").onclick = () => {
+        chiudiVeli();
+        vaiA(mancano[0].da);
+    };
+    $("tg-velo-manca").hidden = false;
+    $("tg-vai-a-vedere").focus();
 }
 
 function chiediDeiVecchi(vecchi) {
@@ -812,7 +1057,9 @@ async function annullaSalvataggio(salvataggioId) {
     try {
         const esito = await manda(`/api/taglio/salvataggi/${salvataggioId}/annulla`, {});
         await ricarica(true);
-        const parti = [`Annullato: tolti ${esito.tolti} ${esito.tolti === 1 ? "taglio" : "tagli"}.`];
+        const parti = [esito.tolti || !esito.ritocchi ? `Annullato: tolti ${esito.tolti} ${esito.tolti === 1 ? "taglio" : "tagli"}.` : "Annullato."];
+        if (esito.ritocchi) parti.push("Tolti dalla coda anche i loro ritocchi.");
+        copre?.dimenticaISalvataggi();
         if ((esito.rimessi || []).length) parti.push(`Rimessi: ${esito.rimessi.join(", ")}.`);
         (esito.avvisi || []).forEach((riga) => parti.push(riga));
         dici(parti.join(" "));
@@ -833,7 +1080,7 @@ async function ricarica(prendiIPezzi) {
         sfumate = (mappa.giunte || []).map((g) => ({ fine: g.fine, inizio: g.inizio }));
         prima.length = 0;
         dopo.length = 0;
-        modificato = false;
+        salvati = comeSono();
         scelto = pezzi.length ? 0 : -1;
     }
     disegnaUltimo();
@@ -851,9 +1098,40 @@ async function caricaLOnda() {
     disegnaSuono();
 }
 
+async function senzaTagli() {
+    video.src = `/originale/${fileId}`;
+    videoCheSiVede(video, () => fileId);
+    await new Promise((fatto) => {
+        video.addEventListener("loadedmetadata", fatto, { once: true });
+        video.addEventListener("error", fatto, { once: true });
+    });
+    const quanto = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 1;
+    return { file: fileId, nome: "Video", durata: quanto, chiavi: [0], passo: 0, pezzi: [], giunte: [], tagli: [], persone: [], coperte: [] };
+}
+
+function montaLeCoperte() {
+    if (!pagina.querySelector("[data-rv-tela]")) return;
+    copre = montaNellaPagina({
+        radice: pagina, fileId, video,
+        adesso: () => adesso() * 1000,
+        gira: () => vel !== 0,
+        ferma,
+        vaiA: (ms) => { ferma(); vaiA((ms + 1) / 1000); },
+        ricorda, scartaUguale,
+        cambiato: cambiateLeParti,
+    });
+    if (video.videoWidth) copre.misura(video.videoWidth, video.videoHeight);
+    const gia = mappa.coperte || [];
+    if (!gia.length) return;
+    const sospese = gia.filter((una) => una.stato !== "fatto").length;
+    $("tg-gia-coperte").textContent = (gia.length === 1 ? "Qui c'è già una parte coperta" : `Qui ci sono già ${gia.length} parti coperte`)
+        + (sospese ? `: ${sospese === gia.length ? "non ancora approvata" : `${sospese} non ancora approvate`}. La trovi in «Ritocco».` : ".");
+    $("tg-gia-coperte").hidden = false;
+}
+
 async function prepara() {
     try {
-        mappa = unione ? await manda("/api/tagli/anteprima", { scatti: unione }) : await chiedi(`/api/taglio/${scattoId}`);
+        mappa = !siTaglia ? await senzaTagli() : unione ? await manda("/api/tagli/anteprima", { scatti: unione }) : await chiedi(`/api/taglio/${scattoId}`);
     } catch (sbaglio) {
         $("tg-stato").textContent = sbaglio.message;
         return;
@@ -864,29 +1142,34 @@ async function prepara() {
     pezzi = (mappa.pezzi || []).map(([a, b]) => ({ a, b }));
     sfumate = (mappa.giunte || []).map((g) => ({ fine: g.fine, inizio: g.inizio }));
     scelto = pezzi.length ? 0 : -1;
+    salvati = comeSono();
+    montaLeCoperte();
     vista.da = 0;
     vista.larga = mappa.durata;
     $("tg-chi").textContent = `${mappa.nome} · ${breve(mappa.durata)}`;
     $("tg-legenda").hidden = !(mappa.persone || []).length;
-    video.src = unione ? `/anteprima-tagli/${mappa.chiave}` : `/originale/${mappa.file}`;
+    if (siTaglia) video.src = unione ? `/anteprima-tagli/${mappa.chiave}` : `/originale/${mappa.file}`;
     ombra.src = video.src;
     videoCheSiVede(video, () => (mappa && !unione ? mappa.file : null), { poi: () => { ombra.src = video.src; } });
     disegnaUltimo();
     tutto();
-    caricaLOnda();
+    if (siTaglia) caricaLOnda();
+    else $("tg-stato").hidden = video.readyState >= 1;
 }
 
 video.addEventListener("loadedmetadata", () => {
     if (!mappa) return;
     $("tg-stato").hidden = true;
+    copre?.misura(video.videoWidth, video.videoHeight);
     disegnaLinea();
 });
 video.addEventListener("error", () => {
     if (!mappa || !video.getAttribute("src")) return;
+    copre?.senzaVideo();
     $("tg-stato").hidden = false;
     $("tg-stato").textContent = unione
         ? "Questi video non si vedono qui. Puoi unirli lo stesso con «Unisci» nella pagina dei tagli."
-        : "Questo video non si vede qui: torna allo scatto, premi «Preparane una copia che si vede» sotto il video e poi riapri Taglia.";
+        : "Questo video non si vede qui: torna allo scatto, premi «Preparane una copia che si vede» sotto il video e poi riapri Modifica.";
 });
 video.addEventListener("pause", () => { if (vel > 0) { vel = 0; disegnaSchermo(); } });
 video.addEventListener("ended", () => { vel = 0; disegnaSchermo(); });
@@ -913,6 +1196,7 @@ document.addEventListener("keydown", (evento) => {
     const velo = veloAperto();
     if (velo) {
         if (evento.key === "Escape") { evento.preventDefault(); chiudiVeli(); }
+        else if (quale(evento, FOTOGRAMMI)) evento.preventDefault();
         return;
     }
     if (evento.target.closest?.("input:not([type=range]):not([type=radio]), textarea, select, [contenteditable]")) return;
@@ -926,9 +1210,16 @@ document.addEventListener("keydown", (evento) => {
     const comando = quale(evento, [
         "taglia.annulla", "taglia.rifai", "taglia.gira", "taglia.inizio", "taglia.fine", "taglia.ferma",
         "taglia.avanti", "taglia.indietro", "taglia.salta_dopo", "taglia.salta_prima", "taglia.fotogramma_dopo",
-        "taglia.fotogramma_prima", "taglia.togli_pezzo",
+        "taglia.fotogramma_prima", "taglia.togli_pezzo", "taglia.vedi_sotto", "taglia.finisci_parte",
     ]);
     if (!comando) return;
+    if (comando === "taglia.finisci_parte") {
+        if (!copre || evento.target.closest?.("button, a, summary")) return;
+        copre.finisci();
+    } else if (comando === "taglia.vedi_sotto") {
+        if (!copre) return;
+        if (!evento.repeat) { tenuto = evento.key.toLowerCase(); copre.vediSotto(true); }
+    }
     if (comando === "taglia.annulla") annullaMossa();
     else if (comando === "taglia.rifai") rifaiMossa();
     else if (comando === "taglia.gira") gira(vel ? 0 : 1);
@@ -950,6 +1241,14 @@ document.addEventListener("keydown", (evento) => {
     }
     evento.preventDefault();
 });
+
+function lasciaDiVedere() {
+    if (tenuto === null) return;
+    tenuto = null;
+    copre.vediSotto(false);
+}
+document.addEventListener("keyup", (evento) => { if (tenuto !== null && evento.key.toLowerCase() === tenuto) lasciaDiVedere(); });
+window.addEventListener("blur", lasciaDiVedere);
 
 $("tg-prendi").addEventListener("pointerdown", (evento) => {
     if (!mappa) return;
@@ -1048,9 +1347,14 @@ $("tg-panoramica").addEventListener("pointerdown", (evento) => {
     $("tg-panoramica").addEventListener("pointerup", fine);
 });
 window.addEventListener("resize", () => { if (mappa) disegnaLinea(); });
-window.addEventListener("beforeunload", (evento) => {
-    if (modificato && !lavora) { evento.preventDefault(); evento.returnValue = ""; }
-});
+function buttaLeScelte() {
+    if (!copre?.acceso()) return null;
+    return fetch(`/api/ritocco-video/${fileId}/chiudi`, {
+        method: "POST", keepalive: true, headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ butta: true }),
+    }).catch(() => {});
+}
+window.addEventListener("pagehide", buttaLeScelte);
+window.addEventListener("pageshow", (evento) => { if (evento.persisted && copre?.acceso()) window.location.reload(); });
 
 requestAnimationFrame((ora) => { ultimoPasso = ora; passo(ora); });
 prepara();

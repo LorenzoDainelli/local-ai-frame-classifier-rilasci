@@ -325,6 +325,14 @@ def pianifica(fonti: list[Fonte], pezzi_per_fonte: list[list[tuple[float, float]
     return Piano(fonti, pezzi, giunte, corse, suoni, ritmi, abbinate)
 
 
+def posti(piano: Piano) -> list[tuple[float, float, float]]:
+    return [(pezzo.inizio, pezzo.da, pezzo.a) for pezzo in piano.pezzi]
+
+
+def dove_cadono(percorso: Path, pezzi, scelte: list[bool]) -> list[tuple[float, float, float]]:
+    return posti(pianifica([analizza(percorso)], [list(pezzi)], list(scelte)))
+
+
 def _fine_con_la_chiave(fonte: Fonte, fine: float) -> float:
     chiave = next((k for k in fonte.chiavi if abs(fonte.secondi(k) - fine) <= taglio.SCARTO),
                   None)
@@ -925,6 +933,7 @@ def _stessa_configurazione(nostra: bytes, loro: bytes) -> bool:
 class Esito:
     lasciate: list[str]
     giunte: list[dict]
+    posti: list[tuple[float, float, float]] = field(default_factory=list)
 
 
 def scrivi(fonti_pezzi: list[tuple[Path, list[tuple[float, float]]]],
@@ -982,7 +991,7 @@ def scrivi(fonti_pezzi: list[tuple[Path, list[tuple[float, float]]]],
         rifatti = len(corsa.quadri) * _passo(fonti[0])
         giunte.append({"dissolvenza": True, "secondi": round(lunga, 3),
                        "ricompressi": round(rifatti, 2), "psnr": round(corsa.psnr, 1)})
-    return Esito(lasciate, giunte)
+    return Esito(lasciate, giunte, posti(piano))
 
 
 def _metti_insieme(piano: Piano, fonti_pezzi, abbinate_tutte, formato: str, uscita: Path,

@@ -1,372 +1,113 @@
 {% extends "base.html" %}
-{% from "_spiega.html" import spiega %}
-{% from "_icone.html" import icona, fotina, fotina_passa %}
+{% from "_icone.html" import icona %}
 {% block titolo %}Da sistemare — Local AI Frame Classifier{% endblock %}
 
-{% macro scegli(voci, quale) -%}
-<div class="dc-scegli" data-scegli>
-    <div class="dc-barra">
-        <span class="piccolo" data-scelti>Tocca le foto per sceglierle</span>
-        {% if quale in ('senza_data', 'data_indovinata') %}
-        <input class="campo dc-giorno" type="date" data-giorno aria-label="La data da mettere">
-        <button class="tasto-comando principale piccolo" type="button" data-azione="data" disabled>Metti questa data</button>
-        {% if quale == 'data_indovinata' %}
-        <button class="tasto-comando piccolo" type="button" data-azione="data_giusta" disabled>{{ icona('spunta', 14) }} La data è giusta</button>
-        {% else %}
-        <button class="tasto-comando piccolo" type="button" data-azione="lascia_senza_data" disabled>Lascia senza data</button>
-        {% endif %}
-        {% else %}
-        <button class="tasto-comando principale piccolo" type="button" data-azione="non_schermata" disabled>{{ icona('spunta', 14) }} È una foto</button>
-        <button class="tasto-comando piccolo" type="button" data-azione="fuori_archivio" disabled>{{ icona('fuori', 14) }} Fuori archivio</button>
-        {% endif %}
-        <button class="tasto-comando nudo piccolo" type="button" data-tutte>Seleziona tutte</button>
-    </div>
-    <div class="dc-griglia">
-        {% for voce in voci %}{% if voce.file_id %}<button class="dc-voce" type="button" data-scatto="{{ voce.id }}" aria-pressed="false"><img src="/miniatura/{{ voce.file_id }}" alt="" loading="lazy"><span class="dc-spunta" aria-hidden="true">{{ icona('spunta', 12) }}</span></button>{% endif %}{% endfor %}
-    </div>
-    <p class="piccolo" data-detto role="status"></p>
-</div>
+{% macro tasto(t, primo=False, dentro_altro=False) -%}
+{% set classe = 'tasto-comando' ~ (' accento' if primo else '') ~ (' piccolo' if dentro_altro else '') %}
+{% if t.tipo == 'modulo' %}
+<form method="post" action="{{ t.dove }}">{% for nome, valore in t.campi.items() %}<input type="hidden" name="{{ nome }}" value="{{ valore }}">{% endfor %}<button class="{{ classe }}" type="submit">{{ t.nome }}</button></form>
+{% elif t.tipo == 'vai' %}
+<a class="{{ classe }}" href="{{ t.dove }}">{{ t.nome }}</a>
+{% elif t.tipo == 'elenco' %}
+<button class="{{ classe }}" type="button" data-elenco="{{ t.caso }}"{% if t.tutte %} data-gia-scelte{% endif %}>{{ t.nome }}</button>
+{% elif t.tipo == 'gruppo' %}
+<button class="{{ classe }}" type="button" data-firma="{{ t.firma }}" data-tieni="{{ t.tieni }}">{{ t.nome }}</button>
+{% else %}
+<button class="{{ classe }}" type="button" data-rispondi="{{ t.azione }}" data-scatti="{{ t.scatti }}" data-caso="{{ t.caso }}" data-detto="{{ t.detto }}" data-annulla="{{ t.annulla }}">{{ t.nome }}</button>
+{% endif %}
 {%- endmacro %}
 
 {% block corpo %}
-{% set n_non_importati = non_importati|length %}
-{% set n_messi = messi_da_parte|length %}
-{% set n_doppioni = doppioni|length %}
-{% set n_spariti = spariti|length %}
-{% set n_coppie = coppie_incerte|length %}
-{% set n_gruppi = conto_doppioni.restano %}
-{% set n_rovinati = rovinati|length %}
-{% set conti_righe = [n_gruppi, n_non_importati, n_messi, conti.senza_data, conti.data_indovinata, conti.schermate, n_doppioni, n_coppie, n_spariti, n_rovinati] %}
-{% set da_fare = conti_righe|select|list|length %}
 <div class="corpo">
 <main class="zona-principale">
-<div class="pagina pagina-controllare">
+<div class="pagina pagina-sistemare" id="pagina-sistemare">
 
-    <div class="dc-testa">
+    <header class="ds-testa">
         <h1 class="titolo-pagina">Da sistemare</h1>
-        <p class="sottotitolo">Il programma non cancella e non nasconde niente da solo: qui c'è quello che ha notato, e decidi tu.</p>
-    </div>
+        {% if riquadri %}<p class="sottotitolo">{% if riquadri|length == 1 %}Una cosa aspetta una tua risposta{% else %}{{ riquadri|length }} cose aspettano una tua risposta{% endif %}</p>{% endif %}
+    </header>
 
-    {% if not da_fare %}
-    <div class="carta dc-vuoto">
-        {{ fotina_passa() }}
-        <p><b>Niente da sistemare.</b> <span class="tenue">Nessun doppione, tutti i file si aprono, hanno una data e stanno dove devono. Quando aggiungi scatti nuovi controllo da solo.</span></p>
+    <p class="ds-detto" role="status" data-detto-pagina{% if not detto %} hidden{% endif %}>
+        <span data-testo>{% if detto %}{{ detto.testo }}{% for guasto in detto.guasti %}<br>{{ guasto }}{% endfor %}{% endif %}</span>
+        <button class="tasto-comando piccolo" type="button" data-annulla-ultima hidden>{{ icona('annulla', 14) }} Annulla</button>
+    </p>
+
+    {% if lavoro_doppioni.sta_lavorando %}
+    <div class="ds-corso" data-cerca-doppioni>
+        <span>Sto cercando le foto che si somigliano…</span>
+        <span class="barretta"><span style="width:{{ lavoro_doppioni.percento or 0 }}%"></span></span>
+    </div>
+    {% endif %}
+    {% if scarica_modelli %}
+    <p class="ds-corso">Sto scaricando i modelli. <a href="/impostazioni#salute">Guarda a che punto sono</a></p>
+    {% endif %}
+
+    {% if riquadri %}
+    {% for gruppo in (riquadri|selectattr('foto')|list, riquadri|rejectattr('foto')|list) if gruppo %}
+    <div class="ds-carte">
+        {% for r in gruppo %}
+        <section class="ds-carta ds-c{{ r.colore }}" id="{{ r.id }}" data-riquadro>
+            {% if r.foto %}
+            <div class="ds-foto{{ ' ds-spenta' if r.rotta }}">
+                {% for f in r.foto %}<figure><img src="/miniatura/{{ f.file_id }}" alt="">{% if f.sotto %}<figcaption class="numeri">{{ f.sotto }}</figcaption>{% endif %}</figure>{% endfor %}
+            </div>
+            {% endif %}
+            <div class="ds-dice">
+                <h2>{{ r.domanda }}</h2>
+                <p>{{ r.dice }}</p>
+                {% if r.nota %}<p>{{ r.nota }}</p>{% endif %}
+                <div class="ds-tasti">{% for t in r.tasti %}{{ tasto(t, loop.first) }}{% endfor %}</div>
+                {% if r.altro %}
+                <details class="ds-altro">
+                    <summary>Altro {{ icona('giu', 14) }}</summary>
+                    <div class="ds-tasti">{% for t in r.altro %}{{ tasto(t, False, True) }}{% endfor %}</div>
+                </details>
+                {% endif %}
+            </div>
+        </section>
+        {% endfor %}
+    </div>
+    {% endfor %}
+    {% else %}
+    <div class="ds-vuota">
+        <h2>Tutto a posto</h2>
+        <p>Quando serve una tua risposta, nel menu compare un numero.</p>
     </div>
     {% endif %}
 
-    <div class="dc-due">
-    <nav class="carta dc-indice" aria-label="Cose da controllare" data-indice></nav>
-    <div class="carta dc-righe">
-        {% if da_fare and da_fare < conti_righe|length %}
-        <p class="dc-a-posto etichetta">Già a posto</p>
-        {% endif %}
-
-        <section class="dc-riga {{ 'zero' if not n_gruppi }}" id="doppioni" data-pila="{{ pila_doppioni|join(',') }}">
-            <span class="dc-quanti numeri">{{ n_gruppi|numero }}</span>
-            <div class="dc-cosa">
-                <h2>Doppioni{% call spiega("Cosa sono") %}
-                    <p>Foto uguali salvate più volte con byte diversi: passate da
-                    WhatsApp, ridotte o convertite. Le cerco da solo ogni volta che
-                    aggiungi scatti nuovi.</p>
-                    <p><b>Niente viene cancellato</b>: quella che non tieni esce
-                    dall'archivio, e si rimette dentro con un tasto.</p>
-                {% endcall %}</h2>
-                <p>{% if lavoro_doppioni.sta_lavorando %}sto cercando le foto che si somigliano…{% elif n_gruppi %}{{ 'gruppo' if n_gruppi == 1 else 'gruppi' }} di foto che sembrano la stessa{% elif doppioni_mai_contati %}non li ho ancora cercati{% else %}nessun gruppo da decidere{% endif %}</p>
-            </div>
-            {% if n_gruppi %}
-            <a class="tasto-comando accento piccolo" href="/doppioni">{{ icona('doppioni', 14) }} Decidi i gruppi</a>
-            {% elif not lavoro_doppioni.sta_lavorando %}
-            <form method="post" action="/doppioni/guarda">
-                <input type="hidden" name="dove_torno" value="/sistemare#doppioni">
-                <button class="tasto-comando piccolo nudo" type="submit">{{ icona('cerca', 14) }} Cerca adesso</button>
-            </form>
-            {% endif %}
-            {% if lavoro_doppioni.sta_lavorando %}
-            <div class="dc-dentro dc-cerca-doppioni" data-cerca-doppioni>
-                <span class="barretta"><span style="width:{{ lavoro_doppioni.percento or 0 }}%"></span></span>
-            </div>
-            {% elif n_gruppi %}
-            <div class="dc-dentro dc-sotto">
-                <p class="piccolo tenue">{{ conto_doppioni.decisi|numero }} già decisi{% if doppioni_da_guardare %} · {{ doppioni_da_guardare|numero }} immagini ancora da guardare{% endif %}. Si sceglie una copia per gruppo, con i tasti 1, 2, 3.</p>
-            </div>
-            {% endif %}
-        </section>
-
-        <section class="dc-riga {{ 'zero' if not n_non_importati }}" id="non-importati">
-            <span class="dc-quanti numeri">{{ n_non_importati|numero }}</span>
-            <div class="dc-cosa">
-                <h2>Non importati</h2>
-                <p>{{ 'file che non si sono potuti leggere' if n_non_importati else 'nessun file rifiutato' }}</p>
-            </div>
-            {% if n_non_importati %}
-            <form method="post" action="/elenchi/riprova-tutti">
-                <button class="tasto-comando piccolo" type="submit">{{ icona('riprova', 14) }} Riprova tutti</button>
-            </form>
-            <details class="dc-dentro">
-                <summary>Mostra i file {{ icona('giu', 14) }}</summary>
-                <ul class="dc-file">
-                    {% for riga in non_importati %}
-                    <li>
-                        <span class="nome-di-file">{{ riga.nome }}</span>
-                        <span class="dc-perche">{{ riga.dettaglio }}</span>
-                        <form method="post" action="/elenchi/riprova/{{ riga.id }}">
-                            <button class="tasto-comando nudo piccolo" type="submit">Riprova</button>
-                        </form>
-                    </li>
-                    {% endfor %}
-                </ul>
-            </details>
-            {% endif %}
-        </section>
-
-        <section class="dc-riga {{ 'zero' if not n_messi }}" id="messi-da-parte" data-pila="{{ messi_da_parte|map(attribute='file_id')|select|list|batch(3)|first|default([])|join(',') }}">
-            <span class="dc-quanti numeri">{{ n_messi|numero }}</span>
-            <div class="dc-cosa">
-                <h2>Messi da parte{% call spiega("Perché stanno qui") %}
-                    <p>Un file che non si apre veniva riprovato a ogni passata, per
-                    sempre: il conto degli scatti da guardare non scendeva mai a
-                    zero, e non si capiva perché. Adesso, al primo tentativo andato
-                    male, lo scatto esce dalla coda e viene qui, col motivo scritto
-                    accanto.</p>
-                    <p>Le sue etichette, la sua data e tutto il resto
-                    <b>restano dove sono</b>: messo da parte vuol dire soltanto che
-                    i modelli hanno smesso di provare ad aprirlo.</p>
-                    <p>Se ricopi il file dall'originale e premi
-                    <b>Controlla adesso</b>, nella riga dei file non trovati, torna in coda da solo.
-                    <b>Rimettili in coda</b> lo riprova comunque, anche senza aver
-                    toccato niente.</p>
-                {% endcall %}</h2>
-                <p>{{ 'non si aprono, e i modelli hanno smesso di riprovarci. Niente è stato cancellato.' if n_messi else 'nessuno' }}</p>
-            </div>
-            {% if n_messi %}
-            <form method="post" action="/elenchi/riprova-i-messi-da-parte">
-                <button class="tasto-comando piccolo" type="submit">{{ icona('riprova', 14) }} Rimettili in coda</button>
-            </form>
-            <details class="dc-dentro">
-                <summary>Mostra i file {{ icona('giu', 14) }}</summary>
-                <ul class="dc-file">
-                    {% for riga in messi_da_parte %}
-                    <li class="dc-con-foto dc-con-due">
-                        {% if riga.file_id %}<img class="dc-fotina" src="/miniatura/{{ riga.file_id }}" alt="" loading="lazy">{% else %}<span class="dc-fotina"></span>{% endif %}
-                        <span class="dc-nome-e-dove"><span class="nome-di-file">{{ riga.nome }}</span>
-                        <span class="dc-perche">{{ riga.perche }}</span>
-                        {% if riga.inizio_di %}<span class="dc-perche" data-inizio-di="{{ riga.inizio_di }}">È solo l'inizio di uno scatto sano già in galleria: si è copiato a metà. Puoi toglierlo dal programma da «Perché mancano». <a href="/scatto/{{ riga.inizio_di }}">Guarda quello sano</a></span>{% endif %}
-                        {% if riga.gemello_di %}<span class="dc-perche" data-gemello-di="{{ riga.gemello_di }}">Probabilmente è un doppione rovinato di uno scatto che hai già: stessa data e ora, stessa misura, stesso telefono. Il file resta messo da parte, non si cancella niente. <a href="/scatto/{{ riga.gemello_di }}">Guarda quello sano</a></span>{% endif %}</span>
-                        <a class="tasto-comando nudo piccolo" href="/scatto/{{ riga.scatto_id }}">Guardalo</a>
-                        <form method="post" action="/elenchi/togli-messo-da-parte/{{ riga.scatto_id }}">
-                            <button class="tasto-comando nudo piccolo" type="submit" title="Lo toglie dall'archivio senza cancellare il file dal disco: lo ritrovi in Galleria, filtro «fuori archivio»">Togli dall'archivio</button>
-                        </form>
-                    </li>
-                    {% endfor %}
-                </ul>
-            </details>
-            {% endif %}
-        </section>
-
-        <section class="dc-riga {{ 'zero' if not conti.senza_data }}" id="senza-data" data-pila="{{ senza_data_voci|map(attribute='file_id')|select|list|batch(3)|first|default([])|join(',') }}">
-            <span class="dc-quanti numeri">{{ conti.senza_data|numero }}</span>
-            <div class="dc-cosa">
-                <h2>Senza data{% call spiega("Da dove viene la data") %}
-                    <p>La data si legge solo dai metadati scritti dentro il file, mai da
-                    quella che il sistema mette sul file stesso: una copia la cambia, e
-                    una foto del 2009 finirebbe a ieri.</p>
-                    <p>Questi si sistemano a mano, anche in blocco. Oppure restano
-                    &laquo;senza data&raquo;, e continuano a essere cercabili per tutto
-                    il resto.</p>
-                {% endcall %}</h2>
-                <p>{{ 'la data si legge solo dai metadati, mai da quella del file' if conti.senza_data else 'hanno tutti una data' }}</p>
-            </div>
-            {% if conti.senza_data %}
-            <a class="tasto-comando piccolo" href="/senza-data">{{ icona('calendario', 14) }} Sistemali</a>
-            <details class="dc-dentro">
-                <summary>Altro {{ icona('giu', 14) }}</summary>
-                <div class="dc-altro">
-                    <a class="tasto-comando nudo piccolo" href="/?senza_data=1">{{ icona('foto', 14) }} Guardali nella griglia</a>
+    <details class="ds-fondo" id="controlli">
+        <summary>Controlli da fare a mano {{ icona('giu', 14) }}</summary>
+        <div>
+            <div class="ds-controllo">
+                <p><b>Doppioni</b> <span>Li cerco da solo quando aggiungi foto nuove.</span></p>
+                <div class="ds-tasti">
+                    {% if doppioni_decisi %}<a class="tasto-comando piccolo" href="/doppioni">Rivedi quelli decisi</a>{% endif %}
+                    <form method="post" action="/doppioni/guarda"><input type="hidden" name="dove_torno" value="/sistemare"><button class="tasto-comando piccolo" type="submit"{% if lavoro_doppioni.sta_lavorando %} disabled{% endif %}>Cerca doppioni adesso</button></form>
                 </div>
-            </details>
+            </div>
+            <div class="ds-controllo">
+                <p><b>File al loro posto</b> <span>Guardo se i file sono ancora nelle cartelle.</span></p>
+                <div class="ds-tasti"><form method="post" action="/elenchi/controlla-i-file"><button class="tasto-comando piccolo" type="submit">Controlla i file adesso</button></form></div>
+            </div>
+            <div class="ds-controllo">
+                <p><b>File rovinati</b> <span>Rileggo un po' di file per vedere se sono sani. Lo faccio anche da solo, una volta al mese.</span></p>
+                <div class="ds-tasti"><form method="post" action="/elenchi/salute/controlla"><button class="tasto-comando piccolo" type="submit">Cerca file rovinati</button></form></div>
+            </div>
+            {% if quante_senza_data %}
+            <div class="ds-controllo">
+                <p><b>Senza data</b> <span>{{ quante_senza_data|numero }} in tutto, anche quelle a cui hai risposto «Non lo so».</span></p>
+                <div class="ds-tasti"><a class="tasto-comando piccolo" href="/senza-data">Apri</a></div>
+            </div>
             {% endif %}
-            {% if senza_data_voci %}{{ scegli(senza_data_voci, 'senza_data') }}{% endif %}
-        </section>
+        </div>
+    </details>
 
-        <section class="dc-riga {{ 'zero' if not conti.data_indovinata }}" id="data-indovinata" data-pila="{{ indovinata_voci|map(attribute='file_id')|select|list|batch(3)|first|default([])|join(',') }}">
-            <span class="dc-quanti numeri">{{ conti.data_indovinata|numero }}</span>
-            <div class="dc-cosa">
-                <h2>Data indovinata{% call spiega("Da dove viene questa data") %}
-                    <p>Dentro il file la data non c'era. Il programma l'ha presa dal nome
-                    del file (per esempio IMG_20190612) oppure, se nemmeno lì c'era, dalla
-                    data che Windows ha messo sul file.</p>
-                    <p>Quella di Windows è la meno sicura: una copia la cambia. Guardale e
-                    tieni la data, oppure mettine una tu.</p>
-                {% endcall %}</h2>
-                <p>{{ 'presa dal nome del file o dalla data di Windows' if conti.data_indovinata else 'nessuna' }}</p>
-            </div>
-            {% if indovinata_voci %}{{ scegli(indovinata_voci, 'data_indovinata') }}{% endif %}
-        </section>
-
-        <section class="dc-riga {{ 'zero' if not conti.schermate }}" id="schermate" data-pila="{{ schermate_voci|map(attribute='file_id')|select|list|batch(3)|first|default([])|join(',') }}">
-            <span class="dc-quanti numeri">{{ conti.schermate|numero }}</span>
-            <div class="dc-cosa">
-                <h2>Sembrano schermate{% call spiega("Perché «sembrano»") %}
-                    <p>Hanno la misura esatta di uno schermo e nessun dato di scatto:
-                    niente obiettivo, niente tempo di posa, niente posto.</p>
-                    <p>Non è il programma a decidere cosa è una tua fotografia. Una
-                    foto scattata a uno schermo somiglia a una schermata, e sarebbe la
-                    prima a essere buttata via per sbaglio.</p>
-                {% endcall %}</h2>
-                <p>{{ 'misura esatta di uno schermo, nessun dato di scatto' if conti.schermate else 'nessuna' }}</p>
-            </div>
-            {% if conti.schermate %}
-            <a class="tasto-comando piccolo" href="/?schermate=1">{{ icona('occhio', 14) }} Guardale</a>
-            <details class="dc-dentro">
-                <summary>Decidi per tutte {{ icona('giu', 14) }}</summary>
-                <div class="dc-altro">
-                    <form method="post" action="/elenchi/schermate-tienile">
-                        <button class="tasto-comando nudo piccolo" type="submit">{{ icona('spunta', 14) }} Tienile</button>
-                    </form>
-                    <form method="post" action="/elenchi/schermate-fuori-archivio">
-                        <button class="tasto-comando nudo piccolo" type="submit">{{ icona('fuori', 14) }} Mettile tutte fuori archivio</button>
-                    </form>
-                </div>
-            </details>
-            {% endif %}
-            {% if schermate_voci %}{{ scegli(schermate_voci, 'schermate') }}{% endif %}
-        </section>
-
-        <section class="dc-riga {{ 'zero' if not n_doppioni }}" id="stesso-file" data-pila="{{ doppioni|map(attribute='file_id')|select|list|batch(3)|first|default([])|join(',') }}">
-            <span class="dc-quanti numeri">{{ n_doppioni|numero }}</span>
-            <div class="dc-cosa">
-                <h2>Lo stesso file in più cartelle{% call spiega("Un file, più cartelle") %}
-                    <p>Lo stesso file trovato in più cartelle è un solo scatto con più
-                    percorsi: si etichetta una volta sola, e se una copia viene
-                    cancellata l'altra continua a funzionare.</p>
-                    <p>Saperlo serve lo stesso, perché un file etichettato due volte
-                    conterebbe come due esempi mentre è uno. Non sono i Doppioni qui
-                    sopra: quelli sono foto uguali salvate più volte con byte diversi.</p>
-                {% endcall %}</h2>
-                <p>{{ 'copie identiche, byte per byte: restano un solo scatto' if n_doppioni else 'nessuno' }}</p>
-            </div>
-            {% if n_doppioni %}
-            <button class="tasto-comando piccolo" type="button" data-apre="elenco-stesso-file" aria-expanded="false">{{ icona('occhio', 14) }} Guardali</button>
-            <details class="dc-dentro dc-solo" id="elenco-stesso-file">
-                <summary>Lo stesso file in più cartelle</summary>
-                <ul class="dc-file">
-                    {% for riga in doppioni %}
-                    <li class="dc-con-foto">
-                        <img class="dc-fotina" src="/miniatura/{{ riga.file_id }}" alt="" loading="lazy">
-                        <span class="dc-nome-e-dove"><span class="nome-di-file">{{ riga.nome }}</span>
-                        <span class="dc-perche">in {{ riga.quanti|numero }} cartelle: {% for c in riga.cartelle %}<span class="nome-di-file dc-cartella">{{ c }}</span>{% if not loop.last %}, {% endif %}{% endfor %}</span></span>
-                        {% if riga.scatto_id %}<a class="tasto-comando nudo piccolo" href="/scatto/{{ riga.scatto_id }}">Guardalo</a>{% else %}<span></span>{% endif %}
-                    </li>
-                    {% endfor %}
-                </ul>
-            </details>
-            {% endif %}
-        </section>
-
-        <section class="dc-riga {{ 'zero' if not n_coppie }}" id="coppie">
-            <span class="dc-quanti numeri">{{ n_coppie|numero }}</span>
-            <div class="dc-cosa">
-                <h2>Coppie foto e video incerte</h2>
-                <p>{{ 'meno di due indizi in comune: il video non è stato attaccato a nessuna foto' if n_coppie else 'nessuna' }}</p>
-            </div>
-            {% if n_coppie %}
-            <button class="tasto-comando piccolo" type="button" data-apre="elenco-coppie" aria-expanded="false">{{ icona('occhio', 14) }} Guardale</button>
-            <details class="dc-dentro dc-solo" id="elenco-coppie">
-                <summary>Coppie foto e video incerte</summary>
-                <ul class="dc-file dc-frasi">
-                    {% for riga in coppie_incerte %}<li>{{ riga.dettaglio }}</li>{% endfor %}
-                </ul>
-            </details>
-            {% endif %}
-        </section>
-
-        <section class="dc-riga {{ 'zero' if not n_spariti }}" id="non-trovati">
-            <span class="dc-quanti numeri">{{ n_spariti|numero }}</span>
-            <div class="dc-cosa">
-                <h2>File non trovati sul disco{% call spiega("Se un file sparisce") %}
-                    <p>Se una foto sparisce dal disco viene segnalata, ma le sue
-                    etichette restano: sono attaccate allo scatto, non al
-                    percorso.</p>
-                    <p>Se torna, anche in un'altra cartella e con un altro nome, si
-                    ricollega da sola. Il programma riconosce i file dal contenuto,
-                    non da dove stanno.</p>
-                {% endcall %}</h2>
-                <p>{{ 'spariscono i file, non le etichette: quelle restano' if n_spariti else 'tutto a posto' }}</p>
-            </div>
-            <form method="post" action="/elenchi/controlla-i-file">
-                <button class="tasto-comando piccolo {{ 'nudo' if not n_spariti }}" type="submit">{{ icona('cerca', 14) }} Controlla adesso</button>
-            </form>
-            {% if n_spariti %}
-            <details class="dc-dentro">
-                <summary>Mostra i file {{ icona('giu', 14) }}</summary>
-                <ul class="dc-file dc-frasi">
-                    {% for riga in spariti %}<li class="nome-di-file">{{ riga.nome }}</li>{% endfor %}
-                </ul>
-            </details>
-            {% endif %}
-        </section>
-
-        <section class="dc-riga {{ 'zero' if not n_rovinati }}" id="rovinati">
-            <span class="dc-quanti numeri">{{ n_rovinati|numero }}</span>
-            <div class="dc-cosa">
-                <h2>File rovinati{% call spiega("Come se ne accorge") %}
-                    <p>Quando il programma non ha niente da fare, rilegge piano
-                    piano i tuoi originali e ne ricalcola l'impronta. Ogni file
-                    viene ricontrollato circa una volta al mese.</p>
-                    <p>Se l'impronta non è più quella di quando l'hai importato, ma
-                    la data di modifica è la stessa, nessun programma l'ha toccato:
-                    il file si è rovinato da solo, come succede ai dischi vecchi.
-                    Se invece la data è cambiata, l'ha modificato un altro
-                    programma.</p>
-                    <p><b>Rimetti com'era</b> prende un doppione sano dello stesso
-                    file, controlla che sia identico all'originale e lo rimette al
-                    suo posto. La copia rovinata non si butta: finisce nella
-                    cartella «rovinati» dell'archivio.</p>
-                {% endcall %}</h2>
-                <p>{% if n_rovinati %}il contenuto non è più quello di quando li hai importati{% elif salute_conti.sano %}{{ salute_conti.sano|numero }} file controllati su {{ salute_conti.presenti|numero }}, tutti sani{% else %}il primo controllo parte quando il programma è libero{% endif %}</p>
-            </div>
-            <div class="dc-altro">
-                {% if rovinati|selectattr('ha_un_doppione')|list %}
-                <form method="post" action="/elenchi/salute/ripara-tutti">
-                    <button class="tasto-comando piccolo" type="submit">{{ icona('riprova', 14) }} Ripara tutti</button>
-                </form>
-                {% endif %}
-                <form method="post" action="/elenchi/salute/controlla">
-                    <button class="tasto-comando piccolo {{ 'nudo' if not n_rovinati }}" type="submit">{{ icona('cerca', 14) }} Controlla adesso</button>
-                </form>
-            </div>
-            {% if detto_salute %}
-            <p class="piccolo dc-dentro" role="status">{{ detto_salute.testo }}{% for guasto in detto_salute.guasti %}<br>{{ guasto }}{% endfor %}</p>
-            {% endif %}
-            {% if n_rovinati %}
-            <details class="dc-dentro">
-                <summary>Mostra i file {{ icona('giu', 14) }}</summary>
-                <ul class="dc-file">
-                    {% for riga in rovinati %}
-                    <li>
-                        <span class="nome-di-file" title="{{ riga.percorso }}">{{ riga.nome }}</span>
-                        <span class="dc-perche">{% if riga.esito == 'rovinato' %}si è rovinato da solo{% else %}cambiato da un altro programma{% endif %}{% if not riga.ha_un_doppione %} · nessun doppione sano: rimettilo da una copia di sicurezza{% endif %}</span>
-                        <span class="dc-tasti">
-                            {% if riga.ha_un_doppione %}
-                            <form method="post" action="/elenchi/salute/ripara/{{ riga.percorso_id }}">
-                                <button class="tasto-comando piccolo" type="submit">Rimetti com'era</button>
-                            </form>
-                            {% endif %}
-                            {% if riga.esito == 'cambiato' %}
-                            <form method="post" action="/elenchi/salute/va-bene/{{ riga.percorso_id }}">
-                                <button class="tasto-comando nudo piccolo" type="submit">Va bene così</button>
-                            </form>
-                            {% endif %}
-                        </span>
-                    </li>
-                    {% endfor %}
-                </ul>
-            </details>
-            {% endif %}
-        </section>
-    </div>
-    </div>
 </div>
+
+<dialog class="finestra larga ds-finestra" id="ds-elenco" aria-labelledby="ds-elenco-titolo">
+    <header><h2 id="ds-elenco-titolo"></h2><button class="tasto-comando nudo piccolo" type="button" data-chiudi-finestra aria-label="Chiudi">{{ icona('x', 18) }}</button></header>
+    <div class="finestra-dentro" data-dentro></div>
+</dialog>
 </main>
 </div>
 {% endblock %}

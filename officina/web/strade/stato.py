@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from urllib.parse import urlencode
+
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
@@ -10,7 +12,7 @@ from officina.modello import etichette, salute_file
 from officina.modello import impronte as magazzino_impronte
 from officina.web import stato_a_parole, vista
 
-from officina.web.strade import base, comune, generale, misura, modelli
+from officina.web.strade import base, comune, generale, modelli
 
 strada = APIRouter()
 
@@ -32,29 +34,32 @@ def _la_macchina_in_breve(scheda_video: str | None, capacita: list) -> str:
     return " · ".join(pezzi) or "legge e scrive le foto con quello che trova"
 
 
-@strada.get("/stato", response_class=HTMLResponse)
+@strada.get("/stato")
 def stato(richiesta: Request):
+    parametri = urlencode([("dettagli", "1"), *richiesta.query_params.multi_items()])
+    return RedirectResponse(f"/impostazioni?{parametri}", status_code=303)
+
+
+@strada.get("/impostazioni/dettagli", response_class=HTMLResponse)
+def dettagli_tecnici(richiesta: Request):
     from officina.programma import librerie
 
-    insieme = base.comune(richiesta, "stato")
     salute = _dati_della_salute()
-    pagella = _dati_della_pagella()
-    sistemare = stato_a_parole.da_sistemare(salute)
-    lavori_adesso = generale.api_in_corso()["lavori"]
+    problemi = stato_a_parole.da_sistemare(salute)
     scheda_video = librerie.nome_della_scheda_scritta()
-    numeri = dict(salute["numeri"])
-    dati = {
-        **insieme, **pagella, **misura.dati_della_misura(), **salute,
-        "sistemare": sistemare,
-        "semaforo": stato_a_parole.semaforo(sistemare),
-        "lavori_adesso": lavori_adesso,
-        "stato_numeri": numeri,
+    return base.pagine.TemplateResponse(richiesta, "_dettagli_tecnici.html", {
+        "request": richiesta,
+        **_dati_della_pagella(), **salute,
+        "sistemare": problemi,
+        "avvisi": [cosa for cosa in problemi if cosa.get("azione") is None],
+        "semaforo": stato_a_parole.semaforo(problemi),
+        "lavori_adesso": generale.api_in_corso()["lavori"],
+        "stato_numeri": dict(salute["numeri"]),
         "scheda_video": scheda_video,
         "macchina_in_breve": _la_macchina_in_breve(scheda_video, salute["capacita"]),
         "liberati": richiesta.query_params.get("liberati"),
         "rimasti": richiesta.query_params.get("rimasti"),
-    }
-    return base.pagine.TemplateResponse(richiesta, "stato.html", dati)
+    })
 
 
 def _quante_scritte() -> dict:
@@ -83,7 +88,7 @@ def ricalcola_lo_spazio():
 
     archivio = accesso.aperto()
     spazio.ricalcola(archivio.dove.miniature, archivio.dove.database)
-    return RedirectResponse("/stato#archivio", status_code=303)
+    return RedirectResponse("/impostazioni#archivio", status_code=303)
 
 
 @strada.get("/api/periodo")
@@ -102,15 +107,6 @@ def api_periodo():
 @strada.get("/api/spazio")
 def api_spazio():
     return base.dati_dello_spazio(accesso.aperto())
-
-
-def _quanti_decisi(connessione) -> int:
-    from officina.apprendimento import esempi as raccolta
-
-    try:
-        return raccolta.quanti_decisi(connessione)
-    except Exception:
-        return 0
 
 
 def _permessi_in_attesa() -> list[str]:
@@ -144,7 +140,6 @@ def _conta(connessione) -> tuple:
         ("Impronte", conto("SELECT count(*) AS q FROM impronte")),
         ("Peso delle impronte",
          vista.peso_a_parole(magazzino_impronte.peso(connessione))),
-        ("Misure fatte", conto("SELECT count(*) AS q FROM misure")),
     )
     in_breve = {
         "foto": conto("SELECT count(*) AS q FROM scatti WHERE fuori_archivio = 0 AND genere != 'video'"),
@@ -155,9 +150,7 @@ def _conta(connessione) -> tuple:
                               "AND +id IN (SELECT scatto_id FROM impronte)"),
     }
     modelli_usati = magazzino_impronte.avanzamento(connessione)
-    ultima = uno(connessione, "SELECT fatta_il, scatti FROM misure ORDER BY id DESC LIMIT 1")
-    ultima = dict(ultima) if ultima else None
-    return numeri, in_breve, modelli_usati, (ultima, _quanti_decisi(connessione))
+    return numeri, in_breve, modelli_usati
 
 
 def _dati_della_salute() -> dict:
@@ -165,9 +158,8 @@ def _dati_della_salute() -> dict:
     spazio_usato = base.dati_dello_spazio(archivio)
     copia_prenotata = copie.prenotata(archivio.dove)
     with archivio.lettura() as connessione:
-        contati, in_breve, modelli_usati, (ultima, decisi) = _CONTI.prendi(
+        contati, in_breve, modelli_usati = _CONTI.prendi(
             connessione, lambda: _conta(connessione))
-    misura_vecchia = stato_a_parole.misura_da_rifare(ultima, decisi)
     in_breve = dict(in_breve)
     numeri = list(contati)
     numeri.insert(_DOVE_LE_MINIATURE, (
@@ -203,7 +195,6 @@ def _dati_della_salute() -> dict:
             for c in archivio.copie_esistenti()[:12]
         ],
         "copia_prenotata": copia_prenotata,
-        "misura_vecchia": misura_vecchia,
         "vecchi": _i_vecchi(archivio),
     }
 
@@ -224,16 +215,14 @@ def _i_vecchi(archivio) -> dict:
 
 @strada.post("/stato/libera-il-disco")
 def libera_il_disco():
-    from urllib.parse import urlencode
-
     from officina import modelli_vecchi
 
     archivio = accesso.aperto()
     liberati, rimasti = modelli_vecchi.libera(archivio.dove.modelli, archivio.dove.miniature)
-    dati = {"liberati": vista.peso_a_parole(liberati)}
+    dati = {"dettagli": "1", "liberati": vista.peso_a_parole(liberati)}
     if rimasti:
         dati["rimasti"] = ", ".join(rimasti)
-    return RedirectResponse(f"/stato?{urlencode(dati)}#salute", status_code=303)
+    return RedirectResponse(f"/impostazioni?{urlencode(dati)}#salute", status_code=303)
 
 
 _PERCHE_LA_COPIA = {

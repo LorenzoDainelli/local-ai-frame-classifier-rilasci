@@ -48,7 +48,7 @@ tentativo, non finito.
 - le categorie le decidi tu, in un albero;
 - il programma **propone** le etichette per gli scatti nuovi, dicendo il
   *perché* con scatti veri che si aprono;
-- la **pagella**, nella pagina Stato, dice cosa conviene etichettare adesso, e
+- la **pagella**, in Impostazioni › Dettagli tecnici, dice cosa conviene etichettare adesso, e
   quando gli esempi sono troppo pochi lo dice;
 - **trova le facce** e le raggruppa; quando il volto non si vede guarda il corpo
   e i vestiti.

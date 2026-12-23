@@ -8,7 +8,7 @@ English meaning.*
 ## The guided tour
 
 The first time the main window opens, a six-step tour starts. You only see it
-once, and you can reopen it from **Stato** (Status) or from the settings.
+once, and you can reopen it from the settings.
 
 1. **Il computer** (the computer): the program checks that your computer can
    cope, tells you what it will and will not do, and offers to protect the
@@ -46,7 +46,7 @@ press are written inside the buttons, so there is nothing to memorise.
 | **Foto**: Galleria, Persone, Luoghi, Tempo e mappa | Photos: Gallery, People, Places, Time and map | browse and filter, faces, places, where and when you shot |
 | **Lavoro**: Aggiungi scatti, Intelligenza artificiale, Da sistemare | Work: Add shots, Artificial intelligence, To sort out | import, run the AI models, duplicates and broken files |
 | **Lavoro**: Etichetta, Miglioramento, Ritocco | Work: Label, Enhancement, Retouch | label, enhance, pixelate, remove and cut |
-| **Archivio**: Albero dei nodi, Stato | Archive: Category tree, Status | your categories; the report card, the models and the library's health |
+| **Archivio**: Albero dei nodi | Archive: Category tree | your categories |
 | **Collegamenti**: Dispositivi | Links: Devices | Visore for iPhone, another PC, the laptop as a screen |
 | **Impostazioni** | Settings | updates, appearance, Hugging Face key, keyboard shortcuts, security |
 

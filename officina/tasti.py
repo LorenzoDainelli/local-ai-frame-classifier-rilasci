@@ -17,13 +17,12 @@ ZONE: dict[str, str] = {
     "sagome": "Sagome",
     "ritocco": "Ritocco di una foto",
     "ritocco_video": "Ritocco di un video",
-    "taglia": "Taglia video",
+    "taglia": "Modifica di un video",
     "pacchetto": "Scatti del pacchetto",
     "albero": "Albero",
     "luoghi": "Luoghi",
     "tempo": "Linea del tempo",
     "rivedi": "Revisione del miglioramento e dei ritocchi",
-    "banco": "Banco della misura",
 }
 
 RISERVATI_OVUNQUE = frozenset({"Escape"})
@@ -129,6 +128,8 @@ COMANDI: tuple[Comando, ...] = (
     _c("taglia.fotogramma_dopo", "Fotogramma dopo", "Shift+ArrowRight", MOUSE_AVANTI),
     _c("taglia.fotogramma_prima", "Fotogramma prima", "Shift+ArrowLeft", MOUSE_INDIETRO),
     _c("taglia.togli_pezzo", "Toglie il pezzo scelto", "Delete", "Backspace"),
+    _c("taglia.vedi_sotto", "Tenuto: mostra il video senza le parti coperte", "V"),
+    _c("taglia.finisci_parte", "Finisce la parte da coprire", "Enter"),
 
     _c("pacchetto.annulla", "Annulla l'ultima scelta", "Ctrl+Z"),
     _c("pacchetto.salva", "Salva", "Ctrl+S"),
@@ -163,13 +164,6 @@ COMANDI: tuple[Comando, ...] = (
     _c("rivedi.meno", "Rimpicciolisce", "-"),
     _c("rivedi.intera", "Torna intera", "0"),
     _c("rivedi.modo", "Tendina o affiancate", "T"),
-
-    _c("banco.mucchi", "Mette lo scatto nel mucchio con quel numero", "1", "2", "3", "4", "5", "6",
-       "7", "8", "9", fisso=True),
-    _c("banco.nessuno", "Nessuno di questi: un «no» detto", "0"),
-    _c("banco.salta", "Salta: resta indeciso", "S", "Space"),
-    _c("banco.dopo", "Scatto dopo", "ArrowRight", MOUSE_AVANTI),
-    _c("banco.prima", "Scatto prima", "ArrowLeft", MOUSE_INDIETRO),
 )
 
 PER_ID: dict[str, Comando] = {c.id: c for c in COMANDI}

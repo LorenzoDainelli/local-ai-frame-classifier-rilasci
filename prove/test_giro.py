@@ -70,7 +70,7 @@ def test_le_tappe_portano_alle_schermate_e_finiscono_coi_tasti(cliente):
     for _ in range(len(giro.PASSI) - 1):
         risposta = cliente.post("/giro/avanti", follow_redirects=False)
         dove.append(risposta.headers["location"])
-    assert dove == ["/", "/officina", "/stato", "/miglioramento", "/impostazioni", "/"]
+    assert dove == ["/", "/officina", "/impostazioni#dettagli", "/miglioramento", "/impostazioni", "/"]
     assert giro.stato.passo == len(giro.PASSI)
     pagina = cliente.get("/").text
     assert "I tasti da ricordare" in pagina and "<kbd>Ctrl+Z</kbd>" in pagina

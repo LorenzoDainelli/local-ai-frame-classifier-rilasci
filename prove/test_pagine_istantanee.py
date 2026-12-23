@@ -153,7 +153,7 @@ def test_fra_le_pagine_niente_dissolvenza_e_uscita_senza_ricalcoli(cliente):
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente)
         pagina.add_init_script(SPIA)
-        trattenute = _trattieni(pagina, cliente, "/stato")
+        trattenute = _trattieni(pagina, cliente, "/persone")
         pagina.goto("http://prova/miglioramento")
         pagina.wait_for_selector(".zona-principale")
         pagina.wait_for_load_state("load")
@@ -163,7 +163,7 @@ def test_fra_le_pagine_niente_dissolvenza_e_uscita_senza_ricalcoli(cliente):
         assert alto > 0
         pagina.wait_for_timeout(100)
         attenuati = pagina.evaluate("""() => new Promise((fatto) => {
-            document.querySelector('aside.nav-a a.voce[href="/stato"]').click();
+            document.querySelector('aside.nav-a a.voce[href="/persone"]').click();
             setTimeout(() => fatto([document.querySelectorAll('#contenuto > .sta-andando').length,
                                     document.body.classList.contains('sta-andando'),
                                     document.getElementById('linea-caricamento').classList.contains('parte')]), 400);
@@ -171,7 +171,7 @@ def test_fra_le_pagine_niente_dissolvenza_e_uscita_senza_ricalcoli(cliente):
         assert attenuati[0] >= 1 and attenuati[1] is False and attenuati[2] is True
         assert len(trattenute) == 1
         _rispondi(trattenute[0], cliente)
-        pagina.wait_for_url("**/stato")
+        pagina.wait_for_url("**/persone")
         pagina.wait_for_load_state("load")
         assert pagina.evaluate("sessionStorage.getItem('letture-in-uscita')") == "0"
         assert pagina.evaluate("sessionStorage.getItem('passaggio')") == "no"
@@ -203,7 +203,7 @@ def test_la_foto_aperta_dalla_griglia_conserva_il_suo_passaggio(cliente):
 
 def test_il_carattere_arriva_da_un_indirizzo_che_non_si_richiede_ogni_volta(cliente_con_dati):
     cliente, _ = cliente_con_dati
-    html = cliente.get("/stato").text
+    html = cliente.get("/lavoro").text
     caricato = re.search(r'<link rel="preload" href="(/statici/caratteri/figtree\.woff2\?v=[0-9a-f]+)" as="font"', html)
     assert caricato
     assert f'src: url("{caricato.group(1)}")' in html

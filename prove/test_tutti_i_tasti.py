@@ -8,8 +8,6 @@ COSA_MANDARE: dict[str, dict] = {
     "/api/albero/unisci": {"nodo_id": "1", "dentro": "2"},
     "/api/persone/non-e-lui": {"volti": "1"},
     "/impostazioni/copia": {"dove": ""},
-    "/misura/nodo": {"nome": "mucchio_di_prova", "ramo_id": ""},
-    "/misura/ramo": {"nome": "ramo_di_prova"},
     "/senza-data/blocco": {"giorno": "2024-07-03", "scatti": "1"},
     "/senza-data/gruppo": {"giorno": "2024-07-03", "scatto": "1"},
     "/senza-data/lascia": {"scatto": "1"},

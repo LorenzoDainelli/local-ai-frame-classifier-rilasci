@@ -19,7 +19,15 @@ from officina.importazione import impronta as impronta_file
 from officina.importazione import metadati, miniature, quicktime, scansione
 from officina.miglioria import attesa, date
 from officina.modello import file_media, scatti, tolti
-from officina.ritocco import compatibili, dissolvenza, in_chiaro, taglio
+from officina.ritocco import coda as ritocchi_in_coda
+from officina.ritocco import (
+    compatibili,
+    coperte,
+    dissolvenza,
+    elenco,
+    in_chiaro,
+    taglio,
+)
 from officina.sicuro import cache_cifrata
 from officina.sicuro.dall_archivio import CHIUSO, SI_APRE, DallArchivio
 from officina.sicuro.ricevuti import con_gli_scatti, presta_gli_scatti, sul_disco
@@ -56,6 +64,10 @@ MIGLIORARE_IL_TAGLIO = ("Il video era nel Miglioramento: il taglio è in coda e 
                         "migliora partendo dall'originale.")
 MIGLIORARE_I_TAGLI = ("Il video era nel Miglioramento: i {quanti} tagli sono in coda e si "
                       "migliorano partendo dall'originale.")
+MIGLIORARE_DOPO = ("Il video era nel Miglioramento: i tagli con parti coperte non li ho messi in "
+                   "coda lì. Prima guarda e tieni il ritocco.")
+COPERTE_GIA_MESSE = ("Questi tagli ci sono già, con le stesse parti coperte: {nomi}. Non ne "
+                     "faccio altri uguali.")
 INTERO_FUORI_DALLA_CODA = ("Il video intero è uscito dalla coda: si migliorano i tagli. Se lo "
                            "vuoi intero, dalla sua pagina c'è «Migliora anche l'originale "
                            "intero».")
@@ -109,6 +121,16 @@ class Uscita:
     giunte: list[dict] | None = None
     coppia: Path | None = None
     migliorata: Path | None = None
+    posti: list | None = None
+    posti_della_coppia: list | None = None
+    portate: list | None = None
+
+
+@dataclass
+class Coperte:
+    parti: list[coperte.Parte]
+    primo: float = 0.0
+    messe: coperte.Messe = field(default_factory=coperte.Messe)
 
 
 @dataclass
@@ -559,10 +581,12 @@ def _scrivi_i_file(fonte: Sorgente, chiavi: taglio.Chiavi, uscite: list[Uscita],
                 esito = dissolvenza.scrivi([(fonte.percorso, uscita.pezzi)], None,
                                            uscita.provvisorio, list(uscita.scelte))
                 uscita.fatto = taglio.Fatto(list(uscita.pezzi), esito.lasciate)
+                uscita.posti = esito.posti
                 uscita.giunte = esito.giunte
             else:
                 uscita.fatto = taglio.taglia(fonte.percorso, uscita.pezzi, uscita.provvisorio,
                                              chiavi)
+                uscita.posti = None
             _metti_le_date(fonte, uscita.provvisorio)
     except taglio.TaglioFermato:
         _togli_i_provvisori(uscite)
@@ -607,10 +631,12 @@ def _scrivi_le_coppie(fonte: Sorgente, chiavi: taglio.Chiavi, uscite: list[Uscit
                 return False
             uscita.coppia = _provvisorio(fonte.migliorata, 1000 + indice, lavoro)
             if _dissolte(uscita.scelte):
-                dissolvenza.scrivi([(fonte.migliorata, pezzi)], None, uscita.coppia,
-                                   list(uscita.scelte))
+                uscita.posti_della_coppia = dissolvenza.scrivi(
+                    [(fonte.migliorata, pezzi)], None, uscita.coppia,
+                    list(uscita.scelte)).posti
             else:
-                taglio.taglia(fonte.migliorata, pezzi, uscita.coppia, sue)
+                fatto = taglio.taglia(fonte.migliorata, pezzi, uscita.coppia, sue)
+                uscita.posti_della_coppia = coperte.posti_netti(fatto.pezzi, sue)
             date.copia(fonte.migliorata, uscita.coppia)
             lunga, corta = taglio.mappa_di(uscita.coppia).durata, \
                 taglio.mappa_di(uscita.provvisorio).durata
@@ -788,18 +814,20 @@ def _etichette_utente(connessione, scatto_id: int) -> list[list]:
 
 
 def fai(archivio, scatto_id: int, pezzi, come: str = "unico",
-        sostituisci: bool | None = None, giunte: list[dict] | None = None) -> dict:
+        sostituisci: bool | None = None, giunte: list[dict] | None = None,
+        parti: list[dict] | None = None, senza: list[dict] | None = None) -> dict:
     if not _uno_alla_volta.acquire(blocking=False):
         raise taglio.TaglioFermato(OCCUPATO)
     try:
-        return _fai(archivio, scatto_id, pezzi, come, sostituisci, giunte)
+        return _fai(archivio, scatto_id, pezzi, come, sostituisci, giunte, parti, senza)
     finally:
         _uno_alla_volta.release()
 
 
 @con_gli_scatti
 def _fai(archivio, scatto_id: int, pezzi, come: str, sostituisci: bool | None,
-         giunte: list[dict] | None = None) -> dict:
+         giunte: list[dict] | None = None, parti: list[dict] | None = None,
+         senza: list[dict] | None = None) -> dict:
     fonte = sorgente(archivio, scatto_id)
     chiavi = taglio.chiavi(fonte.percorso)
     pezzi = taglio.sistema(pezzi, chiavi)
@@ -812,6 +840,14 @@ def _fai(archivio, scatto_id: int, pezzi, come: str, sostituisci: bool | None,
     with archivio.lettura() as connessione:
         gia = vivi(connessione, scatto_id)
     piano = pianifica(gia, uscite)
+    da_coprire = _le_coperte(archivio, fonte, parti)
+    if da_coprire is not None:
+        mancano = _non_viste(da_coprire, pezzi, chiavi, senza)
+        if mancano:
+            return {"chiedi_coperte": mancano}
+        if not piano.da_fare:
+            return _copri_i_gia_fatti(archivio, fonte, chiavi, pezzi, come, piano, da_coprire,
+                                      scelte_giunte)
     if not piano.da_fare:
         raise taglio.TaglioFermato(GIA_FATTI.format(
             nomi=", ".join(t["nome"] or f"({t['numero']})" for t in piano.gia_fatti)))
@@ -847,6 +883,15 @@ def _fai(archivio, scatto_id: int, pezzi, come: str, sostituisci: bool | None,
     lavoro = _cartella_di_lavoro(archivio, fonte)
     _scrivi_i_file(fonte, chiavi, ordinate, lavoro)
     _scrivi_le_coppie(fonte, chiavi, ordinate, lavoro)
+    gia_da_coprire = []
+    if da_coprire is not None:
+        try:
+            _porta_le_coperte(fonte, chiavi, ordinate, da_coprire)
+            gia_da_coprire = _porta_sui_gia_fatti(archivio, fonte, chiavi, piano.gia_fatti,
+                                                  da_coprire)
+        except BaseException:
+            _togli_i_provvisori(ordinate)
+            raise
 
     nel_cestino = set()
     with archivio.lettura() as connessione:
@@ -872,17 +917,24 @@ def _fai(archivio, scatto_id: int, pezzi, come: str, sostituisci: bool | None,
 
     try:
         salvataggio, fatti = _registra(archivio, fonte, pezzi, come, ordinate,
-                                       da_sostituire, nel_cestino, avvisi, scelte_giunte)
+                                       da_sostituire, nel_cestino, avvisi, scelte_giunte,
+                                       da_coprire, gia_da_coprire)
     except BaseException:
         _togli_i_provvisori(ordinate)
         for uscita in ordinate:
             _via_il_chiaro(uscita)
         raise
     _butta_il_chiaro(archivio, ordinate, fatti)
+    if da_coprire is not None:
+        ritocchi_in_coda.butta_i_disfatti(archivio, da_coprire.messe.buttare,
+                                          da_coprire.messe.toppe)
     _miniature(archivio, fatti)
-    avvisi.extend(da_migliorare(archivio, fonte.file_id,
-                                [s for u, s in zip(ordinate, fatti, strict=True)
-                                 if u.migliorata is None]))
+    da_migliorare_ora = [s for u, s in zip(ordinate, fatti, strict=True)
+                         if u.migliorata is None and not u.portate]
+    avvisi.extend(da_migliorare(archivio, fonte.file_id, da_migliorare_ora))
+    if any(u.portate and u.migliorata is None for u in ordinate) and _nel_miglioramento(
+            archivio, fonte.file_id):
+        avvisi.append(MIGLIORARE_DOPO)
     if any(u.migliorata is not None for u in ordinate):
         avvisi.append(GIA_MIGLIORATI)
     for uscita in ordinate:
@@ -893,7 +945,95 @@ def _fai(archivio, scatto_id: int, pezzi, come: str, sostituisci: bool | None,
     return {"salvataggio": salvataggio, "fatti": fatti, "scatto": primo,
             "nomi": [u.finale.name for u in ordinate], "avvisi": avvisi,
             "gia_fatti": [t["nome"] for t in piano.gia_fatti],
-            "giunte": next((u.giunte for u in ordinate if u.giunte), [])}
+            "giunte": next((u.giunte for u in ordinate if u.giunte), []),
+            **_coperte_a_parole(da_coprire)}
+
+
+def _coperte_a_parole(da_coprire: Coperte | None) -> dict:
+    if da_coprire is None:
+        return {}
+    return {"coperte": {"lavori": da_coprire.messe.lavori,
+                        "quante": len(da_coprire.messe.ritocchi)}}
+
+
+def _le_coperte(archivio, fonte: Sorgente, parti: list[dict] | None) -> Coperte | None:
+    if not parti:
+        return None
+    if fonte.nell_archivio and any(p.get("genere") == elenco.TOGLI for p in parti):
+        raise taglio.TaglioFermato(coperte.SENZA_TOGLI)
+    with archivio.lettura() as connessione:
+        lette = coperte.leggi(connessione, parti)
+    return Coperte(lette, coperte.primo_istante(fonte.percorso))
+
+
+def _non_viste(da_coprire: Coperte, pezzi, chiavi: taglio.Chiavi,
+               senza: list[dict] | None) -> list[dict]:
+    accettate = {(voce["seguito"], round(voce["da"], 3), round(voce["a"], 3))
+                 for voce in senza or []}
+    return [voce for voce in coperte.assenti(da_coprire.parti, pezzi, chiavi, da_coprire.primo)
+            if (voce["seguito"], voce["da"], voce["a"]) not in accettate]
+
+
+def _porta_le_coperte(fonte: Sorgente, chiavi: taglio.Chiavi, uscite: list[Uscita],
+                      da_coprire: Coperte) -> None:
+    for uscita in uscite:
+        netti = uscita.posti or coperte.posti_netti(uscita.fatto.pezzi, chiavi)
+        if not uscita.posti:
+            coperte.controlla_i_pacchetti(fonte.percorso, uscita.provvisorio, netti)
+        percorso, posti, primo = uscita.provvisorio, netti, da_coprire.primo
+        if uscita.coppia is not None:
+            percorso, posti = uscita.coppia, uscita.posti_della_coppia
+            primo = coperte.primo_istante(fonte.migliorata)
+        uscita.portate = coperte.porta(da_coprire.parti, percorso, posti, primo)
+
+
+def _porta_sui_gia_fatti(archivio, fonte: Sorgente, chiavi: taglio.Chiavi, gia_fatti: list[dict],
+                         da_coprire: Coperte) -> list[tuple]:
+    fuori = []
+    for vecchio in gia_fatti:
+        percorso = coperte.file_del_taglio(archivio, vecchio["file_id"])
+        scelte = _dissolte(vecchio.get("dissolvenze"))
+        pezzi = taglio.sistema(vecchio["pezzi"], chiavi)
+        posti = (dissolvenza.dove_cadono(fonte.percorso, pezzi, list(scelte)) if scelte
+                 else coperte.posti_netti(pezzi, chiavi))
+        try:
+            portate = coperte.porta(da_coprire.parti, percorso, posti, da_coprire.primo)
+        except coperte.NonTorna:
+            raise taglio.TaglioFermato(coperte.NON_COMBACIA.format(
+                nome=vecchio["nome"] or "un taglio")) from None
+        fuori.append((vecchio, percorso, portate))
+    return fuori
+
+
+def _copri_i_gia_fatti(archivio, fonte: Sorgente, chiavi: taglio.Chiavi, pezzi, come: str,
+                       piano: Piano, da_coprire: Coperte, scelte_giunte: list[dict]) -> dict:
+    da_fare = _porta_sui_gia_fatti(archivio, fonte, chiavi, piano.gia_fatti, da_coprire)
+    nomi = [t["nome"] or f"({t['numero']})" for t in piano.gia_fatti]
+    with archivio.scrittura() as connessione:
+        for vecchio, percorso, portate in da_fare:
+            coperte.scrivi(connessione, vecchio["file_id"], percorso, portate, da_coprire.messe)
+        if not da_coprire.messe.ritocchi:
+            raise taglio.TaglioFermato((COPERTE_GIA_MESSE if any(p for _, _, p in da_fare)
+                                        else GIA_FATTI).format(nomi=", ".join(nomi)))
+        dati = {"fatti": [], "nomi": nomi, "avvisi": [], "sostituiti": [],
+                "giunte": scelte_giunte, "ritocchi": da_coprire.messe.ritocchi}
+        salvataggio = inserisci(
+            connessione,
+            "INSERT INTO tagli_salvataggi (da_scatto_id, pezzi, come, fatto_il, dati) "
+            "VALUES (?,?,?,?,?)", fonte.scatto_id, _per_scrivere(pezzi), come, adesso(),
+            json.dumps(dati))
+    ritocchi_in_coda.butta_i_disfatti(archivio, da_coprire.messe.buttare, da_coprire.messe.toppe)
+    registro.evento("taglio.coperti_i_gia_fatti", quanti=len(da_coprire.messe.ritocchi))
+    return {"salvataggio": salvataggio, "fatti": [], "scatto": piano.gia_fatti[0]["scatto"],
+            "nomi": nomi, "avvisi": [], "gia_fatti": nomi, "giunte": [],
+            **_coperte_a_parole(da_coprire)}
+
+
+def _nel_miglioramento(archivio, file_id: int) -> bool:
+    with archivio.lettura() as connessione:
+        return uno(connessione, "SELECT 1 FROM migliorie WHERE file_id = ? AND stato IN "
+                   "('in_coda','in_lavoro','da_rivedere','in_scambio','approvata') LIMIT 1",
+                   file_id) is not None
 
 
 def da_migliorare(archivio, file_id: int, fatti: list[int]) -> list[str]:
@@ -923,7 +1063,8 @@ def da_migliorare(archivio, file_id: int, fatti: list[int]) -> list[str]:
 
 def _registra(archivio, fonte: Sorgente, pezzi, come: str, ordinate: list[Uscita],
               sostituiti: list[dict], nel_cestino: set[int],
-              avvisi: list[str], scelte_giunte: list[dict] | None = None
+              avvisi: list[str], scelte_giunte: list[dict] | None = None,
+              da_coprire: Coperte | None = None, gia_da_coprire: list[tuple] = ()
               ) -> tuple[int, list[int]]:
     with archivio.scrittura() as connessione:
         scatto, riga = _principale(connessione, fonte.scatto_id)
@@ -949,10 +1090,27 @@ def _registra(archivio, fonte: Sorgente, pezzi, come: str, ordinate: list[Uscita
         fatti = [fatti_per_uscita[id(u)] for u in ordinate]
         dati["fatti"] = fatti
         dati["nomi"] = [u.finale.name for u in ordinate]
+        if da_coprire is not None:
+            _copri(connessione, ordinate, fatti, gia_da_coprire, da_coprire)
+            dati["ritocchi"] = da_coprire.messe.ritocchi
         connessione.execute("UPDATE tagli_salvataggi SET dati = ? WHERE id = ?",
                             (json.dumps(dati), salvataggio))
     registro.evento("taglio.salvato", quanti=len(fatti), come=come)
     return salvataggio, fatti
+
+
+def _copri(connessione, ordinate: list[Uscita], fatti: list[int], gia_da_coprire: list[tuple],
+           da_coprire: Coperte) -> None:
+    for uscita, scatto_id in zip(ordinate, fatti, strict=True):
+        if not uscita.portate:
+            continue
+        file_id = uno(connessione, "SELECT file_id FROM tagli WHERE scatto_id = ?",
+                      scatto_id)["file_id"]
+        coperte.scrivi(connessione, file_id,
+                       uscita.migliorata or uscita.in_chiaro or uscita.finale, uscita.portate,
+                       da_coprire.messe)
+    for vecchio, percorso, portate in gia_da_coprire:
+        coperte.scrivi(connessione, vecchio["file_id"], percorso, portate, da_coprire.messe)
 
 
 def _registra_uno(connessione, fonte: Sorgente, scatto, riga, uscita: Uscita,
@@ -1045,6 +1203,45 @@ def annulla(archivio, salvataggio_id: int) -> dict:
         _uno_alla_volta.release()
 
 
+class _SoloProva(Exception):
+    pass
+
+
+@contextlib.contextmanager
+def _disfatti_per_prova(archivio, coperti: list[int]):
+    if not coperti:
+        with archivio.lettura() as connessione:
+            yield connessione
+        return
+    with contextlib.suppress(_SoloProva), archivio.scrittura() as connessione:
+        try:
+            ritocchi_in_coda.disfa(connessione, coperti)
+        except ErroreOfficina as errore:
+            raise taglio.TaglioFermato(_perche_non_si_disfa(
+                connessione, coperti, errore)) from errore
+        yield connessione
+        raise _SoloProva
+
+
+def _perche_non_si_disfa(connessione, coperti: list[int], errore: ErroreOfficina) -> str:
+    if errore.messaggio != ritocchi_in_coda.GIA_APPROVATO:
+        return errore.messaggio
+    approvato = next((lavoro for lavoro in ritocchi_in_coda.lavori_dei_ritocchi(
+        connessione, coperti) if lavoro["stato"] in (ritocchi_in_coda.FATTO,
+                                                     ritocchi_in_coda.IN_SCAMBIO)), None)
+    percorso = None if approvato is None else _percorso_di(connessione, uno(
+        connessione, "SELECT file_id FROM tagli WHERE scatto_id = ?",
+        approvato["scatto_id"])["file_id"])
+    return ANNULLO_FERMATO.format(nome=percorso.name if percorso else "un taglio",
+                                  motivo=errore.messaggio)
+
+
+def ritocchi_del_salvataggio(archivio, salvataggio_id: int) -> list[int]:
+    with archivio.lettura() as connessione:
+        riga = uno(connessione, "SELECT dati FROM tagli_salvataggi WHERE id = ?", salvataggio_id)
+    return [] if riga is None else json.loads(riga["dati"]).get("ritocchi", [])
+
+
 def _annulla(archivio, salvataggio_id: int) -> dict:
     with archivio.lettura() as connessione:
         quali = [riga[0] for riga in tutti(
@@ -1066,6 +1263,8 @@ def _annulla_i_prestati(archivio, salvataggio_id: int) -> dict:
         if ultimo is None or ultimo["id"] != salvataggio_id:
             raise taglio.TaglioFermato(NON_SI_ANNULLA)
         dati = json.loads(riga["dati"])
+    coperti = dati.get("ritocchi", [])
+    with _disfatti_per_prova(archivio, coperti) as connessione:
         ancora = []
         for scatto_id in dati.get("fatti", []):
             c_e = uno(connessione, "SELECT t.file_id FROM tagli t WHERE t.scatto_id = ?",
@@ -1099,10 +1298,14 @@ def _annulla_i_prestati(archivio, salvataggio_id: int) -> dict:
         _scrivi_i_file(fonte, chiavi, rifatte, lavoro)
         _scrivi_le_coppie(fonte, chiavi, rifatte, lavoro)
     with archivio.scrittura() as connessione:
+        buttare, toppe = (ritocchi_in_coda.disfa(connessione, coperti) if coperti
+                          else ([], []))
         for scatto_id, _, _ in ancora:
             tolti.togli(connessione, scatto_id, migliorie_rifacibili=True)
         connessione.execute("UPDATE tagli_salvataggi SET annullato_il = ? WHERE id = ?",
                             (adesso(), salvataggio_id))
+    if coperti:
+        ritocchi_in_coda.butta_i_disfatti(archivio, buttare, toppe)
     for scatto_id, percorso, migliorata in ancora:
         if scatto_id in cifrati:
             avvisi.append(RESTA_CIFRATO.format(nome=percorso.name if percorso else "Un taglio"))

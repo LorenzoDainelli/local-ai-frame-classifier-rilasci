@@ -25,6 +25,7 @@
         <a href="#c6"><span class="imp-ico">{{ icona('scudo', 15) }}</span>Sicurezza</a>
         <a href="#tasti"><span class="imp-ico">{{ icona('tastiera', 15) }}</span>Tasti</a>
         <a href="#novita"><span class="imp-ico">{{ icona('regalo', 15) }}</span>Novità e guida</a>
+        <a href="#dettagli"><span class="imp-ico">{{ icona('stato', 15) }}</span>Dettagli tecnici</a>
         <span class="stacco"></span>
         <a href="#c7" class="pericolo"><span class="imp-ico">{{ icona('avviso', 15) }}</span>Cose che fanno danni</a>
     </nav>
@@ -355,7 +356,7 @@
 
             <p class="sd" style="margin-top:var(--s3)">
                 I modelli dell'intelligenza e del miglioramento si scaricano da
-                <a href="/stato#salute">Stato</a>, con un tasto solo, e lì c'è
+                <a href="#salute">Dettagli tecnici</a>, con un tasto solo, e lì c'è
                 anche quanto pesano e con che licenza arrivano.
             </p>
         </section>
@@ -695,6 +696,19 @@
                     <div><a class="tasto-comando" href="/benvenuto">Rivedi la guida</a></div>
                 </div>
             </div>
+        </section>
+
+        <section id="dettagli">
+            <h2><span class="imp-ico">{{ icona('stato', 15) }}</span>Dettagli tecnici</h2>
+            <p class="sd">Voti dei nodi, modelli, scheda video, numeri dell'archivio e
+                copie. Quello che serve da te sta in <a href="/sistemare">Da sistemare</a>.</p>
+            <details class="imp-dettagli" id="dettagli-tecnici">
+                <summary class="riquadro riga" data-parole="stato pagella voti nodi salute modelli scarica scheda video macchina memoria spazio disco archivio copie database impronte numeri libera formato heic avif">
+                    <span class="lato"><span class="nome">Mostra i dettagli tecnici</span></span>
+                    {{ icona('giu', 18) }}
+                </summary>
+                <div data-dentro aria-live="polite"><p class="sd">Un momento…</p></div>
+            </details>
         </section>
 
         <section id="c7" class="imp-rossa">

@@ -15,10 +15,8 @@ from officina import forziere, registro
 from officina.errori import ErroreOfficina
 from officina.archivio import accesso, chiusura, memoria
 from officina.archivio.database import ora_a_parole, uno
-from officina.doppioni import decisioni as doppioni_decisioni
-from officina.modello import etichette, scatti, segnalazioni
-from officina.web import giro, sfoglia
-from officina.modello.scatti import Filtro
+from officina.modello import etichette
+from officina.web import da_sistemare, giro, sfoglia
 from officina.web import statici_timbrati, vista
 from officina import istruzioni
 from officina.programma import aggiornamenti, aspetto, novita
@@ -42,7 +40,6 @@ FOGLI_DELLE_SCHERMATE = (
     "scatto",
     "importazione",
     "telefono",
-    "misura",
     "stato",
     "etichetta",
     "taglio",
@@ -107,6 +104,7 @@ def comune(richiesta: Request, qui: str = "") -> dict:
         "totale_scatti": quanti_scatti,
         "barra": barra_di_navigazione(qui, quanti_scatti, conti_barra),
         "voce_attiva": _DOVE_STA.get(qui, ""),
+        "domande": conti_barra["domande"],
         "da_guardare": conti_barra["da_guardare"],
         "giro": giro.stato,
         "giro_passo": giro.stato.passo_adesso(),
@@ -146,8 +144,6 @@ _DOVE_STA = {
     "ritocco": "officina",
     "senza-data": "officina",
     "albero": "archivio",
-    "stato": "archivio",
-    "banco": "archivio",
     "impostazioni": "impostazioni",
     "banco-prove": "archivio",
     "telefono": "collegamenti",
@@ -160,23 +156,15 @@ _conti_tenuti = memoria.Ricordo("i conti della barra")
 
 
 def conti_della_barra(connessione) -> dict:
-    return _conti_tenuti.prendi(connessione, lambda: _conta_la_barra(connessione))
+    domande = da_sistemare.aperti(accesso.aperto(), connessione)
+    return {**_conti_tenuti.prendi(connessione, lambda: _conta_la_barra(connessione)),
+            "domande": domande, "da_guardare": len(domande)}
 
 
 def _conta_la_barra(connessione) -> dict:
     def quanti(sql: str) -> int:
         riga = uno(connessione, sql)
         return riga["q"] if riga else 0
-
-    non_importati = quanti("SELECT count(*) AS q FROM non_importati")
-    coppie = quanti("SELECT count(*) AS q FROM segnalazioni "
-                    "WHERE tipo = 'coppia_incerta' AND risolta = 0")
-    spariti = quanti(
-        "SELECT count(DISTINCT p.file_id) AS q FROM percorsi p "
-        "WHERE p.presente = 0 AND NOT EXISTS (SELECT 1 FROM percorsi q "
-        "WHERE q.file_id = p.file_id AND q.presente = 1)")
-
-    messi_da_parte = segnalazioni.quante(connessione, segnalazioni.NON_SI_APRE)
 
     return {
         "totale": quanti("SELECT count(*) AS q FROM scatti "
@@ -188,9 +176,6 @@ def _conta_la_barra(connessione) -> dict:
                               "WHERE stato = 'da_rivedere' AND in_sospeso IS NULL"),
         "ritocchi_da_rivedere": quanti("SELECT count(*) AS q FROM ritocchi_lavori "
                                        "WHERE stato = 'da_rivedere'"),
-        "da_guardare": (non_importati + coppie + spariti + messi_da_parte
-                        + scatti.conta(connessione, Filtro(senza_data=True))),
-        "doppioni": doppioni_decisioni.il_conto(connessione)["restano"],
     }
 
 
@@ -216,11 +201,10 @@ def barra_di_navigazione(qui: str, totale_scatti: int, conti: dict) -> list[dict
         stanza("/luoghi", "Luoghi", "luoghi", conti["luoghi"]),
         stanza("/tempo", "Tempo e mappa", "calendario"),
     ]
-    da_sistemare = conti["da_guardare"] + conti.get("doppioni", 0)
     lavoro_stanze = [
         stanza("/importazione", "Aggiungi scatti", "aggiungi"),
         stanza("/intelligenza", "Intelligenza artificiale", "chip"),
-        stanza("/sistemare", "Da sistemare", "controlla", da_sistemare or None,
+        stanza("/sistemare", "Da sistemare", "controlla", conti["da_guardare"] or None,
                chiama=True),
         stanza("/officina", "Etichetta", "etichetta", conti["senza_etichetta"]),
         stanza("/miglioramento", "Miglioramento", "migliora", conti["da_rivedere"] or None,
@@ -230,7 +214,6 @@ def barra_di_navigazione(qui: str, totale_scatti: int, conti: dict) -> list[dict
     ]
     archivio_stanze = [
         stanza("/albero", "Albero dei nodi", "albero"),
-        stanza("/stato", "Stato", "stato"),
     ]
     if laboratorio_visibile():
         archivio_stanze.append(stanza("/banco-prove", "Banco prove", "sfida"))
@@ -240,7 +223,7 @@ def barra_di_navigazione(qui: str, totale_scatti: int, conti: dict) -> list[dict
     return [
         sezione("foto", "Foto", "foto", "/", foto),
         sezione("officina", "Lavoro", "etichetta", "/lavoro", lavoro_stanze),
-        sezione("archivio", "Archivio", "albero", "/stato", archivio_stanze),
+        sezione("archivio", "Archivio", "albero", "/albero", archivio_stanze),
         sezione("collegamenti", "Collegamenti", "collega", "/fuori", collegamenti),
         sezione("impostazioni", "Impostazioni", "impostazioni", "/impostazioni", []),
     ]
@@ -259,8 +242,7 @@ DOVE_SI_PUO_TORNARE = (
     "/benvenuto", "/benvenuto/chiave", "/benvenuto/modelli", "/benvenuto/cartella",
     "/benvenuto/lavoro", "/benvenuto/pronto",
     "/impostazioni", "/impostazioni#c6", "/impostazioni#tasti",
-    "/persone", "/stato", "/stato#salute", "/stato#misura", "/banco-prove",
-    "/banco-prove#misura",
+    "/impostazioni#salute", "/persone", "/stato", "/stato#salute", "/banco-prove",
     "/sistemare", "/sistemare#doppioni", "/intelligenza", "/miglioramento", "/ritocco",
     "/lavoro",
 )

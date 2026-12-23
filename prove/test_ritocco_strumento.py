@@ -384,11 +384,10 @@ def test_nella_foto_aperta_c_e_il_tasto_ritocca(cliente, importato, cartella):
     assert "disabled" not in tasto and f'data-file="{foto_id}"' in tasto
     assert 'data-video="1"' not in tasto
     video = cliente.get(f"/scatto/{_scatto_di(importato, video_id)}").text
-    assert 'id="ritocca-video"' in video
-    tasto = video[video.index("data-apri-ritocca"):]
-    tasto = tasto[:tasto.index("</button>")]
-    assert "disabled" not in tasto and 'data-video="1"' in tasto
-    assert f'data-file="{video_id}"' in tasto
+    assert 'data-apri-ritocca data-file' not in video
+    tasto = video[video.index("ft-modifica"):]
+    tasto = tasto[:tasto.index("</a>")]
+    assert f'href="/taglio/{_scatto_di(importato, video_id)}"' in tasto and "Modifica" in tasto
     with importato.scrittura() as connessione:
         file_media.collega_a_scatto(connessione, video_id, _scatto_di(importato, foto_id),
                                     "movimento")

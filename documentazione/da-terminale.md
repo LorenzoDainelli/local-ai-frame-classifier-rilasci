@@ -18,8 +18,8 @@ La prima volta dentro c'è una procedura guidata in sei passi: il computer, la
 chiave, i modelli, la cartella delle foto, l'elaborazione e il tutorial. **Non
 c'è niente da copiare in un terminale.**
 
-Anche il forziere si accende dalle pagine. I modelli si scaricano dalla pagina
-**Stato**, con scritto sulla riga da dove arrivano, quanto pesano e con che
+Anche il forziere si accende dalle pagine. I modelli si scaricano da
+**Impostazioni › Dettagli tecnici**, con scritto sulla riga da dove arrivano, quanto pesano e con che
 licenza; i volti si cercano da **Intelligenza artificiale**.
 
 ## Se preferisci il terminale
@@ -57,7 +57,7 @@ l'utente, dalla parte della misura nel programma — un centinaio di scatti, un
 pomeriggio.
 
 I modelli si scaricano a parte (regola 74). Le librerie da riga di comando, i
-pesi dal tasto nella pagina **Stato** — che dice, sulla riga, da dove arrivano,
+pesi dal tasto in **Impostazioni › Dettagli tecnici** — che dice, sulla riga, da dove arrivano,
 quanto pesano e con che licenza:
 
 ```bash

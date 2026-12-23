@@ -29,7 +29,8 @@ def test_la_data_presa_dal_nome_finisce_in_da_sistemare(archivio_pieno, cliente)
         assert scatti.conta(connessione, Filtro(data_indovinata=True)) == 1
     pagina = cliente.get("/sistemare")
     assert pagina.status_code == 200
-    assert "Data indovinata" in pagina.text
+    assert 'id="data-indovinata"' in pagina.text
+    assert "Sì, è giusta" in pagina.text and "No, la scrivo io" in pagina.text
 
 
 def test_la_data_giusta_toglie_lo_scatto_dalla_lista(archivio_pieno, cliente):

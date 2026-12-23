@@ -63,7 +63,7 @@ Il menu a sinistra ha quattro gruppi e le Impostazioni:
 |---|---|
 | **Foto** | Galleria, Persone, Luoghi, Tempo e mappa |
 | **Lavoro** | Aggiungi scatti, Intelligenza artificiale, Da sistemare, Etichetta, Miglioramento, Ritocco |
-| **Archivio** | Albero dei nodi, Stato (e Banco prove, solo nelle beta) |
+| **Archivio** | Albero dei nodi (e Banco prove, solo nelle beta) |
 | **Collegamenti** | Dispositivi |
 
 In cima c'è la casella **Cerca a parole** (`/`).
@@ -88,10 +88,12 @@ non a «no» (regola 55).
 
 ### Da sistemare
 
-Tutto quello che il programma ha notato e lascia decidere a te: doppioni, file
+Un riquadro per ogni domanda, con le foto, cosa succede e i tasti per
+rispondere. Il numero nel menu è il numero dei riquadri. Le domande: doppioni, file
 non importati, messi da parte, senza data, date indovinate, sembrano
 schermate, lo stesso file in più cartelle, coppie foto e video incerte, file
-non trovati sul disco e file rovinati.
+non trovati sul disco, file rovinati, nessuna copia di riserva, modelli da
+scaricare e disco quasi pieno.
 
 Una data indovinata dice sempre da dove viene (regola 11). Il programma non
 cancella niente da solo.
@@ -120,13 +122,16 @@ volta. Dalle impostazioni si può rimettere l'albero com'era (regola 227).
 Il pannello di un nodo dice **come sta**: esempi, quanto ci prende, con quali
 altri nodi si confonde (regola 229).
 
-### Stato
+### Dettagli tecnici (in fondo alle Impostazioni)
+
+È una voce chiusa: si apre quando serve. Se c'è qualcosa da fare, il programma
+lo chiede in **Da sistemare**.
 
 In alto la **pagella**: cosa etichettare adesso perché il programma migliori il
 più possibile (regola 49). Un nodo con pochi esempi non riceve un voto ma la
 scritta «troppo pochi esempi per dirlo» (regole 244, 245).
 
-Più in basso ci sono la misura, i modelli (con il tasto per scaricarli), le
+Più in basso ci sono i modelli (con il tasto per scaricarli), le
 impronte, le copie del database, la macchina e **Libera il disco**.
 
 ### Intelligenza artificiale
@@ -293,7 +298,7 @@ Il database viene copiato **a ogni chiusura** e la copia viene subito riaperta e
 controllata (regole 42, 131). Si tengono le cinque più recenti e una per
 ciascuna delle ultime cinque settimane.
 
-Per tornare indietro si sceglie una copia dalla pagina **Stato** (viene rimessa
+Per tornare indietro si sceglie una copia da **Impostazioni › Dettagli tecnici** (viene rimessa
 alla prossima apertura), oppure:
 
 ```bash
@@ -317,7 +322,7 @@ ripristino si annulla (regola 168).
 
 Nella galleria seleziona le foto o i video e premi **Migliora** (oppure
 **Migliora** nella pagina di una foto). Vanno in **Lavoro › Miglioramento**: lì
-premi **Avvia**. In **Impostazioni** si sceglie fino a dove arrivare: 4K (di
+premi **Avvia**. Se invece li scegli dalla pagina Miglioramento, **Migliora** parte da solo. In **Impostazioni** si sceglie fino a dove arrivare: 4K (di
 partenza), 2K o FHD, per le foto e per i video.
 
 Le foto le fa Kandinsky, o SeedVR2 se Kandinsky non c'è; i video SeedVR2. Se

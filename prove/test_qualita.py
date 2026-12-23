@@ -217,6 +217,32 @@ def test_in_coda_vanno_solo_gli_scatti_selezionati(cliente, archivio_pieno):
     assert in_coda and in_coda <= set(scelti)
 
 
+def test_migliora_parte_da_solo_e_non_disturba_chi_lavora(cliente, archivio_pieno, monkeypatch):
+    from officina.miglioria import preparazione
+    from officina.web import miglioramento as miglioramento_web
+    from officina.web.strade import miglioramento as strade
+
+    partiti = []
+    pronto, lavora = [False], [False]
+    monkeypatch.setattr(strade, "avvia_il_miglioramento", partiti.append)
+    monkeypatch.setattr(preparazione, "e_pronto", lambda *argomenti: pronto[0])
+    monkeypatch.setattr(miglioramento_web, "sta_lavorando", lambda: lavora[0])
+    dati = cliente.get("/api/miglioramento/qualita").json()
+    scatti = list(dict.fromkeys(v["scatto"] for v in dati["voci"]))
+
+    def metti(scatto):
+        return cliente.post("/api/miglioramento/qualita/metti",
+                            json={"scatti": [scatto], "senza_l_archivio": True}).json()
+
+    messi = 0
+    for pronto[0], lavora[0], attesi in ((False, False, 0), (True, True, 0), (True, False, 1)):
+        while not metti(scatti.pop(0))["messi"]:
+            assert partiti == []
+        messi += 1
+        assert len(partiti) == attesi
+    assert messi == 3
+
+
 def test_la_griglia_ha_la_scelta_come_la_galleria(cliente):
     pagina = cliente.get("/miglioramento").text
     assert "data-tutti" in pagina and "Scegli tutti" in pagina
@@ -229,7 +255,10 @@ def test_dopo_metti_in_coda_la_coda_compare_senza_ricaricare(cliente, archivio_p
     from officina.miglioria import preparazione
     from prove.test_ritocca_nel_browser import _apri
 
+    from officina.web.strade import miglioramento as strade
+
     monkeypatch.setattr(preparazione, "e_pronto", lambda *argomenti: True)
+    monkeypatch.setattr(strade, "avvia_il_miglioramento", lambda archivio: None)
 
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente)

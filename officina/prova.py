@@ -26,6 +26,8 @@ IN_PIU = (
     ("pynvml", "la temperatura della scheda (regola 181)", "requirements-modelli.txt"),
 )
 
+SPAZIO_CHE_SERVE = 2_000_000_000
+
 
 @dataclass
 class Riga:
@@ -127,7 +129,7 @@ def _l_archivio(archivio) -> list[Riga]:
 
     try:
         libero = shutil.disk_usage(archivio.dove.radice).free
-        basta = libero > 2_000_000_000
+        basta = libero > SPAZIO_CHE_SERVE
         righe.append(Riga(
             "Spazio sul disco", basta if basta else None,
             f"{libero / 1e9:.1f} GB liberi",
@@ -183,7 +185,7 @@ def _le_copie(archivio) -> list[Riga]:
     except Exception:
         return [Riga("Le copie del database", False,
                      "l'ultima copia non si riapre",
-                     "fanne una nuova da Stato, e guarda lo spazio sul disco")]
+                     "fanne una nuova da Impostazioni, sotto «Dettagli tecnici», e guarda lo spazio sul disco")]
 
 
 def _il_calcolo() -> list[Riga]:

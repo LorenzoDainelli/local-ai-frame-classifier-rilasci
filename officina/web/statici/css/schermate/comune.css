@@ -395,55 +395,9 @@ body.senza-movimento .griglia { scroll-behavior: auto; }
     .corpo { flex-direction: column; }
 }
 
-.banco {
-    display: grid;
-    grid-template-columns: 1fr 320px;
-    gap: var(--s6);
-    padding: var(--s6);
-    height: 100%;
-    min-height: 0;
-}
-
-.banco-immagine {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--pozzo);
-    border: 0.5px solid var(--linea);
-    border-radius: var(--raggio-scheda);
-    overflow: hidden;
-    min-height: 0;
-}
-
 .dentro-la-lastra { padding: var(--s6) var(--s8); }
 
-.banco-lato { overflow-y: auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; padding: 18px; }
-
-.bn-titolo { margin: 0; font: var(--peso-titolo) 21px/1.25 var(--serif); letter-spacing: var(--tracciato-numero); }
-
-.bn-passi { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding-top: 14px; border-top: 0.5px solid var(--linea); }
-.bn-vie { display: flex; flex-wrap: wrap; gap: 4px 14px; }
-
 .nascosto { display: none; }
-
-@media (max-width: 900px) {
-    .banco { grid-template-columns: 1fr; height: auto; }
-    .banco-immagine { max-height: 52dvh; }
-}
-
-.banco-immagine { position: relative; }
-.quando-banco {
-    position: absolute;
-    left: var(--s3); bottom: var(--s3);
-    display: inline-flex;
-    align-items: center;
-    height: var(--altezza-bollo);
-    padding: 0 var(--s2);
-    line-height: 1;
-
-    border-radius: var(--raggio-pillola);
-    background: color-mix(in srgb, var(--fondo) 70%, transparent);
-}
 
 .officina {
     display: flex;

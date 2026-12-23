@@ -20,6 +20,6 @@ def test_i_tasti_copia_usano_la_stessa_funzione():
     assert {"statici/js/tempi.js", "statici/js/fuori.js",
             "statici/js/travaso.js", "statici/js/sagoma.js", "templates/chiavi.html",
             "templates/perche-mancano.html", "templates/intelligenza.html",
-            "templates/_stato_misura_coda.html", "templates/gara_motori.html"} <= usano
+            "templates/gara_motori.html"} <= usano
     miglioramento = (WEB / "statici/js/miglioramento.js").read_text(encoding="utf-8")
     assert "copiaNegliAppunti(" in miglioramento and "seleziona(" in miglioramento

@@ -143,7 +143,7 @@ def scarica_un_modello(quale: str = Form(...), dove_torno: str = Form("")):
     dove.mkdir(parents=True, exist_ok=True)
     comune.lavoro_modelli.numeri = {}
     comune.lavoro_modelli.parti(lambda: _porta_in_casa(quale, dove), "modelli")
-    return RedirectResponse(base.torna_a(dove_torno, "/stato#salute"), status_code=303)
+    return RedirectResponse(base.torna_a(dove_torno, "/impostazioni#salute"), status_code=303)
 
 
 @strada.post("/modelli/scarica-quel-che-manca")
@@ -165,7 +165,7 @@ def scarica_quel_che_manca(dove_torno: str = Form("")):
 
     comune.lavoro_modelli.numeri = {}
     comune.lavoro_modelli.parti(in_fila, "modelli")
-    return RedirectResponse(base.torna_a(dove_torno, "/stato#salute"), status_code=303)
+    return RedirectResponse(base.torna_a(dove_torno, "/impostazioni#salute"), status_code=303)
 
 
 def _porta_in_casa(quale: str, dove: Path) -> None:

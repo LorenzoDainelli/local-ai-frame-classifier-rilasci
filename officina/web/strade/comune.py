@@ -13,8 +13,6 @@ piano_pronto: dict | None = None
 coda_impronte = None
 lavoro_impronte_passata = lavori.Lavoro("le impronte", scheda=True, avvisa=True)
 descrittore_chiesto = ""
-ultima_misura: dict | None = None
-lavoro_misura = lavori.Lavoro("la misura", avvisa=True)
 
 lavoro_modelli = lavori.Lavoro("i modelli", avvisa=True)
 lavoro_volti = lavori.Lavoro("i volti", scheda=True, avvisa=True)

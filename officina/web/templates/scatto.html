@@ -79,7 +79,7 @@
             </form>
             <p class="tenue minuscolo">
                 Se lo ricopi dall'originale torna in coda da solo:
-                <a href="/sistemare">Da sistemare</a> &rarr; Controlla adesso.
+                <a href="/sistemare">Da sistemare</a> &rarr; Riprova.
             </p>
         </div>
         {% elif nell_archivio and nell_archivio.persa %}
@@ -312,13 +312,12 @@
             <span class="carta ft-menu" id="ft-menu-altro" data-menu-altro hidden>
                 {% if corpi_visti %}<button class="tasto-comando nudo piccolo" type="button" data-mostra-corpi aria-pressed="false" title="Mostra il contorno e i punti del corpo di ogni persona">{{ icona('persona', 14) }} Corpi · {{ corpi_visti|length }}</button>{% endif %}
                 {% if in3d %}<button class="tasto-comando nudo piccolo" type="button" data-apri-3d aria-haspopup="dialog" aria-controls="in3d" title="Guarda le persone e il luogo di questa foto in 3D">{{ icona('cubo', 14) }} In 3D</button>{% endif %}
-                {% if si_taglia %}<a class="tasto-comando nudo piccolo" href="/taglio/{{ scatto.id }}" data-apri-taglia title="Tieni solo i pezzi che vuoi: i tagli diventano scatti nuovi accanto all'originale, che resta com'è">{{ icona('forbici', 14) }} Taglia</a>{% endif %}
                 <a class="tasto-comando nudo piccolo" href="/?simili={{ scatto.id }}" title="La galleria, filtrata su chi somiglia a questo scatto">{{ icona('cerca', 14) }} Chi gli somiglia</a>
                 {{ lo_stato_del_miglioramento() }}
                 {{ fuori_archivio() }}
             </span>
         </span>
-        {% if principale and not non_si_apre %}<span class="ft-barra-div" aria-hidden="true"></span>{{ tasto_ritocca(principale.id, ('scatto ' ~ (vicini.posizione|numero) ~ ' di ' ~ vicini.totale) if vicini.posizione else '', classe='tasto-comando ft-modifica', video=scatto.genere == 'video', testo='Modifica', simbolo='modifica') }}{% endif %}
+        {% if principale and not non_si_apre %}<span class="ft-barra-div" aria-hidden="true"></span>{% if scatto.genere == 'video' %}<a class="tasto-comando ft-modifica" href="/taglio/{{ scatto.id }}" data-apri-taglia title="Tieni solo i pezzi che vuoi e copri volti, targhe o cartelli. L'originale resta com'è">{{ icona('modifica', 14) }} Modifica</a>{% else %}{{ tasto_ritocca(principale.id, ('scatto ' ~ (vicini.posizione|numero) ~ ' di ' ~ vicini.totale) if vicini.posizione else '', classe='tasto-comando ft-modifica', testo='Modifica', simbolo='modifica') }}{% endif %}{% endif %}
     </div>
     <p class="piccolo attenuato ft-esito" id="esito-migliora" hidden></p>
 
@@ -361,7 +360,7 @@
         </div>
     </div>
     {% if in3d %}{{ la_finestra_3d() }}{% endif %}
-    {% if principale and not non_si_apre %}{{ finestra_ritocca() }}{{ finestra_ritocca_video() }}{% endif %}
+    {% if principale and not non_si_apre and scatto.genere != 'video' %}{{ finestra_ritocca() }}{{ finestra_ritocca_video() }}{% endif %}
 </main>
 </div>
 {% endblock %}

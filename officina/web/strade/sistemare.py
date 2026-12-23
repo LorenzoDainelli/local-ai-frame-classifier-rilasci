@@ -1,21 +1,21 @@
 from __future__ import annotations
 
-import json
 import time
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from officina import registro
 from officina.archivio import accesso
-from officina.archivio.database import tutti, uno
-from officina.errori import ErroreOfficina, perche_saltato
+from officina.archivio.database import adesso, tutti, uno
+from officina.errori import ErroreOfficina
 from officina.doppioni import decisioni as doppioni_decisioni
-from officina.modello import file_media, inizi, salute_file, scatti, segnalazioni
+from officina.modello import file_media, salute_file, scatti, segnalazioni
 from officina.modello.scatti import Filtro
 
-from officina.web import tempi
+from officina.web import da_sistemare as casi
+from officina.web import riquadri, tempi
 from officina.web.strade import base, comune, importazione
 
 strada = APIRouter()
@@ -25,24 +25,18 @@ qui_o_portatile = [Depends(base.solo_qui_o_dal_portatile)]
 _detto_della_salute: dict = {}
 
 
-def _cartella_di(percorso: str) -> str:
-    pezzi = Path(percorso).parent.parts
-    return "/".join(pezzi[-2:]) if pezzi else ""
-
-
-def _principali(connessione, quali: list[int]) -> dict[int, int]:
-    trovati: dict[int, int] = {}
-    for riga in tutti(connessione,
-                      "SELECT scatto_id, id FROM file_media WHERE ruolo = 'principale' "
-                      "AND scatto_id IN (SELECT value FROM json_each(?)) ORDER BY scatto_id, id",
-                      json.dumps(sorted(set(quali)))):
-        trovati.setdefault(riga["scatto_id"], riga["id"])
-    return trovati
+def _dillo(testo: str, guasti: list[str] | None = None) -> None:
+    _detto_della_salute.clear()
+    _detto_della_salute.update({"testo": testo, "guasti": guasti or []})
 
 
 @strada.get("/elenchi")
 def elenchi():
     return RedirectResponse("/sistemare", status_code=303)
+
+
+def _quante_senza_data(connessione) -> int:
+    return scatti.conta(connessione, Filtro(senza_data=True))
 
 
 @strada.get("/sistemare", response_class=HTMLResponse)
@@ -54,113 +48,63 @@ def da_sistemare(richiesta: Request):
         tempi.segna("dentro", f"da sistemare: {nome}", adesso - orologio[0], 200)
         orologio[0] = adesso
 
-    with accesso.aperto().lettura() as connessione:
-        segna("apertura")
-        conto_doppioni = doppioni_decisioni.il_conto(connessione)
-        gruppi_doppioni = doppioni_decisioni.da_decidere(connessione, 0, 3)
-        mai_contato = doppioni_decisioni.mai_contato(connessione)
-        doppioni_da_guardare = uno(
-            connessione,
-            "SELECT count(*) AS q FROM file_media "
-            "WHERE genere = 'immagine' AND impronta_occhio IS NULL")["q"]
-        segna("doppioni da decidere")
-        non_importati = [
-            {"id": r["id"], "nome": Path(r["percorso"]).name, "dettaglio": r["dettaglio"]}
-            for r in tutti(connessione,
-                           "SELECT * FROM non_importati ORDER BY tentato_il DESC LIMIT 200")
-        ]
-        coppie = tutti(
-            connessione,
-            "SELECT * FROM segnalazioni WHERE tipo = 'coppia_incerta' AND risolta = 0 LIMIT 50"
-        )
-        segna("non importati e coppie")
-        spariti = file_media.non_trovati(connessione)
-        rovinati = salute_file.da_riparare(connessione)
-        salute_conti = salute_file.conti(connessione)
-        segna("spariti e salute dei file")
-        messi_da_parte = [
-            {"scatto_id": r["scatto_id"],
-             "nome": r["nome"] or f"scatto {r['scatto_id']}",
-             "perche": perche_saltato(r["dettaglio"] or "")}
-            for r in segnalazioni.non_si_aprono(connessione)
-        ]
-        segna("messi da parte")
-        doppioni = [dict(r) for r in tutti(
-            connessione,
-            """
-            SELECT d.file_id, f.scatto_id, d.quanti,
-                   (SELECT nome FROM percorsi q WHERE q.file_id = d.file_id
-                    ORDER BY q.id LIMIT 1) AS nome
-            FROM (SELECT file_id, count(*) AS quanti FROM percorsi
-                  GROUP BY file_id HAVING count(*) > 1) AS d
-            JOIN file_media f ON f.id = d.file_id
-            ORDER BY d.quanti DESC LIMIT 200
-            """,
-        )]
-        segna("stesso file in più cartelle")
-        senza_data_voci = [
-            {"id": v["id"], "file_id": v.get("file_id"), "nome": v.get("nome") or ""}
-            for v in scatti.pagina(connessione, Filtro(senza_data=True), 0, 300)]
-        indovinata_voci = [
-            {"id": v["id"], "file_id": v.get("file_id"), "nome": v.get("nome") or ""}
-            for v in scatti.pagina(connessione, Filtro(data_indovinata=True), 0, 300)]
-        schermate_voci = [
-            {"id": v["id"], "file_id": v.get("file_id"), "nome": v.get("nome") or ""}
-            for v in scatti.pagina(connessione, Filtro(solo_schermate=True), 0, 300)]
-        segna("elenchi senza data, indovinata e schermate")
-        principali = _principali(connessione, [voce["scatto_id"] for voce in messi_da_parte])
-        for numero, voce in enumerate(messi_da_parte):
-            voce["file_id"] = principali.get(voce["scatto_id"])
-            voce["inizio_di"] = (inizi.sano_che_lo_contiene(connessione, voce["scatto_id"])
-                                 if numero < 50 else None)
-            voce["gemello_di"] = (inizi.gemello_probabile(connessione, voce["scatto_id"])
-                                  if numero < 50 and not voce["inizio_di"] else None)
-        segna("messi da parte: gemelli e inizi")
-        conti = {
-            "senza_data": scatti.conta(connessione, Filtro(senza_data=True)),
-            "data_indovinata": scatti.conta(connessione, Filtro(data_indovinata=True)),
-            "schermate": scatti.conta(connessione, Filtro(solo_schermate=True)),
-            "doppioni": uno(connessione,
-                            "SELECT count(*) AS q FROM segnalazioni "
-                            "WHERE tipo = 'doppione_percorso'")["q"],
-        }
+    archivio = accesso.aperto()
+    casi.il_computer(archivio, di_nuovo=True)
+    segna("copie, modelli e spazio")
+    insieme = base.comune(richiesta, "sistemare")
+    segna("menu")
+    modelli = comune.lavoro_modelli.come_va()
+    with archivio.lettura() as connessione:
+        quadri = []
+        for caso in insieme["domande"]:
+            quadri.append(riquadri.riquadro(connessione, archivio, caso,
+                                            guasto=modelli.get("guasto") or ""))
+            segna(caso.replace("-", " "))
+        senza_data = _quante_senza_data(connessione)
+        decisi = doppioni_decisioni.il_conto(connessione)["decisi"]
+        segna("controlli da fare a mano")
 
-        cartelle: dict[int, list[str]] = {}
-        for q in tutti(connessione,
-                       "SELECT file_id, percorso FROM percorsi WHERE file_id IN "
-                       "(SELECT value FROM json_each(?)) ORDER BY file_id, id",
-                       json.dumps([riga["file_id"] for riga in doppioni])):
-            cartelle.setdefault(q["file_id"], []).append(_cartella_di(q["percorso"]))
-        for riga in doppioni:
-            riga["cartelle"] = cartelle.get(riga["file_id"], [])
-        segna("conti e cartelle")
-
-    detto_salute = _detto_della_salute.copy()
+    detto = _detto_della_salute.copy()
     _detto_della_salute.clear()
-    pila_doppioni = [copia["file_id"] for gruppo in gruppi_doppioni
-                     for copia in gruppo["copie"][:1]]
     pagina = base.pagine.TemplateResponse(richiesta, "sistemare.html", {
-        **base.comune(richiesta, "sistemare"),
-        "conto_doppioni": conto_doppioni,
-        "pila_doppioni": pila_doppioni,
-        "doppioni_mai_contati": mai_contato,
-        "doppioni_da_guardare": doppioni_da_guardare,
+        **insieme,
+        "riquadri": quadri,
+        "detto": detto,
         "lavoro_doppioni": comune.lavoro_doppioni.come_va(),
-        "non_importati": non_importati,
-        "coppie_incerte": coppie,
-        "conti": conti,
-        "spariti": [{"nome": r["nome"], "genere": r["genere"]} for r in spariti],
-        "messi_da_parte": messi_da_parte,
-        "doppioni": doppioni,
-        "senza_data_voci": senza_data_voci,
-        "indovinata_voci": indovinata_voci,
-        "schermate_voci": schermate_voci,
-        "rovinati": rovinati,
-        "salute_conti": salute_conti,
-        "detto_salute": detto_salute,
+        "scarica_modelli": modelli["sta_lavorando"],
+        "quante_senza_data": senza_data,
+        "doppioni_decisi": decisi,
     })
     segna("pagina scritta")
     return pagina
+
+
+@strada.get("/sistemare/elenco/{caso}", response_class=HTMLResponse)
+def un_elenco(richiesta: Request, caso: str, da: int = 0):
+    if caso not in casi.CON_ELENCO:
+        raise HTTPException(status_code=404)
+    with accesso.aperto().lettura() as connessione:
+        pezzo = riquadri.pezzo_di_elenco(connessione, caso, min(max(da, 0), 10 ** 9))
+    return base.pagine.TemplateResponse(richiesta, "_ds_elenco.html", {"request": richiesta, **pezzo})
+
+
+@strada.get("/api/sistemare/scatti/{caso}")
+def gli_scatti_del_caso(caso: str):
+    if caso not in casi.DA_SCEGLIERE:
+        raise HTTPException(status_code=404)
+    with accesso.aperto().lettura() as connessione:
+        return {"scatti": casi.scatti_del_caso(connessione, caso)}
+
+
+@strada.post("/elenchi/visto/{caso}")
+def visto(caso: str):
+    tipo = casi.SEGNALAZIONI.get(caso)
+    if tipo is None:
+        raise HTTPException(status_code=404)
+    with accesso.aperto().scrittura() as connessione:
+        segnalazioni.riprova(connessione, tipo)
+    _dillo("Va bene, non te lo chiedo più. I file non sono stati toccati.")
+    return RedirectResponse("/sistemare", status_code=303)
 
 
 def _riprova_una(riga_id: int) -> None:
@@ -203,6 +147,11 @@ def riprova_tutti():
             _riprova_una(riga["id"])
         except ErroreOfficina:
             continue
+    with accesso.aperto().lettura() as connessione:
+        restano = casi.quanti(connessione, casi.NON_IMPORTATI)
+    _dillo("Fatto: adesso sono in Galleria." if not restano
+           else "Ho riprovato: un file non si legge ancora." if restano == 1
+           else f"Ho riprovato: {restano} file non si leggono ancora.")
     return RedirectResponse("/sistemare", status_code=303)
 
 
@@ -212,6 +161,12 @@ def schermate_tienile():
         connessione.execute(
             "UPDATE segnalazioni SET risolta = 1 WHERE tipo = 'schermata'"
         )
+        connessione.execute(
+            "INSERT INTO segnalazioni (tipo, scatto_id, creata_il, risolta) "
+            "SELECT 'schermata', s.id, ?, 1 FROM scatti s "
+            "WHERE s.fuori_archivio = 0 AND s.sembra_schermata = 1 AND NOT EXISTS "
+            "(SELECT 1 FROM segnalazioni g WHERE g.scatto_id = s.id AND g.tipo = 'schermata')",
+            (adesso(),))
     return RedirectResponse("/sistemare", status_code=303)
 
 
@@ -233,6 +188,11 @@ def controlla_i_file():
     registro.evento("archivio.controllo_file", spariti=esito["spariti"],
                     tornati=esito["tornati"],
                     rimessi_in_coda=esito["rimessi_in_coda"])
+    with accesso.aperto().lettura() as connessione:
+        mancano = casi.quanti(connessione, casi.NON_TROVATI)
+    _dillo("Ho controllato: tutti i file sono sul disco." if not mancano
+           else "Ho controllato: un file non si trova ancora." if mancano == 1
+           else f"Ho controllato: {mancano} file non si trovano ancora.")
     return RedirectResponse("/sistemare", status_code=303)
 
 
@@ -241,12 +201,13 @@ def riprova_i_messi_da_parte():
     with accesso.aperto().scrittura() as connessione:
         quanti = segnalazioni.riprova(connessione, segnalazioni.NON_SI_APRE)
     registro.evento("archivio.rimessi_in_coda", quanti=quanti)
+    _dillo("Li riprovo la prossima volta che parte l'intelligenza artificiale. "
+           "Quelli che non si aprono tornano qui.")
     return RedirectResponse("/sistemare", status_code=303)
 
 
 def _di_nuovo_alla_salute(testo: str, guasti: list[str] | None = None) -> RedirectResponse:
-    _detto_della_salute.clear()
-    _detto_della_salute.update({"testo": testo, "guasti": guasti or []})
+    _dillo(testo, guasti)
     return RedirectResponse("/sistemare#rovinati", status_code=303)
 
 

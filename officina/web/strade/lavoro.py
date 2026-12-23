@@ -63,7 +63,7 @@ def casa_del_lavoro(richiesta: Request):
     ia_corre = comune.lavoro_ia.sta_lavorando or any(
         intelligenza.sotto_lavoro_ia(k).sta_lavorando for k in intelligenza.IA_IN_FILA)
     importa_corre = comune.lavoro is not None and comune.lavoro.sta_lavorando
-    da_sistemare = conti_barra["da_guardare"] + conti_barra.get("doppioni", 0)
+    da_sistemare = conti_barra["da_guardare"]
     senza_etichetta = conti_barra["senza_etichetta"]
     da_rivedere = conti[miglioria_coda.DA_RIVEDERE]
 
@@ -106,7 +106,7 @@ def casa_del_lavoro(richiesta: Request):
                  if not in_casa[k]]
         ia = tappa("Intelligenza artificiale", "/intelligenza", "tocca",
                    "Mancano i modelli per " + " e ".join(senza) + ". Si scaricano una volta sola.",
-                   "Scaricali", "chip", "/stato#salute")
+                   "Scaricali", "chip", "/impostazioni#salute")
     elif ia_mancano:
         quali = [n for k, n in (("impronte", "impronte"), ("volti", "volti"),
                                 ("corpi", "corpi"), ("scritte", "scritte"))
@@ -122,7 +122,7 @@ def casa_del_lavoro(richiesta: Request):
         sistema = tappa("Da sistemare", "/sistemare", "dopo", "Ancora niente.", "Apri", "controlla")
     elif da_sistemare:
         sistema = tappa("Da sistemare", "/sistemare", "tocca",
-                        f"{da_sistemare} {'cosa aspetta' if da_sistemare == 1 else 'cose aspettano'} te: doppioni, date mancanti, file che non si aprono.",
+                        f"{da_sistemare} {'cosa aspetta' if da_sistemare == 1 else 'cose aspettano'} una tua risposta.",
                         "Sistema", "controlla")
     else:
         sistema = tappa("Da sistemare", "/sistemare", "fatto", "Niente da sistemare.", "Apri", "controlla")

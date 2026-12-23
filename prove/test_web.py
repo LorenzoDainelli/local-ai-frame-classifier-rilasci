@@ -36,7 +36,7 @@ def cliente_da_fuori(archivio_pieno):
 
 
 PAGINE = ["/", "/albero", "/albero?da=foto", "/importazione", "/elenchi",
-          "/impostazioni", "/stato", "/senza-data", "/senza-data/perche", "/misura/banco",
+          "/impostazioni", "/stato", "/senza-data", "/senza-data/perche",
           "/?da_fare=1", "/?senza_data=1", "/?schermate=1", "/api/griglia",
           "/api/importazione", "/api/impronte", "/api/modelli", "/api/volti",
           "/officina", "/officina?da_fare=1", "/api/nodi", "/api/nodi?cerca=nodo",
@@ -251,7 +251,7 @@ def test_la_barra_ha_quattro_gruppi_e_niente_tendine(cliente, monkeypatch):
     voci = re.findall(r'<span class="voce-nome">([^<]+)</span>', dentro)
     assert voci == ["Galleria", "Persone", "Luoghi", "Tempo e mappa", "Aggiungi scatti",
                     "Intelligenza artificiale", "Da sistemare", "Etichetta",
-                    "Miglioramento", "Ritocco", "Albero dei nodi", "Stato", "Banco prove", "Dispositivi"], voci
+                    "Miglioramento", "Ritocco", "Albero dei nodi", "Banco prove", "Dispositivi"], voci
     assert "<details" not in dentro
 
 
@@ -260,9 +260,9 @@ def test_le_tre_pagine_fuse_non_esistono_piu(cliente):
         assert cliente.get(sparita).status_code == 404, sparita
 
 
-def test_lo_stato_tiene_dentro_tutte_e_tre(cliente):
-    pagina = cliente.get("/stato").text
-    for punto in ('id="pagella"', 'id="misura"', 'id="salute"'):
+def test_i_dettagli_tecnici_tengono_dentro_pagella_e_salute(cliente):
+    pagina = cliente.get("/impostazioni/dettagli").text
+    for punto in ('id="pagella"', 'id="salute"', "Le copie del database"):
         assert punto in pagina, punto
     assert "cosa etichettare adesso" in pagina
     assert "Le impronte" in pagina

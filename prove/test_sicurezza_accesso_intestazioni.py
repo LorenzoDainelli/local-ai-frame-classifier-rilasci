@@ -23,7 +23,7 @@ def cliente(archivio_pieno):
 
 @pytest.fixture
 def tablet(archivio_pieno, portatile):
-    assert portatile.get("/stato").status_code == 200
+    assert portatile.get("/lavoro").status_code == 200
     return portatile
 
 
@@ -35,7 +35,7 @@ def _sicure(risposta) -> None:
 
 
 def test_ogni_risposta_ha_le_intestazioni_di_sicurezza(cliente):
-    for dove, accetta in (("/", "text/html"), ("/stato", "text/html"),
+    for dove, accetta in (("/", "text/html"), ("/lavoro", "text/html"),
                           ("/api/in-corso", "application/json"),
                           ("/statici/js/comune.js", "*/*"), ("/miniatura/1", "image/*"),
                           ("/non-esiste", "text/html"), ("/non-esiste", "application/json")):
@@ -45,7 +45,7 @@ def test_ogni_risposta_ha_le_intestazioni_di_sicurezza(cliente):
 
 
 def test_pagine_e_dati_non_restano_nella_cache(cliente):
-    for dove, accetta in (("/stato", "text/html"), ("/api/in-corso", "application/json"),
+    for dove, accetta in (("/lavoro", "text/html"), ("/api/in-corso", "application/json"),
                           ("/non-esiste", "text/html")):
         assert cliente.get(dove, headers={"accept": accetta}).headers["cache-control"] == \
             "no-store", dove
@@ -78,7 +78,7 @@ def test_un_altro_sito_non_mette_il_programma_dentro_le_sue_pagine(cliente, dest
 
 
 def test_un_collegamento_da_un_altro_sito_apre_la_pagina(cliente):
-    risposta = cliente.get("/stato", headers={"sec-fetch-site": "cross-site",
+    risposta = cliente.get("/lavoro", headers={"sec-fetch-site": "cross-site",
                                               "sec-fetch-mode": "navigate",
                                               "sec-fetch-dest": "document",
                                               "accept": "text/html"})

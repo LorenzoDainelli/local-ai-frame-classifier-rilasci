@@ -56,18 +56,19 @@ def test_il_miglioramento_non_porta_al_banco_ne_alla_sfida(cliente):
 _CONTI = {"persone": 0, "luoghi": 0, "da_guardare": 0, "senza_etichetta": 0, "da_rivedere": 0}
 
 
-def test_nel_menu_il_banco_prove_sta_sotto_lo_stato(monkeypatch):
+def test_nel_menu_il_banco_prove_sta_sotto_l_albero(monkeypatch):
     from officina.web.strade import base
 
     assert base._DOVE_STA["banco-prove"] == "archivio"
     monkeypatch.setattr(base, "laboratorio_visibile", lambda: True)
-    stanze = next(s for s in base.barra_di_navigazione("stato", 0, _CONTI) if s["chiave"] == "archivio")["stanze"]
+    stanze = next(s for s in base.barra_di_navigazione("albero", 0, _CONTI) if s["chiave"] == "archivio")["stanze"]
     dove = [st["dove"] for st in stanze]
-    assert dove.index("/banco-prove") == dove.index("/stato") + 1
+    assert dove.index("/banco-prove") == dove.index("/albero") + 1
+    assert "/stato" not in dove
     monkeypatch.setattr(base, "laboratorio_visibile", lambda: False)
-    stanze = next(s for s in base.barra_di_navigazione("stato", 0, _CONTI) if s["chiave"] == "archivio")["stanze"]
+    stanze = next(s for s in base.barra_di_navigazione("albero", 0, _CONTI) if s["chiave"] == "archivio")["stanze"]
     assert "/banco-prove" not in [st["dove"] for st in stanze]
-    assert base.torna_a("/banco-prove#misura", "/") == "/banco-prove#misura"
+    assert base.torna_a("/banco-prove#misura", "/") == "/"
 
 
 def test_pesa_tutto_il_database_in_sottofondo(cliente):
@@ -116,8 +117,8 @@ def test_da_sistemare_si_misura_a_pezzi_dal_fisso_e_dallo_schermo(cliente):
         "fatto": False}
     assert cliente.post("/api/tempi/pagina", json={**misura, "blocchi": -1}).status_code == 422
     testo = tempi.resoconto("prova", quante=99)
-    for pezzo in ("dentro da sistemare: doppioni da decidere", "dentro da sistemare: messi da parte",
-                  "dentro da sistemare: elenchi senza data, indovinata e schermate",
+    for pezzo in ("dentro da sistemare: copie, modelli e spazio", "dentro da sistemare: menu",
+                  "dentro da sistemare: controlli da fare a mano",
                   "dentro da sistemare: pagina scritta",
                   "schermo da sistemare: caricata con 312 immagini · 1 · 1800",
                   "schermo da sistemare: disegno bloccato, 7 volte · 1 · 950",

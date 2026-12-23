@@ -12,7 +12,7 @@ PAGINE = (
     "/stato", "/impostazioni",
     "/officina", "/albero", "/doppioni", "/sistemare", "/senza-data", "/persone",
     "/persone/mazzo", "/persone/cassetto", "/luoghi", "/tempo", "/elenchi", "/importazione",
-    "/misura/banco", "/novita", "/telefono", "/sincronia",
+    "/novita", "/telefono", "/sincronia",
     "/scatto/1", "/ritocco", "/ritocco/rivedi",
 )
 

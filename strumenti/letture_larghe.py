@@ -25,7 +25,7 @@ PAGINE = (
     "/api/albero/schermata", "/api/albero", "/api/albero/nodo/1",
     "/api/cerca?q=2024", "/persone", "/persone/mazzo", "/persone/cassetto",
     "/luoghi", "/tempo", "/api/tempo/punti", "/api/tempo/zona?zona=-90,-180,90,180",
-    "/stato", "/misura/banco", "/api/impronte", "/impostazioni",
+    "/stato", "/api/impronte", "/impostazioni",
     "/blocco", "/api/modelli", "/api/volti", "/api/parole", "/senza-data",
     "/telefono", "/api/telefono", "/sincronia", "/api/sincronia",
     "/benvenuto", "/benvenuto/cartella", "/benvenuto/lavoro",

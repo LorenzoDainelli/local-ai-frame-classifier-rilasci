@@ -84,12 +84,12 @@ def test_codice_e_pagine_arrivano_compressi_e_solo_il_codice_si_tiene(porta, arc
         risposta.read()
         assert risposta.getheader("content-encoding") == "gzip"
         assert risposta.getheader("cache-control") != "no-store"
-        vicino.request("GET", "/stato", headers={"accept-encoding": "gzip", **biscotto})
+        vicino.request("GET", "/lavoro", headers={"accept-encoding": "gzip", **biscotto})
         risposta = vicino.getresponse()
         compressa = risposta.read()
         assert risposta.getheader("content-encoding") == "gzip"
         assert risposta.getheader("cache-control") == "no-store"
-        vicino.request("GET", "/stato", headers=biscotto)
+        vicino.request("GET", "/lavoro", headers=biscotto)
         risposta = vicino.getresponse()
         intera = risposta.read()
         assert risposta.getheader("content-encoding") is None

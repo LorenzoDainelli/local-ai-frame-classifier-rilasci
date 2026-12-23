@@ -76,8 +76,7 @@ python -m officina impronte          # il passo pesante, una volta sola
 python -m officina avvia
 ```
 
-Poi il **Laboratorio di misura**, che sta nel **Banco prove** (ci si arriva
-anche da **Stato**). Ha tre riquadri nell'ordine in cui servono.
+Il Laboratorio di misura che stava nel Banco prove è stato tolto con la beta 328: non aiutava a sistemare le foto. Il confronto si lancia ancora dalla riga di comando, con i passi qui sotto.
 
 **Le impronte.** Ogni scatto diventa una descrizione numerica (regola 16). È il
 passo lento — con i modelli grandi e una scheda video, una notte per un
@@ -85,28 +84,13 @@ archivio intero; con il descrittore disegnato a mano, qualche minuto. Si può
 interrompere e riprende da sola (regole 48, 277).
 
 **Le decisioni.** Servono un centinaio di scatti divisi in due o tre mucchi.
-Si preme *Apri il banco*: uno scatto per volta, e un tasto.
+Si decidono in Etichetta, come tutte le altre.
 
 **Il confronto.** Qualche decina di secondi, e ne esce il rapporto.
 
 ---
 
-## Il banco
-
-Uno scatto grande al centro, i mucchi numerati a destra. Tutti i comandi sotto
-la sola mano destra (regola 23):
-
-| Tasto | Cosa fa |
-|---|---|
-| da **1** a **9** | mette lo scatto in quel mucchio |
-| **0** | «nessuno di questi» — un «no» **detto**, che vale quanto un «sì» (regola 56) |
-| **S** o **Spazio** | salta: resta indeciso, che **non** è un «no» (regole 55, 75) |
-| **← →** | avanti e indietro |
-| **Esc** | torna alla pagina della misura |
-
-Non è la schermata di etichettatura del progetto: quella arriva con la tappa 3
-e ha l'albero, le proposte e il riaddestramento in sottofondo. Qui c'è il
-minimo che serve per avere materiale su cui misurare, e niente di più.
+## Le decisioni che servono
 
 ### Il trucco che dimezza il lavoro
 
@@ -119,18 +103,6 @@ I «no» regalati non vengono scritti da nessuna parte: si calcolano. Se un
 domani il ramo smette di essere esclusivo spariscono da soli, invece di restare
 in giro come etichette false messe dal programma.
 
-### Gli scatti non arrivano in ordine di data
-
-Arrivano **sparsi su tutto l'archivio**, per dimezzamenti successivi: il primo,
-quello di metà, quelli a un quarto e a tre quarti, poi gli ottavi.
-
-Non è un vezzo. Cento scatti consecutivi sono spesso due giornate, cioè
-pochissimi gruppi indipendenti (regole 107, 77) — e una misura fatta su quelli
-direbbe molto più su quelle due giornate che sull'archivio. La sequenza per
-dimezzamenti ha una proprietà comoda: *qualunque* punto in cui ci si ferma
-lascia un campione già spalmato, quindi non c'è nessun numero da decidere
-prima.
-
 ### Quanti ne servono
 
 Un nodo riceve un voto solo se ha **almeno cinque gruppi da una parte e cinque
@@ -140,10 +112,6 @@ abbondantemente.
 
 Sotto i quaranta scatti decisi il programma **si rifiuta** di misurare. Non è
 prudenza eccessiva: qualunque numero uscisse sarebbe un caso.
-
-Il Laboratorio di misura mostra, mucchio per mucchio, quanti gruppi ci sono da una
-parte e dall'altra e quanti ne mancano per un voto. Serve a non scoprire alla
-fine di aver messo duecento scatti tutti nello stesso mucchio.
 
 ---
 

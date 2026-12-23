@@ -125,7 +125,7 @@ def test_la_pagina_chiede_conferma_prima_di_togliere_tutti(cliente, importato, m
     numeri = _in_coda(importato, *NOMI[2:])
     pagina = _pagina(cliente)
     assert pagina.count(
-        '<summary class="tasto-comando nudo piccolo">Togli tutti</summary>') == 1
+        '<summary class="tasto-linea quieto">Togli tutti</summary>') == 1
     assert pagina.count(f'<form method="post" action="{STRADA}">') == 1
     assert f'<input type="hidden" name="fino_a" value="{max(numeri)}">' in pagina
     assert "Escono dalla coda tutti i 4 file in attesa." in pagina

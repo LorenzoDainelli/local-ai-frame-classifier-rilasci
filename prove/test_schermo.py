@@ -163,16 +163,16 @@ def test_il_ponte_porta_le_pagine_del_fisso_e_non_lascia_niente_in_cache(porta, 
     ponte.parti()
     try:
         vicino, biscotto = _vicino(ponte)
-        vicino.request("GET", "/stato", headers=biscotto)
+        vicino.request("GET", "/lavoro", headers=biscotto)
         risposta = vicino.getresponse()
         corpo = risposta.read()
         assert risposta.status == 200
-        assert b"Stato" in corpo
+        assert b"Impostazioni" in corpo
         assert risposta.getheader("cache-control") == "no-store"
         assert dal_portatile() is False
 
         porta.stacca()
-        vicino.request("GET", "/stato", headers=biscotto)
+        vicino.request("GET", "/lavoro", headers=biscotto)
         risposta = vicino.getresponse()
         assert b"collegamento con il fisso" in risposta.read()
         assert chiuso == [True]
@@ -217,7 +217,7 @@ def test_se_il_fisso_non_risponde_i_dati_ricevono_un_errore_e_non_una_pagina(
         dati = json.loads(risposta.read())
         assert risposta.status == 503 and dati["messaggio"] == collega.FISSO_CHIUSO
         assert chiuso == [True]
-        vicino.request("GET", "/stato", headers={"accept": "text/html", **biscotto})
+        vicino.request("GET", "/lavoro", headers={"accept": "text/html", **biscotto})
         risposta = vicino.getresponse()
         assert b"collegamento con il fisso" in risposta.read()
         assert chiuso == [True]
@@ -231,7 +231,7 @@ def test_il_ponte_rifiuta_i_comandi_che_arrivano_da_altre_pagine(porta, archivio
     ponte.parti()
     try:
         vicino, biscotto = _vicino(ponte)
-        vicino.request("POST", "/misura/esegui", body=b"",
+        vicino.request("POST", "/misura/impronte", body=b"",
                        headers={"origin": "https://cattivo.example", "content-length": "0",
                                 **biscotto})
         risposta = vicino.getresponse()
@@ -375,7 +375,7 @@ def test_il_portatile_non_vede_il_codice_ne_comanda_la_porta(porta_finta, archiv
     con = {"x-schermo-sessione": "prova"}
     assert portatile.get("/api/schermo", headers=con).status_code != 200
     assert portatile.post("/schermo/apri", headers=con).status_code == 404
-    assert portatile.get("/stato", headers=con).status_code == 200
+    assert portatile.get("/lavoro", headers=con).status_code == 200
 
 
 def test_quando_il_portatile_si_chiude_il_fisso_si_scopre(porta):
@@ -429,7 +429,7 @@ def test_quando_il_fisso_si_aggiorna_il_portatile_vede_i_passi_e_si_ricollega(po
             risposta = vicino.getresponse()
             return risposta.status, risposta.read()
 
-        assert chiedi("/stato", pagina=True)[0] == 200
+        assert chiedi("/lavoro", pagina=True)[0] == 200
         porta.chiusura = {"passi": ["Fermo i lavori in corso", "Salvo le ultime cose",
                                     "Installo l'aggiornamento", "Riparto"], "fatti": 1}
         stato, corpo = chiedi("/api/stato")
@@ -456,7 +456,7 @@ def test_quando_il_fisso_si_aggiorna_il_portatile_vede_i_passi_e_si_ricollega(po
         dati = json.loads(chiedi("/__schermo/aggiorna/stato?subito=1")[1])
         assert dati["vai"] == "/galleria"
         assert porta.collegato() is not None
-        assert chiedi("/stato", pagina=True)[0] == 200
+        assert chiedi("/lavoro", pagina=True)[0] == 200
     finally:
         ponte.ferma()
 

@@ -63,7 +63,7 @@ la mette.
 - **Cerca a parole**, con modelli che girano sul computer. Capisce anche le
   scritte dentro le foto, il nome del file, i luoghi e i filtri («video»,
   «senza data»).
-- **Ti dice a che punto sei** (pagina Stato) e cosa conviene fare adesso.
+- **Ti dice a che punto sei** (Impostazioni › Dettagli tecnici) e cosa conviene fare adesso.
   «Da sistemare» raccoglie doppioni, scatti senza data, schermate e file
   rovinati.
 - **Migliora foto e video**, fino al 4K. L'originale resta com'è finché non

@@ -14,7 +14,7 @@ from officina.impostazioni import (PAROLE_AMMESSE, PREDEFINITE, SOLO_QUESTA_MACC
 from officina.apprendimento import proposte
 from officina.miglioria import centoventi
 from officina.modello import fotografie, nodi, persone
-from officina.web import blocco
+from officina.web import blocco, da_sistemare
 from officina.web import telefono as telefono_web
 from officina.web import vista
 from officina.programma import aspetto, sonno
@@ -237,23 +237,24 @@ def svuota_miniature():
 
 
 @strada.post("/impostazioni/copia")
-def copia_adesso():
+def copia_adesso(dove_torno: str = Form("")):
     accesso.aperto().copia_adesso("manuale")
-    return RedirectResponse("/stato#salute", status_code=303)
+    da_sistemare.scorda()
+    return RedirectResponse(base.torna_a(dove_torno, "/impostazioni#archivio"), status_code=303)
 
 
 @strada.post("/impostazioni/copia/rimetti", dependencies=qui_o_portatile)
 def rimetti_copia(nome: str = Form(...)):
     from officina.archivio import copie
     copie.prenota(accesso.aperto().dove, nome)
-    return RedirectResponse("/stato#archivio", status_code=303)
+    return RedirectResponse("/impostazioni#archivio", status_code=303)
 
 
 @strada.post("/impostazioni/copia/disdici", dependencies=qui_o_portatile)
 def disdici_copia():
     from officina.archivio import copie
     copie.disdici(accesso.aperto().dove)
-    return RedirectResponse("/stato#archivio", status_code=303)
+    return RedirectResponse("/impostazioni#archivio", status_code=303)
 
 
 @strada.get("/blocco", response_class=HTMLResponse)

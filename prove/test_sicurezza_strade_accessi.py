@@ -299,7 +299,7 @@ STRADE_DEL_PORTATILE = [
     "/impostazioni/copia/rimetti", "/impostazioni/copia/disdici",
     "/elenchi/salute/ripara/{percorso_id}", "/elenchi/salute/ripara-tutti",
     "/elenchi/salute/va-bene/{percorso_id}", "/elenchi/salute/controlla",
-    "/misura/usa-il-migliore", "/telefono/{telefono_id}/dove", "/api/cartelle",
+    "/telefono/{telefono_id}/dove", "/api/cartelle",
     "/api/cartelle/nuova",
 ]
 

@@ -82,7 +82,6 @@ def test_dallo_scatto_si_taglia_si_salva_in_tutti_e_due_i_modi_e_si_annulla(
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente)
         pagina.goto(f"http://prova/scatto/{scatto}")
-        pagina.locator("[data-apri-altro]").click()
         pagina.locator("[data-apri-taglia]").click()
         pagina.wait_for_url(f"**/taglio/{scatto}")
         _pronta(pagina)

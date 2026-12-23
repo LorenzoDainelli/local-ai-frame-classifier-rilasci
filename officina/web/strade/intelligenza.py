@@ -39,7 +39,7 @@ def leggi_le_scritte_in(archivio) -> bool:
     if not parole_mod.in_casa(archivio.dove.modelli):
         raise ErroreOfficina(
             "Il lettore delle scritte non è ancora in casa. Si scarica da "
-            "Stato, nella carta «I modelli».")
+            "Impostazioni, sotto «Dettagli tecnici».")
     if comune.lavoro_parole.sta_lavorando:
         return False
     if sosta.per_la_copia.aspetta(sosta.SCRITTE):
@@ -74,7 +74,7 @@ def _parti_le_scritte(archivio) -> None:
     if not parole_mod.in_casa(archivio.dove.modelli):
         raise ErroreOfficina(
             "Il lettore delle scritte non è ancora in casa. Si scarica da "
-            "Stato, nella carta «I modelli».")
+            "Impostazioni, sotto «Dettagli tecnici».")
     if comune.lavoro_parole.sta_lavorando:
         return
     comune.passata_parole = parole_motore.Passata(archivio)

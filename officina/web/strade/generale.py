@@ -34,7 +34,6 @@ def _tutti_i_lavori() -> list:
              comune.lavoro_parole, comune.lavoro_riferimento, comune.lavoro_raccolta,
              comune.lavoro_copia_video, comune.lavoro_doppioni, comune.lavoro_raddrizza,
              comune.lavoro_date, comune.lavoro_macchine, comune.lavoro_fps,
-             comune.lavoro_misura,
              telefono_web.in_corso.lavoro, sincronia_web.in_corso.lavoro,
              comune.lavoro_qualita, comune.lavoro_ia]
     ritocchi = coda_ritocco.il_lavoro()
@@ -44,11 +43,11 @@ def _tutti_i_lavori() -> list:
 
 
 _DOVE_SI_GUARDA = {
-    "le impronte": "/intelligenza", "i modelli": "/stato", "i volti": "/intelligenza",
+    "le impronte": "/intelligenza", "i modelli": "/impostazioni#salute", "i volti": "/intelligenza",
     "i corpi": "/intelligenza", "chi è senza volto": "/intelligenza", "l'intelligenza artificiale": "/intelligenza",
     "i doppioni": "/doppioni", "il travaso": "/telefono", "la sincronizzazione": "/sincronia",
     "le scritte nelle foto": "/intelligenza", "le facce insegnate": "/persone",
-    "le foto raccolte in un posto solo": "/importazione", "la misura": "/banco-prove#misura", "la copia del video": "/miglioramento",
+    "le foto raccolte in un posto solo": "/importazione", "la copia del video": "/miglioramento",
     "il controllo degli scatti": "/miglioramento#qualita", "ritocchi": "/ritocco",
 }
 
@@ -95,7 +94,7 @@ def api_in_corso():
             continue
         numeri = un_lavoro.numeri
         fuori.append({"nome": _nome_bello(un_lavoro.cosa),
-                      "dove": _DOVE_SI_GUARDA.get(un_lavoro.cosa, "/stato"),
+                      "dove": _DOVE_SI_GUARDA.get(un_lavoro.cosa, "/impostazioni#dettagli"),
                       "percento": numeri.get("percento"),
                       "detto": IN_ATTESA if numeri.get("in_attesa_della_scheda") else ""})
     miglioratore = getattr(miglioramento_web, "_miglioratore", None)
