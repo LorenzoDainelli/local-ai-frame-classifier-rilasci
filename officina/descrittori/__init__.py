@@ -11,6 +11,7 @@ TIPI = (Dinov3, Radio4, Siglip2, Disegnato)
 SCHEDE = {tipo.scheda.nome: tipo.scheda for tipo in TIPI}
 PREDEFINITO = "disegnato"
 SUPERATI = {"siglip2": "radio4", "disegnato": "dinov3"}
+RIQUADRI_DI = {"radio4": "dinov3"}
 
 
 def scheda(nome: str) -> Scheda:
@@ -42,13 +43,18 @@ def superato_da(nome: str, cartella_modelli: Path) -> str | None:
     return None
 
 
+def usa_i_riquadri(nome: str, cartella_modelli: Path) -> bool:
+    altro = RIQUADRI_DI.get(nome)
+    return altro not in SCHEDE or not in_casa(altro, cartella_modelli)
+
+
 def pronti(cartella_modelli: Path) -> list[str]:
     return [nome for nome in SCHEDE if in_casa(nome, cartella_modelli)
             and superato_da(nome, cartella_modelli) is None]
 
 
 __all__ = [
-    "SCHEDE", "SUPERATI", "TIPI", "PREDEFINITO", "SENZA_MODELLO", "VISIONE_E_LINGUA",
+    "RIQUADRI_DI", "SCHEDE", "SUPERATI", "TIPI", "PREDEFINITO", "SENZA_MODELLO", "VISIONE_E_LINGUA",
     "VISIVO", "Descrittore", "Scheda", "apri", "in_casa", "pronti", "scheda",
-    "superato_da",
+    "superato_da", "usa_i_riquadri",
 ]

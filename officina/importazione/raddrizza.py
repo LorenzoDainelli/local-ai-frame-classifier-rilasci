@@ -8,6 +8,7 @@ from officina import registro
 from officina.archivio.accesso import Archivio
 from officina.archivio.database import tutti
 from officina.errori import FileNonLeggibile
+from officina.immagini import ritagli
 from officina.importazione import quicktime, ripasso
 from officina.modello import file_media
 from officina.sicuro import dall_archivio
@@ -83,6 +84,7 @@ def uno(archivio: Archivio, riga) -> bool:
             connessione.execute("DELETE FROM volti WHERE scatto_id = ?",
                                 (riga["scatto_id"],))
     _butta(archivio, riga["miniatura"])
+    ritagli.butta(archivio, riga["impronta"])
     _butta(archivio, nome_della_copia_storta(riga["impronta"]), copia=True)
     return True
 
@@ -106,6 +108,7 @@ def uno_specchiato(archivio: Archivio, riga) -> bool:
         connessione.execute("UPDATE file_media SET miniatura = NULL WHERE id = ? "
                             "AND miniatura = ?", (riga["id"], riga["miniatura"]))
     _butta(archivio, riga["miniatura"])
+    ritagli.butta(archivio, riga["impronta"])
     return True
 
 

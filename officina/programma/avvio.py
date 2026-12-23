@@ -1677,9 +1677,13 @@ SENZA_FINESTRA = (
 
 def _togli_le_superate(archivio) -> None:
     from officina.descrittori import sgombero
+    from officina.immagini import ritagli
 
     try:
         sgombero.togli_le_superate(archivio, archivio.dove.modelli)
+        sgombero.togli_i_riquadri(archivio, archivio.dove.modelli,
+                                  lambda: not archivio.e_aperto)
+        ritagli.butta_gli_orfani(archivio)
     except Exception as guasto:
         registro.errore("programma.impronte_superate_non_tolte",
                         **registro.dove_si_e_rotto(guasto))

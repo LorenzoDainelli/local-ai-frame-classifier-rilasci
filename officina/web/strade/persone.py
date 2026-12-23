@@ -13,7 +13,7 @@ from officina.archivio import accesso
 from officina.archivio.database import uno
 from officina.corpi import aiuti_persona, fascicolo
 from officina.errori import ErroreOfficina
-from officina.immagini import consegna, lettura
+from officina.immagini import consegna, lettura, ritagli
 from officina.modello import aiuti, file_media, foto_profilo, persone, scatti
 from officina.volti import gruppi as volti_gruppi
 from officina.volti import motore as volti_motore
@@ -98,9 +98,9 @@ def pagina_cassetto(richiesta: Request):
 
 
 DOVE_STA = {
-    "volti": "SELECT v.*, f.id AS file, f.genere AS genere, f.impronta AS impronta "
+    "volti": "SELECT v.*, f.id AS file, f.genere AS genere, f.impronta AS madre "
              "FROM volti v LEFT JOIN file_media f ON f.id = v.file_id WHERE v.id = ?",
-    "corpi": "SELECT v.*, f.id AS file, f.genere AS genere, f.impronta AS impronta "
+    "corpi": "SELECT v.*, f.id AS file, f.genere AS genere, f.impronta AS madre "
              "FROM corpi v LEFT JOIN file_media f ON f.id = v.file_id WHERE v.id = ?",
 }
 
@@ -112,8 +112,7 @@ def _dove_sta_il_volto(volto_id: int, tabella: str = "volti") -> tuple:
             raise ErroreOfficina("Questo volto non c'è più." if tabella == "volti"
                                  else "Questa persona non c'è più nello scatto.")
         percorso, mostrata = file_media.da_mostrare(connessione, riga["file"])
-        if mostrata:
-            riga = {**dict(riga), "impronta": mostrata}
+        riga = {**dict(riga), "impronta": mostrata or riga["madre"]}
         istante = None
         if riga["genere"] == "video":
             trovato = uno(connessione,
@@ -181,9 +180,16 @@ def _aperta(riga, percorso: Path, istante: int | None):
 def _ritaglia_il_volto(riga, percorso: Path, istante: int | None,
                        lato: int, aria: float = ARIA_DEL_VOLTO) -> tuple[bytes, str]:
     chiave = _chiave_del_ritaglio(riga, lato, aria)
-    pronto = consegna.gia_pronte.prendi(chiave)
-    if pronto is not None:
-        return pronto
+    return consegna.preparata(consegna.gia_pronte, chiave, _ritaglio_pronto, chiave, riga,
+                              percorso, istante, lato, aria)
+
+
+def _ritaglio_pronto(chiave: str, riga, percorso: Path, istante: int | None, lato: int,
+                     aria: float) -> tuple[bytes, str]:
+    archivio = accesso.aperto()
+    salvato = ritagli.leggi(archivio, riga["madre"], chiave, lato)
+    if salvato is not None:
+        return salvato
 
     immagine, suo_lucchetto = _aperta(riga, percorso, istante)
 
@@ -199,7 +205,7 @@ def _ritaglia_il_volto(riga, percorso: Path, istante: int | None,
         ritaglio = immagine.crop(riquadro)
     ritaglio.thumbnail((lato, lato))
     dati, tipo = consegna.da_immagine(ritaglio)
-    consegna.gia_pronte.metti(chiave, dati, tipo)
+    ritagli.scrivi(archivio, riga["madre"], chiave, lato, dati)
     return dati, tipo
 
 

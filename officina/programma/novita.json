@@ -1,7 +1,35 @@
 [
   {
-    "numero": 26,
+    "numero": 27,
     "versione": null,
+    "data": "23 dicembre",
+    "titolo": "Facce più veloci e database più piccolo",
+    "semplice": [
+      [
+        "persone",
+        "Le facce delle persone si salvano la prima volta che le vedi. Dalla volta dopo sono già pronte, anche se riavvii il programma. Con la password restano cifrate."
+      ],
+      [
+        "fulmine",
+        "Una foto con più persone si apre una volta sola per tutte le sue facce. Prima si riapriva per ognuna."
+      ],
+      [
+        "disco",
+        "Il programma non tiene più i riquadri delle foto che la ricerca a parole non usava. La ricerca funziona come prima. Per recuperare lo spazio sul disco premi «Compatta adesso» nel Banco prove."
+      ]
+    ],
+    "tecnico": [
+      "I ritagli fino a 400 pixel stanno fra le miniature, con lo stesso formato di prima. Quelli delle foto che non ci sono più si tolgono all'avvio.",
+      "Il nome del ritaglio usava l'impronta del volto al posto di quella della foto: corretto.",
+      "I riquadri di C-RADIOv4 si tolgono solo dove ci sono già la sua impronta intera e i riquadri di DINOv3."
+    ],
+    "tolti": [
+      "riquadri"
+    ]
+  },
+  {
+    "numero": 26,
+    "versione": "2.0.0-beta.325",
     "data": "23 dicembre",
     "titolo": "Una barra sola mentre si scaricano le librerie",
     "semplice": [

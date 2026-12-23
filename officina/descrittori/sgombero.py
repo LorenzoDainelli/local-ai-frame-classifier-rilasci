@@ -11,6 +11,8 @@ CHIAVE_CARTA = "modelli_tolti"
 CHIAVE_DA_COMPATTARE = "impronte_da_compattare"
 CHIAVE_VELOCITA = "compattazione_velocita"
 PEZZO_DA_TOGLIERE = 20000
+RIQUADRI = "riquadri"
+RIQUADRI_ALLA_VOLTA = 1000
 GB = 1024 ** 3
 ANCORA = {"siglip2": " {vecchio} resta per i vestiti.",
           "disegnato": " Se un giorno {nuovo} mancasse, {vecchio} torna da solo."}
@@ -105,6 +107,82 @@ def togli_le_superate(archivio, cartella_modelli) -> dict:
         da_compattare += [nome for nome in tolte if nome not in da_compattare]
         carta.aggiorna(**{CHIAVE_CARTA: scritto, CHIAVE_DA_COMPATTARE: da_compattare})
     return tolte
+
+
+def _scatti_coi_riquadri_di_troppo(connessione, nome: str, altro: str) -> list[int]:
+    from officina import descrittori
+    from officina.apprendimento import proposte
+    from officina.modello import impronte as magazzino
+
+    versione = descrittori.scheda(altro).versione
+    if proposte.scegli_descrittore(connessione) != (altro, versione):
+        return []
+    if magazzino.quanti_da_fare(connessione, altro, versione):
+        return []
+    return [riga[0] for riga in connessione.execute(
+        """
+        SELECT s.id FROM scatti s
+        WHERE EXISTS (SELECT 1 FROM impronte WHERE scatto_id = s.id AND descrittore = ?
+                      AND inquadratura >= 'griglia_' AND inquadratura < 'griglia`')
+          AND EXISTS (SELECT 1 FROM impronte WHERE scatto_id = s.id AND descrittore = ?
+                      AND versione = ? AND inquadratura = 'intera')
+          AND EXISTS (SELECT 1 FROM impronte WHERE scatto_id = s.id AND descrittore = ?
+                      AND versione = ? AND inquadratura >= 'griglia_' AND inquadratura < 'griglia`')
+        """,
+        (nome, nome, descrittori.scheda(nome).versione, altro, versione)).fetchall()]
+
+
+def togli_i_riquadri(archivio, cartella_modelli, fermata=lambda: False) -> int:
+    from officina import descrittori
+    from officina.programma import carta
+
+    quante = byte = 0
+    for nome, altro in descrittori.RIQUADRI_DI.items():
+        if descrittori.usa_i_riquadri(nome, Path(cartella_modelli)):
+            continue
+        with archivio.lettura() as connessione:
+            scatti = _scatti_coi_riquadri_di_troppo(connessione, nome, altro)
+        for scatto_id in scatti:
+            tolte = RIQUADRI_ALLA_VOLTA
+            while tolte == RIQUADRI_ALLA_VOLTA and not fermata():
+                with archivio.scrittura() as connessione:
+                    righe = connessione.execute(
+                        "SELECT id, dimensione FROM impronte WHERE scatto_id = ? "
+                        "AND descrittore = ? AND inquadratura >= 'griglia_' "
+                        "AND inquadratura < 'griglia`' LIMIT ?",
+                        (scatto_id, nome, RIQUADRI_ALLA_VOLTA)).fetchall()
+                    connessione.executemany("DELETE FROM impronte WHERE id = ?",
+                                            [(riga[0],) for riga in righe])
+                tolte = len(righe)
+                quante += tolte
+                byte += 4 * sum(riga[1] for riga in righe)
+    if not quante:
+        return 0
+    letta = carta.leggi()
+    scritto = dict(letta.get(CHIAVE_CARTA) or {})
+    prima = dict(scritto.get(RIQUADRI) or {})
+    scritto[RIQUADRI] = {**prima, "impronte": int(prima.get("impronte") or 0) + quante,
+                         "byte_impronte": int(prima.get("byte_impronte") or 0) + byte}
+    da_compattare = list(letta.get(CHIAVE_DA_COMPATTARE) or [])
+    if RIQUADRI not in da_compattare:
+        da_compattare.append(RIQUADRI)
+    carta.aggiorna(**{CHIAVE_CARTA: scritto, CHIAVE_DA_COMPATTARE: da_compattare})
+    registro.evento("impronte.riquadri_tolti", impronte=quante, byte=byte)
+    return quante
+
+
+def riquadri_a_parole(voce: dict | None) -> str:
+    voce = voce or {}
+    impronte = int(voce.get("impronte") or 0)
+    if not impronte:
+        return ""
+    detto = (f"Ho tolto {impronte:,}".replace(",", ".")
+             + " impronte dei riquadri di C-RADIOv4-H, che la ricerca non usava")
+    liberati = int(voce.get("byte_liberati") or 0)
+    if liberati:
+        return detto + f": sul disco hai {_gb(liberati)} liberi in più."
+    return (detto + f": occupavano {_gb(int(voce.get('byte_impronte') or 0))}. "
+            "Per liberare lo spazio sul disco compatta il database dal Banco prove.")
 
 
 def _peso_del_database(file: Path) -> int:
@@ -237,6 +315,8 @@ def _gb(byte: int) -> str:
 def superate_a_parole(nome: str, voce: dict | None) -> str:
     from officina import descrittori
 
+    if nome == RIQUADRI:
+        return riquadri_a_parole(voce)
     voce = voce or {}
     impronte = int(voce.get("impronte") or 0)
     if not impronte:
@@ -291,6 +371,6 @@ def da_dire_superate(nome: str) -> str:
 
 
 __all__ = ["CHIAVE_CARTA", "CHIAVE_DA_COMPATTARE", "CHIAVE_IMPRONTE", "CHIAVE_VELOCITA", "NOME",
-           "a_parole", "compatta_adesso", "compattazione_a_parole", "da_dire",
+           "RIQUADRI", "a_parole", "compatta_adesso", "compattazione_a_parole", "da_dire",
            "da_dire_superate", "peso", "sgombra", "stima", "superate_a_parole",
-           "togli_le_superate"]
+           "togli_i_riquadri", "togli_le_superate"]

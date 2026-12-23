@@ -12,7 +12,7 @@ from PIL import Image
 from officina import registro
 from officina.archivio.accesso import Archivio
 from officina.descrittori import apri as apri_descrittore
-from officina.descrittori import griglia, preparazione, scheda, torcia
+from officina.descrittori import griglia, preparazione, scheda, torcia, usa_i_riquadri
 from officina.descrittori.base import Descrittore, Scheda
 from officina.errori import DaRifare, FileNonLeggibile
 from officina.immagini import fotogrammi as estrattore
@@ -122,7 +122,8 @@ class Passata:
                           else int(archivio.impostazione("fotogrammi_per_video") or 40))
         self.tre_inquadrature = bool(
             archivio.impostazione("impronte_a_piu_ingrandimenti"))
-        self.a_griglia = bool(archivio.impostazione("impronte_a_griglia"))
+        self.a_griglia = (bool(archivio.impostazione("impronte_a_griglia"))
+                          and usa_i_riquadri(self.carta.nome, archivio.dove.modelli))
         self.avanzamento = Avanzamento(self.carta.nome, self.carta.versione)
         self._fermati = threading.Event()
         self._misure: list[float] = []
@@ -512,6 +513,8 @@ class Coda:
 
         try:
             sgombero.togli_le_superate(self.archivio, self.archivio.dove.modelli)
+            sgombero.togli_i_riquadri(self.archivio, self.archivio.dove.modelli,
+                                      lambda: self.fermata)
         except Exception as guasto:
             registro.errore("impronte.superate_non_tolte",
                             **registro.dove_si_e_rotto(guasto))

@@ -1146,6 +1146,7 @@ def test_i_volti_della_stessa_foto_la_aprono_una_volta_sola(archivio_pieno, monk
     def tutti():
         consegna.gia_pronte.svuota()
         strade_persone._aperte.clear()
+        archivio_pieno.svuota_miniature()
         return [client.get(f"/volto/{volto_id}?lato=80").content for volto_id in volti]
 
     monkeypatch.setattr(strade_persone, "_apri", conta)
