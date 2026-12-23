@@ -1,7 +1,28 @@
 [
   {
-    "numero": 27,
+    "numero": 28,
     "versione": null,
+    "data": "23 dicembre",
+    "titolo": "Copie di riserva più piccole",
+    "semplice": [
+      [
+        "disco",
+        "Nel Banco prove c'è «Rimpicciolisci le copie di riserva»: toglie dalle copie vecchie lo spazio vuoto e i riquadri che la ricerca non usava. Prima ti dice quanto si libera."
+      ],
+      [
+        "riprova",
+        "Fa una copia alla volta e controlla riga per riga. Se qualcosa non torna, o se chiudi il programma a metà, la copia grande resta com'era."
+      ]
+    ],
+    "tecnico": [
+      "La versione piccola si scrive accanto, con la stessa password, e prende il posto della vecchia solo dopo il confronto e il controllo di integrità. Nome e data restano gli stessi.",
+      "La copia scelta per il ripristino non si tocca. Il lavoro non parte se ce n'è un altro lungo in corso.",
+      "Se su Windows una copia da togliere è ancora aperta, si riprova la volta dopo invece di fermarsi."
+    ]
+  },
+  {
+    "numero": 27,
+    "versione": "2.0.0-beta.326",
     "data": "23 dicembre",
     "titolo": "Facce più veloci e database più piccolo",
     "semplice": [

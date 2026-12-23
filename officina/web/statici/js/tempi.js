@@ -72,45 +72,48 @@ pesoCopia?.addEventListener("click", () => copiaDalTasto(pesoCopia, pesoTesto));
 
 if (pesa) guardaIlPeso();
 
-const compattaTesto = document.getElementById("compatta-testo");
-const compattaStima = document.getElementById("compatta-stima");
-const compattaVai = document.getElementById("compatta-vai");
+function stimaEVai(nome, indirizzo, scritta, mentre) {
+    const testo = document.getElementById(`${nome}-testo`);
+    const stima = document.getElementById(`${nome}-stima`);
+    const vai = document.getElementById(`${nome}-vai`);
+    if (!stima) return;
+    let giro = 0;
 
-function mostraLaCompattazione(dati) {
-    const inCorso = dati.stato === "in corso";
-    compattaStima.disabled = inCorso;
-    compattaVai.disabled = inCorso || !dati.si_puo;
-    compattaVai.textContent = inCorso ? "Compatto…" : "Compatta adesso";
-    if (dati.testo) compattaTesto.textContent = dati.testo;
-    if (inCorso) setTimeout(guardaLaCompattazione, OGNI_QUANTO_MS);
+    function mostra(dati) {
+        const lavora = dati.stato === "in corso";
+        const occupato = lavora || dati.stato === "conto";
+        stima.disabled = occupato;
+        vai.disabled = occupato || !dati.si_puo;
+        vai.textContent = lavora ? mentre : scritta;
+        if (dati.testo) testo.textContent = dati.testo;
+        clearTimeout(giro);
+        if (occupato) giro = setTimeout(guarda, OGNI_QUANTO_MS);
+    }
+
+    async function guarda() {
+        try {
+            mostra(await chiedi(indirizzo));
+        } catch (e) {
+            testo.textContent = e.message;
+            giro = setTimeout(guarda, OGNI_QUANTO_MS * 5);
+        }
+    }
+
+    async function manda(dove) {
+        try {
+            mostra(await chiedi(dove, { method: "POST" }));
+        } catch (e) {
+            testo.textContent = e.message;
+        }
+    }
+
+    stima.addEventListener("click", () => manda(`${indirizzo}/stima`));
+    vai.addEventListener("click", () => manda(indirizzo));
+    guarda();
 }
 
-async function guardaLaCompattazione() {
-    try {
-        mostraLaCompattazione(await chiedi("/api/compatta"));
-    } catch (e) {
-        compattaTesto.textContent = e.message;
-        setTimeout(guardaLaCompattazione, OGNI_QUANTO_MS * 5);
-    }
-}
-
-compattaStima?.addEventListener("click", async () => {
-    try {
-        mostraLaCompattazione(await chiedi("/api/compatta/stima", { method: "POST" }));
-    } catch (e) {
-        compattaTesto.textContent = e.message;
-    }
-});
-
-compattaVai?.addEventListener("click", async () => {
-    try {
-        mostraLaCompattazione(await chiedi("/api/compatta", { method: "POST" }));
-    } catch (e) {
-        compattaTesto.textContent = e.message;
-    }
-});
-
-if (compattaStima) guardaLaCompattazione();
+stimaEVai("compatta", "/api/compatta", "Compatta adesso", "Compatto…");
+stimaEVai("copie", "/api/copie-piccole", "Rimpicciolisci", "Rimpicciolisco…");
 
 azzera?.addEventListener("click", async () => {
     try {

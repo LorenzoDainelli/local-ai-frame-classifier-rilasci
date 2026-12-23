@@ -140,6 +140,19 @@
                     <button class="tasto-comando" type="button" id="compatta-vai" disabled>Compatta adesso</button>
                 </div>
             </div>
+            <div class="riga">
+                <div class="lato">
+                    <div class="nome">Rimpicciolisci le copie di riserva</div>
+                    <p class="ds">Toglie dalle copie vecchie lo spazio vuoto e i riquadri che la ricerca non usava. Intanto puoi usare il programma.{% call spiega("Cosa succede alle copie") %}
+                        <p>Ne fa una alla volta: scrive accanto la versione piccola e la controlla riga per riga. Solo se torna tutto la mette al posto di quella grande.</p>
+                        <p>Se si interrompe, o se il controllo non torna, la copia grande resta com'era.</p>{% endcall %}</p>
+                    <p class="minuscolo" id="copie-testo">Premi «Quanto si libera»: non cambia niente.</p>
+                </div>
+                <div class="in-fila">
+                    <button class="tasto-comando nudo" type="button" id="copie-stima">Quanto si libera</button>
+                    <button class="tasto-comando" type="button" id="copie-vai" disabled>Rimpicciolisci</button>
+                </div>
+            </div>
         </div>
     </section>
 

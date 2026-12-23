@@ -224,10 +224,12 @@ class Archivio:
         if a_parte is not None and self._connessione is not None:
             a_parte.chiudi_se_ce_ne_sono()
             _passo("lavori a parte chiusi")
-        from officina.archivio import riserva
+        from officina.archivio import copie_piccole, riserva
 
         riserva.ferma_e_aspetta()
         _passo("copia di riserva fermata")
+        copie_piccole.ferma_e_aspetta()
+        _passo("copie da rimpicciolire fermate")
         with self._lucchetto_delle_copie:
             _passo("attesa delle copie in corso")
             self._chiudi(con_copia, prima_del_forziere)
@@ -777,6 +779,9 @@ class Archivio:
                 return copie.fai_copia(sorgente, self.dove, motivo)
             finally:
                 sorgente.close()
+
+    def mentre_nessuno_copia(self):
+        return self._lucchetto_delle_copie
 
     def copie_esistenti(self) -> list[copie.Copia]:
         return copie.elenco(self.dove)

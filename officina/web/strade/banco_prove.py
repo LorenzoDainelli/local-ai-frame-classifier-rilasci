@@ -7,13 +7,13 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
-from officina.archivio import accesso
+from officina.archivio import accesso, copie_piccole
 from officina.descrittori import sgombero
 from officina.errori import ArchivioChiuso, ErroreOfficina
 from officina.miglioria import gara_motori
 from officina.programma import peso_archivio
 from officina import VERSIONE
-from officina.web import tempi
+from officina.web import lavori, tempi
 from officina.web.strade import base, misura
 from officina.archivio import motore
 
@@ -129,6 +129,67 @@ def api_compatta():
         threading.Thread(target=_compatta_in_sottofondo, name="compatta_database",
                          daemon=True).start()
         return dict(_compatta)
+
+
+lavoro_copie = lavori.Lavoro("le copie di riserva da rimpicciolire", avvisa=True)
+_copie = {"stato": "mai", "testo": "", "si_puo": False}
+_lucchetto_delle_copie = threading.Lock()
+
+
+def _segna_le_copie(**cosa) -> dict:
+    with _lucchetto_delle_copie:
+        _copie.update(cosa)
+        return dict(_copie)
+
+
+def _conta_le_copie() -> None:
+    testo, si_puo = "Il conto non è riuscito: le copie sono com'erano.", False
+    try:
+        testo, si_puo = copie_piccole.stima_a_parole(copie_piccole.stima(accesso.aperto()))
+    except ErroreOfficina as errore:
+        testo = str(errore)
+    finally:
+        _segna_le_copie(stato="stimato", testo=testo, si_puo=si_puo)
+
+
+def _rimpicciolisci_le_copie() -> None:
+    testo = "Non sono riuscito a finire: ogni copia è rimasta intera, grande o piccola."
+    try:
+        testo = copie_piccole.esito_a_parole(copie_piccole.rimpicciolisci(
+            accesso.aperto(), lambda cosa: _segna_le_copie(testo=cosa)))
+    except ErroreOfficina as errore:
+        testo = str(errore)
+    finally:
+        _segna_le_copie(stato="fatto", testo=testo, si_puo=False)
+
+
+@strada.get("/api/copie-piccole")
+def api_stato_delle_copie():
+    return _segna_le_copie()
+
+
+@strada.post("/api/copie-piccole/stima")
+def api_stima_delle_copie():
+    with _lucchetto_delle_copie:
+        if _copie["stato"] not in ("conto", "in corso"):
+            _copie.update(stato="conto", testo="Guardo le copie una per una…", si_puo=False)
+            threading.Thread(target=_conta_le_copie, name="conta_le_copie", daemon=True).start()
+        return dict(_copie)
+
+
+@strada.post("/api/copie-piccole")
+def api_rimpicciolisci_le_copie():
+    altri = [cosa for cosa in lavori.lunghi_in_corso() if cosa != lavoro_copie.cosa]
+    with _lucchetto_delle_copie:
+        if _copie["stato"] in ("conto", "in corso"):
+            return dict(_copie)
+        if _copie["stato"] != "stimato" or not _copie["si_puo"]:
+            return {**_copie, "testo": "Premi prima «Quanto si libera»."}
+        if altri:
+            return {**_copie, "testo": copie_piccole.ASPETTA.format(cosa=", ".join(altri))}
+        _copie.update(stato="in corso", testo="Comincio dalla prima copia…", si_puo=False)
+        lavoro_copie.parti(_rimpicciolisci_le_copie, "copie_piccole")
+        return dict(_copie)
 
 
 @strada.get("/api/tempi")

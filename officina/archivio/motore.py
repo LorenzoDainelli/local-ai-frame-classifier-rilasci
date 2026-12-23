@@ -158,7 +158,7 @@ def _senza_rowid(connessione, schema: str, tabella: str) -> bool:
 
 
 def esporta(da: Path, verso: Path, chiave_da: bytes | None,
-            chiave_verso: bytes | None) -> None:
+            chiave_verso: bytes | None, tranne: dict | None = None, fermati=None) -> None:
     serve_la_cifratura()
     for coda in ("", "-wal", "-shm", "-journal"):
         Path(str(verso) + coda).unlink(missing_ok=True)
@@ -174,13 +174,18 @@ def esporta(da: Path, verso: Path, chiave_da: bytes | None,
         si_legge_lo_schema(arrivo, "sorgente")
         vuoto = arrivo.execute("PRAGMA sorgente.auto_vacuum").fetchone()[0]
         arrivo.execute(f"PRAGMA main.auto_vacuum = {int(vuoto)}")
+        if fermati is not None:
+            arrivo.set_progress_handler(fermati, 200_000)
         arrivo.execute("BEGIN")
         try:
-            _copia_dentro(arrivo)
+            _copia_dentro(arrivo, tranne or {})
             arrivo.execute("COMMIT")
         except BaseException:
-            arrivo.execute("ROLLBACK")
+            arrivo.set_progress_handler(None, 0)
+            if arrivo.in_transaction:
+                arrivo.execute("ROLLBACK")
             raise
+        arrivo.set_progress_handler(None, 0)
         arrivo.execute("DETACH DATABASE sorgente")
     finally:
         arrivo.close()
@@ -191,7 +196,12 @@ def si_legge_lo_schema(connessione, schema: str = "main") -> None:
     connessione.execute(f"SELECT count(*) FROM {schema}.sqlite_master").fetchone()
 
 
-def _copia_dentro(arrivo) -> None:
+def _dove(tranne: dict, tabella: str) -> str:
+    condizione = tranne.get(tabella)
+    return f" WHERE ({condizione}) IS NOT TRUE" if condizione else ""
+
+
+def _copia_dentro(arrivo, tranne: dict) -> None:
     oggetti = arrivo.execute(
         "SELECT type, name, sql FROM sorgente.sqlite_master WHERE sql IS NOT NULL "
         "ORDER BY rowid").fetchall()
@@ -205,10 +215,11 @@ def _copia_dentro(arrivo) -> None:
         elenco = ", ".join(_nome(c) for c in colonne)
         if _senza_rowid(arrivo, "sorgente", nome):
             arrivo.execute(f"INSERT INTO main.{_nome(nome)} ({elenco}) "
-                           f"SELECT {elenco} FROM sorgente.{_nome(nome)}")
+                           f"SELECT {elenco} FROM sorgente.{_nome(nome)}{_dove(tranne, nome)}")
         else:
             arrivo.execute(f"INSERT INTO main.{_nome(nome)} (rowid, {elenco}) "
-                           f"SELECT rowid, {elenco} FROM sorgente.{_nome(nome)}")
+                           f"SELECT rowid, {elenco} FROM sorgente.{_nome(nome)}"
+                           f"{_dove(tranne, nome)}")
     interne = {nome for tipo, nome, _ in oggetti if tipo == "table" and nome in INTERNE}
     if "sqlite_sequence" in interne:
         arrivo.execute("DELETE FROM main.sqlite_sequence")
@@ -233,7 +244,7 @@ def _copia_dentro(arrivo) -> None:
         arrivo.execute(f"PRAGMA main.{nome} = {int(valore)}")
 
 
-def _solo_cifrato(percorso: Path, chiave: bytes | None):
+def solo_per_leggere(percorso: Path, chiave: bytes | None):
     serve_la_cifratura()
     connessione = _cifrato.connect(str(percorso), isolation_level=None)
     connessione.execute("PRAGMA cipher_log_level = NONE")
@@ -256,7 +267,7 @@ def _valore_esatto(valore):
 
 
 def peso_pieno(percorso: Path, chiave: bytes | None) -> int:
-    connessione = _solo_cifrato(percorso, chiave)
+    connessione = solo_per_leggere(percorso, chiave)
     try:
         pagine, vuote, grande = (
             int(connessione.execute(f"PRAGMA {nome}").fetchone()[0])
@@ -267,9 +278,9 @@ def peso_pieno(percorso: Path, chiave: bytes | None) -> int:
 
 
 def confronta(uno: Path, chiave_uno: bytes | None, due: Path,
-              chiave_due: bytes | None, letti=None) -> int:
-    prima = _solo_cifrato(uno, chiave_uno)
-    seconda = _solo_cifrato(due, chiave_due)
+              chiave_due: bytes | None, letti=None, tranne: dict | None = None) -> int:
+    prima = solo_per_leggere(uno, chiave_uno)
+    seconda = solo_per_leggere(due, chiave_due)
     righe = 0
     try:
         prima.execute("BEGIN")
@@ -285,7 +296,8 @@ def confronta(uno: Path, chiave_uno: bytes | None, due: Path,
         for nome, _ in _tabelle(prima, "main"):
             if nome in ("sqlite_stat1", "sqlite_stat4"):
                 continue
-            righe += _confronta_la_tabella(prima, seconda, nome, letti)
+            righe += _confronta_la_tabella(prima, seconda, nome, letti,
+                                           _dove(tranne or {}, nome))
         prima.execute("COMMIT")
         seconda.execute("COMMIT")
     finally:
@@ -294,16 +306,16 @@ def confronta(uno: Path, chiave_uno: bytes | None, due: Path,
     return righe
 
 
-def _confronta_la_tabella(prima, seconda, nome: str, letti=None) -> int:
+def _confronta_la_tabella(prima, seconda, nome: str, letti=None, dove: str = "") -> int:
     colonne = _colonne(prima, "main", nome)
     elenco = ", ".join(_nome(c) for c in colonne)
     if _senza_rowid(prima, "main", nome):
         ordine = ", ".join(str(n) for n in range(1, len(colonne) + 1))
-        sql = f"SELECT {elenco} FROM {_nome(nome)} ORDER BY {ordine}"
+        inizio, fine = f"SELECT {elenco} FROM {_nome(nome)}", f" ORDER BY {ordine}"
     else:
-        sql = f"SELECT rowid, {elenco} FROM {_nome(nome)} ORDER BY rowid"
-    a = prima.execute(sql)
-    b = seconda.execute(sql)
+        inizio, fine = f"SELECT rowid, {elenco} FROM {_nome(nome)}", " ORDER BY rowid"
+    a = prima.execute(inizio + dove + fine)
+    b = seconda.execute(inizio + fine)
     contate = 0
     while True:
         pezzo_a = a.fetchmany(2000)

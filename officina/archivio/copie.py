@@ -281,7 +281,11 @@ def pota(posizione: Posizione, adesso: float | None = None) -> int:
     for vecchia in tutte:
         if vecchia.nome in tenute or vecchia.nome == tenuta:
             continue
-        vecchia.percorso.unlink(missing_ok=True)
+        try:
+            vecchia.percorso.unlink(missing_ok=True)
+        except PermissionError:
+            registro.avviso("copie.potatura_rimandata")
+            continue
         tolte += 1
     if tolte:
         registro.evento("copie.potate", quante=tolte)
