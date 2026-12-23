@@ -3,7 +3,7 @@
 **Le tue foto e i tuoi video, ordinati dall'intelligenza artificiale, tutto
 sul tuo computer.**
 
-**[⬇ Scarica per Windows](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.327/local-ai-frame-classifier-2.0.0-beta.327.exe)** · versione 2.0.0-beta.327 · 92 MB ·
+**[⬇ Scarica per Windows](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.328/local-ai-frame-classifier-2.0.0-beta.328.exe)** · versione 2.0.0-beta.328 · 91 MB ·
 [tutte le versioni](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases) · **[English](README.md)**
 
 > **Beta.** Il programma funziona e si aggiorna da solo, ma è ancora in
@@ -64,7 +64,7 @@ nessun modello.
 
 ## Si installa in tre passi
 
-1. **[Scarica l'installatore](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.327/local-ai-frame-classifier-2.0.0-beta.327.exe)** (92 MB).
+1. **[Scarica l'installatore](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.328/local-ai-frame-classifier-2.0.0-beta.328.exe)** (91 MB).
 2. Doppio clic. Windows può dire *«PC protetto»*, perché il file non è ancora
    firmato: premi **Ulteriori informazioni → Esegui comunque**.
 3. Apri **Local AI Frame Classifier** dal menu Start. Al primo avvio prepara i
