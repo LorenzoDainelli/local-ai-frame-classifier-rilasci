@@ -303,6 +303,7 @@
         <span class="ft-barra-spinta"></span>
         {% if movimento %}<button class="ft-b ft-live" type="button" id="accendi-la-live" aria-pressed="false" title="Guarda il movimento (Spazio). Basta anche passarci sopra col mouse.">◎ LIVE</button>{% endif %}
         <button class="ft-b ft-cuore" type="button" data-cuore data-scatto="{{ scatto.id }}" aria-pressed="{{ 'true' if cuore else 'false' }}" aria-label="Preferita" title="Preferita">{{ icona('cuore', 16) }}</button>
+        <button class="ft-b ft-stella" type="button" data-stella data-scatto="{{ scatto.id }}" aria-pressed="{{ 'true' if scatto.evidenziato else 'false' }}" aria-label="Messo da parte" title="Mettilo da parte: esce da Galleria, coda e iPhone. Premi di nuovo per rimetterlo.">{{ icona('stella', 16) }}</button>
         <button class="ft-b" type="button" data-apri-info aria-expanded="false" aria-controls="ft-info" title="Informazioni">{{ icona('info', 15) }} Info</button>
         <button class="ft-b" type="button" data-apri-nodi aria-expanded="false" aria-controls="ft-nodi" title="I nodi di questo scatto (N)" data-tasto-titolo="scatto.nodi">{{ icona('albero', 15) }} Nodi<span data-quanti-nodi></span></button>
         <button class="ft-b" type="button" data-apri-nota aria-controls="ft-info" title="La tua nota">{{ icona('nota', 15) }} Nota{% if scatto.nota %} ·{% endif %}</button>
@@ -729,28 +730,27 @@
     });
 })();
 
-(function () {
-    const cuore = document.querySelector("[data-cuore]");
-    if (!cuore) return;
-    cuore.addEventListener("click", async function () {
-        const acceso = cuore.getAttribute("aria-pressed") !== "true";
-        cuore.setAttribute("aria-pressed", acceso ? "true" : "false");
-        cuore.disabled = true;
+document.querySelectorAll("[data-cuore], [data-stella]").forEach(function (tasto) {
+    const quale = tasto.hasAttribute("data-stella") ? "stella" : "cuore";
+    tasto.addEventListener("click", async function () {
+        const acceso = tasto.getAttribute("aria-pressed") !== "true";
+        tasto.setAttribute("aria-pressed", acceso ? "true" : "false");
+        tasto.disabled = true;
         try {
             const dati = new FormData();
-            dati.append("scatto_id", cuore.dataset.scatto);
+            dati.append("scatto_id", tasto.dataset.scatto);
             dati.append("acceso", acceso ? "1" : "0");
-            const risposta = await fetch("/api/cuore", { method: "POST", body: dati });
+            const risposta = await fetch(`/api/${quale}`, { method: "POST", body: dati });
             if (!risposta.ok) throw new Error(String(risposta.status));
             const esito = await risposta.json();
-            cuore.setAttribute("aria-pressed", esito.cuore ? "true" : "false");
+            tasto.setAttribute("aria-pressed", esito[quale] ? "true" : "false");
         } catch (errore) {
-            cuore.setAttribute("aria-pressed", acceso ? "false" : "true");
+            tasto.setAttribute("aria-pressed", acceso ? "false" : "true");
         } finally {
-            cuore.disabled = false;
+            tasto.disabled = false;
         }
     });
-})();
+});
 
 (function () {
     const tasto = document.querySelector("[data-apri-altro]");

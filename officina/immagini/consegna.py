@@ -201,6 +201,15 @@ def da_immagine(immagine: Image.Image, formato: str | None = None,
     return appoggio.getvalue(), tipo
 
 
+def per_lo_schermo(immagine: Image.Image) -> tuple[bytes, str]:
+    if immagine.mode not in ("RGB", "L"):
+        immagine = immagine.convert("RGB")
+    appoggio = io.BytesIO()
+    immagine.save(appoggio, "JPEG", quality=QUALITA_PIENA, subsampling=0,
+                  icc_profile=immagine.info.get("icc_profile"))
+    return appoggio.getvalue(), "image/jpeg"
+
+
 def lato_per_guardare(lato: int | None) -> int:
     return min(max(lato or LATO_PER_GUARDARE, 16), LATO_PER_GUARDARE)
 
@@ -219,4 +228,4 @@ def con_la_luce(percorso: Path, lato_massimo: int | None) -> tuple[bytes, str]:
         return con_mappa, "image/jpeg"
     if lato_massimo is None:
         return da_immagine(immagine, "JPEG", QUALITA_PIENA)
-    return da_immagine(immagine)
+    return per_lo_schermo(immagine)

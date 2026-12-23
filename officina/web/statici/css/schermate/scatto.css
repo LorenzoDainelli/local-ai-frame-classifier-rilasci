@@ -18,6 +18,7 @@
 .foto-a.con-info .ft-palco { grid-template-columns: minmax(0, 1fr) 340px; }
 .pagina-foto .visore .lastra { position: relative; }
 .pagina-foto .visore .lastra img, .pagina-foto .visore .lastra video { max-height: calc(100vh - var(--barra-vera) - 96px); }
+.pagina-foto .visore .lastra img.in-arrivo { width: 100%; height: calc(100vh - var(--barra-vera) - 96px); background: center / contain no-repeat; }
 .pagina-foto .lastra video.live-al-passaggio { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; object-fit: contain; opacity: 0; pointer-events: none; transition: opacity var(--gesto) var(--uscita); background: var(--fondo); }
 .pagina-foto .lastra video.live-al-passaggio.pronta { opacity: 1; }
 .ft-live { font-size: 11.5px; letter-spacing: 0.04em; }
@@ -121,10 +122,10 @@
 .ft-b:hover { background: var(--superficie-alta); color: var(--ink); }
 .ft-b[aria-expanded="true"] { background: var(--superficie-alta); color: var(--ink); box-shadow: inset 0 0 0 1px var(--linea-forte); }
 .ft-b:focus-visible { outline: 2px solid var(--fill); outline-offset: 2px; }
-.ft-cuore { color: var(--accento); padding: 0 9px; }
-.ft-cuore svg { fill: none; transition: fill var(--gesto) var(--uscita), transform var(--gesto) var(--uscita); }
-.ft-cuore[aria-pressed="true"] svg { fill: currentColor; }
-.ft-cuore:active svg { transform: scale(.86); }
+.ft-cuore, .ft-stella { color: var(--accento); padding: 0 9px; }
+.ft-cuore svg, .ft-stella svg { fill: none; transition: fill var(--gesto) var(--uscita), transform var(--gesto) var(--uscita); }
+.ft-cuore[aria-pressed="true"] svg, .ft-stella[aria-pressed="true"] svg { fill: currentColor; }
+.ft-cuore:active svg, .ft-stella:active svg { transform: scale(.86); }
 .ft-barra-div { width: 1px; height: 22px; margin: 0 6px; background: var(--linea); }
 .ft-modifica { height: 34px; background: var(--accento); border-color: transparent; color: var(--su-accento); font-weight: 600; }
 .ft-modifica:hover { background: var(--accento); border-color: transparent; color: var(--su-accento); filter: brightness(1.06); }

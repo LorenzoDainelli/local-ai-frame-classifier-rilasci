@@ -140,3 +140,57 @@ def test_le_richieste_web_segnano_la_pagina_solo_finche_serve(cifrato):
         assert len(visti) == 1
     finally:
         in_memoria.pagine.comincia = vera
+
+
+GIGA = 1024 ** 3
+
+
+def test_la_memoria_calda_ha_un_tetto_anche_con_un_archivio_enorme():
+    from officina.archivio import database
+
+    tetto = database.MEMORIA_CALDA_AL_MASSIMO
+    assert database.memoria_calda_per(18 * GIGA, 20 * GIGA) == tetto
+    calda = database.memoria_calda_per(18 * GIGA, 4 * GIGA)
+    assert calda == 4 * GIGA // database.PARTE_CALDA
+    for libera in (4 * GIGA, 20 * GIGA, 64 * GIGA):
+        calda = database.memoria_calda_per(18 * GIGA, libera)
+        assert calda * in_memoria.quanti_lettori(calda, libera) <= libera // 8
+
+
+def test_ogni_collegamento_cifrato_ha_la_memoria_di_quello_in_chiaro(cifrato):
+    from officina.archivio import database
+
+    archivio = accesso.apri("finto", password=PAROLA)
+    nuovo = database.connetti(archivio.dove.database)
+    try:
+        assert nuovo.execute("PRAGMA cache_size").fetchone()[0] == -(
+            database.memoria_per(False) // 1024)
+    finally:
+        nuovo.close()
+
+
+def test_i_dati_pesanti_non_si_leggono_per_scaldare(cifrato):
+    archivio = accesso.apri("finto", password=PAROLA)
+    with archivio.scrittura() as connessione:
+        connessione.execute("CREATE TABLE pesante (id INTEGER PRIMARY KEY, dati BLOB, t TEXT)")
+        connessione.executemany("INSERT INTO pesante (dati, t) VALUES (randomblob(3000), 'x')",
+                                [()] * 20000)
+        connessione.execute("CREATE INDEX i_pesante ON pesante (t)")
+    memoria = 8 * 1024 * 1024
+    passi = in_memoria.pezzi(archivio.connessione, memoria)
+    domande = []
+    riga = None
+    try:
+        domanda = next(passi)
+        while True:
+            domande.append(domanda[0])
+            riga = archivio.connessione.execute(*domanda).fetchone()
+            domanda = passi.send(riga)
+    except StopIteration:
+        pass
+    sulla_pesante = [d for d in domande if '"pesante"' in d]
+    assert len(sulla_pesante) == 1
+    assert not any("i_pesante" in d for d in domande)
+    assert '"scatti"' in domande[0] or any(
+        f'"{nome}"' in domande[0] for nome in in_memoria.DI_OGNI_PAGINA)
+    assert any('"nodi"' in d for d in domande)

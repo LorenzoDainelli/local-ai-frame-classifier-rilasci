@@ -64,23 +64,19 @@ def memoria_per(principale: bool, libera: int | None = None) -> int:
     return max(minimo, min(massimo, libera // parte))
 
 
-def memoria_cifrata_per(percorso: Path, principale: bool,
-                        libera: int | None = None) -> int:
-    di_solito = memoria_per(principale, libera)
-    try:
-        peso = Path(percorso).stat().st_size
-    except OSError:
-        peso = 0
-    voluta = int(peso * MARGINE_DELLA_CACHE_CIFRATA) + MINIMO_IN_PIU_CIFRATO
+def memoria_calda_per(peso: int, libera: int | None = None) -> int:
     if libera is None:
         libera = _ram_libera_all_avvio()
-    tetto = (libera // PARTE_MASSIMA_CIFRATA) if libera else voluta
-    return max(di_solito, min(voluta, tetto))
+    minimo = memoria_per(False, libera)
+    voluta = int(peso * MARGINE_DELLA_CACHE_CALDA) + MINIMO_IN_PIU_CALDO
+    tetto = min(MEMORIA_CALDA_AL_MASSIMO, (libera or 0) // PARTE_CALDA)
+    return max(minimo, min(voluta, tetto))
 
 
-MARGINE_DELLA_CACHE_CIFRATA = 1.25
-MINIMO_IN_PIU_CIFRATO = 64 * MEGA
-PARTE_MASSIMA_CIFRATA = 2
+MARGINE_DELLA_CACHE_CALDA = 1.25
+MINIMO_IN_PIU_CALDO = 64 * MEGA
+MEMORIA_CALDA_AL_MASSIMO = 512 * MEGA
+PARTE_CALDA = 16
 
 
 def connetti(percorso: Path, principale: bool = False) -> sqlite3.Connection:
@@ -101,9 +97,7 @@ def connetti(percorso: Path, principale: bool = False) -> sqlite3.Connection:
     connessione.execute("PRAGMA synchronous = FULL")
     connessione.execute("PRAGMA busy_timeout = 30000")
     connessione.execute("PRAGMA temp_store = MEMORY")
-    memoria = (memoria_per(principale) if chiave is None
-               else memoria_cifrata_per(percorso, principale))
-    connessione.execute(f"PRAGMA cache_size = -{memoria // 1024}")
+    connessione.execute(f"PRAGMA cache_size = -{memoria_per(principale) // 1024}")
     return connessione
 
 

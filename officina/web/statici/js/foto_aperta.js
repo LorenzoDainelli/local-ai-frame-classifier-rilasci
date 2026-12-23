@@ -5,11 +5,32 @@
         const lastra = document.getElementById("lastra-principale");
         const senzaMisura = lastra && /^\/immagine\/\d+$/.exec(lastra.getAttribute("src") || "");
         if (senzaMisura && latoDelloSchermo > 0) lastra.src = `${senzaMisura[0]}?lato=${latoDelloSchermo}&luce=1`;
+        const foto = lastra && /^\/immagine\/(\d+)/.exec(lastra.getAttribute("src") || "");
+        if (!foto || lastra.complete) return;
+        const basta = () => {
+            lastra.classList.remove("in-arrivo");
+            lastra.style.backgroundImage = "";
+        };
+        lastra.style.backgroundImage = `url("/miniatura/${foto[1]}")`;
+        lastra.classList.add("in-arrivo");
+        lastra.addEventListener("load", basta, { once: true });
+        lastra.addEventListener("error", basta, { once: true });
     });
-    window.addEventListener("load", () => {
-        document.querySelectorAll("[data-prepara]").forEach((segno) => {
-            fetch(segno.dataset.prepara, { priority: "low" }).then((risposta) => risposta.blob()).catch(() => { });
-        });
+    const prepara = (indirizzo) => fetch(indirizzo, { priority: "low" })
+        .then((risposta) => risposta.blob()).catch(() => { });
+    window.addEventListener("load", async () => {
+        const vicine = [...document.querySelectorAll("[data-prepara]")].map((segno) => segno.dataset.prepara);
+        const scatto = /^\/scatto\/(\d+)/.exec(location.pathname);
+        if (!scatto) return;
+        if (versoDiAdesso < 0) vicine.reverse();
+        for (const una of vicine) await prepara(una);
+        const parametri = new URLSearchParams(location.search);
+        parametri.set("verso", versoDiAdesso);
+        try {
+            const risposta = await fetch(`/api/scatto/${scatto[1]}/in-anticipo?${parametri}`, { priority: "low" });
+            if (!risposta.ok) return;
+            for (const una of (await risposta.json()).foto) await prepara(una);
+        } catch (errore) { }
     });
     const fermo = () => (document.body && document.body.classList.contains("senza-movimento"))
         || matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -24,6 +45,7 @@
             return dato && Date.now() - dato.quando < 4000 ? dato : null;
         } catch (errore) { return null; }
     };
+    const versoDiAdesso = (sfogliata() || { verso: 1 }).verso;
     const laLastra = () => {
         const video = document.getElementById("lastra-video");
         return video && !video.hidden ? video : document.getElementById("lastra-principale");

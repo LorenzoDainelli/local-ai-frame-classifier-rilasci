@@ -24,12 +24,26 @@
       [
         "avviso",
         "Persone: con «Scegli i gruppi» spunti più gruppi della stessa persona e premi «Non m'interessa». Fra gli ignorati diventano una persona sola, con la sua faccia. Le foto nuove di chi hai ignorato, se la somiglianza è alta, ci vanno da sole."
+      ],
+      [
+        "avviso",
+        "Archivio con la password: il programma non riempie più la RAM. Prima poteva prendersi quasi tutta quella libera, e il computer rallentava."
+      ],
+      [
+        "avviso",
+        "Le foto si aprono molto più in fretta passando da uno scatto all'altro: vedi subito l'anteprima, poi arriva la foto nitida, più fedele di prima. Le foto successive si preparano in anticipo."
+      ],
+      [
+        "avviso",
+        "Quando apri uno scatto, accanto al cuore c'è la stella per metterlo da parte."
       ]
     ],
     "tecnico": [
       "Il conto usa pip a vuoto con il rapporto, e chiede il peso di ogni file. Se pip prova a scaricare un file grande solo per contare, il conto si ferma.",
       "I numeri dei singoli fotogrammi stanno nell'archivio e valgono solo con le stesse sagome, gli stessi tratti e le stesse opzioni. Le pagine non li leggono.",
-      "Un volto nuovo va a un ignorato solo se la somiglianza è almeno 0,70 e supera di 0,08 quella con ogni persona che ha un nome."
+      "Un volto nuovo va a un ignorato solo se la somiglianza è almeno 0,70 e supera di 0,08 quella con ogni persona che ha un nome.",
+      "Con l'archivio cifrato in memoria vanno solo le pagine del database che servono al programma, con un tetto di 512 MB per lettore: maschere e impronte grandi restano sul disco finché non servono.",
+      "Le foto a misura di schermo sono JPEG a qualità 95 senza sottocampionamento dei colori, al posto dell'AVIF."
     ]
   },
   {

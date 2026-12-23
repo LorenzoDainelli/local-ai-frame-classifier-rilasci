@@ -91,9 +91,16 @@ def _lato_dal_biscotto(richiesta: Request) -> int | None:
     return consegna.lato_dello_schermo(int(scritto))
 
 
+QUANTE_IN_ANTICIPO = 3
+
+
 def _foto_vicine(connessione, intorno: dict, lato: int | None) -> list[str]:
+    return _foto_di(connessione, (intorno.get("dopo"), intorno.get("prima")), lato)
+
+
+def _foto_di(connessione, quali, lato: int | None) -> list[str]:
     vicine = []
-    for quale in (intorno.get("dopo"), intorno.get("prima")):
+    for quale in quali:
         if quale is None:
             continue
         vicino = scatti.per_id(connessione, quale)
@@ -108,6 +115,15 @@ def _foto_vicine(connessione, intorno: dict, lato: int | None) -> list[str]:
         elif lato:
             vicine.append(f"/immagine/{principale}?lato={lato}&luce=1")
     return vicine
+
+
+@strada.get("/api/scatto/{scatto_id}/in-anticipo")
+def foto_in_anticipo(richiesta: Request, scatto_id: int, verso: int = 1):
+    filtro = vista.filtro_da_parametri(richiesta.query_params)
+    with accesso.aperto().lettura() as connessione:
+        filtro = scatti.risolvi_simili(connessione, filtro)
+        quali = scatti.prossimi(connessione, filtro, scatto_id, verso > 0, QUANTE_IN_ANTICIPO)
+        return {"foto": _foto_di(connessione, quali[1:], _lato_dal_biscotto(richiesta))}
 
 
 def _da_persona(connessione, scritto) -> dict | None:

@@ -9,7 +9,9 @@ from officina.errori import ErroreOfficina
 
 RIGHE_PER_VOLTA = 5000
 LETTORI_AL_MASSIMO = 2
-PARTE_DELLA_RAM = 2
+PARTE_DELLA_RAM = 8
+PARTE_DI_UNA_TABELLA = 4
+DENTRO_LA_PAGINA = 4000
 QUIETE = 0.3
 DI_OGNI_PAGINA = ("scatti", "file_media", "etichette", "percorsi")
 PAGINA_LUNGA = 10.0
@@ -89,12 +91,21 @@ def come_va() -> dict:
     return dict(_stato)
 
 
-def quanti_lettori(peso: int, libera: int | None) -> int:
-    if peso <= 0:
+def quanti_lettori(calda: int, libera: int | None) -> int:
+    if calda <= 0 or not libera:
         return 1
-    if not libera:
-        return 1
-    return max(1, min(LETTORI_AL_MASSIMO, (libera // PARTE_DELLA_RAM) // peso))
+    return max(1, min(LETTORI_AL_MASSIMO, (libera // PARTE_DELLA_RAM) // calda))
+
+
+def _peso(archivio) -> int:
+    try:
+        return archivio.dove.database.stat().st_size
+    except OSError:
+        return 0
+
+
+def _allarga(connessione, calda: int) -> None:
+    connessione.execute(f"PRAGMA cache_size = -{calda // 1024}")
 
 
 def parti(archivio) -> threading.Thread:
@@ -114,6 +125,7 @@ def parti(archivio) -> threading.Thread:
 def _subito(archivio) -> None:
     try:
         with archivio.lettore_da_scaldare(set(), []) as connessione:
+            _allarga(connessione, database.memoria_calda_per(_peso(archivio)))
             for tabella in DI_OGNI_PAGINA:
                 connessione.execute(
                     f"SELECT count(*) FROM {_nome(tabella)} NOT INDEXED").fetchone()
@@ -140,16 +152,14 @@ def _ancora(archivio, giro: int) -> bool:
 
 def _gira(archivio, giro: int) -> None:
     inizio = time.monotonic()
-    try:
-        peso = archivio.dove.database.stat().st_size
-    except OSError:
-        peso = 0
-    quanti = quanti_lettori(peso, database._ram_libera_all_avvio())
+    peso = _peso(archivio)
+    calda = database.memoria_calda_per(peso)
+    quanti = quanti_lettori(calda, database._ram_libera_all_avvio())
     fatti: set[int] = set()
     try:
         for _ in range(quanti):
-            _scalda_un_lettore(archivio, giro, fatti)
-        _scalda(archivio, giro, archivio.principale_da_scaldare)
+            _scalda_un_lettore(archivio, giro, fatti, calda)
+        _scalda(archivio, giro, archivio.principale_da_scaldare, database.memoria_per(True))
     except (*motore.Error, OSError, RuntimeError, ErroreOfficina) as guasto:
         registro.avviso("archivio.memoria_non_riempita", **registro.dove_si_e_rotto(guasto))
         return
@@ -164,17 +174,17 @@ def _gira(archivio, giro: int) -> None:
                     byte=peso, ceduto=_stato["ceduto"])
 
 
-def _scalda_un_lettore(archivio, giro: int, fatti: set[int]) -> None:
+def _scalda_un_lettore(archivio, giro: int, fatti: set[int], calda: int) -> None:
     quale: list = []
 
     def prendi():
         return archivio.lettore_da_scaldare(fatti, quale)
 
-    _scalda(archivio, giro, prendi)
+    _scalda(archivio, giro, prendi, calda)
     fatti.update(id(uno) for uno in quale)
 
 
-def _scalda(archivio, giro: int, prendi) -> None:
+def _scalda(archivio, giro: int, prendi, memoria: int) -> None:
     passi = None
     domanda = None
     while _ancora(archivio, giro):
@@ -186,7 +196,8 @@ def _scalda(archivio, giro: int, prendi) -> None:
                 time.sleep(RESPIRO)
                 continue
             if passi is None:
-                passi = pezzi(connessione)
+                _allarga(connessione, memoria)
+                passi = pezzi(connessione, memoria)
                 domanda = next(passi, None)
             while domanda is not None and _ancora(archivio, giro):
                 fatto, riga = pagine.scalda(connessione, *domanda)
@@ -210,25 +221,42 @@ def _nome(testo: str) -> str:
 PRIMO = -(2 ** 63)
 
 
-def pezzi(connessione):
-    oggetti = connessione.execute(
+def _in_ordine(oggetti: list) -> list:
+    return sorted(oggetti, key=lambda uno: (
+        uno[2] not in DI_OGNI_PAGINA, uno[0] == "index", uno[1]))
+
+
+def pezzi(connessione, memoria: int):
+    oggetti = [tuple(riga) for riga in connessione.execute(
         "SELECT type, name, tbl_name FROM sqlite_master "
-        "WHERE type IN ('table', 'index') AND rootpage > 0 ORDER BY type DESC, name").fetchall()
-    for tipo, nome, tabella in oggetti:
+        "WHERE type IN ('table', 'index') AND rootpage > 0").fetchall()]
+    di_una = memoria // PARTE_DI_UNA_TABELLA
+    resta = memoria
+    pesanti = set()
+    for tipo, nome, tabella in _in_ordine(oggetti):
+        if resta <= 0:
+            return
         if tipo == "index":
-            yield (f"SELECT count(*) FROM {_nome(tabella)} INDEXED BY {_nome(nome)}", ())
+            if tabella not in pesanti:
+                yield (f"SELECT count(*) FROM {_nome(tabella)} INDEXED BY {_nome(nome)}", ())
             continue
         colonne = [riga[1] for riga in connessione.execute(
             f"PRAGMA table_xinfo({_nome(nome)})").fetchall() if riga[6] in (0, 1)]
-        tocca = " + ".join(f"ifnull(length(substr({_nome(c)}, 1, 1)), 0)" for c in colonne) or "0"
+        quanto = " + ".join(f"ifnull(octet_length({_nome(c)}), 0)" for c in colonne) or "0"
         if motore._senza_rowid(connessione, "main", nome):
-            yield (f"SELECT sum({tocca}) FROM {_nome(nome)}", ())
+            yield (f"SELECT count(*) FROM {_nome(nome)}", ())
             continue
-        da = PRIMO
+        da, letti = PRIMO, 0
         while True:
-            sql = (f"SELECT max(r), sum(t) FROM (SELECT rowid AS r, {tocca} AS t "
+            sql = (f"SELECT max(r), sum(min(t, {DENTRO_LA_PAGINA})) FROM "
+                   f"(SELECT rowid AS r, {quanto} AS t "
                    f"FROM {_nome(nome)} WHERE rowid >= ? ORDER BY rowid LIMIT ?)")
             riga = yield (sql, (da, RIGHE_PER_VOLTA))
             if riga is None or riga[0] is None:
                 break
+            letti += int(riga[1])
+            if letti >= di_una:
+                pesanti.add(nome)
+                break
             da = int(riga[0]) + 1
+        resta -= letti

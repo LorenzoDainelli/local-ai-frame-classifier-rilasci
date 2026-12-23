@@ -540,6 +540,19 @@ def vicini(connessione: sqlite3.Connection, filtro: Filtro, scatto_id: int) -> d
     }
 
 
+def prossimi(connessione: sqlite3.Connection, filtro: Filtro, scatto_id: int,
+             avanti: bool, quanti: int) -> list[int]:
+    trovati: list[int] = []
+    adesso_ = scatto_id
+    while len(trovati) < quanti:
+        dopo = vicini(connessione, filtro, adesso_)["dopo" if avanti else "prima"]
+        if dopo is None or dopo in trovati:
+            break
+        trovati.append(dopo)
+        adesso_ = dopo
+    return trovati
+
+
 def _chi_confina(connessione: sqlite3.Connection, dove: str, parametri: list,
                  mio, giu: bool) -> dict:
     def cerca(coda: str, *in_piu) -> int | None:
