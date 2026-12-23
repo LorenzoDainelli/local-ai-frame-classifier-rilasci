@@ -81,7 +81,7 @@ def test_piu_nodi_si_disegnano_e_segui_segue_solo_quello_scelto(apri, pronto, sa
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente, larga, alta)
         pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
-        pagina.locator('#pallino-sagome').click()
+        pagina.locator('#apri-sagome').click()
         pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
         pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
         quanti = pagina.locator(".sg-fg").count()
@@ -155,7 +155,7 @@ def test_piu_nodi_si_disegnano_e_segui_segue_solo_quello_scelto(apri, pronto, sa
         assert _vista_ha_il_colore(pagina, tinta_secondo)
         pagina.keyboard.press("Escape")
         pagina.wait_for_selector(".sg-velo", state="detached")
-        pagina.wait_for_selector('#pallino-sagome.con')
+        pagina.wait_for_selector('#apri-sagome.con')
         assert not errori, errori
         browser.close()
     with pronto["archivio"].lettura() as connessione:
@@ -185,7 +185,7 @@ def test_con_piu_nodi_il_blocco_da_solo_segue_solo_quello_scelto(apri, pronto, m
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente, *SCHERMI[0])
         pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
-        pagina.locator('#pallino-sagome').click()
+        pagina.locator('#apri-sagome').click()
         pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
         pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
         assert pagina.locator(".sg-fg").count() >= 4
@@ -227,7 +227,7 @@ def test_con_piu_nodi_aggiungi_un_altro_uguale_tocca_solo_il_nodo_scelto(apri, p
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente, *SCHERMI[0])
         pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
-        pagina.locator('#pallino-sagome').click()
+        pagina.locator('#apri-sagome').click()
         pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
         pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
         quanti = pagina.locator(".sg-fg").count()
@@ -269,7 +269,7 @@ def test_scorrendo_le_sagome_di_tutti_i_nodi_arrivano_col_fotogramma(apri, pront
         browser, pagina, errori = _apri(p, cliente, *SCHERMI[0])
         indirizzo = f"http://prova/officina?scatto={pronto['scatto_id']}"
         pagina.goto(indirizzo)
-        pagina.locator('#pallino-sagome').click()
+        pagina.locator('#apri-sagome').click()
         pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
         pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
         quanti = pagina.locator(".sg-fg").count()
@@ -300,7 +300,7 @@ def test_scorrendo_le_sagome_di_tutti_i_nodi_arrivano_col_fotogramma(apri, pront
             } });
         """)
         pagina.goto(indirizzo)
-        pagina.locator('#pallino-sagome').click()
+        pagina.locator('#apri-sagome').click()
         pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
         pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
         for f in range(1, quanti):

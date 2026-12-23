@@ -54,7 +54,7 @@ def test_il_controllo_veloce_vota_coi_tasti_e_va_avanti_da_solo(apri, pronto):
         pagina.on("request", lambda r: (chieste.append(r.url), tutte.append(r.url))
                   if "/fotogramma/" in r.url or "/maschera" in r.url else None)
         pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
-        pagina.locator('#pallino-sagome').click()
+        pagina.locator('#apri-sagome').click()
         pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
         pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
         quanti = pagina.locator(".sg-fg").count()
@@ -135,7 +135,7 @@ def test_nel_controllo_veloce_tenere_premuto_non_vota_alla_cieca(apri, pronto):
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente, larga, alta)
         pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
-        pagina.locator('#pallino-sagome').click()
+        pagina.locator('#apri-sagome').click()
         pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
         pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
         quanti = pagina.locator(".sg-fg").count()
@@ -184,7 +184,7 @@ def test_tenendo_premuto_scorre_senza_saltare_e_tutte_le_viste_diventano_buone(
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente, larga, alta)
         pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
-        pagina.locator('#pallino-sagome').click()
+        pagina.locator('#apri-sagome').click()
         pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
         pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
         quanti = pagina.locator(".sg-fg").count()
@@ -240,7 +240,7 @@ def test_tenendo_premuto_un_tasto_scorre_e_lasciandolo_si_ferma(apri, pronto, ta
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente, larga, alta)
         pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
-        pagina.locator('#pallino-sagome').click()
+        pagina.locator('#apri-sagome').click()
         pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
         pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
         quanti = pagina.locator(".sg-fg").count()

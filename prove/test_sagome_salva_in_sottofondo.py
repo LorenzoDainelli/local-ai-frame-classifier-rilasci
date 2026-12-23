@@ -62,7 +62,7 @@ def test_il_fotogramma_dopo_si_vede_senza_aspettare_il_salvataggio(apri, pronto,
         browser, pagina, errori = _apri(p, cliente, larga, alta)
         pagina.route("http://prova/api/sagome/salva", lambda rotta: trattenute.append(rotta))
         pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
-        pagina.locator('#pallino-sagome').click()
+        pagina.locator('#apri-sagome').click()
         pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
         pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
         assert _qui(pagina).startswith("1 di ")
@@ -103,7 +103,7 @@ def test_x_segna_non_c_e_e_il_pulsante_lo_toglie(apri, pronto, sam3, larga, alta
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente, larga, alta)
         pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
-        pagina.locator('#pallino-sagome').click()
+        pagina.locator('#apri-sagome').click()
         pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
         pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
         pagina.keyboard.press("ArrowRight")

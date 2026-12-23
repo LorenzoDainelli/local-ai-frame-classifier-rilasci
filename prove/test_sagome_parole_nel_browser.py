@@ -80,12 +80,7 @@ def test_sagome_e_parole_nel_video(apri, pronto, idea, finta_ia, larga, alta):
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente, larga, alta)
         pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
-        pallino = pagina.locator("#pallino-sagome")
-        pallino.wait_for()
-        riquadro = pagina.locator('.et-parte[data-parte="0"]').bounding_box()
-        punto = pallino.bounding_box()
-        assert punto["x"] + punto["width"] > riquadro["x"] + riquadro["width"] - 30
-        assert punto["y"] < riquadro["y"] + 20
+        pagina.locator("#apri-sagome.sagome").wait_for()
         pagina.keyboard.press("i")
         pagina.wait_for_selector(".sg-pannello #sg-video:not([hidden]) .sg-fg")
         pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
@@ -182,7 +177,7 @@ def test_a_parole_la_tela_e_ferma_con_la_sagoma_si_disegna(apri, pronto, idea, f
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente, 1920, 1080)
         pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
-        pagina.locator("#pallino-sagome").click()
+        pagina.locator("#apri-sagome").click()
         pagina.wait_for_selector(".sg-pannello #sg-video:not([hidden]) .sg-fg")
         pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
         pagina.locator(f'[data-sg="modo"][data-sg-nodo="{primo}"][data-modo="parole"]').click()

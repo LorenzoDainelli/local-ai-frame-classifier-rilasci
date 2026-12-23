@@ -41,7 +41,7 @@ def test_foto_e_movimento_nella_stessa_schermata(apri, live, larga, alta):  # no
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente, larga, alta)
         pagina.goto(f"http://prova/officina?scatto={live['scatto']}")
-        pagina.locator("#pallino-sagome").click()
+        pagina.locator("#apri-sagome").click()
         pagina.wait_for_selector("#sg-live-striscia .sg-fg")
         assert "della Live" not in pagina.locator(".sg-testa").inner_text()
         quanti = pagina.locator(".sg-fg").count()

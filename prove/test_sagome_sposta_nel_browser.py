@@ -42,7 +42,7 @@ def test_le_sagome_si_spostano_su_un_altro_nodo(apri, pronto, larga, alta):
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente, larga, alta)
         pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
-        pagina.locator("#pallino-sagome").click()
+        pagina.locator("#apri-sagome").click()
         pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
         assert pagina.locator(".sg-riga-nodo").count() == 2
         assert pagina.locator("#sg-sposta").is_hidden()

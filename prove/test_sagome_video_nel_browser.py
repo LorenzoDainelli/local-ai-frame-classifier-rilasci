@@ -45,7 +45,7 @@ def test_nel_video_un_clic_poi_l_ia_la_segue_e_si_corregge(apri, pronto, larga, 
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente, larga, alta)
         pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
-        tasto = pagina.locator('#pallino-sagome')
+        tasto = pagina.locator('#apri-sagome')
         tasto.click()
         pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
         pagina.wait_for_function(
@@ -82,7 +82,7 @@ def test_nel_video_un_clic_poi_l_ia_la_segue_e_si_corregge(apri, pronto, larga, 
             timeout=30000)
         pagina.keyboard.press("Escape")
         pagina.wait_for_selector(".sg-velo", state="detached")
-        pagina.wait_for_selector('#pallino-sagome.con')
+        pagina.wait_for_selector('#apri-sagome.con')
         assert not errori, errori
         browser.close()
     righe = _righe(pronto)
@@ -97,7 +97,7 @@ def test_se_il_seguito_si_rompe_la_pagina_fa_copiare_i_dettagli(apri, pronto):  
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente, larga, alta)
         pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
-        pagina.locator('#pallino-sagome').click()
+        pagina.locator('#apri-sagome').click()
         pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
         pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
         pagina.keyboard.press("b")
@@ -124,7 +124,7 @@ def test_a_video_pronto_non_resta_scritto_che_lo_sto_preparando(apri, pronto):  
         browser, pagina, errori = _apri(p, cliente, *SCHERMI[0])
         pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
         for _volta in range(2):
-            pagina.locator('#pallino-sagome').click()
+            pagina.locator('#apri-sagome').click()
             pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
             pagina.wait_for_timeout(300)
             assert "Preparo" not in pagina.locator("#sg-stato").text_content()
@@ -139,7 +139,7 @@ def test_la_rotella_ingrandisce_e_l_ingrandimento_resta_al_fotogramma_dopo(apri,
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente, *SCHERMI[0])
         pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
-        pagina.locator('#pallino-sagome').click()
+        pagina.locator('#apri-sagome').click()
         pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
         prima = pagina.locator("#sg-foto").bounding_box()
         palco = pagina.locator("#sg-palco").bounding_box()
@@ -163,7 +163,7 @@ def test_la_rotella_ingrandisce_e_l_ingrandimento_resta_al_fotogramma_dopo(apri,
         assert abs(ancora[0] - scorri[0]) < 2 and abs(ancora[1] - scorri[1]) < 2
         pagina.keyboard.press("Escape")
         pagina.wait_for_selector("#sg-video", state="detached")
-        pagina.locator('#pallino-sagome').click()
+        pagina.locator('#apri-sagome').click()
         pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
         pagina.wait_for_timeout(300)
         assert abs(pagina.locator("#sg-foto").bounding_box()["width"] - dopo["width"]) < 2
@@ -182,7 +182,7 @@ def test_i_tasti_laterali_del_mouse_scorrono_i_fotogrammi(apri, pronto):  # noqa
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente, *SCHERMI[0])
         pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
-        pagina.locator('#pallino-sagome').click()
+        pagina.locator('#apri-sagome').click()
         pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
         pagina.wait_for_function("() => document.getElementById('sg-quadro').dataset.mostrato !== undefined")
         partenza = int(pagina.locator("#sg-quadro").get_attribute("data-mostrato"))
@@ -213,7 +213,7 @@ def test_il_riquadro_ha_la_forma_del_video_prima_del_fotogramma_e_i_vicini_arriv
         pagina.on("request", lambda r: chieste.append(r.url) if "/fotogramma/" in r.url else None)
         pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
         pagina.route("**/fotogramma/**", lambda route: fermi.append(route))
-        pagina.locator('#pallino-sagome').click()
+        pagina.locator('#apri-sagome').click()
         pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
         dati = pagina.evaluate(
             f"() => fetch('/api/sagome/video/{pronto['file_id']}/pronto').then((r) => r.json())")
@@ -245,7 +245,7 @@ def test_si_segue_a_blocchi_e_il_resto_parte_da_solo(apri, pronto, monkeypatch):
     with sync_api.sync_playwright() as p:
         browser, pagina, errori = _apri(p, cliente, *SCHERMI[0])
         pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
-        pagina.locator('#pallino-sagome').click()
+        pagina.locator('#apri-sagome').click()
         pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
         pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
         quanti = pagina.locator(".sg-fg").count()
@@ -276,7 +276,7 @@ def test_si_segue_a_blocchi_e_il_resto_parte_da_solo(apri, pronto, monkeypatch):
 
 def _apri_le_sagome(pagina, pronto):
     pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
-    pagina.locator('#pallino-sagome').click()
+    pagina.locator('#apri-sagome').click()
     pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
     pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
     pagina.wait_for_function("() => document.getElementById('sg-quadro').dataset.mostrato !== undefined")
@@ -498,7 +498,7 @@ def test_chi_chiude_o_si_sposta_in_fretta_non_legge_immagini_buttate(apri, pront
         browser, pagina, errori = _apri(p, cliente, 1440, 900)
         pagina.add_init_script(DECODIFICA_LENTA)
         pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
-        pagina.locator('#pallino-sagome').click()
+        pagina.locator('#apri-sagome').click()
         pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
         pagina.wait_for_function("() => document.querySelector('#sg-vista').width > 0")
         pagina.mouse.click(*_punto(pagina, 0.3, 0.4))
@@ -516,7 +516,7 @@ def test_chi_chiude_o_si_sposta_in_fretta_non_legge_immagini_buttate(apri, pront
             pagina.keyboard.press("Escape")
             pagina.wait_for_selector(".sg-velo", state="detached")
             pagina.wait_for_timeout(500)
-            pagina.locator('#pallino-sagome.con').click()
+            pagina.locator('#apri-sagome.con').click()
             pagina.wait_for_selector("#sg-video:not([hidden]) .sg-fg")
             pagina.wait_for_timeout(attesa)
         pagina.keyboard.press("Escape")

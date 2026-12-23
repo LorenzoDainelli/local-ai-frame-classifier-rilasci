@@ -114,13 +114,39 @@ def _e_chiudi(pagina, inizio: str):
 
 def _apri_l_editor(pagina, pronto):
     pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
-    tasto = pagina.locator('#pallino-sagome')
+    tasto = pagina.locator('#apri-sagome')
     tasto.wait_for()
     tasto.click()
     pagina.wait_for_selector(".sg-velo .sg-scheda")
     pagina.wait_for_function(
         "() => document.querySelector('#sg-vista').width > 0 && "
         "document.querySelector('#sg-stato').textContent.length > 0")
+
+
+def test_il_riquadro_tipologia_apre_sagome_e_i_nodi_no(cliente, pronto, con_sam):
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, 1440, 900)
+        pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
+        pagina.locator("#apri-sagome.sagome").wait_for()
+        riquadro = pagina.locator('#tre .et-parte[data-parte="0"]')
+        assert pagina.locator(".et-pallino").count() == 0
+        pagina.locator('#schede [data-parte="1"]').click()
+        pagina.locator('#schede [data-parte="0"]').click()
+        assert pagina.locator(".sg-velo").count() == 0
+        dove = riquadro.bounding_box()
+        riquadro.click(position={"x": dove["width"] - 6, "y": dove["height"] / 2})
+        pagina.wait_for_selector(".sg-velo .sg-scheda")
+        pagina.keyboard.press("Escape")
+        pagina.wait_for_selector(".sg-velo", state="detached")
+        pagina.locator('#schede [data-parte="1"]').click()
+        pagina.locator(f'[data-pmio="{pronto["nodo"]}"]').click()
+        pagina.wait_for_selector("#apri-sagome:not(.sagome)")
+        assert pagina.locator(".sg-velo").count() == 0
+        riquadro.click(position={"x": dove["width"] - 6, "y": 8})
+        pagina.wait_for_selector('#schede [data-parte="0"][aria-selected="true"]')
+        assert pagina.locator(".sg-velo").count() == 0
+        assert not errori, errori
+        browser.close()
 
 
 @pytest.mark.parametrize("larga,alta", SCHERMI)
@@ -139,7 +165,7 @@ def test_un_clic_e_una_pennellata_fanno_la_sagoma(cliente, pronto, con_sam, larg
         _pennellata(pagina, (0.1, 0.1), (0.2, 0.2))
         pagina.locator('[data-sg="salva"]').click()
         _e_chiudi(pagina, "Salvata")
-        pagina.wait_for_selector('#pallino-sagome.con')
+        pagina.wait_for_selector('#apri-sagome.con')
         pagina.hover(f'[data-pmio="{pronto["nodo"]}"]')
         pagina.wait_for_selector(".et-sg-strato .et-sg-pezzo")
         assert not errori, errori
@@ -174,7 +200,7 @@ def test_senza_sam_si_disegna_a_mano_e_si_toglie(cliente, pronto, larga, alta):
         assert sagoma["come"] == "mano"
         assert sagoma["w"] == pytest.approx(0.4, abs=0.03)
         assert sagoma["area"] < 0.16
-        pagina.locator('#pallino-sagome.con').click()
+        pagina.locator('#apri-sagome.con').click()
         pagina.wait_for_selector('[data-sg="togli"]')
         pagina.wait_for_function(
             "() => document.querySelector('#sg-stato').textContent.includes('salvata')"
@@ -182,10 +208,10 @@ def test_senza_sam_si_disegna_a_mano_e_si_toglie(cliente, pronto, larga, alta):
         pagina.keyboard.press("Escape")
         pagina.wait_for_selector(".sg-velo", state="detached")
         assert len(_sagome(pronto)) == 1
-        pagina.locator('#pallino-sagome.con').click()
+        pagina.locator('#apri-sagome.con').click()
         pagina.locator('[data-sg="togli"]').click()
         _e_chiudi(pagina, "Tolta")
-        pagina.wait_for_selector('#pallino-sagome:not(.con)')
+        pagina.wait_for_selector('#apri-sagome:not(.con)')
         assert _sagome(pronto) == []
         attesi = [e for e in errori if "status of 400" not in e]
         assert not attesi, attesi
@@ -229,9 +255,9 @@ def test_tolta_mentre_si_apre_non_dice_che_non_si_legge(cliente, pronto, trattie
         browser, pagina, _ = _apri(p, cliente, 1440, 900)
         ferme = []
         pagina.goto(f"http://prova/officina?scatto={pronto['scatto_id']}")
-        pagina.locator('#pallino-sagome.con').wait_for()
+        pagina.locator('#apri-sagome.con').wait_for()
         pagina.route(trattieni, lambda rotta: ferme.append(rotta))
-        pagina.locator('#pallino-sagome.con').click()
+        pagina.locator('#apri-sagome.con').click()
         for _ in range(250):
             if ferme:
                 break

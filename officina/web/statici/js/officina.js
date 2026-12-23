@@ -695,17 +695,22 @@ function apriSagomeEParole(id = null) {
     disegnaSagoma(scelti.includes(id) ? id : scelti[0]);
 }
 
-function segnaIlPallino() {
-    const pallino = $("pallino-sagome");
-    if (!pallino) return;
+function siApronoLeSagome() {
+    return !!st.pezzo && siDisegna() && cosePerLaSagoma().length > 0;
+}
+
+function segnaLaTipologia() {
+    const nome = $("apri-sagome");
+    if (!nome) return;
     const scelti = st.pezzo ? cosePerLaSagoma() : [];
-    pallino.hidden = !siDisegna() || !scelti.length;
+    const riquadro = nome.closest(".et-parte");
+    nome.classList.toggle("sagome", siApronoLeSagome());
     const fatte = scelti.filter((id) => sagomaDi(id)).length;
-    pallino.classList.toggle("con", fatte > 0);
+    nome.classList.toggle("con", fatte > 0);
     const oggetti = scelti.filter((id) => id < 0).length;
     const deiNodi = scelti.length - oggetti;
     const quanti = [deiNodi ? `${deiNodi} ${deiNodi === 1 ? "nodo" : "nodi"}` : "", oggetti ? `${oggetti} ${oggetti === 1 ? "oggetto" : "oggetti"}` : ""].filter(Boolean).join(" e ");
-    pallino.title = `Sagome e parole (I): ${quanti}, ${fatte} con la sagoma`;
+    riquadro.title = siApronoLeSagome() ? `Apri Sagome e parole${tra("etichetta.sagome")}: ${quanti}, ${fatte} con la sagoma` : "Scegli i nodi nell'albero";
 }
 
 function disegnaSagoma(id, movimento = false, posto = null) {
@@ -777,7 +782,7 @@ function elencoPillole(tutte = false) {
 
 function disegnaPillole() {
     const dove = $("pillole");
-    segnaIlPallino();
+    segnaLaTipologia();
     if (!st.pezzo) { dove.innerHTML = ""; return; }
     if (!mie(0).length && !proposte(0).length && !(st.pezzo.parti || []).length) {
         dove.innerHTML = `<span class="vuote">${scampa(st.pezzo.senza_proposte || "Nessuna etichetta. Clicca un nodo nell'albero.")}</span>`;
@@ -1376,7 +1381,6 @@ function mostra(pezzo, verso = 0) {
     $("dal-taglio").hidden = !pezzo.taglio_da_rivedere;
 }
 
-$("pallino-sagome")?.addEventListener("click", () => apriSagomeEParole());
 $("b-taglio-ok")?.addEventListener("click", async () => {
     const scatto = st.pezzo && st.pezzo.scatto;
     if (!scatto) return;
@@ -1696,6 +1700,13 @@ document.addEventListener("click", (evento) => {
     if (!t) return;
     if (trascinato && t.closest("#tela")) return;
     const d = t.dataset;
+    if (d.parte === "0" && t.closest("#tre")) {
+        const tasto = evento.target.closest("button, a");
+        if (tasto && tasto !== t) return;
+        if (siApronoLeSagome()) apriSagomeEParole();
+        else cambiaParte(0);
+        return;
+    }
     if (d.nodo) {
         const n = nodo(Number(d.nodo));
         st.cursore = Math.max(0, ordine.indexOf(n.id));
