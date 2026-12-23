@@ -1,9 +1,11 @@
 import { leggiDatiIncorporati, mandaModulo, scattiAParole, siStaScrivendo } from "/statici/js/comune.js";
 import { $, avvisa, comeTornato, esitoArrivato, indiceDeiLuoghi, nomeCompleto, vaiCon } from "/statici/js/luoghi_comune.js";
+import { scegliIlLuogo } from "/statici/js/luoghi_scelta.js";
 
 const dati = leggiDatiIncorporati("lg-dati") || {};
 const voce = dati.luogo;
 const { perId, luogoScritto } = indiceDeiLuoghi(dati.luoghi || []);
+scegliIlLuogo(() => ({ luoghi: dati.luoghi || [], perId, luogoScritto }));
 const finestra = $("lg-finestra");
 const pagina = (id) => (id ? `/luoghi/${id}` : "/luoghi");
 let aperta = null;
@@ -102,7 +104,8 @@ function apri(nome) {
     campo.value = azione.valore ? azione.valore() : "";
     campo.placeholder = azione.segnaposto || "";
     campo.setAttribute("aria-label", azione.testo());
-    if (azione.lista) campo.setAttribute("list", "lu-tutti"); else campo.removeAttribute("list");
+    if (azione.lista) campo.dataset.scegliLuogo = "1"; else delete campo.dataset.scegliLuogo;
+    $("lu-pannello").querySelector(".lu-scelto")?.remove();
     finestra.showModal();
     if (azione.senzaCampo) $("lu-pannello-si").focus();
     else { campo.focus(); campo.select(); }

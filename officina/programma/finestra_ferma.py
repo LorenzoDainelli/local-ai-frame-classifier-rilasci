@@ -17,6 +17,7 @@ OLTRE_DORMIVA = 120.0
 QUANTE_NE_TIENE = 5
 FILI_AL_MASSIMO = 25
 PASSI_PER_FILO = 5
+_file = threading.RLock()
 
 
 def file_delle_ferme() -> Path:
@@ -25,7 +26,8 @@ def file_delle_ferme() -> Path:
 
 def lette() -> list[dict]:
     try:
-        dentro = json.loads(file_delle_ferme().read_text(encoding="utf-8"))
+        with _file:
+            dentro = json.loads(file_delle_ferme().read_text(encoding="utf-8"))
         return [v for v in dentro if isinstance(v, dict)] if isinstance(dentro, list) else []
     except (OSError, ValueError):
         return []
@@ -127,10 +129,11 @@ class Guardia:
                 scritta = adesso
 
     def _scrivi(self, voce: dict) -> None:
-        altre = [v for v in lette() if v.get("quando") != voce["quando"]]
-        try:
-            file_delle_ferme().write_text(
-                json.dumps([*altre, voce][-QUANTE_NE_TIENE:], ensure_ascii=False),
-                encoding="utf-8")
-        except OSError:
-            pass
+        with _file:
+            altre = [v for v in lette() if v.get("quando") != voce["quando"]]
+            try:
+                file_delle_ferme().write_text(
+                    json.dumps([*altre, voce][-QUANTE_NE_TIENE:], ensure_ascii=False),
+                    encoding="utf-8")
+            except OSError:
+                pass

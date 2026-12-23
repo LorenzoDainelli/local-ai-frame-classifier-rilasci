@@ -87,3 +87,22 @@ def test_se_si_ferma_tutto_il_programma_si_segna_ma_non_se_il_computer_dormiva(
     if segnate:
         assert finestra_ferma.lette()[0]["secondi"] == 9.0
         assert "fermo tutto il programma" in finestra_ferma.resoconto()
+
+
+def test_chi_legge_non_trova_mai_il_file_a_meta():
+    guardia = finestra_ferma.Guardia(lambda: None)
+    voce = {"quando": "2026-01-01 00:00:00", "secondi": 3.0, "finita": True, "fili": ["x" * 4000]}
+    guardia._scrivi(voce)
+    basta = threading.Event()
+
+    def riscrive():
+        while not basta.is_set():
+            guardia._scrivi(voce)
+
+    filo = threading.Thread(target=riscrive, daemon=True)
+    filo.start()
+    try:
+        assert all(finestra_ferma.lette() == [voce] for _ in range(1500))
+    finally:
+        basta.set()
+        filo.join()

@@ -1,5 +1,6 @@
 import { chiedi, leggiDatiIncorporati, manda, mandaModulo, numeroAParole, quandoSiFerma, scattiAParole, siStaScrivendo } from "/statici/js/comune.js";
 import { $, SEPARATORE, avvisa, comeTornato, crea, esitoArrivato, giornoAParole, indiceDeiLuoghi, nomeCompleto, periodoBreve, semplice } from "/statici/js/luoghi_comune.js";
+import { scegliIlLuogo } from "/statici/js/luoghi_scelta.js";
 import { e as tastoDi, usaZona } from "/statici/js/tasti.js";
 
 usaZona("luoghi");
@@ -281,8 +282,10 @@ function giornata(voce) {
     const campo = document.createElement("input");
     campo.className = "campo";
     campo.name = "luogo";
-    campo.setAttribute("list", "lu-tutti");
-    campo.placeholder = voce.proposta ? "Oppure un altro luogo" : "Scrivi il luogo";
+    campo.autocomplete = "off";
+    campo.setAttribute("role", "combobox");
+    campo.dataset.scegliLuogo = "1";
+    campo.placeholder = voce.proposta ? "Oppure scegli un altro luogo" : "Clicca e scegli il luogo";
     campo.setAttribute("aria-label", "Il luogo di questa giornata");
     const metti = crea("button", "tasto-comando piccolo", "Metti");
     metti.type = "submit";
@@ -463,6 +466,7 @@ $("lu-insieme").querySelector("[data-insieme-non-so]").addEventListener("click",
 $("lu-insieme").querySelector("[data-insieme-lascia]").addEventListener("click", lasciaLInsieme);
 
 indicizza();
+scegliIlLuogo(() => ({ luoghi, perId, luogoScritto }));
 disegnaLElenco();
 aggiornaIConti(iniziali.conti);
 

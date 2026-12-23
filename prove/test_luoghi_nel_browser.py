@@ -115,3 +115,60 @@ def test_la_pagina_dei_luoghi_funziona_nel_browser(archivio_pieno, misura):
     finally:
         browser.close()
         gestore.stop()
+
+
+def test_il_luogo_si_sceglie_e_si_legge_per_intero(archivio_pieno):
+    from officina.modello import posti
+
+    p = prepara(archivio_pieno)
+    c = archivio_pieno.connessione
+    padre = p["casa"]
+    for nome in ("Appartamento dei nonni al secondo piano", "Camera da letto matrimoniale",
+                 "Angolo della finestra sul cortile"):
+        padre = posti.crea(c, nome, padre)
+    c.commit()
+    intero = ("Paese finto › Casa finta › Appartamento dei nonni al secondo piano › "
+              "Camera da letto matrimoniale › Angolo della finestra sul cortile")
+    gestore, browser, pagina, errori = apri(archivio_pieno, 1440, 900)
+    try:
+        pagina.goto("http://prova/luoghi")
+        pagina.wait_for_selector(".lu-giornata")
+        carta = pagina.locator(".lu-giornata").first
+        campo = carta.locator("input[name=luogo]")
+        campo.click()
+        assert pagina.locator(".lu-scelta [role=option]").count() == 11
+        campo.fill("angolo cortile")
+        voce = pagina.locator(".lu-scelta [role=option]")
+        assert voce.count() == 1
+        assert voce.evaluate("v => [...v.children].every(f => f.scrollWidth <= f.clientWidth)")
+        dentro = pagina.locator(".lu-scelta").bounding_box()
+        assert dentro["x"] >= 0 and dentro["x"] + dentro["width"] <= 1440
+        assert dentro["y"] >= 0 and dentro["y"] + dentro["height"] <= 900
+        voce.click()
+        assert campo.input_value() == intero
+        scelto = carta.locator(".lu-scelto")
+        assert intero in scelto.inner_text()
+        assert scelto.evaluate("s => s.scrollWidth <= s.clientWidth")
+        assert not pagina.locator(".lu-scelta").is_visible()
+        carta.locator("button[type=submit]").click()
+        pagina.wait_for_function("() => document.querySelector('#lu-esito').textContent.includes('Angolo della finestra')")
+
+        campo = pagina.locator(".lu-giornata:not(.fatta) input[name=luogo]").last
+        campo.fill("cucina")
+        campo.press("ArrowDown")
+        campo.press("Enter")
+        assert campo.input_value().endswith("Piano terra › Cucina")
+
+        pagina.goto(f"http://prova/luoghi/{p['bagno']}")
+        pagina.locator('[data-azione="sposta"]').click()
+        pagina.fill("#lu-pannello-campo", "piazz")
+        pagina.locator(".lu-scelta [role=option]").click()
+        assert pagina.input_value("#lu-pannello-campo") == "Paese finto › Piazza"
+        pagina.fill("#lu-pannello-campo", "piaz")
+        pagina.keyboard.press("Escape")
+        assert pagina.locator("#lg-finestra").is_visible()
+        assert not pagina.locator(".lu-scelta").is_visible()
+        assert not errori, errori
+    finally:
+        browser.close()
+        gestore.stop()

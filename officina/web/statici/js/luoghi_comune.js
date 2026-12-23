@@ -66,15 +66,10 @@ export function comeTornato(esito) {
 export function indiceDeiLuoghi(luoghi) {
     const perId = new Map(luoghi.map((voce) => [voce.id, voce]));
     const perPercorso = new Map();
-    const elenco = $("lu-tutti");
-    elenco.replaceChildren();
     for (const voce of luoghi) {
         const completo = nomeCompleto(voce);
         perPercorso.set(semplice(completo), voce.id);
         if (!perPercorso.has(semplice(voce.nome))) perPercorso.set(semplice(voce.nome), voce.id);
-        const scelta = document.createElement("option");
-        scelta.value = completo;
-        elenco.append(scelta);
     }
     function luogoScritto(testo) {
         const pulito = semplice(String(testo || "").trim());

@@ -69,9 +69,10 @@
 .lu-insieme .campo { flex: 1 1 240px; width: auto; }
 .lu-giornata-testa { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
 .lu-giornata-testa > div { display: grid; gap: 1px; min-width: 0; }
+.lu-giornata-testa > .lu-giornata-destra { display: flex; }
 .lu-giornata-testa b::first-letter { text-transform: uppercase; }
-.lu-giornata-foto { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
-.lu-giornata-scatto { position: relative; padding: 0; border: 0; background: var(--pozzo); width: 56px; height: 56px; border-radius: 6px; overflow: hidden; cursor: pointer; }
+.lu-giornata-foto { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.lu-giornata-scatto { position: relative; padding: 0; border: 0; background: var(--pozzo); width: 92px; height: 92px; border-radius: 8px; overflow: hidden; cursor: pointer; }
 .lu-giornata-scatto img { width: 100%; height: 100%; object-fit: cover; display: block; transition: filter var(--gesto) var(--uscita), opacity var(--gesto) var(--uscita); }
 .lu-giornata-scatto[aria-pressed="false"] img { filter: grayscale(1); opacity: 0.35; }
 .lu-giornata-scatto[aria-pressed="false"]::after { content: ""; position: absolute; inset: 0; border: 2px dashed var(--tenue); border-radius: 6px; }
@@ -81,6 +82,15 @@
 .lu-proposta > span.minuscolo { flex: 1 1 160px; }
 .lu-giornata-riga { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .lu-giornata-riga .campo { flex: 1 1 200px; width: auto; }
+.lu-proposta > span.piccolo { flex: 1 1 100%; overflow-wrap: anywhere; }
+.lu-passi { margin: 6px 0; padding-left: 20px; display: grid; gap: 2px; }
+.lu-scelto { flex: 1 1 100%; margin: 0; overflow-wrap: anywhere; }
+dialog .lu-scelto { flex: none; }
+.lu-scelta { position: fixed; inset: auto; margin: 0; padding: 6px; overflow-y: auto; overscroll-behavior: contain; border: 0.5px solid var(--linea-forte); border-radius: var(--raggio-controllo); background: var(--carta); color: var(--ink); box-shadow: 0 12px 32px rgb(0 0 0 / 0.18); }
+.lu-scelta-voce { display: grid; gap: 1px; padding: 7px 10px; border-radius: 6px; cursor: pointer; overflow-wrap: anywhere; }
+.lu-scelta-voce b { font-weight: 500; }
+.lu-scelta-voce:hover, .lu-scelta-voce[aria-selected="true"] { background: var(--alone); }
+.lu-scelta p { margin: 0; padding: 7px 10px; }
 
 .lu-mappa { height: min(72vh, 760px); min-height: 420px; border: 0.5px solid var(--linea); border-radius: var(--raggio-controllo); overflow: hidden; }
 .lu-mappa .mappa-testa .campo-cerca { width: 240px; max-width: 100%; }
