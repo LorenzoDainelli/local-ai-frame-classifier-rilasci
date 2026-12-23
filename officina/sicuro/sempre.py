@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from officina import forziere, registro
-from officina.archivio import motore
+from officina.archivio import in_anticipo, motore
 from officina.errori import ErroreOfficina
 from officina.sicuro import avanzamento, blocchi, cache_cifrata, figli, originali_chiusi
 
@@ -765,11 +765,13 @@ def _metti_il_database(sorgente: Path, destinazione: Path, del_database: bytes, 
     try:
         avanzamento.di(f"{avanzamento.COPIA} {nome_chiaro}" if cifra else avanzamento.PREPARA)
         avanzamento.cresce(destinazione, peso)
-        motore.esporta(sorgente, destinazione, chiave_da, chiave_verso)
+        with in_anticipo.leggi(sorgente):
+            motore.esporta(sorgente, destinazione, chiave_da, chiave_verso)
         avanzamento.fatto(peso)
         avanzamento.di(f"{avanzamento.CONTROLLA} {nome_chiaro}")
-        conti.righe += motore.confronta(sorgente, chiave_da, destinazione, chiave_verso,
-                                        resta.letti)
+        with in_anticipo.leggi(sorgente, destinazione):
+            conti.righe += motore.confronta(sorgente, chiave_da, destinazione, chiave_verso,
+                                            resta.letti)
         avanzamento.fatto(resta.quanti)
         conti.database += 1
         return

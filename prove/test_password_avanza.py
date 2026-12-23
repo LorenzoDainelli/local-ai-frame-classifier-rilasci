@@ -153,3 +153,28 @@ def test_una_pagina_aperta_mentre_cifra_spiega_e_riprova_da_sola(archivio_pieno,
     assert chiusa.status_code == 503 and "chiuso" in chiusa.text
     accesso.apri(nome, password=PAROLA)
     assert cliente.get("/persone", headers=pagina_vera).status_code == 200
+
+
+def test_legge_in_anticipo_solo_quello_che_sta_nella_ram(tmp_path):
+    from officina.archivio import in_anticipo
+
+    giga = 1024 ** 3
+    uno, due, manca = tmp_path / "uno", tmp_path / "due", tmp_path / "manca"
+    uno.write_bytes(b"a" * 1000)
+    due.write_bytes(b"b" * 1000)
+    assert in_anticipo._quote((uno, manca, due), 1500) == [(uno, 1000), (due, 500)]
+    assert in_anticipo._quote((uno, due), 0) == []
+    assert in_anticipo.quanto_ci_sta(None) == in_anticipo.quanto_ci_sta(giga) == 0
+    assert in_anticipo.quanto_ci_sta(20 * giga) == 18 * giga
+
+
+def test_la_lettura_in_anticipo_si_ferma_e_non_tiene_il_file(tmp_path, monkeypatch):
+    from officina.archivio import in_anticipo
+
+    monkeypatch.setattr(in_anticipo.ram, "libera", lambda: 2 ** 40)
+    file = tmp_path / "uno"
+    file.write_bytes(b"a" * 1000)
+    with pytest.raises(ValueError), in_anticipo.leggi(file, tmp_path / "manca"):
+        raise ValueError
+    assert not [f for f in threading.enumerate() if f.name == "legge in anticipo"]
+    file.unlink()

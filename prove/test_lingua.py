@@ -178,6 +178,10 @@ def test_nessun_filo_puo_morire_in_silenzio():
     from pathlib import Path
 
     SAPUTI = {
+        "officina/archivio/in_anticipo.py":
+            "`_leggi`: legge un file solo per tenerlo pronto nella RAM di Windows; se il "
+            "disco non risponde lo scrive nel registro e si ferma, e la copia o il controllo "
+            "leggono da soli come prima",
         "officina/finto/prova_lavoro.py":
             "`Preparazione._dentro`, solo in «Officina prova»: per qualunque errore il "
             "`finally` lo scrive nel registro e la pagina dice che si è fermata; quello "
