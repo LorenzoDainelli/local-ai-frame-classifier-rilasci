@@ -51,7 +51,7 @@
 .tg-coperte-corpo .rtv-genere { display: inline-flex; margin: 0; background: var(--superficie-alta); border-radius: 999px; padding: 2px; gap: 2px; }
 .tg-coperte-corpo .rtv-genere .rt-tasto { height: auto; border: 0; background: transparent; color: var(--tenue); font: 500 11.5px var(--sans); padding: 3px 10px; }
 .tg-coperte-corpo .rtv-genere .rt-tasto[aria-pressed="true"] { background: var(--superficie); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
-.tg-coperte-corpo:not(:has(.rtv-parte)) :is(.rtv-genere, .rt-cursore, .tg-coperte-tasti, .tg-gesti) { display: none; }
+.tg-coperte-corpo:not(:has(.rtv-parte)) :is(.rtv-genere, [data-rv-quadretti], .tg-coperte-tasti, .tg-gesti) { display: none; }
 .tg-coperte-tasti { display: flex; flex-wrap: wrap; margin-left: -6px; }
 .tg-gesti { font-size: 12px; line-height: 1.6; }
 .tg-gesti kbd { font: 600 11px var(--mono); }
