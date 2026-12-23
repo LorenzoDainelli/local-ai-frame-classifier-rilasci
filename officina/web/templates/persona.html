@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_spiega.html" import spiega %}
 {% from "_icone.html" import icona %}
+{% from "_volti.html" import da_spuntare, finestra_del_volto %}
 {% block titolo %}{{ chi.nome or 'Senza nome' }} — Local AI Frame Classifier{% endblock %}
 
 {% block corpo %}
@@ -124,9 +125,13 @@
         <div class="ag-fascia-testa"><h2>Le sue facce</h2><span class="minuscolo tenue">le più diverse fra loro</span></div>
         <div class="ps-facce">
             {% for volto in chi.volti %}
-            <span class="pe-tondo"><img src="/volto/{{ volto.id }}?lato=160" alt="" loading="lazy"></span>
+            {{ da_spuntare(volto, "Non è un volto", 160) }}
             {% endfor %}
         </div>
+        <p class="mz-sotto">{{ icona('info', 15) }}<span>Una non è una faccia? Spuntala e premi</span>
+            <button class="tasto-comando piccolo" id="non-e-un-volto" type="button" data-persona="{{ chi.id }}" data-dopo="/persone" disabled>Non è un volto<span data-quanti></span></button>
+            <span class="minuscolo tenue">la rimetti da Persone, «Non sono volti»</span></p>
+        {{ finestra_del_volto() }}
     </section>
     {% endif %}
 
@@ -281,6 +286,7 @@
 {% endblock %}
 
 {% block coda %}
+{% if chi.volti %}<script type="module" src="{{ statico('/statici/js/volti.js') }}"></script>{% endif %}
 <script type="module" src="{{ statico('/statici/js/scatti_persona.js') }}"></script>
 <script type="module" src="{{ statico('/statici/js/foto_profilo.js') }}"></script>
 <script type="module">

@@ -1,0 +1,20 @@
+{% from "_icone.html" import icona %}
+{% macro lente(volto) %}<button class="vo-lente" type="button" data-volto-intero="{{ volto.id }}" data-riquadro="{{ volto.riquadro|tojson|forceescape }}" title="Mostra la foto intera, con il riquadro su questa faccia" aria-label="Quale faccia è">{{ icona('cerca', 13) }}</button>{% endmacro %}
+
+{% macro tondo(volto, lato=200) %}<span class="vo-faccia"><span class="pe-tondo"><img src="/volto/{{ volto.id }}?lato={{ lato }}" alt="" loading="lazy"></span>{{ lente(volto) }}</span>{% endmacro %}
+
+{% macro da_spuntare(volto, scritta, lato=200) %}<span class="vo-faccia"><label class="mz-f">
+                <input type="checkbox" value="{{ volto.id }}" data-volto aria-label="{{ scritta }}">
+                <span class="pe-tondo"><img src="/volto/{{ volto.id }}?lato={{ lato }}" alt="" loading="lazy"></span>
+                <i aria-hidden="true">{{ icona('spunta', 12) }}</i>
+            </label>{{ lente(volto) }}</span>{% endmacro %}
+
+{% macro finestra_del_volto() %}
+<dialog class="finestra vo-finestra" id="volto-intero" aria-label="Quale faccia è">
+    <header><h2>La faccia è quella nel riquadro</h2><button class="tasto-comando nudo piccolo" type="button" data-chiudi-finestra aria-label="Chiudi">{{ icona('x', 18) }}</button></header>
+    <div class="finestra-dentro">
+        <div class="vo-foto"><img alt="La foto intera"><span class="vo-riquadro" hidden></span></div>
+        <p class="piccolo tenue" id="volto-intero-testo" role="status"></p>
+    </div>
+</dialog>
+{% endmacro %}

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from officina.errori import ErroreOfficina
 from officina.miglioria import scaricamento
-from officina.ritocco import sam31_pezzi
+from officina.ritocco import sam31_pezzi, visti
 
 NOME = "sam31"
 PESI = "sam3.1_multiplex.pt"
@@ -276,7 +276,7 @@ def carica(cartella_modelli: Path, dispositivo: str):
         stato = stato["model"]
     modello.load_state_dict(pesi_del_seguire(stato), strict=True)
     del stato
-    return modello.to(dispositivo).eval()
+    return visti.ricorda_cio_che_vede(modello.to(dispositivo).eval())
 
 
 __all__ = ["MancaSam31", "Quadri", "carica", "carica_il_pacchetto", "con_ripiego", "costruisci",

@@ -12,7 +12,7 @@ from officina.archivio.database import adesso, leggi_impostazione, tutti, uno
 from officina.descrittori import torcia, vettori
 from officina.errori import DaRifare, ErroreOfficina, FileNonLeggibile
 from officina.immagini import lettura
-from officina.modello import file_media, segnalazioni
+from officina.modello import file_media, non_volti, segnalazioni
 from officina.sicuro import dall_archivio
 from officina.volti import rilevatore as rilevatore_mod
 from officina.volti import specchio
@@ -222,6 +222,7 @@ class Passata:
     def _salva(self, scatto_id: int, principale, trovati: list) -> None:
         with self.archivio.scrittura() as connessione:
             chi = (scatto_id, self._modello(), self._versione())
+            trovati = solo_i_nuovi(trovati, non_volti.nello_scatto(connessione, scatto_id))
             if uno(connessione, "SELECT 1 FROM volti_guardati WHERE scatto_id = ? "
                    "AND modello = ? AND versione = ? AND da_riguardare != 0", *chi):
                 trovati = solo_i_nuovi(trovati, tutti(

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_icone.html" import icona, fotina %}
+{% from "_volti.html" import finestra_del_volto, tondo %}
 {% block titolo %}Forse doppioni — Local AI Frame Classifier{% endblock %}
 
 {% block corpo %}
@@ -30,12 +31,13 @@
             <div class="mz-lato-t"><h2>{{ nome or 'senza nome' }}</h2><span class="minuscolo tenue numeri">{{ volti|length|numero }} volti</span></div>
             <div class="mz-lato-facce">
                 {% for volto in volti %}
-                <span class="pe-tondo"><img src="/volto/{{ volto.id }}?lato=200" alt="" loading="lazy"></span>
+                {{ tondo(volto) }}
                 {% endfor %}
             </div>
         </section>
         {% endfor %}
     </div>
+    {{ finestra_del_volto() }}
     <div class="mz-giu">
         <button class="tasto-comando principale" data-risposta="si" type="button">Sì, è la stessa persona</button>
         <button class="tasto-comando" data-risposta="no" type="button">No, sono due</button>
@@ -49,6 +51,7 @@
 
 {% block coda %}
 {% if coppia %}
+<script type="module" src="{{ statico('/statici/js/volti.js') }}"></script>
 <script type="module">
     import { mandaModulo } from "/statici/js/comune.js";
     const coppia = document.querySelector("[data-coppia]").dataset.coppia;

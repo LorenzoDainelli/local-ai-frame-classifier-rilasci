@@ -2451,6 +2451,32 @@ def _versione_119(connessione: sqlite3.Connection) -> None:
         "WHERE genere = 'video' HAVING max(id) IS NOT NULL")
 
 
+def _versione_120(connessione: sqlite3.Connection) -> None:
+    connessione.execute(
+        """
+        CREATE TABLE non_volti (
+            id            INTEGER PRIMARY KEY,
+            scatto_id     INTEGER NOT NULL REFERENCES scatti(id) ON DELETE CASCADE,
+            file_id       INTEGER REFERENCES file_media(id) ON DELETE SET NULL,
+            fotogramma    INTEGER NOT NULL DEFAULT 0,
+            riquadro      TEXT NOT NULL,
+            area          REAL NOT NULL,
+            nitidezza     REAL NOT NULL,
+            sicurezza     REAL NOT NULL,
+            impronta      BLOB,
+            modello       TEXT NOT NULL,
+            versione      TEXT NOT NULL,
+            deciso_da     TEXT NOT NULL,
+            persona_prima INTEGER REFERENCES persone(id) ON DELETE SET NULL,
+            trovato_il    TEXT NOT NULL,
+            tolto_il      TEXT NOT NULL
+        )
+        """)
+    connessione.execute("CREATE INDEX non_volti_per_scatto ON non_volti(scatto_id)")
+    connessione.execute("CREATE INDEX non_volti_per_persona ON non_volti(persona_prima)")
+    connessione.execute("CREATE INDEX non_volti_per_file ON non_volti(file_id)")
+
+
 MIGRAZIONI: list[Migrazione] = [
     Migrazione(1, "schema iniziale: file, scatti, percorsi, nodi, etichette", _versione_1),
     Migrazione(2, "i dispositivi autorizzati sulla rete di casa", _versione_2),
@@ -2669,6 +2695,7 @@ MIGRAZIONI: list[Migrazione] = [
                _versione_118),
     Migrazione(119, "le anteprime dei video specchiati si rifanno nel verso giusto",
                _versione_119),
+    Migrazione(120, "le facce che non sono facce, segnate a mano", _versione_120),
 ]
 
 

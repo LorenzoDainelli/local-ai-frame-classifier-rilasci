@@ -42,20 +42,24 @@ def misure_di(connessione, file_id: int, chiave: int) -> tuple[int, int]:
     return (int(riga["q"] or 0), int(riga["lungo"] or 0)) if riga else (0, 0)
 
 
+def _modo(voce) -> str:
+    return voce[0] if isinstance(voce, tuple) else voce
+
+
 class Conto:
 
-    def __init__(self, tempi: dict[str, float], lunghi: dict[str, int], segna):
-        noti = [tempi[modo] for modo in lunghi if modo in tempi]
+    def __init__(self, tempi: dict[str, float], lunghi: dict, segna):
+        noti = [tempi[_modo(voce)] for voce in lunghi if _modo(voce) in tempi]
         medio = sum(noti) / len(noti) if noti else 1.0
-        self._pesi = {modo: n * tempi.get(modo, medio) for modo, n in lunghi.items()}
+        self._pesi = {voce: n * tempi.get(_modo(voce), medio) for voce, n in lunghi.items()}
         self._lunghi = lunghi
         self._tutto = sum(self._pesi.values()) or 1.0
         self._segna = segna
         self._prima = 0.0
-        self._modo = ""
+        self._modo: object = ""
         self._visti: set[tuple[int, int]] = set()
 
-    def comincia(self, modo: str) -> None:
+    def comincia(self, modo) -> None:
         self._prima += self._pesi.get(self._modo, 0.0)
         self._modo = modo
         self._visti = set()

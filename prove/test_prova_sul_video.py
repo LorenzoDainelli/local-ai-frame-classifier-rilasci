@@ -14,7 +14,7 @@ from officina.corpi import oggetti_imparati as imp
 from officina.errori import ErroreOfficina
 from officina.modello import oggetti, sagome
 from officina.ritocco import memoria_lunga as ml
-from officina.ritocco import segui
+from officina.ritocco import segui, visti
 from officina.web import lavori, prova_sul_video, seguire_sagome, tempi_della_prova
 from officina.web import ritocco as ritocco_web
 from prove.test_oggetti_imparati import (
@@ -58,8 +58,12 @@ def _leggi(riga):
     return _immagine(int(riga["fotogramma"]))
 
 
+def _solo_sue(opzioni) -> dict:
+    return {k: v for k, v in (opzioni or {}).items() if k not in (visti.VISTI, segui.DA_CAPO)}
+
+
 def _modo(opzioni) -> str:
-    opzioni = opzioni or {}
+    opzioni = _solo_sue(opzioni)
     if segui.SOGLIE_IN_PIU in opzioni:
         return prova_sul_video.VECCHIA
     if not opzioni:
@@ -135,7 +139,8 @@ SPEC = {"pesi": b"\x00" * 8, "soglia": 0.5, "larga": 0.1, "alta": 0.2}
 
 
 @pytest.fixture
-def pronto(archivio_pieno):
+def pronto(archivio_pieno, monkeypatch):
+    monkeypatch.setattr(prova_sul_video, "quanti_insieme", lambda tenute: 100_000)
     file = _i_video(archivio_pieno, 1)[0]
     with archivio_pieno.scrittura() as connessione:
         oggetto = oggetti.aggiungi(connessione, "Telefono", "phone")
@@ -247,9 +252,9 @@ def test_confronta_vecchio_1_2_e_1_piu_2_e_accende_solo_chi_batte_su_tutti_e_due
                             monkeypatch)
     prova._corri(pronto["file_id"], pronto["chiave"], pronto["video"])
     assert [_modo(c["opzioni"]) for c in al_clic.chiamate] == list(prova_sul_video.MODI)
-    assert al_clic.chiamate[0]["opzioni"] == {segui.SOGLIE_IN_PIU: prova_sul_video.SOGLIE}
-    assert al_clic.chiamate[1]["opzioni"] == {ml.DESCRITTORE: "disegnato", ml.LONTANE: True}
-    assert al_clic.chiamate[2]["opzioni"] == {ml.DESCRITTORE: "disegnato",
+    assert _solo_sue(al_clic.chiamate[0]["opzioni"]) == {segui.SOGLIE_IN_PIU: prova_sul_video.SOGLIE}
+    assert _solo_sue(al_clic.chiamate[1]["opzioni"]) == {ml.DESCRITTORE: "disegnato", ml.LONTANE: True}
+    assert _solo_sue(al_clic.chiamate[2]["opzioni"]) == {ml.DESCRITTORE: "disegnato",
                                               ml.IMPARATI: {segui.OGGETTO: SPEC}}
     tenute_, nascoste_ = prova_sul_video.nascondi(CON_SAGOMA + NON_C_E)
     tenute, nascoste = set(tenute_), set(nascoste_)
@@ -810,8 +815,8 @@ def test_i_confronti_usano_gli_stessi_tratti_e_non_accendono_niente(pronto, monk
                             monkeypatch)
     prova._corri(pronto["file_id"], pronto["chiave"], pronto["video"])
     per_modo = {_modo(c["opzioni"]): c for c in al_clic.chiamate}
-    assert per_modo["futuro"]["opzioni"] == {segui.GUIDA_DAVANTI: True}
-    assert per_modo["lontane_futuro"]["opzioni"] == {
+    assert _solo_sue(per_modo["futuro"]["opzioni"]) == {segui.GUIDA_DAVANTI: True}
+    assert _solo_sue(per_modo["lontane_futuro"]["opzioni"]) == {
         ml.DESCRITTORE: "disegnato", ml.LONTANE: True, segui.GUIDA_DAVANTI: True}
     assert all(segui.MEMORIA_PULITA not in (c["opzioni"] or {}) for c in al_clic.chiamate)
     tratti = per_modo["vecchia"]["tratti"]

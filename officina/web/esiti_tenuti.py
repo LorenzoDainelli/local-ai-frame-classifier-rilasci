@@ -63,6 +63,17 @@ def tieni(archivio, file_id: int, chiave: int, modo: str, segno: str | None,
                      base64.b64encode(zlib.compress(dati, 9)).decode("ascii"))
 
 
+def pezzo(modo: str, da: int) -> str:
+    return f"{modo}#{int(da)}"
+
+
+def butta_i_pezzi(archivio, file_id: int, chiave: int, modo: str) -> None:
+    inizio = _chiave(file_id, chiave, f"{modo}#")
+    with archivio.scrittura() as connessione:
+        connessione.execute("DELETE FROM impostazioni WHERE substr(chiave, 1, ?) = ?",
+                            (len(inizio), inizio))
+
+
 def prendi(archivio, file_id: int, chiave: int, modo: str, segno: str | None,
            quanti: int) -> tuple[dict[int, dict], dict] | None:
     testo = archivio.impostazione(_chiave(file_id, chiave, modo)) if segno else None

@@ -1,7 +1,32 @@
 [
   {
-    "numero": 28,
+    "numero": 29,
     "versione": null,
+    "data": "23 dicembre",
+    "titolo": "Quale faccia è, e prove video più svelte",
+    "semplice": [
+      [
+        "persone",
+        "Su ogni faccia c'è una piccola lente: apre la foto intera con un riquadro sulla faccia di cui si parla."
+      ],
+      [
+        "persone",
+        "Una macchia o una statua scambiata per una persona? Spuntala e premi «Non è un volto»: sparisce dalle persone e non torna. Se sbagli la rimetti da Persone, «Non sono volti»."
+      ],
+      [
+        "fulmine",
+        "La prova sul video guarda ogni fotogramma una volta sola e lo usa per tutti i modi, invece di ricominciare da capo ogni volta."
+      ]
+    ],
+    "tecnico": [
+      "I volti tolti stanno in una tabella a parte con tutti i loro dati. Quando i volti si ricalcolano, quelli nello stesso punto dello stesso fotogramma si saltano.",
+      "Ciò che SAM vede di ogni fotogramma resta nella RAM fino a 12 GB, lasciandone 8 liberi. Se il video non ci sta, la prova va avanti parte per parte.",
+      "I fotogrammi seguenti si preparano mentre la scheda video lavora. Le prove già finite restano valide."
+    ]
+  },
+  {
+    "numero": 28,
+    "versione": "2.0.0-beta.327",
     "data": "23 dicembre",
     "titolo": "Copie di riserva più piccole",
     "semplice": [

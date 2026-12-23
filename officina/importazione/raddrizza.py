@@ -83,6 +83,8 @@ def uno(archivio: Archivio, riga) -> bool:
                                 (riga["scatto_id"],))
             connessione.execute("DELETE FROM volti WHERE scatto_id = ?",
                                 (riga["scatto_id"],))
+            connessione.execute("DELETE FROM non_volti WHERE scatto_id = ?",
+                                (riga["scatto_id"],))
     _butta(archivio, riga["miniatura"])
     ritagli.butta(archivio, riga["impronta"])
     _butta(archivio, nome_della_copia_storta(riga["impronta"]), copia=True)

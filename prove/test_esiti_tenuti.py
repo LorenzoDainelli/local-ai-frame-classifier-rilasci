@@ -7,6 +7,7 @@ import pytest
 
 from officina.archivio import accesso
 from officina.modello import sagome
+from officina.ritocco import segui, visti
 from officina.web import esiti_tenuti, prova_sul_video
 from prove.test_prova_sul_video import (  # noqa: F401
     CON_SAGOMA,
@@ -19,7 +20,7 @@ from prove.test_prova_sul_video import (  # noqa: F401
 )
 
 RITOCCO = Path(prova_sul_video.__file__).parent.parent / "ritocco"
-CODICE_CHE_MISURA = "c1b6accc13172367"
+CODICE_CHE_MISURA = "fe1635e337b5e95e"
 
 
 def _esito(pronto):  # noqa: F811
@@ -59,6 +60,81 @@ def test_se_si_ferma_a_meta_riparte_dal_modo_che_manca(pronto, monkeypatch):  # 
     al_clic.chiamate.clear()
     _corri(prova, pronto)
     assert [_modo(c["opzioni"]) for c in al_clic.chiamate] == list(prova_sul_video.MODI)[3:]
+
+
+def _con_pochi_posti(monkeypatch, quanti):
+    monkeypatch.setattr(prova_sul_video, "quanti_insieme", lambda tenute: quanti)
+
+
+@pytest.mark.parametrize("quanti", [1, 40])
+def test_a_giri_i_numeri_sono_gli_stessi(pronto, monkeypatch, quanti):  # noqa: F811
+    bravi = _bravi(futuro=solo_facili, vecchia=solo_facili)
+    prova, al_clic = _prova(pronto, bravi, monkeypatch)
+    _corri(prova, pronto)
+    intera, chiamate = _esito(pronto), len(al_clic.chiamate)
+    for modo in prova_sul_video.MODI:
+        pronto["archivio"].imposta(
+            esiti_tenuti._chiave(pronto["file_id"], pronto["chiave"], modo), "")
+    al_clic.chiamate.clear()
+    _con_pochi_posti(monkeypatch, quanti)
+    _corri(prova, pronto)
+    assert len(al_clic.chiamate) > chiamate
+    assert _esito(pronto) == intera
+    giri = [c["opzioni"][visti.VISTI]["gruppo"] for c in al_clic.chiamate]
+    assert giri == sorted(giri) and len(set(giri)) > 1
+    assert all(c["opzioni"][segui.DA_CAPO] for c in al_clic.chiamate)
+    with pronto["archivio"].lettura() as connessione:
+        assert not connessione.execute("SELECT count(*) FROM impostazioni WHERE "
+                                       "instr(chiave, '#') > 0").fetchone()[0]
+
+
+def test_a_giri_se_si_ferma_non_rifa_i_pezzi_gia_fatti(pronto, monkeypatch):  # noqa: F811
+    prova, al_clic = _prova(pronto, _bravi(futuro=solo_facili, vecchia=solo_facili), monkeypatch)
+    _corri(prova, pronto)
+    intera = _esito(pronto)
+    for modo in prova_sul_video.MODI:
+        pronto["archivio"].imposta(
+            esiti_tenuti._chiave(pronto["file_id"], pronto["chiave"], modo), "")
+    _con_pochi_posti(monkeypatch, 1)
+    al_clic.chiamate.clear()
+    _corri(prova, pronto)
+    tutte = len(al_clic.chiamate)
+    for modo in prova_sul_video.MODI:
+        pronto["archivio"].imposta(
+            esiti_tenuti._chiave(pronto["file_id"], pronto["chiave"], modo), "")
+    vero = al_clic.segui
+    al_clic.chiamate.clear()
+
+    def cade(*argomenti, **altro):
+        if len(al_clic.chiamate) == tutte - 4:
+            raise RuntimeError("fermata")
+        return vero(*argomenti, **altro)
+
+    al_clic.segui = cade
+    with pytest.raises(RuntimeError):
+        _corri(prova, pronto)
+    al_clic.segui = vero
+    al_clic.chiamate.clear()
+    monkeypatch.setattr(prova_sul_video, "quanti_insieme", lambda tenute: 40)
+    _corri(prova, pronto)
+    assert 0 < len(al_clic.chiamate) <= 4
+    dopo = _esito(pronto)
+    dopo.pop("ripresi")
+    intera.pop("ripresi")
+    assert dopo == intera
+
+
+def test_i_giri_coprono_ogni_tratto_una_volta_e_non_superano_i_posti():
+    T = segui.Tratto
+    percorsi = {"a": [T(0, 1, 90), T(200, 101, 199), T(200, 201, 300), T(400, 301, 399)],
+                "b": [T(0, 1, 199), T(200, 201, 399)]}
+    assert prova_sul_video.in_giri(percorsi, 0) == [percorsi]
+    assert prova_sul_video.in_giri(percorsi, 5000) == [percorsi]
+    assert prova_sul_video.in_giri({}, 100) == []
+    giri = prova_sul_video.in_giri(percorsi, 320)
+    assert len(giri) == 2
+    for modo, tratti in percorsi.items():
+        assert [t for giro in giri for t in giro.get(modo, [])] == tratti
 
 
 def test_se_cambia_una_tua_sagoma_si_rifa_tutto(pronto, monkeypatch):  # noqa: F811

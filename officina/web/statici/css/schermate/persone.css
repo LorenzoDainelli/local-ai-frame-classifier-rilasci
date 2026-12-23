@@ -255,3 +255,11 @@
 .pe-cerca svg { flex: none; }
 .pe-cerca input { height: 100%; padding: 0; outline: none; }
 .pe-cerca:focus-within { border-color: var(--accento); box-shadow: 0 0 0 3px var(--alone-lontano); }
+
+.vo-faccia { position: relative; display: block; min-width: 0; }
+.vo-lente { position: absolute; right: 0; bottom: 0; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 0.5px solid var(--linea-forte); background: var(--carta); color: var(--ink-2); cursor: pointer; }
+.vo-lente:hover, .vo-lente:focus-visible { color: var(--accento); border-color: var(--accento); }
+.vo-finestra { width: fit-content; min-width: min(420px, calc(100vw - 32px)); max-width: calc(100vw - 32px); }
+.vo-foto { position: relative; justify-self: center; width: fit-content; min-height: 80px; }
+.vo-foto img { display: block; max-width: 100%; max-height: calc(100dvh - 210px); }
+.vo-riquadro { position: absolute; border: 3px solid var(--accento); border-radius: 6px; box-shadow: 0 0 0 1.5px var(--carta), inset 0 0 0 1.5px var(--carta); pointer-events: none; }

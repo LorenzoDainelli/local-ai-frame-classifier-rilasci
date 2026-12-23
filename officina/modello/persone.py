@@ -219,6 +219,8 @@ def unisci(connessione: sqlite3.Connection, da_id: int, a_id: int) -> dict:
         (a_id, da_id)).rowcount
     connessione.execute("UPDATE persone_tolte SET persona_id = ? WHERE persona_id = ?",
                         (a_id, da_id))
+    connessione.execute("UPDATE non_volti SET persona_prima = ? WHERE persona_prima = ?",
+                        (a_id, da_id))
     connessione.execute(
         "UPDATE OR IGNORE persone_negli_scatti SET persona_id = ? WHERE persona_id = ?",
         (a_id, da_id))
@@ -324,6 +326,7 @@ def dimentica(connessione: sqlite3.Connection, persona_id: int) -> dict:
                 "SELECT count(*) AS q FROM volti WHERE persona_id = ?",
                 persona_id)["q"]
     connessione.execute("DELETE FROM volti WHERE persona_id = ?", (persona_id,))
+    connessione.execute("DELETE FROM non_volti WHERE persona_prima = ?", (persona_id,))
     connessione.execute("DELETE FROM persone_negli_scatti WHERE persona_id = ?",
                         (persona_id,))
     connessione.execute(

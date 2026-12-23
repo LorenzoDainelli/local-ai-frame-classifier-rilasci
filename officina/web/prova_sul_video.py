@@ -245,6 +245,45 @@ def tratti_in_avanti(tenute: dict[int, bytes], nascoste: list[int], quanti: int)
     return fuori
 
 
+def per_partenza(tratti: list) -> dict[int, list]:
+    fuori: dict[int, list] = {}
+    for tratto in tratti:
+        fuori.setdefault(int(tratto.da), []).append(tratto)
+    return fuori
+
+
+def _dentro(tratti: list, letti: list[int]) -> list[int]:
+    return [f for f in letti if any(t.inizio <= f <= t.fine for t in tratti)]
+
+
+def quanti_insieme(tenute: int) -> int:
+    from officina.miglioria import ram
+    from officina.ritocco import visti
+
+    return visti.quanti_ci_stanno(ram.libera()) - int(tenute)
+
+
+def in_giri(percorsi: dict[str, list], quanti: int) -> list[dict[str, list]]:
+    estremi: dict[int, tuple[int, int]] = {}
+    for tratti in percorsi.values():
+        for t in tratti:
+            prima, dopo = estremi.get(t.da, (t.da, t.da))
+            estremi[t.da] = (min(prima, t.inizio), max(dopo, t.fine))
+    gruppi_: list[set[int]] = []
+    inizio = fine = 0
+    for da in sorted(estremi):
+        prima, dopo = estremi[da]
+        if gruppi_ and (quanti <= 0 or max(fine, dopo) - min(inizio, prima) < quanti):
+            gruppi_[-1].add(da)
+            inizio, fine = min(inizio, prima), max(fine, dopo)
+        else:
+            gruppi_.append({da})
+            inizio, fine = prima, dopo
+    giri = [{modo: suoi for modo, tratti in percorsi.items()
+             if (suoi := [t for t in tratti if t.da in gruppo])} for gruppo in gruppi_]
+    return [giro for giro in giri if giro]
+
+
 def esito(giusta: bytes | None, trovata: bytes | None) -> dict:
     from officina.corpi import oggetti_imparati as imp
 
@@ -864,7 +903,7 @@ class ProvaSulVideo:
         return descrittore, carta, descrittore is not None
 
     def _corri(self, file_id: int, chiave: int, video: tuple) -> None:
-        from officina.ritocco import memoria_lunga, segui
+        from officina.ritocco import memoria_lunga, segui, visti
 
         cartella, percorso, chiave_video, preparato = video
         quanti = int(preparato["quanti"])
@@ -925,43 +964,93 @@ class ProvaSulVideo:
                  for modo, opz in modi.items()}
         gia = {modo: esiti_tenuti.prendi(self.archivio, file_id, chiave, modo, segni[modo],
                                          len(letti)) for modo in modi}
-        lunghi = {modo: tempi_della_prova.lungo(percorsi[modo]) for modo in modi
-                  if gia[modo] is None}
-        restano = tempi_della_prova.previsti(tempi, 0, lunghi)
+        giri = in_giri({modo: percorsi[modo] for modo in modi if gia[modo] is None},
+                       quanti_insieme(len(tenute)))
+        pezzi = {modo: {} for modo in modi if gia[modo] is None}
+        firme: dict[tuple[str, int], str | None] = {}
+        if len(giri) > 1:
+            for modo, i_suoi in pezzi.items():
+                for da, suoi in per_partenza(percorsi[modo]).items():
+                    dentro = _dentro(suoi, letti)
+                    firme[modo, da] = esiti_tenuti.firma(risposte, tenute_f, dentro, suoi,
+                                                         modi[modo])
+                    pronto = esiti_tenuti.prendi(self.archivio, file_id, chiave,
+                                                 esiti_tenuti.pezzo(modo, da),
+                                                 firme[modo, da], len(dentro))
+                    if pronto is not None:
+                        i_suoi[da] = pronto
+        da_fare = {(modo, n): [t for t in tratti_ if t.da not in pezzi[modo]]
+                   for n, giro in enumerate(giri) for modo, tratti_ in giro.items()}
+        da_fare = {voce: tratti_ for voce, tratti_ in da_fare.items() if tratti_}
+        lunghi = {voce: tempi_della_prova.lungo(tratti_) for voce, tratti_ in da_fare.items()}
+        per_modo: dict[str, int] = {}
+        for (modo, _), quanti_suoi in lunghi.items():
+            per_modo[modo] = per_modo.get(modo, 0) + quanti_suoi
+        restano = tempi_della_prova.previsti(tempi, 0, per_modo)
         if restano:
             self.lavoro.avanzamento.prevedi(restano)
         conto = tempi_della_prova.Conto(tempi, lunghi, self.lavoro.a_che_punto_a_pezzi)
         tempi_della_prova.ricorda(self.archivio, tempi_della_prova.PREPARA,
                                   self.lavoro.avanzamento.tempo() - partita, len(nascoste))
-        esiti_per_modo: dict[str, dict[int, dict]] = {}
-        soglie: dict = {}
-        dove: dict = {}
         self.lavoro.fase("modi")
         self.lavoro.di("seguo il video con SAM")
-        if lunghi:
+        if da_fare:
             self._precedenza().prendi()
-        for numero, (modo, opz) in enumerate(modi.items(), start=1):
-            self._controlla()
-            if gia[modo] is not None:
-                esiti_per_modo[modo], altro = gia[modo]
-                if modo == VECCHIA:
-                    soglie, dove = altro["soglie"], altro["dove"]
-                continue
-            self.lavoro.numeri["dove"] = f"modo {numero} di {len(modi)}"
-            self.lavoro.numeri.update(prova_n=numero, prova_di=len(modi), prova_cosa="modo")
-            conto.comincia(modo)
-            partita = self.lavoro.avanzamento.tempo()
-            trovate, alle_soglie = self._segui(
-                cartella, chiave_video, percorso, tenute, percorsi[modo], opz, conto.arrivati)
-            tempi_della_prova.ricorda(self.archivio, modo,
-                                      self.lavoro.avanzamento.tempo() - partita, lunghi[modo])
-            esiti_per_modo[modo] = {posti[f]: esito(risposte[f], trovate.get(f)) for f in letti}
+        finiti = {modo: voce for modo, voce in gia.items() if voce is not None}
+
+        def chiudi(modo: str) -> None:
+            suoi, troppi = {}, {}
+            for da, tratti_ in per_partenza(percorsi[modo]).items():
+                esiti_, altro = pezzi[modo][da]
+                for n, f in enumerate(_dentro(tratti_, letti)):
+                    suoi[posti[f]] = esiti_[n]
+                    if str(f) in altro:
+                        troppi[posti[f]] = altro[str(f)]
+            tutti_ = {posti[f]: suoi.get(posti[f]) or esito(risposte[f], None) for f in letti}
+            altro = {}
             if modo == VECCHIA:
-                soglie, dove = self._il_troppo(quadri, posti, risposte, trovate, alle_soglie,
-                                               esiti_per_modo[modo])
-            esiti_tenuti.tieni(self.archivio, file_id, chiave, modo, segni[modo],
-                               esiti_per_modo[modo],
-                               {"soglie": soglie, "dove": dove} if modo == VECCHIA else None)
+                soglie, dove = self._somma_il_troppo(quadri, troppi, tutti_)
+                altro = {"soglie": soglie, "dove": dove}
+            finiti[modo] = tutti_, altro
+            esiti_tenuti.tieni(self.archivio, file_id, chiave, modo, segni[modo], tutti_, altro)
+            if len(giri) > 1:
+                esiti_tenuti.butta_i_pezzi(self.archivio, file_id, chiave, modo)
+
+        numeri = {modo: n for n, modo in enumerate(modi, start=1)}
+        secondi = dict.fromkeys(per_modo, 0.0)
+        for (modo, giro), tratti_ in da_fare.items():
+            self._controlla()
+            parte = f"parte {giro + 1} di {len(giri)} · " if len(giri) > 1 else ""
+            self.lavoro.numeri["dove"] = f"{parte}modo {numeri[modo]} di {len(modi)}"
+            self.lavoro.numeri.update(prova_n=numeri[modo], prova_di=len(modi),
+                                      prova_cosa="modo")
+            conto.comincia((modo, giro))
+            partita = self.lavoro.avanzamento.tempo()
+            opz = {**modi[modo], visti.VISTI: visti.opzione(giro, tenute)}
+            if len(giri) > 1:
+                opz[segui.DA_CAPO] = True
+            trovate, alle_soglie = self._segui(
+                cartella, chiave_video, percorso, tenute, tratti_, opz, conto.arrivati)
+            secondi[modo] += self.lavoro.avanzamento.tempo() - partita
+            for da, suoi in per_partenza(tratti_).items():
+                dentro = _dentro(suoi, letti)
+                esiti_ = {n: esito(risposte[f], trovate.get(f)) for n, f in enumerate(dentro)}
+                altro = (self._il_troppo(dentro, risposte, trovate, alle_soglie)
+                         if modo == VECCHIA else {})
+                pezzi[modo][da] = (esiti_, altro)
+                if len(giri) > 1:
+                    esiti_tenuti.tieni(self.archivio, file_id, chiave,
+                                       esiti_tenuti.pezzo(modo, da), firme[modo, da],
+                                       esiti_, altro)
+            if all(t.da in pezzi[modo] for t in percorsi[modo]):
+                chiudi(modo)
+                tempi_della_prova.ricorda(self.archivio, modo, secondi[modo], per_modo[modo])
+        for modo in pezzi:
+            if modo not in finiti:
+                chiudi(modo)
+        vecchia = finiti[VECCHIA][1]
+        soglie, dove = vecchia["soglie"], vecchia["dove"]
+        esiti_per_modo = {modo: finiti[modo][0] for modo in modi}
         risultati = conta(quadri, esiti_per_modo)
         accesi = scegli_chi_accendere(risultati)
         for cosa in NUOVE:
@@ -975,7 +1064,7 @@ class ProvaSulVideo:
             "cause": {k: sum(1 for q in quadri if q.come.get(k))
                       for k in ("buia", "mossa", "piccola")},
             "imparato": imparato is not None, "saltati": self.saltati,
-            "ripresi": len(modi) - len(lunghi),
+            "ripresi": len(modi) - len(per_modo),
             "risultati": risultati, "accesi": {c: accesi[c] for c in NUOVE if c in risultati},
             "misure": misura(quadri, esiti_per_modo),
             "soglie": soglie, "dove": dove})
@@ -1015,17 +1104,30 @@ class ProvaSulVideo:
             opzioni = {**(opz or {}), segui.DA_CAPO: True}
             self._precedenza().cedi()
 
-    def _il_troppo(self, quadri: list, posti: dict, risposte: dict, trovate: dict,
-                   alle_soglie: dict, vecchia: dict) -> tuple[dict, dict]:
+    def _il_troppo(self, dentro: list[int], risposte: dict, trovate: dict,
+                   alle_soglie: dict) -> dict[str, list]:
+        fuori = {}
+        for f in dentro:
+            self._controlla()
+            severe = alle_soglie.get(f)
+            if severe is not None and len(severe) == len(SOGLIE):
+                severe = [esito(risposte[f], maschera) for maschera in severe]
+            else:
+                severe = None
+            dove_ = dove_sta_il_troppo(risposte[f], trovate.get(f))
+            if severe is not None or dove_ is not None:
+                fuori[str(f)] = [severe, dove_]
+        return fuori
+
+    @staticmethod
+    def _somma_il_troppo(quadri: list, troppi: dict[int, list],
+                         vecchia: dict) -> tuple[dict, dict]:
         per_soglia: dict[float, dict[int, dict]] = {soglia: {} for soglia in SOGLIE}
         dove_per_posto: dict[int, dict] = {}
-        for f, posto in posti.items():
-            self._controlla()
-            piu_severe = alle_soglie.get(f)
-            if piu_severe is not None and len(piu_severe) == len(SOGLIE):
-                for soglia, maschera in zip(SOGLIE, piu_severe, strict=True):
-                    per_soglia[soglia][posto] = esito(risposte[f], maschera)
-            dove_ = dove_sta_il_troppo(risposte[f], trovate.get(f))
+        for posto in sorted(troppi):
+            severe, dove_ = troppi[posto]
+            for soglia, esito_ in zip(SOGLIE, severe or (), strict=False):
+                per_soglia[soglia][posto] = esito_
             if dove_ is not None:
                 dove_per_posto[posto] = dove_
         soglie = conta_le_soglie(quadri, vecchia,

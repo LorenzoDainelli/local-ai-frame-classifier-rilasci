@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 from officina.errori import ErroreOfficina
-from officina.ritocco import maschere, memoria_lunga, memoria_pulita
+from officina.ritocco import maschere, memoria_lunga, memoria_pulita, visti
 
 TENUTI = 32
 BLOCCO = 100
@@ -22,7 +22,7 @@ SOGLIE_IN_PIU = "soglie_in_piu"
 GUIDA_DAVANTI = "guida_davanti"
 MEMORIA_PULITA = "memoria_pulita"
 DA_CAPO = "da_capo"
-SOLO_DEL_SEGUITO = (SOGLIE_IN_PIU, GUIDA_DAVANTI, MEMORIA_PULITA, DA_CAPO)
+SOLO_DEL_SEGUITO = (SOGLIE_IN_PIU, GUIDA_DAVANTI, MEMORIA_PULITA, DA_CAPO, visti.VISTI)
 SCHEDA = "scheda"
 PROCESSORE = "processore"
 
@@ -271,6 +271,8 @@ class Seguitore:
         self._dispositivo: str | None = None
         self._riprese: dict[str, dict] = {}
         self._ricordi: dict[str, dict] = {}
+        self._visti = visti.Visti()
+        self._ricorda_i_visti = False
         self.apri_descrittore: Callable[[str], tuple] | None = None
         self.libera: Callable[[], int | None] | None = None
         self.max_guide: int | None = None
@@ -301,6 +303,8 @@ class Seguitore:
     def spegni(self) -> None:
         self._riprese.clear()
         self._ricordi.clear()
+        self._visti.svuota()
+        self._ricorda_i_visti = False
         if self._modello is None:
             return
         from officina.descrittori import torcia
@@ -345,6 +349,7 @@ class Seguitore:
               opzioni: dict | None = None) -> int:
         if (opzioni or {}).get(DA_CAPO):
             self._riprese.clear()
+        self._tieni_i_visti(chiave, (opzioni or {}).get(visti.VISTI))
         aiuto = self._aiuto(filmato, chiave, opzioni)
         try:
             return self._segui(filmato, scelte, tratti, al_fotogramma, fermati, chiave, aiuto,
@@ -353,6 +358,13 @@ class Seguitore:
         finally:
             if aiuto is not None:
                 aiuto.chiudi()
+
+    def _tieni_i_visti(self, chiave: str | None, quali: dict | None) -> None:
+        self._ricorda_i_visti = bool(quali)
+        if quali:
+            self._visti.comincia(chiave, self._dispositivo, quali)
+        else:
+            self._visti.svuota()
 
     def _segui(self, filmato, scelte: dict, tratti: list[Tratto], al_fotogramma,
                fermati, chiave: str | None, aiuto, soglie: tuple = (),
@@ -397,6 +409,7 @@ class Seguitore:
                       fermati: Callable[[], bool] = _mai,
                       al_conto: Callable[[int, int], None] | None = None,
                       chiave: str | None = None, opzioni: dict | None = None) -> int:
+        self._tieni_i_visti(chiave, None)
         aiuto = self._aiuto(filmato, chiave, opzioni)
         try:
             return self._segui_insieme(filmato, scelte_per, piani, al_fotogramma, fermati,
@@ -511,6 +524,9 @@ class Seguitore:
         stato["device"] = dispositivo
         stato["storage_device"] = dispositivo
         stato["images"] = sam31.Quadri(filmato)
+        if self._ricorda_i_visti:
+            stato["images"] = visti.InAnticipo(stato["images"], self._visti.__contains__)
+            stato[visti.NELLO_STATO] = self._visti
         punti: dict[int, list] = {}
         for oggetto, fotogramma, maschera in guide or ():
             if (int(fotogramma) > da) if indietro else (int(fotogramma) < da):

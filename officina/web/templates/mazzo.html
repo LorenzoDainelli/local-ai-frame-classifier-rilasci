@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_spiega.html" import spiega %}
 {% from "_icone.html" import icona, fotina %}
+{% from "_volti.html" import da_spuntare, finestra_del_volto %}
 {% block titolo %}I nomi — Local AI Frame Classifier{% endblock %}
 
 {% block corpo %}
@@ -42,17 +43,20 @@
     <div class="carta mz-carta" data-persona="{{ gruppo.id }}">
         <div class="mz-facce">
             {% for volto in gruppo.volti %}
-            <label class="mz-f">
-                <input type="checkbox" value="{{ volto.id }}" data-volto aria-label="Non è lui">
-                <span class="pe-tondo"><img src="/volto/{{ volto.id }}?lato=200" alt="" loading="lazy"></span>
-                <i aria-hidden="true">{{ icona('spunta', 12) }}</i>
-            </label>
+            {{ da_spuntare(volto, "Non è lui") }}
             {% endfor %}
         </div>
         <p class="mz-sotto">
-            {{ icona('info', 15) }}<span>Uno non è lui? Spuntalo e premi</span>
+            {{ icona('info', 15) }}<span>Una faccia è sbagliata? Spuntala e premi</span>
             <button class="tasto-comando piccolo" id="non-e-lui" type="button" disabled>Non è lui<span data-quanti></span></button>
-            <span class="minuscolo tenue">diventa un gruppo nuovo senza nome, nessun volto si cancella</span>
+            <button class="tasto-comando piccolo" id="non-e-un-volto" type="button" data-persona="{{ gruppo.id }}" disabled>Non è un volto<span data-quanti></span></button>
+            {% call spiega("Che differenza c'è") %}
+                <p><b>«Non è lui»</b>: è una faccia, ma di un'altra persona. Diventa un gruppo
+                nuovo senza nome.</p>
+                <p><b>«Non è un volto»</b>: è una macchia, una statua, un disegno. Sparisce dalle
+                persone e non te la ripropongo. La foto non si tocca, e se hai sbagliato la
+                rimetti da Persone, «Non sono volti».</p>
+            {% endcall %}
         </p>
         <div class="mz-nome">
             <input class="campo" id="nome" type="text" autocomplete="off" placeholder="Come si chiama?">
@@ -75,6 +79,7 @@
         {% endcall %}
         {% if resta.forse %} · <a href="/persone/cassetto">{{ resta.forse|numero }} {{ 'coppia' if resta.forse == 1 else 'coppie' }} di forse doppioni da guardare</a>{% endif %}
     </p>
+{{ finestra_del_volto() }}
 {% endif %}
 </div>
 </main>
@@ -84,5 +89,6 @@
 {% block coda %}
 {% if gruppo %}
 <script type="module" src="{{ statico('/statici/js/mazzo.js') }}"></script>
+<script type="module" src="{{ statico('/statici/js/volti.js') }}"></script>
 {% endif %}
 {% endblock %}

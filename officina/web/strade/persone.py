@@ -14,7 +14,7 @@ from officina.archivio.database import uno
 from officina.corpi import aiuti_persona, fascicolo
 from officina.errori import ErroreOfficina
 from officina.immagini import consegna, lettura, ritagli
-from officina.modello import aiuti, file_media, foto_profilo, persone, scatti
+from officina.modello import aiuti, file_media, foto_profilo, non_volti, persone, scatti
 from officina.volti import gruppi as volti_gruppi
 from officina.volti import motore as volti_motore
 from officina.volti import rilevatore as volti_rilevatore
@@ -42,10 +42,12 @@ def pagina_persone(richiesta: Request):
         ignorate = persone.elenco(connessione, "ignora")
         for voce in ignorate:
             voce["copertina"] = persone.copertina(connessione, voce["id"])
+        tolti = non_volti.elenco(connessione)
     return base.pagine.TemplateResponse(richiesta, "persone.html", {
         **insieme,
         "persone": elenco,
         "ignorate": ignorate,
+        "non_volti": tolti,
         "resta": resta,
         "manca_onnxruntime": not volti_rilevatore.c_e_onnxruntime(),
         "mancano_i_modelli": (volti_rilevatore.c_e_onnxruntime()
@@ -102,6 +104,8 @@ DOVE_STA = {
              "FROM volti v LEFT JOIN file_media f ON f.id = v.file_id WHERE v.id = ?",
     "corpi": "SELECT v.*, f.id AS file, f.genere AS genere, f.impronta AS madre "
              "FROM corpi v LEFT JOIN file_media f ON f.id = v.file_id WHERE v.id = ?",
+    "non_volti": "SELECT v.*, f.id AS file, f.genere AS genere, f.impronta AS madre "
+                 "FROM non_volti v LEFT JOIN file_media f ON f.id = v.file_id WHERE v.id = ?",
 }
 
 
@@ -109,8 +113,8 @@ def _dove_sta_il_volto(volto_id: int, tabella: str = "volti") -> tuple:
     with accesso.aperto().lettura() as connessione:
         riga = uno(connessione, DOVE_STA[tabella], volto_id)
         if riga is None or riga["file"] is None:
-            raise ErroreOfficina("Questo volto non c'è più." if tabella == "volti"
-                                 else "Questa persona non c'è più nello scatto.")
+            raise ErroreOfficina("Questa persona non c'è più nello scatto." if tabella == "corpi"
+                                 else "Questo volto non c'è più.")
         percorso, mostrata = file_media.da_mostrare(connessione, riga["file"])
         riga = {**dict(riga), "impronta": mostrata or riga["madre"]}
         istante = None
@@ -211,7 +215,33 @@ def _ritaglio_pronto(chiave: str, riga, percorso: Path, istante: int | None, lat
 
 @strada.get("/volto/{volto_id}")
 async def un_volto(richiesta: Request, volto_id: int, lato: int = 220):
-    trovato = await consegna.subito(_dove_sta_il_volto, volto_id)
+    return await _una_faccia(richiesta, volto_id, lato, "volti")
+
+
+@strada.get("/non-volto/{volto_id}")
+async def un_non_volto(richiesta: Request, volto_id: int, lato: int = 220):
+    return await _una_faccia(richiesta, volto_id, lato, "non_volti")
+
+
+def _la_foto_intera(riga, percorso: Path, istante: int | None) -> tuple[bytes, str]:
+    immagine, suo_lucchetto = _aperta(riga, percorso, istante)
+    with suo_lucchetto:
+        return consegna.da_immagine(immagine)
+
+
+@strada.get("/volto/{volto_id}/intera")
+async def la_foto_del_volto(richiesta: Request, volto_id: int):
+    riga, percorso, istante = await consegna.subito(_dove_sta_il_volto, volto_id)
+    fatto = await consegna.a_parte(richiesta, _la_foto_intera, riga, percorso, istante,
+                                   filmato=riga["genere"] == "video")
+    if fatto is None:
+        return Response(status_code=404)
+    dati, tipo = fatto
+    return Response(content=dati, media_type=tipo, headers={"Cache-Control": "no-store"})
+
+
+async def _una_faccia(richiesta: Request, volto_id: int, lato: int, tabella: str) -> Response:
+    trovato = await consegna.subito(_dove_sta_il_volto, volto_id, tabella)
     if trovato is None:
         return Response(status_code=404)
     riga, percorso, istante = trovato
@@ -317,6 +347,24 @@ def api_non_e_lui(volti: str = Form(...)):
     with accesso.aperto().scrittura() as connessione:
         nuova = persone.non_e_lui(connessione, numeri)
     return {"persona_id": nuova}
+
+
+@strada.post("/api/persone/non-e-un-volto")
+def api_non_e_un_volto(volti: str = Form(...), persona: str = Form("")):
+    numeri = [int(x) for x in volti.split(",") if x.strip().isdecimal()]
+    with accesso.aperto().scrittura() as connessione:
+        quanti = non_volti.segna(connessione, numeri)
+        vuota = (persona.isdecimal()
+                 and persone.per_id(connessione, int(persona)) is None)
+    foto_profilo.ripulisci(accesso.aperto())
+    return {"tolti": quanti, "persona_vuota": vuota}
+
+
+@strada.post("/api/persone/non-volti/{quale}/rimetti")
+def api_rimetti_il_volto(quale: int):
+    with accesso.aperto().scrittura() as connessione:
+        volto = non_volti.rimetti(connessione, quale)
+    return {"volto_id": volto}
 
 
 @strada.post("/api/persone/forse/{coppia_id}")

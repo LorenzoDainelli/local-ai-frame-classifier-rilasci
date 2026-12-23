@@ -166,6 +166,19 @@
     {{ vuota() }}
     {% endif %}
 
+    {% if non_volti %}
+    <details class="carta ag-fascia vo-tolti">
+        <summary>Non sono volti <b class="numeri">{{ non_volti|length }}</b></summary>
+        <p class="piccolo tenue">Li hai segnati tu: non contano per riconoscere nessuno e non te li ripropongo. Se hai sbagliato, premi «Rimetti».</p>
+        <div class="pe-griglia piccola">
+            {% for voce in non_volti %}
+            <div class="pe-ignorata"><span class="pe-tondo"><img src="/non-volto/{{ voce.id }}?lato=180" alt="" loading="lazy"></span>
+                <button class="tasto-comando nudo piccolo" type="button" data-rimetti-volto="{{ voce.id }}">Rimetti</button></div>
+            {% endfor %}
+        </div>
+    </details>
+    {% endif %}
+
     {{ barra_unisci() }}
     {{ la_nota() }}
 </div>
@@ -174,6 +187,7 @@
 {% endblock %}
 
 {% block coda %}
+{% if non_volti %}<script type="module" src="{{ statico('/statici/js/volti.js') }}"></script>{% endif %}
 <script type="module" src="{{ statico('/statici/js/unisci_persone.js') }}"></script>
 <script type="module">
     const linguette = [...document.querySelectorAll(".pe-linguette [role=tab]")];
