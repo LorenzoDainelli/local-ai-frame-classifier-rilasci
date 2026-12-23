@@ -106,12 +106,14 @@
             {% endif %}
         </div>
 
-        <div class="in-colonna" data-password-avanza hidden role="status" style="gap:var(--s2);max-width:62ch">
+        <dialog class="finestra" data-password-avanza aria-label="Sto mettendo la password">
+            <div class="in-colonna" role="status" style="gap:var(--s3)">
             <b>Sto mettendo la password. Non chiudere il programma.</b>
             <div class="avanzamento"><div class="fatto" style="width:0%"></div></div>
             <span class="piccolo"><span data-password-cosa></span> · <span class="numeri" data-password-numeri></span></span>
             <span class="minuscolo tenue">L'archivio di prima resta al suo posto finché quello cifrato non è pronto e controllato.</span>
-        </div>
+            </div>
+        </dialog>
     </form>
 
     <p class="minuscolo tenue" style="margin-top:var(--s4);max-width:62ch">

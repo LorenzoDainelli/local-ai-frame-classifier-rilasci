@@ -13,10 +13,11 @@ from starlette.exceptions import HTTPException as ErroreDellaStrada
 
 from officina import VERSIONE, forziere, registro
 from officina.archivio import accesso, in_memoria, motore
-from officina.errori import ErroreOfficina
+from officina.errori import ArchivioChiuso, ErroreOfficina
 from officina.programma import sonno
 from officina.schermo import STRADA as STRADA_AL_PORTATILE
 from officina.schermo import dal_portatile
+from officina.sicuro import avanzamento
 from officina.web import blocco, origine
 from officina.web import statici_timbrati, tempi
 
@@ -215,9 +216,36 @@ async def _chi_puo_entrare(richiesta: Request, prosegui):
     return await prosegui(richiesta)
 
 
+ARCHIVIO_CHIUSO = ("L'archivio in questo momento è chiuso. Questa pagina riprova da sola. Se resta "
+                   "così per qualche minuto, chiudi e riapri il programma.")
+METTE_LA_PASSWORD = ("Sto cifrando l'archivio con la tua password. Non chiudere il programma: "
+                     "quando ho finito, questa pagina va avanti da sola.")
+
+
+def _archivio_occupato(richiesta: Request):
+    come = avanzamento.come_va()
+    testo = METTE_LA_PASSWORD if come["in_corso"] else ARCHIVIO_CHIUSO
+    if "text/html" not in (richiesta.headers.get("accept") or ""):
+        return JSONResponse({"messaggio": testo}, status_code=503)
+    a_che_punto = ""
+    if come["in_corso"]:
+        percento = f" · {come['percento']}%" if come["percento"] is not None else ""
+        a_che_punto = f"<p>{escape(come['cosa'])}{percento}</p>"
+    dove = "/"
+    if richiesta.method == "GET":
+        dove = richiesta.url.path + (f"?{richiesta.url.query}" if richiesta.url.query else "")
+    risposta = HTMLResponse(_pagina("Un momento", f"<p>{escape(testo)}</p>{a_che_punto}"),
+                            status_code=503)
+    risposta.headers["refresh"] = f"3;url={base.percorso_interno(dove, '/')}"
+    return risposta
+
+
 @app.middleware("http")
 async def solo_chi_e_autorizzato(richiesta: Request, prosegui):
-    risposta = await _chi_puo_entrare(richiesta, prosegui)
+    try:
+        risposta = await _chi_puo_entrare(richiesta, prosegui)
+    except ArchivioChiuso:
+        risposta = _archivio_occupato(richiesta)
     _con_le_intestazioni_di_sicurezza(richiesta, risposta)
     return risposta
 

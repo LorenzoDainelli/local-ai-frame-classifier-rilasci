@@ -276,14 +276,20 @@ function seguiLaPassword(modulo) {
     const cosa = riquadro.querySelector("[data-password-cosa]");
     const numeri = riquadro.querySelector("[data-password-numeri]");
     const barra = riquadro.querySelector(".fatto");
+    riquadro.addEventListener("cancel", (evento) => evento.preventDefault());
     let giro = null;
     let basta = false;
+    const fermo = (evento) => { evento.preventDefault(); evento.stopImmediatePropagation(); };
+    const daFermare = ["keydown", "keyup", "mousedown", "mouseup", "auxclick"];
     const guarda = async () => {
         try {
             const come = await api().come_va_la_password();
             if (basta) return;
             if (come && come.in_corso) {
-                riquadro.hidden = false;
+                if (!riquadro.open) {
+                    riquadro.showModal();
+                    daFermare.forEach((quale) => window.addEventListener(quale, fermo, true));
+                }
                 cosa.textContent = come.cosa;
                 const percento = come.percento === null ? 0 : come.percento;
                 barra.style.width = `${percento}%`;
@@ -296,7 +302,8 @@ function seguiLaPassword(modulo) {
     return () => {
         basta = true;
         clearTimeout(giro);
-        riquadro.hidden = true;
+        daFermare.forEach((quale) => window.removeEventListener(quale, fermo, true));
+        if (riquadro.open) riquadro.close();
     };
 }
 

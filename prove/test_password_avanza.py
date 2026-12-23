@@ -104,15 +104,18 @@ def test_la_pagina_mostra_a_che_punto_e_la_password(
         }""")
         riquadro = pagina.locator("[data-password-avanza]")
         pagina.wait_for_function(
-            "() => !document.querySelector('[data-password-avanza]').hidden")
+            "() => document.querySelector('[data-password-avanza]').open")
         visto["testo"] = riquadro.inner_text()
         visto["spento"] = pagina.locator("#modulo-forziere button[type=submit]").is_disabled()
-        riquadro.scroll_into_view_if_needed()
+        pagina.keyboard.press("Escape")
+        pagina.keyboard.press("a")
+        pagina.wait_for_timeout(200)
+        visto["resta"] = riquadro.is_visible() and pagina.url.endswith("/impostazioni#c6")
         if FOTO:
             pagina.screenshot(path=FOTO)
         pagina.evaluate("() => window.finisciLaPassword({ errore: 'Aspetta che finisca.' })")
         pagina.wait_for_function(
-            "() => document.querySelector('[data-password-avanza]').hidden")
+            "() => !document.querySelector('[data-password-avanza]').open")
         visto["errore"] = pagina.locator("[data-errore-del-ponte]").inner_text()
         visto["riacceso"] = pagina.locator(
             "#modulo-forziere button[type=submit]").is_enabled()
@@ -121,5 +124,32 @@ def test_la_pagina_mostra_a_che_punto_e_la_password(
     assert [errore for errore in errori if "404" not in errore] == []
     assert "Non chiudere il programma" in visto["testo"]
     assert "Cifro il database" in visto["testo"] and "37% · circa 12 min" in visto["testo"]
+    assert visto["resta"]
     assert visto["spento"] and visto["riacceso"]
     assert visto["errore"] == "Aspetta che finisca."
+
+
+def test_una_pagina_aperta_mentre_cifra_spiega_e_riprova_da_sola(archivio_pieno, cliente, monkeypatch):  # noqa: F811
+    visti = []
+    vera = motore.confronta
+    pagina_vera = {"accept": "text/html"}
+
+    def guarda(*argomenti, **altro):
+        visti.append(cliente.get("/persone?a=1", headers=pagina_vera))
+        visti.append(cliente.get("/api/in-corso", headers={"accept": "application/json"}))
+        assert accesso._aperto is None
+        return vera(*argomenti, **altro)
+
+    monkeypatch.setattr(sempre.motore, "confronta", guarda)
+    nome = archivio_pieno.dove.nome
+    accesso.chiudi(con_copia=False)
+    forziere.Forziere(archivio_pieno.dove).accendi(PAROLA)
+    pagina, dati = visti[:2]
+    assert pagina.status_code == dati.status_code == 503
+    assert "Non chiudere il programma" in pagina.text and "controllo il database" in pagina.text
+    assert pagina.headers["refresh"] == "3;url=/persone?a=1"
+    assert "cifrando" in dati.json()["messaggio"]
+    chiusa = cliente.get("/persone", headers=pagina_vera)
+    assert chiusa.status_code == 503 and "chiuso" in chiusa.text
+    accesso.apri(nome, password=PAROLA)
+    assert cliente.get("/persone", headers=pagina_vera).status_code == 200

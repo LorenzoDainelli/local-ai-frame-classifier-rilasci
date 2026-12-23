@@ -44,6 +44,10 @@
       [
         "avviso",
         "Se sta girando una prova sul video o un altro lavoro lungo, il programma te lo dice prima di mettere la password, e non tocca niente."
+      ],
+      [
+        "avviso",
+        "Se apri una pagina mentre l'archivio si sta cifrando, non esce più «Internal Server Error»: c'è scritto cosa succede e la pagina va avanti da sola."
       ]
     ],
     "tecnico": [
