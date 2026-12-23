@@ -16,10 +16,15 @@
       [
         "avviso",
         "Prima di cominciare conta quanto c'è da scaricare: servono pochi secondi. Se il conto non riesce, scarica lo stesso e dice quanto è arrivato."
+      ],
+      [
+        "avviso",
+        "Prova sul video: i risultati di ogni modo restano salvati, solo numeri. Se la fermi a metà, o se in futuro si aggiunge un modo, i modi già fatti non si rifanno. Se cambi una tua sagoma in quel video si rifà tutto."
       ]
     ],
     "tecnico": [
-      "Il conto usa pip a vuoto con il rapporto, e chiede il peso di ogni file. Se pip prova a scaricare un file grande solo per contare, il conto si ferma."
+      "Il conto usa pip a vuoto con il rapporto, e chiede il peso di ogni file. Se pip prova a scaricare un file grande solo per contare, il conto si ferma.",
+      "I numeri dei singoli fotogrammi stanno nell'archivio e valgono solo con le stesse sagome, gli stessi tratti e le stesse opzioni. Le pagine non li leggono."
     ]
   },
   {

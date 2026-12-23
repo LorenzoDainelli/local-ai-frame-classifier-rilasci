@@ -9,7 +9,7 @@ from collections.abc import Callable
 from officina import registro
 from officina.archivio.database import tutti, uno
 from officina.errori import ErroreOfficina
-from officina.web import cede_il_passo, tempi_della_prova
+from officina.web import cede_il_passo, esiti_tenuti, tempi_della_prova
 
 COSA = "la prova sul video"
 VERSIONE = "5"
@@ -525,7 +525,8 @@ def dettagli(voci: list[dict], esiti_: dict, stato: dict) -> str:
                      f"{esito_.get('nascoste')} · difficili {esito_.get('difficili')}"
                      f"{_cause(esito_.get('cause'))} · "
                      f"lontane {esito_.get('lontane')} · "
-                     f"imparato {esito_.get('imparato')} · saltati {esito_.get('saltati', 0)}")
+                     f"imparato {esito_.get('imparato')} · saltati {esito_.get('saltati', 0)} · "
+                     f"modi ripresi {esito_.get('ripresi', 0)}")
         for modo, dati in (esito_.get("risultati") or {}).items():
             righe.append(f"  {modo}: esito {dati.get('motivo')} · "
                          f"acceso {'si' if (esito_.get('accesi') or {}).get(modo) else 'no'}")
@@ -919,7 +920,16 @@ class ProvaSulVideo:
         if nome:
             modi[LONTANE_FUTURO] = {**modi[LONTANE], segui.GUIDA_DAVANTI: True}
         percorsi = {modo: avanti if modo == AVANTI else tratti for modo in modi}
-        lunghi = {modo: tempi_della_prova.lungo(percorsi[modo]) for modo in modi}
+        letti = [f for f in nascoste if f in posti]
+        segni = {modo: esiti_tenuti.firma(risposte, tenute_f, letti, percorsi[modo], opz)
+                 for modo, opz in modi.items()}
+        gia = {modo: esiti_tenuti.prendi(self.archivio, file_id, chiave, modo, segni[modo],
+                                         len(letti)) for modo in modi}
+        lunghi = {modo: tempi_della_prova.lungo(percorsi[modo]) for modo in modi
+                  if gia[modo] is None}
+        restano = tempi_della_prova.previsti(tempi, 0, lunghi)
+        if restano:
+            self.lavoro.avanzamento.prevedi(restano)
         conto = tempi_della_prova.Conto(tempi, lunghi, self.lavoro.a_che_punto_a_pezzi)
         tempi_della_prova.ricorda(self.archivio, tempi_della_prova.PREPARA,
                                   self.lavoro.avanzamento.tempo() - partita, len(nascoste))
@@ -928,9 +938,15 @@ class ProvaSulVideo:
         dove: dict = {}
         self.lavoro.fase("modi")
         self.lavoro.di("seguo il video con SAM")
-        self._precedenza().prendi()
+        if lunghi:
+            self._precedenza().prendi()
         for numero, (modo, opz) in enumerate(modi.items(), start=1):
             self._controlla()
+            if gia[modo] is not None:
+                esiti_per_modo[modo], altro = gia[modo]
+                if modo == VECCHIA:
+                    soglie, dove = altro["soglie"], altro["dove"]
+                continue
             self.lavoro.numeri["dove"] = f"modo {numero} di {len(modi)}"
             self.lavoro.numeri.update(prova_n=numero, prova_di=len(modi), prova_cosa="modo")
             conto.comincia(modo)
@@ -939,11 +955,13 @@ class ProvaSulVideo:
                 cartella, chiave_video, percorso, tenute, percorsi[modo], opz, conto.arrivati)
             tempi_della_prova.ricorda(self.archivio, modo,
                                       self.lavoro.avanzamento.tempo() - partita, lunghi[modo])
-            esiti_per_modo[modo] = {posti[f]: esito(risposte[f], trovate.get(f))
-                                    for f in nascoste if f in posti}
+            esiti_per_modo[modo] = {posti[f]: esito(risposte[f], trovate.get(f)) for f in letti}
             if modo == VECCHIA:
                 soglie, dove = self._il_troppo(quadri, posti, risposte, trovate, alle_soglie,
                                                esiti_per_modo[modo])
+            esiti_tenuti.tieni(self.archivio, file_id, chiave, modo, segni[modo],
+                               esiti_per_modo[modo],
+                               {"soglie": soglie, "dove": dove} if modo == VECCHIA else None)
         risultati = conta(quadri, esiti_per_modo)
         accesi = scegli_chi_accendere(risultati)
         for cosa in NUOVE:
@@ -957,6 +975,7 @@ class ProvaSulVideo:
             "cause": {k: sum(1 for q in quadri if q.come.get(k))
                       for k in ("buia", "mossa", "piccola")},
             "imparato": imparato is not None, "saltati": self.saltati,
+            "ripresi": len(modi) - len(lunghi),
             "risultati": risultati, "accesi": {c: accesi[c] for c in NUOVE if c in risultati},
             "misure": misura(quadri, esiti_per_modo),
             "soglie": soglie, "dove": dove})

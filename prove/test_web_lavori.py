@@ -250,22 +250,27 @@ def test_kandinsky_si_scarica_dalla_sua_riga_e_con_quel_che_manca(cliente, monke
     assert not {"codeformer", "faceme", "lucidflux"} & set(fatti)
 
 
-def test_le_librerie_si_contano_a_pezzi_e_poi_la_barra_si_svuota():
+def test_le_librerie_si_contano_tutte_insieme_e_poi_la_barra_si_svuota():
     from officina.miglioria import preparazione
+    from officina.programma import conto_librerie, librerie
 
     lavoro = Lavoro("prova")
 
     class Installatore:
-        class stato:
-            detto = ""
-            fase = "scarica"
-            fatti = 50
-            totale = 93
+        stato = librerie.Avanzamento(conto=conto_librerie.Conto())
+
+    conto = Installatore.stato.conto
+    conto.pianifica({"modelli": {"a-1-py3-none-any.whl": 40, "b-1-py3-none-any.whl": 160}})
+    conto.comincia("modelli")
 
     def fai():
+        for riga in ("Downloading a-1-py3-none-any.whl", "Progress 40 of 40",
+                     "Downloading b-1-py3-none-any.whl", "Progress 60 of 160"):
+            librerie.leggi_una_riga(riga, Installatore.stato)
         time.sleep(preparazione.OGNI_QUANTO * 3)
-        assert lavoro.come_va()["unita"] == "pezzi"
-        assert lavoro.come_va()["da_scaricare"] == 93
+        numeri = lavoro.come_va()
+        assert (numeri["scaricati"], numeri["da_scaricare"]) == (100, 200)
+        assert (numeri["percento"], numeri["unita"]) == (50, "byte")
 
     preparazione._col_resoconto(Installatore, lambda _riga: None, lavoro.a_che_punto, fai)
     assert "percento" not in lavoro.come_va(), (

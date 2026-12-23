@@ -35,6 +35,7 @@ CARTELLA_PROVVISORIA_RIFIUTATA = (
     "provvisorio, e fuori dall'archivio non scrivo. Non ho toccato niente.")
 
 
+SOLO_NUMERI_DELLE_PROVE = "sagome_prova_sul_video:fotogrammi:"
 _impostazioni_tenute = memoria.Ricordo("le impostazioni")
 
 
@@ -582,7 +583,9 @@ class Archivio:
         with self.lettura() as connessione:
             righe = _impostazioni_tenute.prendi(connessione, lambda: tuple(
                 (riga["chiave"], riga["valore"]) for riga in database.tutti(
-                    connessione, "SELECT chiave, valore FROM impostazioni")))
+                    connessione, "SELECT chiave, valore FROM impostazioni "
+                    "WHERE substr(chiave, 1, ?) <> ?", len(SOLO_NUMERI_DELLE_PROVE),
+                    SOLO_NUMERI_DELLE_PROVE)))
         righe = [{"chiave": chiave, "valore": valore} for chiave, valore in righe]
         for riga in righe:
             if "@" not in riga["chiave"]:
