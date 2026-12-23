@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import contextlib
 import os
+import sqlite3
 from pathlib import Path
 
 import pytest
 
 from officina import forziere
-from officina.archivio import accesso, riserva
+from officina.archivio import accesso, motore, riserva
 from officina.errori import ErroreOfficina
 from officina.sicuro import originali_chiusi, sempre
 
@@ -211,6 +213,30 @@ def test_a_si_rimettono_anche_le_copie_esterne_di_prima(tmp_path, monkeypatch, v
         _c_e_tutto(_in_chiaro(cassa))
 
 
+def _dentro_la_copia(cassa, file: Path, tipo: str) -> int:
+    chiave = sempre.apri_la_busta(cassa.file, PAROLA)
+    copia = motore.solo_per_leggere(file, forziere.figlia(chiave, forziere.DATABASE))
+    try:
+        pagina = copia.execute("SELECT rootpage FROM sqlite_master WHERE type = ? "
+                               "AND tbl_name = 'nodi' AND rootpage > 1", (tipo,)).fetchone()[0]
+        larga = int(copia.execute("PRAGMA page_size").fetchone()[0])
+    finally:
+        copia.close()
+    return (pagina - 1) * larga + larga // 2
+
+
+def test_b_un_indice_rovinato_in_una_copia_si_rifa_dalle_righe():
+    cassa = _acceso()
+    file = next((cassa.cartella / "copie").glob("*.sqlite"))
+    dati = bytearray(file.read_bytes())
+    dati[_dentro_la_copia(cassa, file, "index")] ^= 1
+    file.write_bytes(bytes(dati))
+    cassa.spegni(PAROLA)
+    with contextlib.closing(sqlite3.connect(cassa.cartella / "copie" / file.name)) as copia:
+        assert copia.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+        assert ("SEGRETO_nodo",) in copia.execute("SELECT nome FROM nodi").fetchall()
+
+
 @pytest.mark.parametrize("quale", ["ricevute/ab/abc.jpg.chiuso", "aiuti/uno.jpg.sicuro",
                                    "copie"])
 def test_b_spegnere_si_ferma_finche_un_file_resta_cifrato(quale):
@@ -219,7 +245,8 @@ def test_b_spegnere_si_ferma_finche_un_file_resta_cifrato(quale):
     if quale == "copie":
         file = next(file.glob("*.sqlite"))
     dati = bytearray(file.read_bytes())
-    dati[len(dati) // 2] ^= 1
+    dove = _dentro_la_copia(cassa, file, "table") if quale == "copie" else len(dati) // 2
+    dati[dove] ^= 1
     file.write_bytes(bytes(dati))
     sempre.vecchio(cassa).write_bytes(b"il forziere di prima")
     testa = cassa.file.read_bytes()
