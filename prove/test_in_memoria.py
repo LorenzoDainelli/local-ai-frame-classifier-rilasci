@@ -176,6 +176,8 @@ def test_i_dati_pesanti_non_si_leggono_per_scaldare(cifrato):
         connessione.executemany("INSERT INTO pesante (dati, t) VALUES (randomblob(3000), 'x')",
                                 [()] * 20000)
         connessione.execute("CREATE INDEX i_pesante ON pesante (t)")
+    in_memoria.ferma()
+    assert _aspetta(lambda: not [f for f in threading.enumerate() if f.name == "archivio-in-memoria"])
     memoria = 8 * 1024 * 1024
     passi = in_memoria.pezzi(archivio.connessione, memoria)
     domande = []
