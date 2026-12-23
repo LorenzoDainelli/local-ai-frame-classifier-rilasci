@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import threading
 import urllib.request
 from dataclasses import dataclass, field
@@ -18,7 +19,7 @@ from typing import Callable
 
 from officina import cartelle
 from officina.errori import ErroreOfficina
-from officina.programma import carta, scheda
+from officina.programma import carta, conto_librerie, scheda
 
 RADICE = Path(__file__).resolve().parent.parent.parent
 
@@ -118,13 +119,15 @@ def versioni_in(cartelle: list[Path]) -> dict[str, str]:
     return trovate
 
 
-def vincoli(altre: list[Path] | None = None, del_pacchetto: bool | None = None) -> list[str]:
+def vincoli(altre: list[Path] | None = None, del_pacchetto: bool | None = None,
+            decise: dict[str, str] | None = None) -> list[str]:
     righe: dict[str, str] = {}
     installato = e_il_programma_installato() if del_pacchetto is None else del_pacchetto
     if installato:
         sito = Path(sys.executable).resolve().parent / "Lib" / "site-packages"
         righe.update(versioni_in([sito]))
-    for nome, versione in versioni_in(list(altre or [])).items():
+    altrove = versioni_in(list(altre or [])) if decise is None else decise
+    for nome, versione in altrove.items():
         righe.setdefault(nome, versione)
     for togli in ("pip", "setuptools", "wheel", "torch", "torchvision"):
         righe.pop(togli, None)
@@ -166,17 +169,23 @@ class Avanzamento:
     guasto: str = ""
     detto: str = ""
     righe: list[str] = field(default_factory=list)
+    conto: conto_librerie.Conto | None = None
 
     def come_dati(self) -> dict:
         quota = int(self.fatti * 100 / self.totale) if self.totale else 0
+        tutto = {"fatti": 0, "totale": 0, "percento": 0, "manca": None}
+        if self.conto is None:
+            tutto = {"fatti": self.fatti, "totale": self.totale,
+                     "percento": min(100, quota), "manca": None}
+        elif self.fase == "scarico":
+            tutto = self.conto.come_va()
         return {"fase": self.fase, "parte": self.parte, "file": self.file,
-                "fatti": self.fatti, "totale": self.totale,
-                "percento": min(100, quota), "guasto": self.guasto,
+                **tutto, "guasto": self.guasto,
                 "detto": self.detto,
                 "dettagli": self.righe[-12:] if self.fase == "guasto" else []}
 
 
-SCARICO = re.compile(r"^\s*Downloading\s+(?P<file>\S+\.whl)")
+SCARICO = re.compile(r"^\s*Downloading\s+(?P<file>\S+\.whl)(?=\s|$)")
 PROGRESSO = re.compile(r"^\s*Progress\s+(?P<fatti>\d+)\s+of\s+(?P<totale>\d+)")
 INSTALLO = re.compile(r"^\s*Installing collected packages")
 
@@ -184,6 +193,8 @@ INSTALLO = re.compile(r"^\s*Installing collected packages")
 def leggi_una_riga(riga: str, stato: Avanzamento) -> None:
     preso = SCARICO.match(riga)
     if preso:
+        if stato.conto is not None and stato.file:
+            stato.conto.intero(stato.file)
         stato.fase = "scarico"
         stato.file = preso["file"].split("/")[-1]
         stato.fatti = 0
@@ -193,6 +204,8 @@ def leggi_una_riga(riga: str, stato: Avanzamento) -> None:
     if preso:
         stato.fatti = int(preso["fatti"])
         stato.totale = int(preso["totale"])
+        if stato.conto is not None and stato.file:
+            stato.conto.arrivato(stato.file, stato.fatti)
         return
     if INSTALLO.match(riga):
         stato.fase = "installo"
@@ -413,6 +426,7 @@ class Installatore:
         self._processo: subprocess.Popen | None = None
         self.esame: scheda.Esame | None = None
         self.piano: scheda.Piano | None = None
+        self._piano_scelto: scheda.Piano | None = None
 
     @property
     def sta_lavorando(self) -> bool:
@@ -447,6 +461,72 @@ class Installatore:
             return esegui_pip(comando, self.stato, self.fermati, quando_parte=ricorda)
         return self._esegui(comando, self.stato, self.fermati)
 
+    def _scarica(self, comandi: list[tuple[str, list[str]]]) -> bool:
+        for chiave, comando in comandi:
+            self.stato.fase = "scarico"
+            self.stato.file = ""
+            self.stato.fatti = self.stato.totale = 0
+            if self.stato.conto is not None:
+                self.stato.conto.comincia(chiave)
+            if not self._esegui_pip(comando):
+                return False
+            if self.stato.conto is not None:
+                self.stato.conto.finisci()
+        return True
+
+    def _apri_a_vuoto(self, comando: list[str]) -> subprocess.Popen:
+        self._processo = subprocess.Popen(
+            comando, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
+            env=ambiente_per_pip(), creationflags=SENZA_FINESTRA)
+        return self._processo
+
+    def _pesa(self, comandi: list[tuple[str, list[str]]], dove: Path) -> tuple[dict, dict] | None:
+        piano: dict[str, dict[str, int]] = {}
+        decise: dict[str, str] = {}
+        for chiave, comando in comandi:
+            voci = conto_librerie.a_vuoto(comando, dove / "rapporto.json", self._apri_a_vuoto,
+                                          self.fermati)
+            presi = None if voci is None else conto_librerie.pesi(voci)
+            if voci is None or presi is None or self.fermati.is_set():
+                return None
+            piano[chiave] = presi
+            decise.update(conto_librerie.versioni(voci))
+        return piano, decise
+
+    def _conta(self, da_fare: list[str]) -> None:
+        self.stato.conto = conto_librerie.Conto()
+        if self._esegui is not esegui_pip:
+            return
+        piano_torch = self._scegli_il_piano() if "torch" in da_fare else None
+        self.stato.fase = "conto"
+        self.stato.detto = "Conto quanto c'è da scaricare."
+        with tempfile.TemporaryDirectory(prefix="conto-", ignore_cleanup_errors=True) as posto:
+            self.stato.conto.pianifica(self._piano_dei_pesi(da_fare, piano_torch, Path(posto)))
+
+    def _piano_dei_pesi(self, da_fare: list[str], piano_torch: scheda.Piano | None,
+                        dove: Path) -> dict | None:
+        decise = {parte: versioni_in([cartella(parte)]) for parte in PARTI}
+        tutto: dict[str, dict[str, int]] = {}
+        sotto = {"torch": ("modelli",), "modelli": ("torch",), "miglioria": ("modelli", "torch")}
+        for parte in (p for p in PARTI if p in da_fare):
+            vicine: dict[str, str] = {}
+            for altra in sotto[parte]:
+                vicine = {**decise[altra], **vicine}
+            file_vincoli = _scrivi_i_vincoli(vincoli(decise=vicine), dove)
+            if parte == "torch":
+                comandi = self._comandi_torch(piano_torch, dove / parte, file_vincoli)
+            elif parte == "modelli":
+                comandi = self._comandi_modelli(dove / parte, file_vincoli)
+            else:
+                comandi = self._comandi_miglioria(dove / parte, file_vincoli)
+            pesato = self._pesa(comandi, dove)
+            if pesato is None:
+                return None
+            tutto.update(pesato[0])
+            decise[parte] = pesato[1]
+        return tutto
+
     def _dentro(self, parti: list[str] | None) -> None:
         try:
             self.installa(parti)
@@ -468,6 +548,8 @@ class Installatore:
     def installa(self, parti: list[str] | None = None) -> None:
         da_fare = [p for p in (parti or cosa_manca()) if p in PARTI]
         carta.cartella_librerie().mkdir(parents=True, exist_ok=True)
+        self._piano_scelto = None
+        self._conta(da_fare)
         if "torch" in da_fare:
             self._installa_torch()
         if "modelli" in da_fare:
@@ -478,12 +560,18 @@ class Installatore:
         self.stato.fase = "finito"
         self.stato.detto = "Pronto."
 
+    def _scegli_il_piano(self) -> scheda.Piano:
+        if self._piano_scelto is None:
+            self.stato.parte = "torch"
+            self.stato.fase = "cerco"
+            self.stato.detto = "Cerco la versione giusta per questa scheda video."
+            self._piano_scelto = self._prepara(self.esamina_la_scheda())
+        return self._piano_scelto
+
     def _installa_torch(self) -> None:
         esame = self.esamina_la_scheda()
         self.stato.parte = "torch"
-        self.stato.fase = "cerco"
-        self.stato.detto = "Cerco la versione giusta per questa scheda video."
-        piano = self._prepara(esame)
+        piano = self._scegli_il_piano()
         self.piano = piano
         controlla_lo_spazio(SPAZIO_CON_CUDA if piano.variante.cuda else SPAZIO_SENZA_CUDA)
 
@@ -498,6 +586,8 @@ class Installatore:
                 perche=(f"{piano.perche} Però la prova sulla scheda non è "
                         "andata, e per non sbagliare lavorerò con il processore."),
                 avvisi=(*piano.avvisi, "prova_fallita"))
+            if self.stato.conto is not None:
+                self.stato.conto.pianifica(None)
             esito = self._torch_con(self.piano)
         if not scheda.la_scheda_lavora(esito, self.piano.variante):
             raise ErroreOfficina(
@@ -516,6 +606,19 @@ class Installatore:
             "esame": esame.come_dati(),
         })
 
+    def _comandi_torch(self, piano: scheda.Piano, nuova: Path,
+                       file_vincoli: Path | None) -> list[tuple[str, list[str]]]:
+        if piano.indice:
+            comando = comando_pip(python_per_i_comandi(), nuova,
+                                  [f"torch=={piano.torch}", f"torchvision=={piano.torchvision}"],
+                                  indice=piano.indice, extra=[PYPI], file_vincoli=file_vincoli)
+        else:
+            minima = ".".join(str(n) for n in scheda.TORCH_MINIMO)
+            comando = comando_pip(python_per_i_comandi(), nuova,
+                                  [f"torch>={minima}", "torchvision"],
+                                  indice=PYPI, file_vincoli=file_vincoli)
+        return [("torch", comando)]
+
     def _torch_con(self, piano: scheda.Piano) -> dict:
         nuova = cartella("torch").with_name("torch.nuova")
         _togli(nuova)
@@ -525,19 +628,8 @@ class Installatore:
         lavoro.mkdir(parents=True)
         try:
             file_vincoli = _scrivi_i_vincoli(vincoli([cartella("modelli")]), lavoro)
-            if piano.indice:
-                pacchetti = [f"torch=={piano.torch}", f"torchvision=={piano.torchvision}"]
-                comando = comando_pip(python_per_i_comandi(), nuova, pacchetti,
-                                      indice=piano.indice, extra=[PYPI],
-                                      file_vincoli=file_vincoli)
-            else:
-                minima = ".".join(str(n) for n in scheda.TORCH_MINIMO)
-                comando = comando_pip(python_per_i_comandi(), nuova,
-                                      [f"torch>={minima}", "torchvision"],
-                                      indice=PYPI, file_vincoli=file_vincoli)
-            self.stato.fase = "scarico"
             self.stato.detto = piano.perche
-            if not self._esegui_pip(comando):
+            if not self._scarica(self._comandi_torch(piano, nuova, file_vincoli)):
                 raise ErroreOfficina(
                     "Lo scaricamento del motore delle reti neurali non è "
                     "andato a buon fine. Controlla che il computer sia "
@@ -553,6 +645,18 @@ class Installatore:
             _togli(lavoro)
             _togli(nuova)
 
+    def _comandi_modelli(self, nuova: Path,
+                         file_vincoli: Path | None) -> list[tuple[str, list[str]]]:
+        richieste = richieste_dei_modelli()
+        sole = [r for r in richieste if _nome(r) in SENZA_DIPENDENZE]
+        comandi = [("modelli", comando_pip(python_per_i_comandi(), nuova,
+                                           [r for r in richieste if r not in sole],
+                                           indice=PYPI, file_vincoli=file_vincoli))]
+        if sole:
+            comandi.append(("modelli_soli", comando_pip(
+                python_per_i_comandi(), nuova, sole, indice=PYPI, extra_opzioni=["--no-deps"])))
+        return comandi
+
     def _installa_i_modelli(self) -> None:
         self.stato.parte = "modelli"
         self.stato.fase = "scarico"
@@ -566,13 +670,7 @@ class Installatore:
             vecchia.mkdir(parents=True)
         try:
             file_vincoli = _scrivi_i_vincoli(vincoli([cartella("torch")]), lavoro)
-            sole = [r for r in richieste if _nome(r) in SENZA_DIPENDENZE]
-            comando = comando_pip(python_per_i_comandi(), nuova,
-                                  [r for r in richieste if r not in sole],
-                                  indice=PYPI, file_vincoli=file_vincoli)
-            dopo = comando_pip(python_per_i_comandi(), nuova, sole, indice=PYPI,
-                               extra_opzioni=["--no-deps"]) if sole else None
-            if not self._esegui_pip(comando) or (dopo and not self._esegui_pip(dopo)):
+            if not self._scarica(self._comandi_modelli(nuova, file_vincoli)):
                 raise ErroreOfficina(
                     "Lo scaricamento delle librerie dei modelli non è andato "
                     "a buon fine. Controlla la connessione e premi «Riprova».",
@@ -622,6 +720,24 @@ class Installatore:
         (schede / "INSTALLER").write_text("officina\n", encoding="utf-8")
         (schede / "top_level.txt").write_text(pacchetto + "\n", encoding="utf-8")
 
+    def _comandi_miglioria(self, nuova: Path,
+                           file_vincoli: Path | None) -> list[tuple[str, list[str]]]:
+        richieste = [r for r in richieste_della_miglioria() if _nome(r) not in SOLO_SORGENTE]
+        appartate = [r for r in richieste if _nome(r) in A_PARTE]
+        sole = [r for r in richieste if _nome(r) in SENZA_DIPENDENZE and r not in appartate]
+        comandi = [("miglioria", comando_pip(
+            python_per_i_comandi(), nuova,
+            [r for r in richieste if r not in sole and r not in appartate],
+            indice=PYPI, file_vincoli=file_vincoli))]
+        if sole:
+            comandi.append(("miglioria_sole", comando_pip(
+                python_per_i_comandi(), nuova, sole, indice=PYPI, extra_opzioni=["--no-deps"])))
+        for r in appartate:
+            comandi.append((f"miglioria_{_nome(r)}", comando_pip(
+                python_per_i_comandi(), nuova / A_PARTE[_nome(r)], [r], indice=PYPI,
+                extra_opzioni=["--no-deps"])))
+        return comandi
+
     def _installa_la_miglioria(self) -> None:
         self.stato.parte = "miglioria"
         self.stato.fase = "scarico"
@@ -636,21 +752,8 @@ class Installatore:
         try:
             file_vincoli = _scrivi_i_vincoli(
                 vincoli([cartella("modelli"), cartella("torch")]), lavoro)
-            appartate = [r for r in richieste if _nome(r) in A_PARTE]
-            sole = [r for r in richieste
-                    if _nome(r) in SENZA_DIPENDENZE and r not in appartate]
             a_mano = [r for r in richieste if _nome(r) in SOLO_SORGENTE]
-            prima = comando_pip(python_per_i_comandi(), nuova,
-                                [r for r in richieste
-                                 if r not in sole and r not in a_mano and r not in appartate],
-                                indice=PYPI, file_vincoli=file_vincoli)
-            dopo = comando_pip(python_per_i_comandi(), nuova, sole, indice=PYPI,
-                               extra_opzioni=["--no-deps"]) if sole else None
-            da_soli = [comando_pip(python_per_i_comandi(), nuova / A_PARTE[_nome(r)], [r],
-                                   indice=PYPI, extra_opzioni=["--no-deps"])
-                       for r in appartate]
-            if (not self._esegui_pip(prima) or (dopo and not self._esegui_pip(dopo))
-                    or not all(self._esegui_pip(c) for c in da_soli)):
+            if not self._scarica(self._comandi_miglioria(nuova, file_vincoli)):
                 raise ErroreOfficina(
                     "Lo scaricamento delle librerie del miglioramento non è "
                     "andato a buon fine. Controlla la connessione e premi "

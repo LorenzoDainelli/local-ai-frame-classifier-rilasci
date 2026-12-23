@@ -157,3 +157,32 @@ def test_se_il_fisso_non_risponde_il_portatile_riprova_da_solo(navigatore):
     finally:
         pagina.close()
     assert errori == []
+
+
+def test_le_librerie_hanno_una_riga_sola_con_totale_percento_e_tempo(navigatore):
+    motori = {"fase": "scarico", "parte": "modelli", "file": "transformers-5.25.1-py3-none-any.whl",
+              "fatti": 84 * 10 ** 6, "totale": 222 * 10 ** 6, "percento": 37, "manca": 130,
+              "guasto": "", "detto": "Scarico le librerie che leggono i modelli.", "dettagli": []}
+    pagina, errori = _apri(navigatore, {"passo": "motori", "motori": motori})
+    try:
+        def cifre(**altro):
+            pagina.evaluate("""m => new Promise(fatto => {
+                let volte = 0;
+                window.pywebview.api.come_vanno_i_motori = () => {
+                    volte += 1;
+                    if (volte === 2) setTimeout(fatto, 50);
+                    return Promise.resolve(m);
+                };
+            })""", {**motori, **altro})
+            return pagina.inner_text("[data-passo='motori'] [data-campo='cifre']")
+
+        assert cifre() == "37% · 84 MB di 222 MB · circa 2 min"
+        assert cifre(manca=None) == "37% · 84 MB di 222 MB"
+        assert cifre(totale=3_100_000_000, fatti=1_200_000_000, percento=38, manca=20) == (
+            "38% · 1,2 GB di 3,1 GB · meno di un minuto")
+        assert cifre(totale=0, percento=0, manca=None) == "84 MB scaricati"
+        assert cifre(fase="installo", totale=0, fatti=0, percento=0, manca=None) == ""
+        assert pagina.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert errori == [], errori
+    finally:
+        pagina.close()

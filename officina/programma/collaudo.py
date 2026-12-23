@@ -188,6 +188,7 @@ def _motori() -> dict:
         "scritto": librerie.stato_scritto(),
         "manca_dopo": librerie.cosa_manca(),
         "importati": json.loads(fatto.stdout.strip().splitlines()[-1]),
+        "conto": lavoratore.stato.conto.come_va() if lavoratore.stato.conto else None,
         "avanzamento": visti[-40:],
         "pip_ultime_righe": lavoratore.stato.righe[-15:],
     }

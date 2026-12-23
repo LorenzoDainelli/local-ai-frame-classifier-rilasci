@@ -1,7 +1,30 @@
 [
   {
-    "numero": 25,
+    "numero": 26,
     "versione": null,
+    "data": "23 dicembre",
+    "titolo": "Una barra sola mentre si scaricano le librerie",
+    "semplice": [
+      [
+        "avviso",
+        "Quando il programma scarica le librerie c'è una barra sola per tutte, che non riparte da zero a ogni file: percentuale, quanto è arrivato, quanto è in tutto."
+      ],
+      [
+        "riprova",
+        "Il tempo che manca si calcola dalla velocità vera della tua rete in quel momento."
+      ],
+      [
+        "avviso",
+        "Prima di cominciare conta quanto c'è da scaricare: servono pochi secondi. Se il conto non riesce, scarica lo stesso e dice quanto è arrivato."
+      ]
+    ],
+    "tecnico": [
+      "Il conto usa pip a vuoto con il rapporto, e chiede il peso di ogni file. Se pip prova a scaricare un file grande solo per contare, il conto si ferma."
+    ]
+  },
+  {
+    "numero": 25,
+    "versione": "2.0.0-beta.324",
     "data": "23 dicembre",
     "titolo": "La prova di SAM con i due aiuti insieme, e il tempo che manca subito",
     "semplice": [

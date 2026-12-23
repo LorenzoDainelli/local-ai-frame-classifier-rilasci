@@ -480,7 +480,22 @@ input.campo { user-select: text; }
         mostra(stato.passo);
     }
 
-    function gb(n) { return (n / 1073741824).toFixed(2) + " GB"; }
+    function peso(n) {
+        if (n < 1e9) { return Math.round(n / 1e6) + " MB"; }
+        return (n / 1e9).toLocaleString("it-IT", { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + " GB";
+    }
+    function fra_quanto(secondi) {
+        if (secondi < 60) { return "meno di un minuto"; }
+        var minuti = Math.round(secondi / 60);
+        if (minuti < 60) { return "circa " + minuti + " min"; }
+        return "circa " + Math.floor(minuti / 60) + " h " + (minuti % 60 ? minuti % 60 + " min" : "");
+    }
+    function cifre_dei_motori(m) {
+        if (m.fase !== "scarico") { return ""; }
+        if (!m.totale) { return m.fatti ? peso(m.fatti) + " scaricati" : ""; }
+        return m.percento + "% · " + peso(m.fatti) + " di " + peso(m.totale) +
+            (m.manca == null ? "" : " · " + fra_quanto(m.manca).trim());
+    }
 
     var torch_vecchio = false;
     function in_corso(m) { return !!m.fase && ["fermo", "guasto", "finito"].indexOf(m.fase) < 0; }
@@ -502,7 +517,7 @@ input.campo { user-select: text; }
         barra.querySelector(".fatto").style.width = (m.percento || 0) + "%";
         scrivi(sezione, "file", m.fase === "installo" ? "Installo, può metterci qualche minuto" :
                m.fase === "provo" ? "Provo la scheda" : (m.file || ""));
-        scrivi(sezione, "cifre", con_numeri ? gb(m.fatti) + " di " + gb(m.totale) : "");
+        scrivi(sezione, "cifre", cifre_dei_motori(m));
         var avviso = sezione.querySelector("[data-errore]");
         avviso.textContent = m.fase === "guasto" ? (m.guasto || "") : "";
         avviso.hidden = !avviso.textContent;

@@ -57,9 +57,9 @@ def _col_resoconto(installatore, di: Callable[[str], None],
         if stato.detto and stato.detto != detto["ultimo"] and stato.fase != "finito":
             detto["ultimo"] = stato.detto
             di(stato.detto)
-        if a_che_punto is not None and stato.totale:
-            a_pezzi = getattr(getattr(a_che_punto, "__self__", None), "a_che_punto_a_pezzi", None)
-            (a_pezzi or a_che_punto)(stato.fatti, stato.totale)
+        numeri = stato.come_dati()
+        if a_che_punto is not None and numeri["totale"]:
+            a_che_punto(numeri["fatti"], numeri["totale"])
 
     def guarda() -> None:
         while not basta.wait(OGNI_QUANTO):
