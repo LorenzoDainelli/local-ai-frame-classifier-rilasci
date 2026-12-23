@@ -63,3 +63,28 @@ def test_la_lente_mostra_la_faccia_e_il_tasto_la_toglie(archivio_pieno):
     finally:
         browser.close()
         gestore.stop()
+
+
+def test_una_faccia_spuntata_prima_che_la_pagina_sia_pronta_conta(archivio_pieno):
+    c = archivio_pieno.connessione
+    file = uno(c, "SELECT id, scatto_id FROM file_media WHERE scatto_id IS NOT NULL "
+               "AND genere != 'video' ORDER BY id LIMIT 1")
+    chi = persone.crea(c)
+    c.execute("UPDATE volti SET file_id = ?, riquadro = '[0.1,0.1,0.2,0.2]' WHERE id = ?",
+              (file["id"], _volto(c, file["scatto_id"], chi)))
+    c.commit()
+    gestore, browser, pagina, errori = apri(archivio_pieno, 1440, 900)
+    try:
+        ferme = []
+        pagina.route("**/statici/js/volti.js*", lambda strada: ferme.append(strada))
+        pagina.goto(f"http://prova/persone/{chi}", wait_until="commit")
+        pagina.locator(".mz-f").first.click()
+        assert pagina.locator("#non-e-un-volto").is_disabled()
+        while not ferme:
+            pagina.wait_for_timeout(50)
+        ferme[0].fallback()
+        sync_api.expect(pagina.locator("#non-e-un-volto")).to_be_enabled()
+        assert errori == []
+    finally:
+        browser.close()
+        gestore.stop()

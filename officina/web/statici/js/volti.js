@@ -30,12 +30,18 @@ finestra?.addEventListener("close", () => {
 const scelti = () => [...document.querySelectorAll("[data-volto]:checked")].map((casella) => casella.value);
 const nonVolto = document.getElementById("non-e-un-volto");
 
-document.addEventListener("change", (evento) => {
-    if (!nonVolto || !evento.target.matches("[data-volto]")) return;
+function contaScelti() {
+    if (!nonVolto) return;
     const quanti = scelti().length;
     nonVolto.disabled = quanti === 0;
     nonVolto.querySelector("[data-quanti]").textContent = quanti ? ` · ${quanti}` : "";
+}
+
+document.addEventListener("change", (evento) => {
+    if (evento.target.matches("[data-volto]")) contaScelti();
 });
+window.addEventListener("pageshow", contaScelti);
+contaScelti();
 
 nonVolto?.addEventListener("click", async () => {
     const quali = scelti();

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from officina.web import perche_in_pausa
+
 CALMA = 8.0
 IN_PAUSA = "in pausa: stai usando le Sagome"
 RIPARTE = "riparto da dove ero"
@@ -30,6 +32,7 @@ class CedeIlPasso:
         self.calma = CALMA if calma is None else calma
         self._con_altro = False
         self.pause = 0
+        self.diario = perche_in_pausa.Diario()
 
     @property
     def mia(self) -> bool:
@@ -65,9 +68,17 @@ class CedeIlPasso:
         self.pause += 1
         self.lavoro.in_pausa(True)
         self.lavoro.di(IN_PAUSA)
+        self.diario.comincia()
+
+        def fermati() -> bool:
+            self.diario.segna(perche_in_pausa.motivo(self.al_clic, self.turno, self.seguono,
+                                                     self.calma))
+            return self.fermati()
+
         try:
-            self.al_clic.riprendi_lo_sfondo(self.lavoro, self.calma, self.fermati, self.seguono)
+            self.al_clic.riprendi_lo_sfondo(self.lavoro, self.calma, fermati, self.seguono)
         finally:
+            self.diario.finisci()
             self.lavoro.in_pausa(False)
         if self.fermati():
             raise Rinuncia()

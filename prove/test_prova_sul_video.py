@@ -85,6 +85,11 @@ def _difficile(f: int) -> bool:
 
 class AlClicFinto:
 
+    occupato = False
+
+    def in_mano(self):
+        return []
+
     def __init__(self, bravi: dict):
         self.bravi = bravi
         self.chiamate: list[dict] = []
@@ -345,7 +350,8 @@ def test_i_dettagli_tecnici_hanno_solo_numeri(pronto, monkeypatch):
                  "video per accendere 2", "lontane: esito batte · acceso si",
                  "confronti (solo misura) · versione 5",
                  "  futuro: futuro contro vecchia · esito batte",
-                 "  insieme_e_lontane: lontane_futuro contro lontane", "totale avanti:", "difficili lontane_futuro:"):
+                 "  insieme_e_lontane: lontane_futuro contro lontane", "totale avanti:", "difficili lontane_futuro:",
+                 "pause della prova", "nessuna da quando il programma è aperto", "in mano niente"):
         assert riga in testo, riga
     assert f"{pronto['file_id']}:{pronto['chiave']}" not in testo
 

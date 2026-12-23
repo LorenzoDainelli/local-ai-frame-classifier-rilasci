@@ -718,7 +718,11 @@ class ProvaSulVideo:
 
     def dettagli(self) -> str:
         stato = self.come_va()
-        return dettagli(stato["voci"], esiti_salvati(self.archivio), stato)
+        from officina.web import perche_in_pausa
+
+        return "\n".join((
+            dettagli(stato["voci"], esiti_salvati(self.archivio), stato),
+            perche_in_pausa.resoconto(self._precedenza().diario, self.al_clic, self.turno)))
 
     def ferma(self, aspetta: float = 0.0) -> None:
         with self._lucchetto:

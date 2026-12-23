@@ -278,9 +278,7 @@ function scegliTutti() {
 async function copia() {
     const tasto = $("pv-copia-tasto");
     const testo = $("pv-dettagli");
-    if (!testo.textContent) {
-        try { await prendiIDettagli(); } catch (errore) { dico(errore.message); return; }
-    }
+    try { await prendiIDettagli(); } catch (errore) { dico(errore.message); return; }
     if (await copiaNegliAppunti(testo.textContent)) {
         tasto.textContent = "Copiato";
     } else {

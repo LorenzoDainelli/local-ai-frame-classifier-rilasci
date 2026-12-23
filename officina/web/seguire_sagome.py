@@ -287,6 +287,11 @@ class SeguitoreDelleSagome:
         with self._lucchetto:
             return self._gira
 
+    def in_ballo(self) -> list[dict]:
+        with self._lucchetto:
+            return [dict(stato) for stato in self._stati.values()
+                    if stato.get("stato") in (IN_CODA, IN_LAVORO)]
+
     def sta_seguendo(self, file_id: int, nodo_id: int) -> bool:
         with self._lucchetto:
             stato = (self._stati.get((file_id, nodo_id)) or {}).get("stato")

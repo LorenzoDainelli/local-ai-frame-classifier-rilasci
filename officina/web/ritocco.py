@@ -373,6 +373,7 @@ class AlClic:
         self._mani = 0
         self._ultima_mano = 0.0
         self._conta_le_mani = threading.Lock()
+        self._tipi_in_mano: dict[int, tuple[str, float]] = {}
 
     @property
     def acceso(self) -> bool:
@@ -435,6 +436,18 @@ class AlClic:
         self._fermo.set()
         if self._processo is not None:
             in_disparte.manda("fermati", a=A)
+
+    def in_mano(self) -> list[tuple[str, float]]:
+        adesso = time.monotonic()
+        with self._conta_le_mani:
+            return [(tipo, adesso - da) for tipo, da in self._tipi_in_mano.values()]
+
+    def da_quanto_fermo(self) -> float:
+        return time.monotonic() - self._ultima_mano
+
+    @property
+    def occupato(self) -> bool:
+        return self._lucchetto.locked()
 
     def ferma_lo_sfondo(self) -> None:
         if self._in_sfondo:
@@ -540,7 +553,7 @@ class AlClic:
                 scheda: bool | None = None, sfondo=None) -> dict:
         di_mano = sfondo is None and tipo in DI_MANO
         if di_mano:
-            self._una_mano(1)
+            self._una_mano(1, tipo)
         try:
             if sfondo is None and (self._in_sfondo or (di_mano and self._seguendo)):
                 self._fai_passare(sfondo)
@@ -553,8 +566,12 @@ class AlClic:
             if di_mano:
                 self._una_mano(-1)
 
-    def _una_mano(self, quante: int) -> None:
+    def _una_mano(self, quante: int, tipo: str = "") -> None:
         with self._conta_le_mani:
+            if quante > 0:
+                self._tipi_in_mano[threading.get_ident()] = (tipo, time.monotonic())
+            else:
+                self._tipi_in_mano.pop(threading.get_ident(), None)
             self._mani += quante
             self._ultima_mano = time.monotonic()
 

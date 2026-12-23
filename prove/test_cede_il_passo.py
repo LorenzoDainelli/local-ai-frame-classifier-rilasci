@@ -10,7 +10,14 @@ import pytest
 from officina.errori import ErroreOfficina
 from officina.immagini import fotogrammi
 from officina.ritocco import segui
-from officina.web import cede_il_passo, in_disparte, lavori, prova_sul_video, ritocco
+from officina.web import (
+    cede_il_passo,
+    in_disparte,
+    lavori,
+    perche_in_pausa,
+    prova_sul_video,
+    ritocco,
+)
 
 QUANTI = 40
 TRATTI = [segui.Tratto(0, 1, 9), segui.Tratto(10, 11, 19), segui.Tratto(20, 21, 39)]
@@ -159,6 +166,35 @@ def test_col_descrittore_acceso_si_spegne_prima_di_dare_la_scheda(banco):
     assert visti == list(range(30))
     assert storia == ["apri", "chiudi", "clic", "apri", "chiudi"]
     assert banco.turno.chi is None
+
+
+def test_i_dettagli_dicono_perche_la_prova_e_in_pausa(banco):
+    segue = threading.Event()
+    segue.set()
+    passo = banco.prova._precedenza()
+    passo.seguono = segue.is_set
+    filo, esito = _in_un_filo(lambda: _segui(banco))
+    time.sleep(0.15)
+    _clic(banco)
+    time.sleep(1.5)
+    aperta = perche_in_pausa.resoconto(passo.diario, banco.al_clic, banco.turno)
+    assert "ancora aperta" in aperta and perche_in_pausa.SEGUE in aperta
+    assert "scheda di ritocco" in aperta and "cosa fanno i fili" in aperta
+    segue.clear()
+    filo.join(10)
+    assert len(esito["dato"]) == 37
+    chiusa = perche_in_pausa.resoconto(passo.diario, banco.al_clic, banco.turno)
+    assert "ancora aperta" not in chiusa and "finita" in chiusa
+    assert perche_in_pausa.SEGUE in chiusa and "cosa fanno i fili" not in chiusa
+
+
+def test_si_vede_quale_richiesta_e_in_mano_e_poi_si_toglie(banco):
+    visti: list = []
+    vero = banco.al_clic._dentro
+    banco.al_clic._dentro = lambda *dati: visti.append(banco.al_clic.in_mano()) or vero(*dati)
+    _clic(banco)
+    assert [tipo for tipo, _ in visti[0]] == ["scegli"]
+    assert banco.al_clic.in_mano() == []
 
 
 def test_ferma_durante_la_pausa_ferma_davvero(banco):
