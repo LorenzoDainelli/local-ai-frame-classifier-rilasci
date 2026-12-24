@@ -151,6 +151,23 @@ def test_senza_modelli_installati_non_e_pronta(archivio, tmp_path):
     assert not gara_video.Gara(archivio, cartella).pronta()
 
 
+def test_parte_solo_quando_ci_sono_tutti_i_modelli_previsti(archivio, tmp_path, monkeypatch):
+    from officina.ritocco import pesi_gara
+
+    cartella = tmp_path / "gara"
+    _clip(cartella, "uno")
+    in_casa = {"svor"}
+    monkeypatch.setattr(pesi_gara, "e_in_casa", lambda _dove, chi: chi in in_casa)
+    gara = gara_video.Gara(archivio, cartella)
+    for chi in gara_video.NECESSARI:
+        monkeypatch.setitem(togliere.MOTORI, chi, togliere.MOTORI[togliere.FINTO])
+    assert not gara.pronta()
+    in_casa.add("effecterase")
+    assert gara.pronta()
+    monkeypatch.delitem(togliere.MOTORI, "effecterase")
+    assert not gara.pronta()
+
+
 def test_lo_stato_dice_a_che_video_e_con_quanti_passi_mentre_lavora(archivio, tmp_path):
     cartella = tmp_path / "gara"
     for nome in ("uno", "due"):

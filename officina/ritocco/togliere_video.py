@@ -159,6 +159,8 @@ def togli_nel_video(sorgente: Path, strato: pellicola.Strato, motore, verso: Pat
     lavoro_larga, lavoro_alta, piu_piccolo = togliere._misura_di_lavoro(
         zona.larghezza, zona.altezza, int(getattr(motore, "lato", 1024)))
     fai = _a_finestre(motore)
+    if hasattr(motore, "fermati"):
+        motore.fermati = fermati
     finestra = max(SOVRAPPOSTI + 1, int(getattr(motore, "finestra", FINESTRA)))
     frenato = Frenato(freno)
     tremolio = _Tremolio()
@@ -212,15 +214,15 @@ def togli_nel_video(sorgente: Path, strato: pellicola.Strato, motore, verso: Pat
                 if numero >= strato.quanti:
                     raise togliere.ErroreOfficina(pellicola.NON_TORNA,
                                                   codice="ritocco_video_non_torna")
+                if len(attesa) >= finestra:
+                    lavora(attesa, False)
+                    attesa = attesa[-SOVRAPPOSTI:]
                 immagine = Image.fromarray(numpy.asarray(quadro, dtype=numpy.uint8), "RGB")
                 buco = _buco_intero(pronto, numero, larga, alta)
                 scatola = (zona.x, zona.y, zona.x + zona.larghezza, zona.y + zona.altezza)
                 attesa.append((immagine.crop(scatola),
                                buco[zona.y:zona.y + zona.altezza, zona.x:zona.x + zona.larghezza]))
                 letti[0] = numero + 1
-                if len(attesa) >= finestra:
-                    lavora(attesa, False)
-                    attesa = attesa[-SOVRAPPOSTI:]
                 if al_passo is not None:
                     al_passo(letti[0], strato.quanti)
             if attesa:

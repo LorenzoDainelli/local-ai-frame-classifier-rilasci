@@ -54,6 +54,7 @@
 *.pt
 *.pth
 *.safetensors
+!/officina/ritocco/frasi_wan.safetensors
 
 # Archivio finto generato in locale (regola 111): si rigenera con un comando
 /finto-generato/

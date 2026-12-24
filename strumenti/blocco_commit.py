@@ -42,6 +42,8 @@ PESO_MASSIMO = 2 * 1024 * 1024
 AMMESSI_DALL_UTENTE = {
     "officina/finto/sagome_pubbliche.zip":
         "19d2af0013d7578fea96d85ff7d22b4d287d184cc03007e478df556ab4c032c0",
+    "officina/ritocco/frasi_wan.safetensors":
+        "963fd9e9133a9748e2d975e72d3f312fdf1e348d3cfd9cad25fffe1801b01224",
 }
 
 CARTELLE_VIETATE_ALLA_RADICE = {

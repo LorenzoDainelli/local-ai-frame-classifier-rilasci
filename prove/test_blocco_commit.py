@@ -6,12 +6,19 @@ from strumenti import blocco_commit
 
 RADICE = Path(__file__).resolve().parents[1]
 SAGOME = "officina/finto/sagome_pubbliche.zip"
+FRASI = "officina/ritocco/frasi_wan.safetensors"
 
 
-def test_l_unico_zip_ammesso_e_quello_approvato():
-    assert list(blocco_commit.AMMESSI_DALL_UTENTE) == [SAGOME]
-    dentro = (RADICE / SAGOME).read_bytes()
-    assert blocco_commit.controlla(SAGOME, dentro, []) == []
+def test_passano_solo_i_due_file_approvati():
+    assert list(blocco_commit.AMMESSI_DALL_UTENTE) == [SAGOME, FRASI]
+    for nome in (SAGOME, FRASI):
+        assert blocco_commit.controlla(nome, (RADICE / nome).read_bytes(), []) == []
+
+
+def test_un_altro_modello_resta_bloccato():
+    dentro = (RADICE / FRASI).read_bytes()
+    assert blocco_commit.controlla(FRASI, dentro + b"x", [])
+    assert blocco_commit.controlla("officina/ritocco/altro.safetensors", dentro, [])
 
 
 def test_se_cambia_un_byte_o_il_posto_si_blocca():

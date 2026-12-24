@@ -23,7 +23,8 @@ CHIUSE = tuple((re.compile(modello), frase) for modello, frase in (
     (r"/api/luoghi/luogo/\d+/aiuti|/misura/impronte|/modelli/.+", MOTORI),
     (r"/parole/leggi|/intelligenza/avvia|/intelligenza/(parti|oggetti)/prova", MOTORI),
     (r"/miglioramento/(modelli|avvia|ram)|/api/miglioramento/qualita/controlla", MOTORI),
-    (r"/api/ritocco/coda/avvia|/ritocco/avvia|/api/gara-video/avvia|/api/stampa/avvia", MOTORI),
+    (r"/api/ritocco/coda/avvia|/ritocco/avvia|/api/gara-video/avvia|/api/stampa/avvia"
+     r"|/api/modelli-togli/avvia", MOTORI),
     (r"/api/ritocco/\d+/(guarda|scegli|pronto)", MOTORI),
     (r"/api/ritocco-video/\d+/(scegli|pronto)|/api/ritocco-video/seguito/\d+/segui", MOTORI),
     (r"/api/sagome/\d+/(guarda|scegli)|/api/sagome/video/\d+/(prepara|scegli|pronto)", MOTORI),

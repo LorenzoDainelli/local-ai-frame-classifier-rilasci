@@ -15,6 +15,7 @@ FINTO = "finto"
 
 MOTORI: dict[str, str] = {
     FINTO: "officina.ritocco.togliere:Finto",
+    "svor": "officina.ritocco.togli_svor:Svor",
 }
 
 MARGINI = (0.5, 1.0, 1.6)

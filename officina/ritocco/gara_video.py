@@ -29,6 +29,7 @@ SCELTI = "togli_video_motori"
 PRIMI = 2
 ASPETTA_LA_SCHEDA = 30.0
 CANDIDATI = ("svor", "effecterase", "h3remover")
+NECESSARI = ("svor", "effecterase")
 LIMITE = 6 * 3600.0
 MARGINE_DI_TEMPO = 0.95
 OGNI_QUANTI = 5
@@ -250,8 +251,17 @@ class Gara:
             return lavori.turno
         return self._turno
 
+    def _ci_sono_tutti(self) -> bool:
+        from officina.ritocco import pesi_gara
+
+        return all(chi in togliere.MOTORI
+                   and pesi_gara.e_in_casa(Path(self.archivio.dove.modelli), chi)
+                   for chi in self.candidati if chi in NECESSARI)
+
     def pronta(self) -> bool:
         if not any(chi in togliere.MOTORI for chi in self.candidati):
+            return False
+        if not self._ci_sono_tutti():
             return False
         return self._scarica is not None or bool(prove(self.cartella))
 

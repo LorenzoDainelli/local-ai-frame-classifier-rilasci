@@ -96,3 +96,30 @@ def test_nei_video_si_usa_il_primo_della_gara_se_c_e(importato):
     assert ritoccatore._motore_per_i_video() is None
     importato.imposta(gara_video.SCELTI, json.dumps(["manca", togliere.FINTO]))
     assert ritoccatore._motore_per_i_video() == togliere.FINTO
+
+
+@pytest.mark.parametrize("finestra, giri", [
+    (QUANTI, [QUANTI]), (QUANTI + 5, [QUANTI]), (QUANTI - 1, [QUANTI - 1, 5])])
+def test_una_finestra_piena_si_fa_una_volta_sola(tmp_path: Path, finestra, giri) -> None:
+    class AFinestre(togliere.Finto):
+
+        def __init__(self):
+            super().__init__()
+            self.finestra = finestra
+            self.giri = []
+            self.fermati = None
+
+        def video(self, quadri, buchi):
+            self.giri.append(len(quadri))
+            return quadri
+
+    motore = AFinestre()
+    verso = tmp_path / "toppa.mkv"
+
+    def mai():
+        return False
+
+    togliere_video.togli_nel_video(_video(tmp_path / "giro.mp4"), _strato(range(QUANTI)),
+                                   motore, verso, fermati=mai)
+    assert motore.giri == giri and motore.fermati is mai
+    assert len(list(togliere_video.leggi(verso))) == QUANTI
