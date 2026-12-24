@@ -7,7 +7,7 @@ from fastapi.responses import RedirectResponse
 
 from officina import avvisi, registro
 from officina.archivio import accesso
-from officina.web import blocco, coda_ritocco, in_disparte, prova_sul_video, sosta
+from officina.web import blocco, coda_ritocco, in_disparte, proposte_a_parte, prova_sul_video, sosta
 from officina.web import miglioramento as miglioramento_web
 from officina.web import sincronia as sincronia_web
 from officina.web import telefono as telefono_web
@@ -56,7 +56,7 @@ _DOVE_SI_GUARDA = {
 _NOMI_BELLI = {"ritocchi": "Ritocco", "importazione": "L'aggiunta delle foto", "ritocco": "Ritocca", "miglioramento": "Miglioramento",
                "gara_video": "La gara di «Togli»",
                "modelli_togli": "I modelli per «Togli»", "stampa_veloce": "Le foto a parte",
-               "le copie piccole dei video": "Copie dei video"}
+               "le copie piccole dei video": "Anteprime dei video"}
 
 
 def _nome_bello(cosa: str) -> str:
@@ -144,6 +144,7 @@ def ferma_tutto(entro: float = 5.0) -> None:
     from officina.impronte import rifacimento
 
     rifacimento.del_programma.smetti()
+    proposte_a_parte.ferma()
     sosta.per_la_copia.smetti(entro)
     try:
         prova_sul_video.ferma_alla_chiusura(entro)

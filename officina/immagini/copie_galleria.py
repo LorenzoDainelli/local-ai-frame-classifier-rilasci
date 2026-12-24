@@ -18,6 +18,7 @@ SECONDI = 15
 BIT_AL_SECONDO = 2_000_000
 SPAZIO_DA_LASCIARE = 10_000_000_000
 OGNI_QUANTO_SI_GUARDA = 0.25
+SI_RIPROVA_DOPO = 6 * 3600.0
 
 DA_COPIARE = """
     SELECT f.id, f.impronta,
@@ -67,6 +68,16 @@ FUORI = """
 
 _saltati: set[tuple[int, str]] = set()
 _tolti: set[tuple[int, str]] = set()
+_rimandati: dict[tuple[int, str], float] = {}
+
+
+def _rimandato(riga) -> bool:
+    quando = _rimandati.get((riga["id"], riga["mostrata"]))
+    return quando is not None and 0 <= time.time() - quando < SI_RIPROVA_DOPO
+
+
+def _rimanda(riga) -> None:
+    _rimandati[(riga["id"], riga["mostrata"])] = time.time()
 
 
 class _Interrotta(Exception):
@@ -119,14 +130,15 @@ def come_va(archivio: Archivio) -> dict:
 def _mancano(archivio: Archivio, righe: list) -> list:
     return [riga for riga in righe
             if not riga["da_parte"] and (riga["id"], riga["mostrata"]) not in _saltati
-            and not c_e(archivio, riga["mostrata"])]
+            and not _rimandato(riga) and not c_e(archivio, riga["mostrata"])]
 
 
 def c_e_da_fare(archivio: Archivio) -> bool:
     if not compatibile.si_puo_fare() or _chiuse(archivio):
         return False
     righe = _righe(archivio)
-    if any(riga["da_parte"] and (riga["id"], riga["mostrata"]) not in _tolti for riga in righe):
+    if any(riga["da_parte"] and (riga["id"], riga["mostrata"]) not in _tolti
+           and not _rimandato(riga) for riga in righe):
         return True
     return bool(_mancano(archivio, righe)) and _liberi(archivio) >= SPAZIO_DA_LASCIARE
 
@@ -169,7 +181,7 @@ def _togli_quelle_da_parte(archivio: Archivio, righe: list, freno) -> int:
     tolte = 0
     for riga in righe:
         segno = (riga["id"], riga["mostrata"])
-        if not riga["da_parte"] or segno in _tolti:
+        if not riga["da_parte"] or segno in _tolti or _rimandato(riga):
             continue
         if freno() or _chiuse(archivio):
             break
@@ -177,7 +189,8 @@ def _togli_quelle_da_parte(archivio: Archivio, righe: list, freno) -> int:
         try:
             impronte.add(_da_mostrare(archivio, riga)[1])
         except dall_archivio.DaRifare:
-            break
+            _rimanda(riga)
+            continue
         except (ErroreOfficina, OSError, ValueError) as errore:
             registro.avviso("copia_galleria_da_parte", **registro.dove_si_e_rotto(errore))
         restano = False
@@ -188,7 +201,9 @@ def _togli_quelle_da_parte(archivio: Archivio, righe: list, freno) -> int:
                 restano = restano or rimasta
                 tolte += not rimasta
         _saltati.discard(segno)
-        if not restano:
+        if restano:
+            _rimanda(riga)
+        else:
             _tolti.add(segno)
     return tolte
 
@@ -232,8 +247,12 @@ def un_giro(archivio: Archivio, freno, lascia_passare=lambda: None,
             fatte += 1
             if impronta != riga["mostrata"]:
                 _saltati.add(segno)
-        except (_Interrotta, dall_archivio.DaRifare):
+        except _Interrotta:
             break
+        except dall_archivio.DaRifare:
+            if _chiuse(archivio):
+                break
+            _rimanda(riga)
         except (ErroreOfficina, OSError, ValueError, av.FFmpegError) as errore:
             if _chiuse(archivio):
                 break

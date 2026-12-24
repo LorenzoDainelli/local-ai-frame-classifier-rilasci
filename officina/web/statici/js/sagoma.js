@@ -1,5 +1,6 @@
 import { copiaDalTasto } from "/statici/js/appunti.js";
 import { chiedi, tono } from "/statici/js/comune.js";
+import { chiediSeSi } from "/statici/js/finestrina.js";
 import { e as tastoDi, nomeDi } from "/statici/js/tasti.js";
 
 const LATO_DI_LAVORO = 2048;
@@ -138,6 +139,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
                             <button type="button" class="sg-togli" data-sg="togli" id="sg-togli" title="Togli la sagoma salvata (l'etichetta resta)"${sagoma && !video ? "" : " hidden"}>Togli</button>
                         </div>
                         ${video ? `<div class="sg-fila sg-insieme">${seguiEControllo}</div>` : ""}
+                        <button type="button" class="sg-togli" data-sg="togli-tutte" id="sg-togli-tutte" title="Toglie le sagome di tutti i nodi, gli oggetti e i fotogrammi di questo scatto">Togli tutte le sagome</button>
                     </div>
                 </aside>` : `
                 <aside class="sg-lato">${disegno}
@@ -848,6 +850,50 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         }
     }
 
+    async function togliTutte(tasto) {
+        if (s.domanda) return;
+        s.domanda = true;
+        tasto.disabled = true;
+        try {
+            await (s.salvando || Promise.resolve()).catch(() => null);
+            const { quante } = await chiedi(`/api/sagome/scatto/${scatto}`);
+            if (!s.vivo) return;
+            if (!quante) { scrivi("In questo scatto non ci sono sagome salvate."); return; }
+            const quale = live ? "di questa foto live" : video ? "di questo video" : "di questa foto";
+            const si = await chiediSeSi({
+                titolo: `Togliere tutte le sagome ${quale}?`,
+                sotto: `${quante === 1 ? "È una sola" : `Sono ${quante}`}, contando tutti i nodi, gli oggetti${video || live ? ", i fotogrammi" : ""} e quelle fatte dall'IA. Non si può annullare. Restano ${video && !live ? "il video" : "la foto"}, le etichette e i segni «non c'è».`,
+                tasto: quante === 1 ? "Sì, toglila" : "Sì, toglile tutte", pericolo: true,
+            });
+            if (!si || !s.vivo) return;
+            if (s.aggiunta) lasciaLAggiunta("");
+            s.cambiata = false;
+            scrivi("Tolgo le sagome…");
+            const dati = await inFila(() => chiedi(`/api/sagome/scatto/${scatto}/togli-tutte`, { method: "POST" }));
+            if (quandoCambia) quandoCambia(dati.sagome);
+            if (!s.vivo) return;
+            s.cambiata = false;
+            s.tolta = true;
+            vc.votati.clear();
+            if (s.multi) { s.multi.stati.clear(); s.multi.righe.clear(); s.multi.seguite.clear(); s.multi.figure.clear(); }
+            const fatto = `${dati.tolte === 1 ? "Tolta una sagoma" : `Tolte ${dati.tolte} sagome`}. Le etichette restano.`;
+            if (s.video) {
+                await aggiorna();
+                if (!s.vivo) return;
+                vaiA(s.fotogramma);
+                scrivi(fatto);
+            } else {
+                rileggiLaFoto(fatto);
+                guardaLaLive();
+            }
+        } catch (errore) {
+            if (s.vivo) scrivi(errore.message, true);
+        } finally {
+            s.domanda = false;
+            tasto.disabled = false;
+        }
+    }
+
     velo.addEventListener("click", (evento) => {
         const b = evento.target.closest("[data-sg],[data-strumento],[data-fg]");
         if (!b) { if (evento.target === velo) chiudi(); return; }
@@ -860,6 +906,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         else if (b.dataset.sg === "pulisci") pulisci();
         else if (b.dataset.sg === "salva") salva();
         else if (b.dataset.sg === "togli") togliLaSagoma();
+        else if (b.dataset.sg === "togli-tutte") togliTutte(b);
         else if (b.dataset.sg === "prima" || b.dataset.sg === "dopo") {
             if (sc.saltaClic) { sc.saltaClic = false; return; }
             passa(b.dataset.sg === "prima" ? -1 : 1);
@@ -880,7 +927,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         else if (b.dataset.fg !== undefined && !b.classList.contains("segno")) vaiA(Number(b.dataset.fg));
     });
     const tasti = (evento) => {
-        if (!s.vivo) return;
+        if (!s.vivo || s.domanda) return;
         evento.stopPropagation();
         if (evento.key === "Escape") { evento.preventDefault(); if (s.aggiunta) lasciaLAggiunta("Aggiunta annullata."); else if (sp.da !== null) chiudiLoSpostamento(); else chiudi(); return; }
         if (tastoDi(evento, "sagome.annulla")) { evento.preventDefault(); annulla(); return; }

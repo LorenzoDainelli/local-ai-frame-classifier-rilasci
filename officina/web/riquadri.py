@@ -344,16 +344,22 @@ def _modelli(mancano: list[dict], guasto: str) -> dict:
     dice = guasto or (f"{elenco}. "
                       + (f"Sono {peso} da scaricare: il" if peso else "Il")
                       + " resto del programma va lo stesso.")
+    aggiorna = uno and not guasto and modelli_in_casa.da_aggiornare(mancano[0]["quale"])
+    if aggiorna:
+        dice = (f"{elenco}: il modello c'è già, manca solo una libreria nuova"
+                + (f" ({peso})" if peso else "") + ". Fino ad allora le foto le migliora SeedVR2.")
     permessi = modelli_in_casa.permessi_in_attesa()
     return {
         "colore": 1, "foto": [],
         "domanda": ("Lo scaricamento dei modelli si è fermato. Riprovo?" if guasto
+                    else "Un modello va aggiornato. Lo faccio?" if aggiorna
                     else "Manca un modello. Lo scarico?" if uno
                     else f"Mancano {len(mancano)} modelli. Li scarico?"),
         "dice": dice,
         "nota": (f"Per {', '.join(permessi)} serve prima il tuo sì sul sito Hugging Face."
                  if permessi else ""),
-        "tasti": [_modulo("Riprova" if guasto else "Scaricalo" if uno else "Scaricali",
+        "tasti": [_modulo("Riprova" if guasto else "Aggiornalo" if aggiorna
+                          else "Scaricalo" if uno else "Scaricali",
                           "/modelli/scarica-quel-che-manca", dove_torno="/sistemare"),
                   _vai("Vedi quale" if uno else "Vedi quali", "/impostazioni#salute")],
         "altro": [],

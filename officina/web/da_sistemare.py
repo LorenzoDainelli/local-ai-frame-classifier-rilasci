@@ -179,7 +179,7 @@ def pagina_di_scatti(connessione, caso: str, da: int, quante: int) -> list[dict]
 
 
 def peso_che_manca(mancano: list[dict]) -> str:
-    byte = sum(modelli_in_casa.peso(riga["quale"]) for riga in mancano
+    byte = sum(modelli_in_casa.peso_che_manca(riga["quale"]) for riga in mancano
                if not riga["solo_librerie"])
     return vista.peso_a_parole(byte) if byte else ""
 

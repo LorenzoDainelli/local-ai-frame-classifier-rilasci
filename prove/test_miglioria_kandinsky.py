@@ -238,3 +238,16 @@ def test_una_libreria_di_un_altro_posto_si_riconosce(tmp_path):
     finally:
         sys.path.remove(str(altrove))
         kandinsky.via_le_vecchie()
+
+
+def test_una_libreria_nuova_non_riscarica_i_pesi(finto, monkeypatch):
+    kandinsky_pesi.scarica(finto["modelli"], **finto["opzioni"])
+    finto["chiesti"].clear()
+    finto["ruota"] = _ruota({**RUOTA_BUONA, "diffusers/__init__.py": b"x = 2\n"})
+    monkeypatch.setattr(kandinsky_pesi, "IMPRONTA_RUOTA", _sha(finto["ruota"]))
+    assert not kandinsky_pesi.e_in_casa(finto["modelli"])
+    assert kandinsky_pesi.pesi_in_casa(finto["modelli"])
+    arrivo = kandinsky_pesi.scarica(finto["modelli"], **finto["opzioni"])
+    assert finto["chiesti"] == []
+    assert kandinsky_pesi.e_in_casa(finto["modelli"])
+    assert (arrivo / "codice" / "diffusers" / "__init__.py").read_bytes() == b"x = 2\n"

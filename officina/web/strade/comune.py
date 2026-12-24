@@ -48,7 +48,17 @@ def _per_le_proposte():
     return accesso.aperto().lettura()
 
 
-bottega = proposte.Bottega(sottofondo=_per_le_proposte)
+def _proposte_a_parte(quella) -> bool:
+    from officina.web import proposte_a_parte
+
+    return proposte_a_parte.riaddestra(quella)
+
+
+def bottega_nuova() -> proposte.Bottega:
+    return proposte.Bottega(sottofondo=_per_le_proposte, a_parte=_proposte_a_parte)
+
+
+bottega = bottega_nuova()
 
 pagella_pronta = rendiconto.Sempre()
 

@@ -72,6 +72,22 @@ def _peso_dai_pezzi(quale: str) -> int:
     return 0
 
 
+def da_aggiornare(quale: str, dove: Path | None = None) -> bool:
+    if quale != "kandinsky" or in_casa(quale, dove):
+        return False
+    from officina.miglioria import kandinsky_pesi
+
+    return kandinsky_pesi.pesi_in_casa(Path(dove or cartella()))
+
+
+def peso_che_manca(quale: str, dove: Path | None = None) -> int:
+    if not da_aggiornare(quale, dove):
+        return peso(quale)
+    from officina.miglioria import kandinsky_pesi
+
+    return kandinsky_pesi.byte_che_mancano(Path(dove or cartella()))
+
+
 def in_casa(quale: str, dove: Path | None = None) -> bool:
     dove = Path(dove or cartella())
     try:

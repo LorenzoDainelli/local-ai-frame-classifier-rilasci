@@ -59,6 +59,19 @@ class Riportatore:
         self._sveglia = threading.Event()
         self._filo: threading.Thread | None = None
         self._avvisi: dict[tuple[int, int], str] = {}
+        self._tolte: dict[int, int] = {}
+
+    def volta(self, scatto_id: int) -> int:
+        with self._lucchetto:
+            return self._tolte.get(int(scatto_id), 0)
+
+    def dimentica(self, scatto_id: int, movimento_id: int | None) -> None:
+        with self._lucchetto:
+            self._tolte[int(scatto_id)] = self._tolte.get(int(scatto_id), 0) + 1
+            for chi in [uno for uno in self._richieste if uno[0] == int(scatto_id)]:
+                del self._richieste[chi]
+            for chi in [uno for uno in self._avvisi if uno[0] == movimento_id]:
+                del self._avvisi[chi]
 
     def avviso(self, movimento_id: int, nodo_id: int) -> str | None:
         return self._avvisi.get((int(movimento_id), int(nodo_id)))
@@ -124,6 +137,7 @@ def _aspetta_il_video(movimento_id: int, cartella, chiave: str, percorso) -> dic
 
 def riporta(scatto_id: int, foto_id: int, nodo_id: int, come: str, maschera: bytes) -> dict | None:
     archivio = accesso.aperto()
+    volta = riportatore.volta(scatto_id)
     with archivio.lettura() as connessione:
         movimento_id = movimento_di(connessione, scatto_id)
     if movimento_id is None:
@@ -169,6 +183,8 @@ def riporta(scatto_id: int, foto_id: int, nodo_id: int, come: str, maschera: byt
         return None
     fotogramma = allineamento.fotogramma
     with archivio.scrittura() as connessione:
+        if riportatore.volta(scatto_id) != volta:
+            return None
         if vecchia is not None and int(vecchia["fotogramma"]) != fotogramma:
             seguire_sagome.seguitore.togli_le_figlie(connessione, movimento_id, nodo_id,
                                                      vecchia["id"])

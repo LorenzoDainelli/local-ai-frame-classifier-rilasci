@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from officina.immagini import compatibile, copie_galleria
 from officina.importazione.motore import Motore
 from officina.programma import riposo
-from officina.sicuro import cache_cifrata
+from officina.sicuro import cache_cifrata, dall_archivio
 from officina.web import blocco
 from prove.test_miniature_cifrate import casa, cifrate, costo_leggero
 from prove.test_video_specchiati import MATRICI, _atteso, _filmato, _quadro, _uguali
@@ -201,6 +201,40 @@ def test_fra_una_copia_e_l_altra_lascia_passare_chi_lavora(pieno):
     assert len(volte) == 2
     copie_galleria.un_giro(pieno.archivio, _mai, lambda: volte.append(1))
     assert len(volte) == 2
+
+
+def test_un_video_che_non_si_apre_adesso_non_ferma_gli_altri(pieno, monkeypatch):
+    vera = copie_galleria._una
+    provati = []
+
+    def una(archivio, impronta, percorso, al_passo):
+        provati.append(impronta)
+        if len(provati) == 1:
+            raise dall_archivio.da_rifare(dall_archivio.CHIUSO_ADESSO)
+        vera(archivio, impronta, percorso, al_passo)
+
+    copie_galleria._rimandati.clear()
+    monkeypatch.setattr(copie_galleria, "_una", una)
+    assert copie_galleria.un_giro(pieno.archivio, _mai) == 1
+    assert not copie_galleria.c_e_da_fare(pieno.archivio)
+    chi = next(iter(copie_galleria._rimandati))
+    copie_galleria._rimandati[chi] -= copie_galleria.SI_RIPROVA_DOPO + 1
+    assert copie_galleria.c_e_da_fare(pieno.archivio)
+    assert copie_galleria.un_giro(pieno.archivio, _mai) == 1
+    copie_galleria._rimandati.clear()
+
+
+def test_mentre_gira_la_prova_sul_video_aspettano(monkeypatch):
+    from officina.programma import avvio
+    from officina.web import prova_sul_video
+    from officina.web.strade import generale
+
+    monkeypatch.setattr(generale, "si_spostano_i_file", lambda: False)
+    programma = object.__new__(avvio.Programma)
+    programma._sta_chiudendo = programma._spento = False
+    assert not programma._copie_piccole_ferme()
+    monkeypatch.setattr(prova_sul_video, "sta_girando", lambda: True)
+    assert programma._copie_piccole_ferme()
 
 
 def test_con_l_archivio_cifrato_la_copia_non_resta_in_chiaro(cifrate, tmp_path):

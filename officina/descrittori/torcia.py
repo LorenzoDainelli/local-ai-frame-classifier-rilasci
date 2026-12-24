@@ -8,6 +8,8 @@ import threading
 import time
 from dataclasses import dataclass
 
+from officina import presenti
+
 for _interruttore in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE"):
     os.environ.setdefault(_interruttore, "1")
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
@@ -53,35 +55,19 @@ def _anche_dove_e_gia_stato_letto(chiuso: bool) -> None:
 
 
 def c_e_torch() -> bool:
-    try:
-        import torch    # noqa: F401
-    except ImportError:
-        return False
-    return True
+    return presenti.c_e("torch")
 
 
 def c_e_torchvision() -> bool:
-    try:
-        import torchvision    # noqa: F401
-    except ImportError:
-        return False
-    return True
+    return presenti.c_e("torchvision")
 
 
 def c_e_transformers() -> bool:
-    try:
-        import transformers    # noqa: F401
-    except ImportError:
-        return False
-    return True
+    return presenti.c_e("transformers")
 
 
 def c_e_safetensors() -> bool:
-    try:
-        import safetensors    # noqa: F401
-    except ImportError:
-        return False
-    return True
+    return presenti.c_e("safetensors")
 
 
 @dataclass(frozen=True)

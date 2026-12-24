@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import threading
+import time
+from collections import deque
 
 from officina import registro
 from officina.immagini import copie_galleria
@@ -13,6 +15,7 @@ CADUTE_AL_MASSIMO = 5
 
 _basta = threading.Event()
 _cadute = [0]
+_giri: deque = deque(maxlen=6)
 
 
 def parti(archivio) -> bool:
@@ -51,7 +54,9 @@ def ferma_di_la() -> None:
 
 
 def racconta() -> dict:
-    return {"saltati": sorted(copie_galleria._saltati), "tolti": sorted(copie_galleria._tolti)}
+    return {"saltati": sorted(copie_galleria._saltati), "tolti": sorted(copie_galleria._tolti),
+            "rimandati": [[*segno, quando] for segno, quando
+                          in list(copie_galleria._rimandati.items())]}
 
 
 def applica(saputo: dict) -> None:
@@ -60,11 +65,29 @@ def applica(saputo: dict) -> None:
         nuovi = {tuple(segno) for segno in nuovi}
         tenuti.intersection_update(nuovi)
         tenuti.update(nuovi)
+    copie_galleria._rimandati.clear()
+    copie_galleria._rimandati.update(
+        {(numero, impronta): quando for numero, impronta, quando in saputo["rimandati"]})
 
 
 def ferma() -> None:
     _basta.set()
     in_disparte.ferma(NOME)
+
+
+def segna_il_giro(partito: float, fatte: int, com_e_finito: str) -> None:
+    _giri.append((partito, time.monotonic(), fatte, com_e_finito))
+
+
+def resoconto() -> str:
+    adesso = time.monotonic()
+    righe = [" · ".join((f"Anteprime dei video: saltate {len(copie_galleria._saltati)}",
+                        f"rimandate {len(copie_galleria._rimandati)}",
+                        f"cadute {_cadute[0]}"))]
+    for partito, fine, fatte, esito in reversed(_giri):
+        righe.append(f"  {adesso - partito:.0f} s fa · durato {fine - partito:.0f} s"
+                     f" · fatte {fatte} · {esito}")
+    return "\n".join(righe)
 
 
 def dopo(archivio, prima: int) -> None:

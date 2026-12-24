@@ -1135,7 +1135,10 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         if self._sta_chiudendo or self._spento:
             return True
         generale = sys.modules.get("officina.web.strade.generale")
-        return generale is None or generale.si_spostano_i_file()
+        if generale is None or generale.si_spostano_i_file():
+            return True
+        prova = sys.modules.get("officina.web.prova_sul_video")
+        return prova is not None and prova.sta_girando()
 
     def _copie_piccole_in_sottofondo(self) -> None:
         attesa = OGNI_QUANTO_LE_COPIE_PICCOLE
@@ -1165,6 +1168,7 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
 
         archivio = accesso.aperto()
         prima = copie_galleria.come_va(archivio)["pronte"]
+        partito = time.monotonic()
         if not copie_piccole.parti(archivio):
             return None
         fermate = False
@@ -1174,9 +1178,14 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
                 copie_piccole.ferma()
             time.sleep(0.25)
         if fermate or self._copie_piccole_ferme():
+            copie_piccole.segna_il_giro(
+                partito, copie_galleria.come_va(archivio)["pronte"] - prima, "messo in pausa")
             return None
+        caduto = bool(comune.lavoro_copie_piccole.guasto)
         copie_piccole.dopo(archivio, prima)
-        return copie_galleria.come_va(archivio)["pronte"] - prima
+        fatte = copie_galleria.come_va(archivio)["pronte"] - prima
+        copie_piccole.segna_il_giro(partito, fatte, "caduto" if caduto else "finito")
+        return fatte
 
     def _guarda_la_cifratura_del_disco(self, dove) -> None:
         from officina import forziere

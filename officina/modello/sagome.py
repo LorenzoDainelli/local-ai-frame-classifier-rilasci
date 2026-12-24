@@ -265,6 +265,19 @@ def togli(connessione, sagoma_id: int) -> bool:
     return connessione.execute("DELETE FROM sagome WHERE id = ?", (sagoma_id,)).rowcount > 0
 
 
+def quante_nello_scatto(connessione, scatto_id: int) -> int:
+    return uno(connessione, "SELECT count(*) AS quante FROM sagome WHERE scatto_id = ?",
+               scatto_id)["quante"]
+
+
+def togli_tutte(connessione, scatto_id: int) -> int:
+    quante = quante_nello_scatto(connessione, scatto_id)
+    connessione.execute("DELETE FROM sagome WHERE scatto_id = ?", (scatto_id,))
+    connessione.execute("DELETE FROM sagome_vuote WHERE file_id IN "
+                        "(SELECT id FROM file_media WHERE scatto_id = ?)", (scatto_id,))
+    return quante
+
+
 def segna_buona(connessione, sagoma_id: int, buona: bool) -> bool:
     return connessione.execute(
         "UPDATE sagome SET buona = ?, da_controllare = 0, controllata = 1, cambiata_il = ? "

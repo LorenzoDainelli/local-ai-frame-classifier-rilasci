@@ -15,7 +15,7 @@ from prove.ricevuti_finti import nel_forziere
 from prove.test_copie_galleria import _lungo
 from prove.test_video_specchiati import MATRICI, _filmato
 
-NOME = "Copie dei video"
+NOME = "Anteprime dei video"
 
 
 def cade_sul_primo(archivio, saputo: dict):

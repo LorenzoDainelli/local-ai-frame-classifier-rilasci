@@ -41,6 +41,8 @@ NODI_INSIEME = 64
 DOVE_PER_VOLTA = 40
 ANCORA_SEGUE = ("Sto ancora seguendo questa sagoma nel video: aspetta che finisca o fermala, "
                 "poi spostala.")
+NON_SI_FERMA = ("Sto ancora seguendo una sagoma nel movimento e non si è fermata in tempo: "
+                "non ho tolto niente. Riprova fra poco.")
 SENZA_IL_PRIMO = ("Prima fai la sagoma del primo nel video, poi aggiungi l'altro uguale.")
 NESSUNA_DA_SEGUIRE = ("Nessuno dei nodi scelti ha ancora una sagoma su un fotogramma: "
                       "disegnala per almeno un nodo, poi premi Segui.")
@@ -372,7 +374,8 @@ def _ferma_insieme(file_id: int, nodi: tuple) -> dict:
 
 def _di_scatto(scatto_id: int) -> dict:
     with accesso.aperto().lettura() as connessione:
-        return {"sagome": elenco(connessione, scatto_id)}
+        return {"sagome": elenco(connessione, scatto_id),
+                "quante": magazzino.quante_nello_scatto(connessione, scatto_id)}
 
 
 def _la_maschera(sagoma_id: int) -> bytes | None:
@@ -391,6 +394,21 @@ def _togli(sagoma_id: int) -> dict:
             raise ErroreOfficina(NON_C_E, codice="sagoma_non_c_e")
         magazzino.togli(connessione, sagoma_id)
         return {"tolta": True, "sagome": elenco(connessione, riga["scatto_id"])}
+
+
+def _togli_tutte(scatto_id: int) -> dict:
+    archivio = accesso.aperto()
+    with archivio.lettura() as connessione:
+        file_ids = [riga["id"] for riga in file_media.di_scatto(connessione, scatto_id)]
+        movimento_id = live_sagome.movimento_di(connessione, scatto_id)
+    live_sagome.riportatore.dimentica(scatto_id, movimento_id)
+    for file_id in file_ids:
+        proposte_sagome.proponitore.lascia_il_video(file_id)
+    if not seguire_sagome.seguitore.lascia_i_file(file_ids):
+        raise ErroreOfficina(NON_SI_FERMA, codice="sagoma_ancora_seguita")
+    with archivio.scrittura() as connessione:
+        quante = magazzino.togli_tutte(connessione, scatto_id)
+        return {"tolte": quante, "sagome": elenco(connessione, scatto_id)}
 
 
 def _sposta(scatto_id: int, da: int, a: int) -> dict:
@@ -626,6 +644,11 @@ def _lascia_la_scheda() -> dict:
 @strada.post("/api/sagome/lascia-la-scheda")
 async def api_lascia_la_scheda():
     return await consegna.subito(_lascia_la_scheda)
+
+
+@strada.post("/api/sagome/scatto/{scatto_id}/togli-tutte")
+async def api_togli_tutte(scatto_id: int):
+    return await consegna.subito(_togli_tutte, scatto_id)
 
 
 @strada.post("/api/sagome/scatto/{scatto_id}/sposta")

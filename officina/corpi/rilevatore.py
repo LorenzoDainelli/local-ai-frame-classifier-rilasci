@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from officina import istruzioni
+from officina import istruzioni, presenti
 
 NOME = "corpi"
 VERSIONE = "2-sam3-rtmw-kpr-siglip2"
@@ -43,20 +43,11 @@ class Corpo:
 
 
 def c_e_onnxruntime() -> bool:
-    try:
-        import onnxruntime    # noqa: F401
-    except ImportError:
-        return False
-    return True
+    return presenti.c_e("onnxruntime")
 
 
 def c_e_transformers() -> bool:
-    try:
-        import torch    # noqa: F401
-        import transformers    # noqa: F401
-    except ImportError:
-        return False
-    return True
+    return presenti.c_e("torch") and presenti.c_e("transformers")
 
 
 def dove_stanno(cartella_modelli: Path) -> Path:

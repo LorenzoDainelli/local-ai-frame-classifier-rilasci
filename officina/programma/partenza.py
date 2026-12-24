@@ -15,7 +15,7 @@ NOME_DEL_FILE = "ultimo-avvio.json"
 OGNI = 15.0
 PER_QUANTO = 600.0
 MEGA = 2 ** 20
-NOME_NOSTRO = re.compile(r"^[a-z][a-z_]*$")
+NOME_NOSTRO = re.compile(r"^[a-z][a-z_-]*$")
 PAGINA_PESANTE = 0.5
 PAGINE_PER_RIGA = 5
 

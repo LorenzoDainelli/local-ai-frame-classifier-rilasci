@@ -1,7 +1,60 @@
 [
   {
-    "numero": 32,
+    "numero": 33,
     "versione": null,
+    "data": "24 dicembre",
+    "titolo": "Programma più leggero mentre lo usi",
+    "semplice": [
+      [
+        "fulmine",
+        "La pagina Lavoro controlla se i modelli ci sono senza aprire tutte le librerie dell'intelligenza artificiale."
+      ],
+      [
+        "scintilla",
+        "Il programma impara le proposte in un processo separato: le pagine restano libere e i risultati sono gli stessi."
+      ],
+      [
+        "orologio",
+        "La chiusura non aspetta più la fine dell'apprendimento."
+      ],
+      [
+        "scintilla",
+        "Prova sul video: per studiare le tue sagome ogni video si apre una volta sola, invece di riaprirlo per ogni sagoma. I risultati sono gli stessi."
+      ],
+      [
+        "orologio",
+        "I dettagli tecnici della prova sul video dicono quanto è durata ogni fase."
+      ],
+      [
+        "fulmine",
+        "Se a Kandinsky manca solo una libreria, il programma lo dice e non parla più di 4,4 GB da scaricare."
+      ],
+      [
+        "orologio",
+        "Sagome: «Togli tutte le sagome» toglie in una volta sola quelle di tutti i nodi, gli oggetti e i fotogrammi dello scatto. Etichette e segni «non c'è» restano."
+      ],
+      [
+        "fulmine",
+        "«Copie dei video» ora si chiama «Anteprime dei video»: fanno partire prima video e foto live quando ci passi sopra in Galleria. Mentre gira una prova sul video aspettano."
+      ],
+      [
+        "orologio",
+        "Un video che non si può leggere non ferma più le anteprime degli altri e non fa ricomparire il riquadro ogni dieci minuti."
+      ]
+    ],
+    "tecnico": [
+      "c_e_torch, c_e_transformers e c_e_onnxruntime usano find_spec invece di importare.",
+      "Bottega si riaddestra in un processo figlio e riceve indietro lo stato; dopo 3 fallimenti torna a farlo nel programma.",
+      "I tempi dell'avvio mostrano anche i fili col trattino nel nome, prima nascosti.",
+      "_da_studiare legge i fotogrammi con in_ordine e rimette esempi e quadri nell'ordine di prima.",
+      "byte_che_mancano conta solo la libreria quando i pesi di Kandinsky ci sono già.",
+      "POST /api/sagome/scatto/{id}/togli-tutte ferma seguiti, proposte e riporti dalla foto, poi toglie sagome e sagome_vuote.",
+      "copie_galleria rimanda di 6 ore i video che danno DaRifare; gli ultimi giri sono nei tempi delle pagine."
+    ]
+  },
+  {
+    "numero": 32,
+    "versione": "2.0.0-beta.331",
     "data": "24 dicembre",
     "titolo": "La gara di «Togli» prova anche le foto",
     "semplice": [

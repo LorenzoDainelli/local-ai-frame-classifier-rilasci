@@ -118,15 +118,23 @@ class Proposta:
                 f"qui.")
 
 
+STATO_DELLA_BOTTEGA = (
+    "descrittore", "versione", "impronte", "il_luogo_aiuta", "griglia", "caselle", "esempi_di",
+    "luoghi_di", "modelli", "tarature", "pezzi", "pezzi_di", "_usati_di", "quante", "quando",
+    "pronta")
+
+
 class Bottega:
 
     def __init__(self, descrittore: str | None = None, versione: str | None = None,
-                 sottofondo: Callable | None = None):
+                 sottofondo: Callable | None = None,
+                 a_parte: Callable[[Bottega], bool] | None = None):
         self.descrittore = descrittore
         self.versione = versione
         self.modelli: dict[int, classificatore.Modello] = {}
         self.tarature: dict[int, Taratura] = {}
         self._sottofondo = sottofondo
+        self._a_parte = a_parte
         self._filo: threading.Thread | None = None
         self._ancora = False
         self._ultima_richiesta = 0.0
@@ -209,9 +217,12 @@ class Bottega:
         while True:
             self._aspetta_la_quiete()
             try:
-                with self._sottofondo() as connessione, self._lucchetto:
-                    if self.scaduta(connessione):
-                        self._riaddestra(connessione)
+                with self._sottofondo() as connessione:
+                    scaduta = self.scaduta(connessione)
+                if scaduta and not (self._a_parte is not None and self._a_parte(self)):
+                    with self._sottofondo() as connessione, self._lucchetto:
+                        if self.scaduta(connessione):
+                            self._riaddestra(connessione)
             except Exception as errore:                     # noqa: BLE001
                 registro.errore("proposte.riaddestra_in_sottofondo",
                                 **registro.dove_si_e_rotto(errore))
@@ -224,6 +235,15 @@ class Bottega:
                     return
                 self._ancora = False
 
+
+    def stato(self) -> dict:
+        with self._lucchetto:
+            return {nome: getattr(self, nome) for nome in STATO_DELLA_BOTTEGA}
+
+    def prendi_lo_stato(self, stato: dict) -> None:
+        with self._lucchetto:
+            for nome in STATO_DELLA_BOTTEGA:
+                setattr(self, nome, stato[nome])
 
     def riaddestra(self, connessione: sqlite3.Connection) -> dict:
         with self._lucchetto:

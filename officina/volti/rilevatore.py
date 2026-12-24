@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from officina import istruzioni
+from officina import istruzioni, presenti
 
 NOME = "volti"
 VERSIONE = "2-scrfd-adaface"
@@ -30,11 +30,7 @@ class Faccia:
 
 
 def c_e_onnxruntime() -> bool:
-    try:
-        import onnxruntime    # noqa: F401
-    except ImportError:
-        return False
-    return True
+    return presenti.c_e("onnxruntime")
 
 
 def dove_stanno(cartella_modelli: Path) -> Path:

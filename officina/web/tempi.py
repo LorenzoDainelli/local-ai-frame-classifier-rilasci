@@ -73,11 +73,12 @@ def resoconto(versione: str, quante: int = 30) -> str:
     from officina.archivio import accesso
     from officina.errori import ArchivioChiuso
     from officina.programma import cronometro, partenza, peso_archivio, scheda_adesso
+    from officina.web import copie_piccole
 
     fuori += ["", scheda_adesso.resoconto()]
     try:
         fuori += ["", peso_archivio.resoconto(accesso.aperto())]
     except ArchivioChiuso:
         fuori += ["", "Peso dell'archivio: archivio chiuso"]
-    fuori += ["", cronometro.resoconto(), "", partenza.resoconto()]
+    fuori += ["", copie_piccole.resoconto(), "", cronometro.resoconto(), "", partenza.resoconto()]
     return "\n".join(fuori)

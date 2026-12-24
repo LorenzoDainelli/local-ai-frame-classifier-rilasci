@@ -269,6 +269,25 @@ class SeguitoreDelleSagome:
                 lavori.turno.rinuncia(IN_FILA)
                 self.al_clic.ferma()
 
+    def lascia_i_file(self, file_ids, entro: float = 20.0) -> bool:
+        quali = {int(file_id) for file_id in file_ids}
+        fine = time.monotonic() + entro
+        while True:
+            with self._lucchetto:
+                chi = {*self._richieste, *self._aggiunte, *([self._chi] if self._chi else []),
+                       *(uno for uno, stato in self._stati.items()
+                         if stato.get("stato") in (IN_CODA, IN_LAVORO))}
+                chi = [uno for uno in chi if uno[0] in quali]
+                if not chi:
+                    for voto in [uno for uno in self._voti if uno[0] in quali]:
+                        del self._voti[voto]
+                    return True
+            for file_id, nodo_id in chi:
+                self.ferma(file_id, nodo_id)
+            if time.monotonic() >= fine:
+                return False
+            time.sleep(0.05)
+
     def lascia_tutto(self) -> None:
         with self._lucchetto:
             chi = [*self._richieste, *self._aggiunte, *([self._chi] if self._chi else [])]

@@ -24,6 +24,7 @@ CODICE = "codice"
 PESI = "pesi"
 GREZZI = "_da_hf"
 MARGINE = 2 * 2 ** 30
+BYTE_DELLA_LIBRERIA = 6 * 2 ** 20
 LICENZA = "MIT"
 
 DEPOSITO = "kandinskylab/kandinsky-image-sr"
@@ -80,6 +81,16 @@ def dove(cartella_modelli: Path) -> Path:
 
 def byte_circa() -> int:
     return sum(byte for _impronta, byte in PESI_HF.values()) + 6 * 2 ** 20 * 4
+
+
+def pesi_in_casa(cartella_modelli: Path) -> bool:
+    pesi = dove(cartella_modelli) / PESI
+    return all(scaricamento._pesa_come_prima(pesi / nome, byte)
+               for nome, (_impronta, byte) in PESI_HF.items())
+
+
+def byte_che_mancano(cartella_modelli: Path) -> int:
+    return BYTE_DELLA_LIBRERIA if pesi_in_casa(cartella_modelli) else byte_circa()
 
 
 def _sorgente_in_casa(casa: Path, file: str) -> Path:
@@ -276,5 +287,5 @@ def togli(cartella_modelli: Path) -> bool:
     return True
 
 
-__all__ = ["LICENZA", "NOME", "TRASFORMATORE", "apri_la_ruota", "dove", "e_in_casa",
-           "scarica", "togli"]
+__all__ = ["LICENZA", "NOME", "TRASFORMATORE", "apri_la_ruota", "byte_che_mancano", "dove", "e_in_casa",
+           "pesi_in_casa", "scarica", "togli"]

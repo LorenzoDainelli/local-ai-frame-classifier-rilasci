@@ -141,6 +141,12 @@ def chiudi(entro: float = TEMPO_PER_CHIUDERSI) -> None:
             _per_forza(processo)
 
 
+def subito(a: str) -> None:
+    processo = _processi.get(a, {}).get("processo")
+    if processo is not None and processo.is_alive():
+        _per_forza(processo)
+
+
 def _per_forza(processo) -> None:
     processo.terminate()
     processo.join(timeout=2.0)

@@ -117,7 +117,7 @@ def come_stanno_i_modelli(dove: Path) -> list[dict]:
         "quale": "kandinsky",
         "titolo": "Kandinsky, che migliora le foto",
         "in_casa": preparazione.e_pronto(dove, "kandinsky"),
-        "peso": vista.peso_a_parole(kandinsky_pesi.byte_circa()),
+        "peso": vista.peso_a_parole(kandinsky_pesi.byte_che_mancano(dove)),
         "pesa_davvero": False,
         "licenza": kandinsky_pesi.LICENZA,
         "si_chiama": f"{kandinsky_pesi.REPO} · {kandinsky_pesi.TRASFORMATORE}",

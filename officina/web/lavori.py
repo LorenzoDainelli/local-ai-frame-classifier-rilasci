@@ -259,6 +259,12 @@ class Lavoro:
         filo.join(timeout=secondi)
         return not filo.is_alive()
 
+    def aspetta_del_tutto(self, secondi: float) -> bool:
+        filo = self._filo
+        if filo is not None:
+            filo.join(timeout=secondi)
+        return filo is None or not filo.is_alive()
+
     def come_va(self) -> dict:
         return {
             "cosa": self.cosa,

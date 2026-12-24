@@ -639,6 +639,27 @@ def _in_un_passaggio(archivio, file_id: int, righe: dict[int, dict]):
             pezzi.LATO_DEL_FILE)
 
 
+def _studiate(archivio, righe: list[dict]):
+    from officina.corpi import parti
+
+    per_file: dict[int, dict[int, list[int]]] = {}
+    for numero, riga in enumerate(righe):
+        if int(riga["fotogramma"]) >= 0:
+            per_file.setdefault(int(riga["file_id"]), {}).setdefault(
+                int(riga["fotogramma"]), []).append(numero)
+    for file_id, dentro in per_file.items():
+        if len(dentro) < 2:
+            continue
+        try:
+            for f, immagine in _in_un_passaggio(
+                    archivio, file_id, {f: righe[numeri[0]] for f, numeri in dentro.items()}):
+                for numero in dentro[f]:
+                    yield numero, parti._di_lavoro(immagine)
+        except (ErroreOfficina, OSError, ValueError) as errore:
+            registro.avviso("sagome.prova_un_passaggio",
+                            motivo=registro.Parola(type(errore).__name__))
+
+
 def da_dove_riprendere(tratti: list, ultimo: int | None) -> list:
     if ultimo is None:
         return list(tratti)
@@ -677,6 +698,7 @@ class ProvaSulVideo:
         self._guasti: dict[tuple[int, int], str] = {}
         self._misure: dict[tuple[int, int], tuple[int, int]] = {}
         self.saltati = 0
+        self._durate: dict[str, tuple[float, int]] = {}
 
     @property
     def turno(self):
@@ -752,6 +774,7 @@ class ProvaSulVideo:
 
         return "\n".join((
             dettagli(stato["voci"], esiti_salvati(self.archivio), stato),
+            *self._righe_delle_durate(),
             perche_in_pausa.resoconto(self._precedenza().diario, self.al_clic, self.turno)))
 
     def ferma(self, aspetta: float = 0.0) -> None:
@@ -857,6 +880,7 @@ class ProvaSulVideo:
 
     def _una(self, file_id: int, chiave: int, video) -> None:
         self.saltati = 0
+        self._durate = {}
         self.lavoro.avanzamento.ricomincia()
         try:
             self._prova_una(file_id, chiave, video)
@@ -981,6 +1005,7 @@ class ProvaSulVideo:
         self.lavoro.di(f"tengo {len(tenute)} risposte e ne nascondo {len(nascoste)}")
         quadri, posti = [], {}
         come_sono = {}
+        self._durate = {}
         for f, immagine in self._in_ordine(file_id, nascoste, preparato):
             self._controlla()
             come_sono[f] = self._come(immagine, f, risposte[f], distanza(f, tenute))
@@ -989,6 +1014,8 @@ class ProvaSulVideo:
             if f in come_sono:
                 posti[f] = len(quadri)
                 quadri.append(come_sono[f])
+        self._segna_la_durata("guardo le nascoste", partita)
+        studio = self.lavoro.avanzamento.tempo()
         descrittore, carta, mio = self._strumenti()
         imparato = None
         try:
@@ -997,6 +1024,7 @@ class ProvaSulVideo:
                 imparato = self._impara_senza(descrittore, carta, file_id, chiave, set(tenute_f))
         finally:
             self._spegni(descrittore, mio)
+            self._segna_la_durata("studio le sagome", studio)
         nome = getattr(carta, "nome", None)
         modi = {VECCHIA: {segui.SOGLIE_IN_PIU: SOGLIE}}
         if nome:
@@ -1085,6 +1113,7 @@ class ProvaSulVideo:
             trovate, alle_soglie = self._segui(
                 cartella, chiave_video, percorso, tenute, tratti_, opz, conto.arrivati)
             secondi[modo] += self.lavoro.avanzamento.tempo() - partita
+            self._segna_la_durata(f"modo {modo}", partita, lunghi[modo, giro])
             for da, suoi in per_partenza(tratti_).items():
                 dentro = _dentro(suoi, letti)
                 esiti_ = {n: esito(risposte[f], trovate.get(f)) for n, f in enumerate(dentro)}
@@ -1123,6 +1152,18 @@ class ProvaSulVideo:
             "soglie": soglie, "dove": dove})
         registro.evento("sagome.prova_sul_video", nascoste=len(nascoste),
                         lontane=bool(accesi.get(LONTANE)), impara=bool(accesi.get(IMPARA)))
+
+    def _segna_la_durata(self, cosa: str, da: float, quanti: int = 0) -> None:
+        secondi, prima = self._durate.get(cosa, (0.0, 0))
+        self._durate[cosa] = (secondi + self.lavoro.avanzamento.tempo() - da, prima + quanti)
+
+    def _righe_delle_durate(self) -> list[str]:
+        if not self._durate:
+            return []
+        return ["durate dell'ultima prova:", *(
+            f"  {cosa}: {secondi:.1f} s"
+            + (f" · fotogrammi {quanti} · {1000 * secondi / quanti:.0f} ms l'uno" if quanti else "")
+            for cosa, (secondi, quanti) in dict(self._durate).items())]
 
     def _segui(self, cartella, chiave_video: str, percorso, tenute: dict, tratti: list,
                opz: dict | None, arrivati: Callable[[list], None]) -> tuple[dict, dict]:
@@ -1194,16 +1235,26 @@ class ProvaSulVideo:
             descrittore.chiudi()
             torcia.libera()
 
+    def _da_studiare(self, righe: list[dict]):
+        mancano = dict(enumerate(righe))
+        if self._leggi is None:
+            for numero, immagine in _studiate(self.archivio, righe):
+                self._controlla()
+                del mancano[numero]
+                yield numero, immagine
+        for numero, riga in mancano.items():
+            self._controlla()
+            immagine = self._immagine(riga)
+            if immagine is not None:
+                yield numero, immagine
+
     def _impronte(self, descrittore, carta, righe):
         mio = self._descrittore is None
         passo = self._precedenza()
         acceso_ = False
         try:
-            for numero, riga in enumerate(righe):
+            for numero, immagine in self._da_studiare(righe):
                 self._controlla()
-                immagine = self._immagine(riga)
-                if immagine is None:
-                    continue
                 if acceso_ and passo.bussano:
                     self._spegni(descrittore, mio)
                     acceso_ = False
@@ -1236,14 +1287,15 @@ class ProvaSulVideo:
         esempi = {tipo: [r for r in righe if r.get("file_id") != file_id
                          or (tipo != imp.NON_BUONA and int(r["fotogramma"]) in tenute)]
                   for tipo, righe in esempi.items()}
-        quadri = []
+        fatti = {}
         scelti = imp.da_guardare(esempi)
         for numero, immagine in self._impronte(descrittore, carta, [r for _, r in scelti]):
             tipo, riga = scelti[numero]
             impronte = imparate.impronte_delle_caselle(descrittore, carta, immagine)
             quadro = imp.quadro_da(tipo, riga, immagine, impronte, esempi[imp.BUONA])
             if quadro is not None:
-                quadri.append(quadro)
+                fatti[numero] = quadro
+        quadri = [fatti[numero] for numero in sorted(fatti)]
         allenato = imp.allena_su(quadri, oggetto_id, imp.soglia_alla_cieca(quadri))
         if allenato is None:
             return None
@@ -1260,11 +1312,12 @@ class ProvaSulVideo:
                                                                              parte_id)
         sagome_ = [s for s in sagome_ if s.get("file_id") != file_id
                    or int(s["fotogramma"]) in tenute]
-        esempi = []
+        fatti = {}
         for numero, immagine in self._impronte(descrittore, carta, sagome_):
             esempio = imparate.esempio_da(descrittore, carta, immagine, sagome_[numero])
             if esempio is not None:
-                esempi.append(esempio)
+                fatti[numero] = esempio
+        esempi = [fatti[numero] for numero in sorted(fatti)]
         if len(esempi) < imparate.MINIMO_SAGOME:
             return None
         fatto = imparate.allena(esempi)
