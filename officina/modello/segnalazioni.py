@@ -9,6 +9,8 @@ NON_SI_APRE = "non_si_apre"
 VOLTI_NON_LETTI = "volti_non_letti"
 CORPI_NON_LETTI = "corpi_non_letti"
 FIGURE_NON_FATTE = "figure_non_fatte"
+ANCORA_CON_UN_FILE = (" AND (g.file_id IS NULL OR EXISTS "
+                      "(SELECT 1 FROM percorsi q WHERE q.file_id = g.file_id))")
 
 
 def clausola(tipo: str, alias: str = "s") -> str:
@@ -54,12 +56,12 @@ def non_si_aprono(connessione: sqlite3.Connection,
                   quante_al_massimo: int = 200) -> list[sqlite3.Row]:
     return tutti(
         connessione,
-        """
+        f"""
         SELECT g.scatto_id, g.file_id, g.dettaglio, g.creata_il,
                (SELECT p.nome FROM percorsi p WHERE p.file_id = g.file_id
                 ORDER BY p.id LIMIT 1) AS nome
         FROM segnalazioni g
-        WHERE g.tipo = ? AND g.risolta = 0
+        WHERE g.tipo = ? AND g.risolta = 0{ANCORA_CON_UN_FILE}
         ORDER BY g.id LIMIT ?
         """,
         NON_SI_APRE, quante_al_massimo)

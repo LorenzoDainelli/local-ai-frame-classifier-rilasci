@@ -460,8 +460,8 @@ def _buone(voti: list[tuple[int, dict]]) -> dict:
 
 
 @strada.post("/api/sagome/{file_id}/guarda")
-async def api_guarda(file_id: int):
-    return await consegna.subito(_guarda, file_id)
+async def api_guarda(file_id: int, richiesta: Request):
+    return await consegna.con_sam(richiesta, _guarda, file_id)
 
 
 @strada.post("/api/sagome/{file_id}/scegli")
@@ -473,7 +473,7 @@ async def api_scegli(file_id: int, richiesta: Request):
             raise ValueError
     except (ValueError, TypeError, KeyError):
         raise ErroreOfficina(NON_SI_CAPISCE, codice="sagoma_non_si_capisce") from None
-    return await consegna.subito(_scegli, file_id, punti)
+    return await consegna.con_sam(richiesta, _scegli, file_id, punti)
 
 
 @strada.post("/api/sagome/salva")
@@ -528,7 +528,7 @@ async def api_scegli_nel_video(file_id: int, richiesta: Request):
             raise ValueError
     except (ValueError, TypeError, KeyError):
         raise ErroreOfficina(NON_SI_CAPISCE, codice="sagoma_non_si_capisce") from None
-    return await consegna.subito(_scegli_nel_video, file_id, fotogramma, punti)
+    return await consegna.con_sam(richiesta, _scegli_nel_video, file_id, fotogramma, punti)
 
 
 @strada.get("/api/sagome/video/{file_id}/{nodo_id}")

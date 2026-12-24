@@ -391,8 +391,8 @@ async def api_scegli(file_id: int, richiesta: Request):
     except (ValueError, TypeError, KeyError):
         raise ErroreOfficina(ritocco_strade.SCELTA_SBAGLIATA,
                              codice="ritocco_scelta_sbagliata") from None
-    return await consegna.subito(_scegli, file_id, fotogramma, punti, riquadro, cosa,
-                                 seguito_id)
+    return await consegna.con_sam(richiesta, _scegli, file_id, fotogramma, punti, riquadro,
+                                  cosa, seguito_id)
 
 
 @strada.post("/api/ritocco-video/{file_id}/stima")
@@ -429,7 +429,7 @@ async def api_chiudi(file_id: int, richiesta: Request):
     except ValueError:
         dati = {}
     butta = isinstance(dati, dict) and dati.get("butta") is True
-    return await consegna.subito(_chiudi, file_id, butta)
+    return await consegna.con_sam(None, _chiudi, file_id, butta)
 
 
 @strada.get("/api/ritocco-video/seguito/{seguito_id}")

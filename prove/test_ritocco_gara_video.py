@@ -170,3 +170,130 @@ def test_lo_stato_dice_a_che_video_e_con_quanti_passi_mentre_lavora(archivio, tm
     assert all(v["passi_totali"] == 4 and v["unita"] == "video" for v in viste)
     assert all(1 <= v["tutto"] <= 99 and "manca" in v for v in viste)
     assert viste[0]["tutto"] < viste[-1]["tutto"]
+
+
+class _Orologio:
+
+    def __init__(self):
+        self.adesso = 0.0
+
+    def __call__(self) -> float:
+        return self.adesso
+
+
+def _a_tempo(archivio, cartella, orologio, quanto, **altro):
+    gara = _gara(archivio, cartella, orologio=orologio, **altro)
+    contati = []
+
+    def una(motore, prova, fatti, freno):
+        contati.append((type(motore).__name__, prova.name))
+        orologio.adesso += quanto
+        return {"resta": False, "tremola": False, "uguale": 30.0, "resto": 40.0,
+                "ombre": 0.5, "bordo": False, "secondi": quanto}
+
+    gara._una = una
+    return gara, contati
+
+
+def test_si_ferma_prima_delle_ore_date_e_confronta_gli_stessi_video(archivio, tmp_path):
+    cartella = tmp_path / "gara"
+    for numero in range(6):
+        _clip(cartella, f"v{numero}")
+    orologio = _Orologio()
+    gara, contati = _a_tempo(archivio, cartella, orologio, 100.0, limite=700.0,
+                             candidati=("pigro", "finto"))
+    _corri(gara)
+    voti = json.loads((cartella / gara_video.VOTI).read_text(encoding="utf-8"))
+    assert orologio.adesso <= 700.0
+    assert voti["quanti"] == 3 and voti["finita"]["video"] == 3
+    assert {riga["quante"] for riga in voti["finita"]["classifica"]} == {3}
+    assert len(contati) == 6
+
+
+def test_il_tempo_gia_speso_resta_contato_dopo_una_fermata(archivio, tmp_path):
+    cartella = tmp_path / "gara"
+    for numero in range(4):
+        _clip(cartella, f"v{numero}")
+    orologio = _Orologio()
+    gara, contati = _a_tempo(archivio, cartella, orologio, 100.0, limite=350.0,
+                             candidati=("finto",))
+    una = gara._una
+
+    def e_ferma(*tutto):
+        gara.ferma()
+        return una(*tutto)
+
+    gara._una = e_ferma
+    _corri(gara)
+    gara._una = una
+    orologio.adesso = 5000.0
+    _corri(gara)
+    voti = json.loads((cartella / gara_video.VOTI).read_text(encoding="utf-8"))
+    assert len(contati) <= 3
+    assert voti["secondi"] <= 350.0 and voti["finita"]["primi"] == ["finto"]
+
+
+def test_chi_non_regge_esce_e_gli_altri_continuano(archivio, tmp_path):
+    cartella = tmp_path / "gara"
+    for nome in ("uno", "due"):
+        _clip(cartella, nome)
+
+    class _Pesante(togliere.Finto):
+        def togli(self, immagine, maschera):
+            raise RuntimeError("CUDA out of memory")
+
+    gara = _gara(archivio, cartella, candidati=("pesante", "finto"))
+    gara._apri = lambda nome, **_altro: _Pesante() if nome == "pesante" else togliere.Finto()
+    _corri(gara)
+    finita = json.loads((cartella / gara_video.VOTI).read_text(encoding="utf-8"))["finita"]
+    assert finita["primi"] == ["finto"] and finita["video"] == 2
+    assert gara_video.NON_REGGE in finita["fuori"]["pesante"]
+
+
+def test_la_classifica_guarda_i_difficili():
+    buono, cattivo = ({"resta": resta, "tremola": False, "uguale": 30.0, "resto": 40.0,
+                       "ombre": 0.5, "bordo": False, "secondi": 9.0} for resta in (False, True))
+    [primo, _] = gara_video.riassumi({
+        "facile": {"clip": {"M_0001": buono, "M_0002": buono, "M_0061": cattivo}},
+        "bravo": {"clip": {"M_0001": cattivo, "M_0002": cattivo, "M_0061": buono}},
+    })["classifica"]
+    assert primo["chi"] == "bravo" and primo["difficili"]["quante"] == 1
+
+
+def test_le_ombre_lontane_dalla_sagoma_si_contano():
+    vero = numpy.full((80, 80, 3), 120, dtype=numpy.uint8)
+    con = vero.copy()
+    con[50:70, 10:40] = 40
+    fuori = numpy.ones((80, 80), dtype=bool)
+    tolta, lasciata = gara_video._Ombre(), gara_video._Ombre()
+    tolta.guarda(vero, vero, con, fuori)
+    lasciata.guarda(con, vero, con, fuori)
+    assert tolta.voto() == 1.0 and lasciata.voto() == 0.0
+    assert gara_video._Ombre().voto() is None
+
+
+def test_un_video_di_prova_cambiato_non_si_usa(tmp_path, monkeypatch):
+    from officina.descrittori.scaricamento import ScaricamentoFallito
+    from officina.ritocco import gara_raccolta
+
+    nome = next(iter(gara_raccolta.VIDEO))
+    monkeypatch.setattr(gara_raccolta, "VIDEO", {nome: gara_raccolta.VIDEO[nome]})
+
+    def prendi(_repo, file, _revisione, cartella, _chiave, _tipo):
+        posto = Path(cartella) / file
+        posto.parent.mkdir(parents=True, exist_ok=True)
+        posto.write_bytes(b"altro")
+        return posto
+
+    with pytest.raises(ScaricamentoFallito):
+        gara_raccolta.scarica(tmp_path, prendi=prendi)
+    assert not gara_video.prove(tmp_path)
+
+
+def test_i_video_scelti_sono_quasi_tutti_difficili():
+    from officina.ritocco import gara_raccolta
+
+    difficili = [nome for nome in gara_raccolta.VIDEO if gara_raccolta.difficile(nome)]
+    assert len(gara_raccolta.VIDEO) == 30 and len(difficili) >= 20
+    assert all(len(impronta) == 64 for _casi, impronte in gara_raccolta.VIDEO.values()
+               for impronta in impronte)

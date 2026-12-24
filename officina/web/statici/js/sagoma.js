@@ -219,7 +219,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     const s = {
         strumento: "clic", raggio: 18, griglia: null, punti: [], sam: null, base: null,
         gesti: [], inCorso: null, samUsato: false, manoUsata: false, guardata: null,
-        chiedendo: 0, vivo: true, cambiata: false, mostraBordo: true, inFila: new Map(), fermi: 0,
+        chiedendo: 0, vivo: true, basta: new AbortController(), cambiata: false, mostraBordo: true, inFila: new Map(), fermi: 0,
         video: null, fotogramma: -1, righe: [], seguita: null, giro: null, caricando: 0, aggiunta: null,
         multi: null, vuoti: new Map(), proposta: null,
     };
@@ -257,6 +257,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         }
         if (!s.vivo) return;
         s.vivo = false;
+        s.basta.abort();
         clearTimeout(s.giro);
         clearTimeout(sc.attesa);
         fermaLoScorrere();
@@ -556,8 +557,8 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         scrivi("SAM sta guardando…");
         try {
             const dati = s.video
-                ? await chiedi(`/api/sagome/video/${foto}/scegli`, json({ punti: s.punti, fotogramma: s.fotogramma }))
-                : await chiedi(`/api/sagome/${foto}/scegli`, json({ punti: s.punti }));
+                ? await chiedi(`/api/sagome/video/${foto}/scegli`, { ...json({ punti: s.punti, fotogramma: s.fotogramma }), signal: s.basta.signal })
+                : await chiedi(`/api/sagome/${foto}/scegli`, { ...json({ punti: s.punti }), signal: s.basta.signal });
             if (numero !== s.chiedendo || !s.vivo) return;
             if (dati.vuota) {
                 s.sam = null;
@@ -585,7 +586,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
 
     async function guarda() {
         if (s.guardata) return s.guardata;
-        s.guardata = chiedi(`/api/sagome/${foto}/guarda`, { method: "POST" }).catch((errore) => {
+        s.guardata = chiedi(`/api/sagome/${foto}/guarda`, { method: "POST", signal: s.basta.signal }).catch((errore) => {
             s.guardata = null;
             throw errore;
         });

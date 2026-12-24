@@ -1,7 +1,53 @@
 [
   {
-    "numero": 29,
+    "numero": 30,
     "versione": null,
+    "data": "24 dicembre",
+    "titolo": "Il programma non si blocca più mentre SAM lavora",
+    "semplice": [
+      [
+        "foto",
+        "Mentre SAM è occupato su un video lungo, le altre pagine continuano ad aprirsi e chiudersi. Prima i clic in attesa di SAM potevano bloccarle tutte."
+      ],
+      [
+        "foto",
+        "Da sistemare: se metti una foto buona al posto di una rotta, la domanda sulla foto rotta sparisce."
+      ],
+      [
+        "foto",
+        "Le copie dei video girati con la fotocamera davanti, fatte prima della correzione dello specchio, non si usano più."
+      ],
+      [
+        "foto",
+        "Galleria: video e foto live possono partire prima quando ci passi sopra col mouse. Si accende in Impostazioni, Galleria, «Copie piccole dei video»: prima ti dice quanto spazio serve."
+      ],
+      [
+        "foto",
+        "Prova sul video più veloce: i pezzi che due modi calcolavano uguali ora si calcolano una volta sola. I risultati restano identici."
+      ]
+    ],
+    "tecnico": [
+      [
+        "foto",
+        "Le richieste che aspettano SAM hanno un gruppo di fili a parte (4) e si annullano chiudendo Sagome."
+      ],
+      [
+        "foto",
+        "«Non si apre» ignora i file rimasti senza nessun percorso; la copia per il browser dei video specchiati usa la chiave col verso."
+      ],
+      [
+        "foto",
+        "Copie da 960 pixel, mute, dei primi 15 secondi, a 2 Mbit/s al massimo. Si fanno dopo un minuto senza usare computer e programma, si fermano appena torni, e con l'archivio cifrato sono cifrate."
+      ],
+      [
+        "foto",
+        "Prova sul video: i tratti con la stessa partenza, le stesse guide e la stessa memoria di SAM si riusano fra i modi. Risultati confrontati con il calcolo completo."
+      ]
+    ]
+  },
+  {
+    "numero": 29,
+    "versione": "2.0.0-beta.328",
     "data": "23 dicembre",
     "titolo": "Quale faccia è, e prove video più svelte",
     "semplice": [

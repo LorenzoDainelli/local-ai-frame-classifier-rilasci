@@ -14,7 +14,7 @@ from starlette.background import BackgroundTask
 from officina.archivio import accesso
 from officina.archivio.database import tutti, uno
 from officina.errori import ErroreOfficina, perche_saltato
-from officina.immagini import compatibile, consegna
+from officina.immagini import compatibile, consegna, copie_galleria
 from officina.importazione import miniature, quicktime
 from officina.modello import file_media, scatti, segnalazioni
 from officina.miglioria import misura as miglioria_misura
@@ -262,9 +262,9 @@ def uno_scatto(richiesta: Request, scatto_id: int):
         "si_riproduce": quicktime.il_browser_lo_apre(codec),
         "copia_pronta": bool(
             da_leggere is not None
-            and (compatibile.pronta(archivio, _impronta_di(da_leggere, percorso_video))
+            and (compatibile.pronta(archivio, _della_copia(da_leggere, percorso_video))
                  or (video_dall_archivio and compatibile.pronta(
-                     archivio, _impronta_di(da_leggere, percorso_video), passaggio=True)))),
+                     archivio, _della_copia(da_leggere, percorso_video), passaggio=True)))),
         "copia_si_puo_fare": compatibile.si_puo_fare(),
         "copia_di_passaggio": video_dall_archivio,
         "nell_archivio": nell_archivio,
@@ -499,6 +499,13 @@ def _cosa_mostrare(file_id: int, sotto: bool = False) -> tuple | None:
 _versi: dict[tuple[str, str], str] = {}
 
 
+def _della_copia(riga, percorso, migliorata: str | None = None) -> str:
+    impronta = migliorata or _impronta_di(riga, percorso)
+    if riga["genere"] != "video" or not impronta:
+        return impronta
+    return _col_verso(str(percorso), percorso, impronta)
+
+
 def _col_verso(dove: str, percorso, impronta: str) -> str:
     chiave = (dove, impronta)
     if chiave not in _versi:
@@ -716,7 +723,12 @@ def un_originale(richiesta: Request, file_id: int, sotto: int = 0, vero: int = 0
     if percorso is None:
         return Response(status_code=404)
 
-    impronta = migliorata or _impronta_di(riga, percorso)
+    if sfiora and not vero and not sotto and riga["genere"] == "video":
+        piccola = copie_galleria.pronta(
+            archivio, copie_galleria.chiave(riga, percorso, migliorata))
+        if piccola is not None:
+            return _a_pezzi_che_si_fermano(richiesta, piccola, "video/mp4")
+    impronta = _della_copia(riga, percorso, migliorata)
     senza_copia = bool(vero) or bool(sfiora) and _da_riscrivere(archivio, impronta)
     copia = None if senza_copia else compatibile.gia_fatta(archivio, impronta)
     tipi = {"mov": "video/mp4", "mp4": "video/mp4", "m4v": "video/mp4"}
@@ -836,13 +848,13 @@ def _dall_archivio_a_pezzi(richiesta: Request, trovata, tipo: str,
 
 
 @strada.get("/live/{scatto_id}")
-def la_live(richiesta: Request, scatto_id: int, sotto: int = 0):
+def la_live(richiesta: Request, scatto_id: int, sotto: int = 0, sfiora: int = 0):
     with accesso.aperto().lettura() as connessione:
         movimento = next((f for f in file_media.di_scatto(connessione, scatto_id)
                           if f["ruolo"] == "movimento"), None)
     if movimento is None:
         return Response(status_code=404)
-    return un_originale(richiesta, movimento["id"], sotto)
+    return un_originale(richiesta, movimento["id"], sotto, sfiora=sfiora)
 
 
 @strada.post("/scatto/copia-video/{file_id}")
@@ -882,7 +894,7 @@ def _parti_la_copia(file_id: int, sotto: bool) -> tuple[int, bool]:
     durata = riga["durata_ms"] or 0
     comune.lavoro_copia_video.numeri = {"fatti": 0, "totale": durata}
     comune.lavoro_copia_video.parti(
-        lambda: _fai_la_copia(archivio, migliorata or _impronta_di(riga, percorso), percorso,
+        lambda: _fai_la_copia(archivio, _della_copia(riga, percorso, migliorata), percorso,
                               durata, isinstance(percorso, DallArchivio)),
         "copia-video")
     return scatto_id, True

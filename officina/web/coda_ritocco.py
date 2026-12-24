@@ -184,13 +184,13 @@ def ferma_la_gara_dall_utente(archivio, aspetta: float = 2.0) -> None:
 
 def la_gara(archivio):
     global _gara
-    from officina.ritocco import gara_video
+    from officina.ritocco import gara_raccolta, gara_video
 
     if _gara is not None and _gara.archivio is archivio:
         return _gara
     if _gara is not None:
         _gara.ferma()
-    _gara = gara_video.Gara(archivio)
+    _gara = gara_video.Gara(archivio, scarica=gara_raccolta.scarica)
     _gara.cerca = Seguitore(archivio).cerca(_gara.lavoro)
     return _gara
 

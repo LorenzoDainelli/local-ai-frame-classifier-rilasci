@@ -10,7 +10,7 @@ from officina.archivio import copie, memoria
 from officina.archivio.database import tutti, uno
 from officina.doppioni import decisioni as doppioni_decisioni
 from officina.modello import salute_file
-from officina.modello.segnalazioni import NON_SI_APRE
+from officina.modello.segnalazioni import ANCORA_CON_UN_FILE, NON_SI_APRE
 from officina.prova import SPAZIO_CHE_SERVE
 from officina.web import vista
 
@@ -57,6 +57,7 @@ _ROVINATI = ("SELECT p.id FROM salute_file s JOIN percorsi p "
 _SPARITI = ("SELECT p.file_id FROM percorsi p WHERE p.presente = 0 AND NOT EXISTS (SELECT 1 FROM percorsi q "
             "WHERE q.file_id = p.file_id AND q.presente = 1)")
 _SEGNALATI = "SELECT g.file_id FROM segnalazioni g WHERE g.tipo = ? AND g.risolta = 0"
+_CHE_NON_SI_APRONO = _SEGNALATI + ANCORA_CON_UN_FILE
 
 _TIENE_PER = 60.0
 
@@ -78,7 +79,7 @@ def _aperti_nell_archivio(connessione) -> dict:
         DOPPIONI: doppioni_decisioni.il_conto(connessione)["restano"] > 0,
         ROVINATI: _c_e(connessione, _ROVINATI, salute_file.ACCETTATO),
         NON_TROVATI: _c_e(connessione, _SPARITI),
-        MESSI_DA_PARTE: _c_e(connessione, _SEGNALATI, NON_SI_APRE),
+        MESSI_DA_PARTE: _c_e(connessione, _CHE_NON_SI_APRONO, NON_SI_APRE),
         NON_IMPORTATI: _c_e(connessione, "SELECT id FROM non_importati"),
         "scatti": _c_e(connessione, "SELECT id FROM scatti"),
     }
@@ -148,7 +149,7 @@ def quanti(connessione, caso: str) -> int:
     if caso == NON_TROVATI:
         return _conta(connessione, f"{_SPARITI} GROUP BY p.file_id")
     if caso == MESSI_DA_PARTE:
-        return _conta(connessione, _SEGNALATI, NON_SI_APRE)
+        return _conta(connessione, _CHE_NON_SI_APRONO, NON_SI_APRE)
     if caso == NON_IMPORTATI:
         return _conta(connessione, "SELECT id FROM non_importati")
     if caso == STESSO_FILE:

@@ -162,7 +162,13 @@ def _fai_cifrata(archivio: Archivio, impronta: str, originale: Path,
         return None
 
 
-def _ricodifica(originale: Path, verso: Path, al_passo=None) -> None:
+def ricodifica_un_pezzo(originale: Path, verso: Path, al_passo, lato: int, secondi: float,
+                        bit_al_secondo: int) -> None:
+    _ricodifica(originale, verso, al_passo, lato, secondi, bit_al_secondo)
+
+
+def _ricodifica(originale: Path, verso: Path, al_passo=None, lato: int = LATO_MASSIMO,
+                secondi: float | None = None, bit_al_secondo: int | None = None) -> None:
     av = fotogrammi.decodificatore()
     with (per_av(originale) as sorgente, av.open(sorgente) as dentro,
           scrivi_av(av, verso) as fuori):
@@ -170,7 +176,7 @@ def _ricodifica(originale: Path, verso: Path, al_passo=None) -> None:
         entrata.thread_type = "AUTO"
 
         larghezza, altezza = _misure(entrata.codec_context.width,
-                                     entrata.codec_context.height)
+                                     entrata.codec_context.height, lato)
         colori = colori_video.della_traccia(entrata)
         luce = colori.hdr and VIDEO_HDR in av.codecs_available
         uscita = fuori.add_stream(VIDEO_HDR if luce else VIDEO, rate=entrata.average_rate)
@@ -186,15 +192,29 @@ def _ricodifica(originale: Path, verso: Path, al_passo=None) -> None:
             uscita.pix_fmt = "yuv420p"
             uscita.options = {"crf": QUANTO_STRINGERE, "preset": "veryfast"}
 
-        entrata_suono = dentro.streams.audio[0] if dentro.streams.audio else None
+        if bit_al_secondo:
+            uscita.options = {**uscita.options, "maxrate": str(bit_al_secondo),
+                              "bufsize": str(bit_al_secondo)}
+
+        con_suono = secondi is None and dentro.streams.audio
+        entrata_suono = dentro.streams.audio[0] if con_suono else None
         uscita_suono = fuori.add_stream(SUONO) if entrata_suono else None
 
         gradi = None
         ultimo_tempo = None
+        primo = None
+        basta = False
         quali = [entrata] + ([entrata_suono] if entrata_suono else [])
         for pacchetto in dentro.demux(quali):
+            if basta:
+                break
             if pacchetto.stream is entrata:
                 for fotogramma in pacchetto.decode():
+                    if secondi is not None and fotogramma.time is not None:
+                        primo = fotogramma.time if primo is None else primo
+                        if fotogramma.time - primo >= secondi:
+                            basta = True
+                            break
                     if gradi is None:
                         gradi = fotogrammi.verso(fotogramma)
                         if gradi % 180:
@@ -261,10 +281,11 @@ def _girato(fotogramma, gradi: int, larghezza: int, altezza: int,
     return colori_video.rgb_in_yuv(av, quadro, fotogramma.pts, fotogramma.time_base)
 
 
-def _misure(larghezza: int, altezza: int) -> tuple[int, int]:
+def _misure(larghezza: int, altezza: int,
+            lato_massimo: int = LATO_MASSIMO) -> tuple[int, int]:
     lato = max(larghezza, altezza)
-    if lato > LATO_MASSIMO:
-        quanto = LATO_MASSIMO / lato
+    if lato > lato_massimo:
+        quanto = lato_massimo / lato
         larghezza = int(larghezza * quanto)
         altezza = int(altezza * quanto)
     return max(2, larghezza - larghezza % 2), max(2, altezza - altezza % 2)

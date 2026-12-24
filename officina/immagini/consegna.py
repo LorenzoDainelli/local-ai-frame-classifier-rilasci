@@ -21,6 +21,7 @@ QUALITA_PIENA = 95
 
 LATO_PER_GUARDARE = 2560
 INSIEME_AL_MASSIMO = 3
+IN_ATTESA_DI_SAM = 4
 
 FILMATI_INSIEME = 2
 FILMATI_INSIEME_AL_MASSIMO = 4
@@ -49,6 +50,7 @@ cantiere = ThreadPoolExecutor(INSIEME_AL_MASSIMO, thread_name_prefix="immagini")
 cantiere_delle_piccole = ThreadPoolExecutor(INSIEME_AL_MASSIMO, thread_name_prefix="piccole")
 cantiere_dei_filmati = ThreadPoolExecutor(filmati_insieme(os.cpu_count()),
                                           thread_name_prefix="fotogrammi")
+cantiere_di_sam = ThreadPoolExecutor(IN_ATTESA_DI_SAM, thread_name_prefix="attesa-sam")
 
 
 class InMemoria:
@@ -150,8 +152,12 @@ def _quale_cantiere(filmato: bool, piccola: bool) -> ThreadPoolExecutor:
     return cantiere_delle_piccole if piccola else cantiere
 
 
+async def con_sam(richiesta, funzione, *argomenti):
+    return await a_parte(richiesta, funzione, *argomenti, dove=cantiere_di_sam)
+
+
 async def a_parte(richiesta, funzione, *argomenti, filmato: bool = False,
-                  piccola: bool = False):
+                  piccola: bool = False, dove: ThreadPoolExecutor | None = None):
     abbandonata = threading.Event()
     contesto = contextvars.copy_context()
 
@@ -161,7 +167,7 @@ async def a_parte(richiesta, funzione, *argomenti, filmato: bool = False,
         return contesto.run(funzione, *argomenti)
 
     futuro = asyncio.get_running_loop().run_in_executor(
-        _quale_cantiere(filmato, piccola), lavoro)
+        dove or _quale_cantiere(filmato, piccola), lavoro)
     futuro.add_done_callback(_senza_rumore)
     while True:
         finiti, _ = await asyncio.wait({futuro}, timeout=ATTESA_FRA_I_CONTROLLI)

@@ -211,6 +211,7 @@ class ProgrammaDiProva(avvio.Programma):
             self.servitore.parti()
         self.segna_l_apertura(3)
         self._parti_la_salute_in_sottofondo()
+        self._parti_le_copie_piccole()
         self._parti_all_avvio(self._prepara_i_conti, "preparazione")
         self._parti_all_avvio(self._ripara_i_ritocchi, "ritocchi")
         registro.evento("prova.accesa")

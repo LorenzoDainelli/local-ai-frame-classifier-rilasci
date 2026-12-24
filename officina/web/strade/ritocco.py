@@ -463,8 +463,8 @@ async def api_salva(file_id: int, richiesta: Request):
 
 
 @strada.post("/api/ritocco/{file_id}/guarda")
-async def api_guarda(file_id: int):
-    return await consegna.subito(_guarda, file_id)
+async def api_guarda(file_id: int, richiesta: Request):
+    return await consegna.con_sam(richiesta, _guarda, file_id)
 
 
 @strada.post("/api/ritocco/{file_id}/scegli")
@@ -480,10 +480,10 @@ async def api_scegli(file_id: int, richiesta: Request):
             raise ValueError
     except (ValueError, TypeError, KeyError):
         raise ErroreOfficina(SCELTA_SBAGLIATA, codice="ritocco_scelta_sbagliata") from None
-    return await consegna.subito(_scegli, file_id, punti, riquadro, cosa)
+    return await consegna.con_sam(richiesta, _scegli, file_id, punti, riquadro, cosa)
 
 
 @strada.post("/api/ritocco/chiudi")
 async def api_chiudi():
-    await consegna.subito(ritocco_web.al_clic.chiudi)
+    await consegna.con_sam(None, ritocco_web.al_clic.chiudi)
     return {"chiuso": True}

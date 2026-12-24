@@ -297,7 +297,7 @@ export class Griglia {
                     filmato.play().catch(() => {});
                 }, { once: true });
                 filmato.addEventListener("error", () => filmato.remove(), { once: true });
-                filmato.src = `/live/${scatto.id}`;
+                filmato.src = `/live/${scatto.id}?sfiora=1`;
                 apri.append(filmato);
             });
             zona.addEventListener("mouseleave", () => {

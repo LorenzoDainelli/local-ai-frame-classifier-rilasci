@@ -20,7 +20,7 @@ from prove.test_prova_sul_video import (  # noqa: F401
 )
 
 RITOCCO = Path(prova_sul_video.__file__).parent.parent / "ritocco"
-CODICE_CHE_MISURA = "fe1635e337b5e95e"
+CODICE_CHE_MISURA = "d8b8e52b16d8762b"
 
 
 def _esito(pronto):  # noqa: F811

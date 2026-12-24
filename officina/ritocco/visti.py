@@ -5,6 +5,7 @@ from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 
 from officina.miglioria import ram
+from officina.ritocco import gia_seguiti
 
 VISTI = "visti"
 NELLO_STATO = "gia_visti"
@@ -24,8 +25,9 @@ def quanti_ci_stanno(libera: int | None) -> int:
     return posto(libera) // PESO_DI_UN_FOTOGRAMMA
 
 
-def opzione(gruppo: int, fissi) -> dict:
-    return {"gruppo": int(gruppo), "fissi": sorted(int(f) for f in fissi)}
+def opzione(gruppo: int, fissi, oltre=()) -> dict:
+    fuori = {"gruppo": int(gruppo), "fissi": sorted(int(f) for f in fissi)}
+    return {**fuori, gia_seguiti.OLTRE: list(oltre)} if oltre else fuori
 
 
 def _peso(cosa) -> int:

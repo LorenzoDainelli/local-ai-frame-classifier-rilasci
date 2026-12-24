@@ -42,6 +42,8 @@ ATTESA_DELL_ARCHIVIO = 600.0
 
 OGNI_QUANTO_LA_COPIA = 120.0
 OGNI_QUANTO_LA_SALUTE = 60.0
+OGNI_QUANTO_LE_COPIE_PICCOLE = 60.0
+FERMO_DA_PER_LE_COPIE_PICCOLE = 60.0
 BITLOCKER_AVVISATO_IL = "bitlocker_avvisato_il"
 OGNI_QUANTO_BITLOCKER = 7 * 24 * 3600.0
 FILI_CHE_SCRIVONO = frozenset({"miniature-cifrate", "in-blocco", "ricordi-della-vista",
@@ -699,6 +701,7 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         self._parti_il_rifacimento()
         self._parti_le_copie_in_sottofondo()
         self._parti_la_salute_in_sottofondo()
+        self._parti_le_copie_piccole()
         self._parti_il_sonno()
         threading.Thread(target=self._guarda_la_cifratura_del_disco, args=(archivio.dove,),
                          name="bitlocker", daemon=True).start()
@@ -1118,6 +1121,34 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
                 continue
             except Exception as guasto:
                 registro.errore("salute.in_sottofondo_fallita", **registro.dove_si_e_rotto(guasto))
+
+    def _parti_le_copie_piccole(self) -> None:
+        if getattr(self, "_copie_piccole", None) is not None:
+            return
+        self._copie_piccole = threading.Thread(target=self._copie_piccole_in_sottofondo,
+                                               name="copie_galleria", daemon=True)
+        self._copie_piccole.start()
+
+    def _non_e_il_momento(self) -> bool:
+        from officina.programma import riposo
+
+        return (self._disco_occupato()
+                or not riposo.nessuno_lo_usa(FERMO_DA_PER_LE_COPIE_PICCOLE))
+
+    def _copie_piccole_in_sottofondo(self) -> None:
+        from officina.archivio import accesso
+        from officina.immagini import copie_galleria
+
+        while not self._sta_chiudendo and not self._spento:
+            time.sleep(OGNI_QUANTO_LE_COPIE_PICCOLE)
+            if self._non_e_il_momento():
+                continue
+            try:
+                copie_galleria.un_giro(accesso.aperto(), self._non_e_il_momento)
+            except ErroreOfficina:
+                continue
+            except (OSError, ValueError, *motore.Error) as guasto:
+                registro.errore("copie_galleria.fallite", **registro.dove_si_e_rotto(guasto))
 
     def _guarda_la_cifratura_del_disco(self, dove) -> None:
         from officina import forziere

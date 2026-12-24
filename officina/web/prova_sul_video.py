@@ -907,7 +907,7 @@ class ProvaSulVideo:
         return descrittore, carta, descrittore is not None
 
     def _corri(self, file_id: int, chiave: int, video: tuple) -> None:
-        from officina.ritocco import memoria_lunga, segui, visti
+        from officina.ritocco import gia_seguiti, memoria_lunga, segui, visti
 
         cartella, percorso, chiave_video, preparato = video
         quanti = int(preparato["quanti"])
@@ -1030,7 +1030,9 @@ class ProvaSulVideo:
                                       prova_cosa="modo")
             conto.comincia((modo, giro))
             partita = self.lavoro.avanzamento.tempo()
-            opz = {**modi[modo], visti.VISTI: visti.opzione(giro, tenute)}
+            oltre = (gia_seguiti.oltre(da_fare.get((AVANTI, giro), []))
+                     if modo == VECCHIA else ())
+            opz = {**modi[modo], visti.VISTI: visti.opzione(giro, tenute, oltre)}
             if len(giri) > 1:
                 opz[segui.DA_CAPO] = True
             trovate, alle_soglie = self._segui(

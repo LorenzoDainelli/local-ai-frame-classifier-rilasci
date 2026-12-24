@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 from officina.errori import ErroreOfficina
-from officina.ritocco import maschere, memoria_lunga, memoria_pulita, visti
+from officina.ritocco import gia_seguiti, maschere, memoria_lunga, memoria_pulita, visti
 
 TENUTI = 32
 BLOCCO = 100
@@ -273,6 +273,8 @@ class Seguitore:
         self._ricordi: dict[str, dict] = {}
         self._visti = visti.Visti()
         self._ricorda_i_visti = False
+        self._gia = gia_seguiti.GiaSeguiti()
+        self._oltre: tuple = ()
         self.apri_descrittore: Callable[[str], tuple] | None = None
         self.libera: Callable[[], int | None] | None = None
         self.max_guide: int | None = None
@@ -304,6 +306,7 @@ class Seguitore:
         self._riprese.clear()
         self._ricordi.clear()
         self._visti.svuota()
+        self._gia.svuota()
         self._ricorda_i_visti = False
         if self._modello is None:
             return
@@ -361,10 +364,15 @@ class Seguitore:
 
     def _tieni_i_visti(self, chiave: str | None, quali: dict | None) -> None:
         self._ricorda_i_visti = bool(quali)
+        self._oltre = tuple((quali or {}).get(gia_seguiti.OLTRE) or ())
         if quali:
             self._visti.comincia(chiave, self._dispositivo, quali)
+            self._gia.comincia((chiave, self._dispositivo))
         else:
             self._visti.svuota()
+            self._gia.svuota()
+            self._riprese = {chi: ripresa for chi, ripresa in self._riprese.items()
+                             if not ripresa.get("finta")}
 
     def _segui(self, filmato, scelte: dict, tratti: list[Tratto], al_fotogramma,
                fermati, chiave: str | None, aiuto, soglie: tuple = (),
@@ -374,13 +382,20 @@ class Seguitore:
             if fermati():
                 break
 
-            def emetti(indice, visti, piena, punteggi, da=tratto.da) -> int:
+            def leggi(indice, visti, piena, punteggi) -> tuple:
                 maschera_qui, sicurezza = _leggi(piena, punteggi, filmato)
+                return (maschera_qui, sicurezza,
+                        _alle_soglie(piena, sicurezza, filmato, soglie) if soglie else ())
+
+            def dai(indice: int, letto: tuple, da=tratto.da) -> None:
+                maschera_qui, sicurezza, altre = letto
                 if soglie:
-                    al_fotogramma(int(indice), da, maschera_qui, sicurezza,
-                                  _alle_soglie(piena, sicurezza, filmato, soglie))
+                    al_fotogramma(int(indice), da, maschera_qui, sicurezza, altre)
                 else:
                     al_fotogramma(int(indice), da, maschera_qui, sicurezza)
+
+            def emetti(indice, visti, piena, punteggi, leggi=leggi, dai=dai) -> int:
+                dai(indice, leggi(indice, visti, piena, punteggi))
                 return 1
 
             vuoti = [(OGGETTO, f) for f in vuoti_nel_tratto(scelte, tratto.da, tratto.inizio,
@@ -391,11 +406,135 @@ class Seguitore:
             if davanti:
                 lontane = lontane + [voce for voce in guida_davanti(scelte, tratto)
                                      if voce[1] not in {f for _, f, _ in lontane}]
+            if self._si_ricorda(chiave, tratto, aiuto, pulita):
+                fatti += self._con_i_gia_seguiti(filmato, chiave, scelte, tratto, vuoti, guide,
+                                                 lontane, aiuto, davanti, soglie, leggi, dai,
+                                                 fermati)
+                continue
             fatti += self._propaga(filmato, chiave, tratto.da, [(OGGETTO, scelte[tratto.da])],
                                    tratto.inizio, tratto.fine, emetti, fermati, vuoti=vuoti,
                                    guide=guide, lontane=lontane, aiuto=aiuto, pulita=pulita,
                                    davanti=davanti)
         return fatti
+
+    def _si_ricorda(self, chiave, tratto: Tratto, aiuto, pulita) -> bool:
+        return (self._ricorda_i_visti and chiave is not None and pulita is None
+                and gia_seguiti.in_un_verso(tratto)
+                and not (aiuto is not None and aiuto.con_imparati))
+
+    def _guide_oltre_il_limite(self, quante: int, allarga: bool) -> bool:
+        limite = getattr(self._modello, "max_cond_frames_in_attn", None)
+        return allarga and limite is not None and quante > int(limite)
+
+    def _con_i_gia_seguiti(self, filmato, chiave: str, scelte: dict, tratto: Tratto, vuoti: list,
+                           guide: list, lontane: list, aiuto, davanti: bool, soglie: tuple,
+                           leggi, dai, fermati) -> int:
+        da, inizio, fine = tratto.da, tratto.inizio, tratto.fine
+        indietro = _indietro(tratto)
+        verso = gia_seguiti.verso(indietro)
+        mia = [(OGGETTO, scelte[da])]
+        impronta = _impronta(chiave, filmato, da, mia, None, vuoti, [*guide, *lontane],
+                             _segno(aiuto, None))
+        ripresa = self._riprese.get(impronta)
+        nuovo = gia_seguiti.riparte(ripresa, da, inizio, fine, indietro)
+        storia = () if nuovo else tuple(ripresa.get("storia") or (("ignota",),))
+        nata = (guide, lontane) if nuovo else ripresa.get("nata") or (guide, lontane)
+        larga = self._guide_oltre_il_limite(1 + len(guide) + len(lontane) + len(vuoti),
+                                            aiuto is not None or davanti)
+        fermi = [f for _, f in vuoti]
+        strada = None
+        chiara = not larga and all(len(voce) == 3 for voce in storia)
+        if chiara:
+            via = (_impronta(chiave, filmato, da, mia, None, None, nata[0]),
+                   _impronta(chiave, filmato, da, mia, None, None, nata[1]),
+                   indietro, storia, tuple(fermi) if storia else ())
+            pronta = self._gia.cerca(via, fermi, inizio, fine, soglie, indietro)
+            if pronta is not None:
+                fatti = self._gia.ridai(pronta, inizio, fine, indietro, dai, fermati)
+                if fatti is None:
+                    return 0
+                base = ({"avanti": None, "indietro": None} if nuovo
+                        else self._riprese.pop(impronta))
+                self._riprese.pop(impronta, None)
+                self._ricorda(impronta, {**base, verso: inizio if indietro else fine,
+                                         "finta": True, "nata": nata,
+                                         "storia": (*storia, (verso, inizio, fine))})
+                return fatti
+            strada = self._gia.nuova(via, fermi, inizio, fine, soglie)
+        if ripresa is not None and ripresa.get("finta"):
+            if nuovo:
+                del self._riprese[impronta]
+            else:
+                self._rifai(impronta, ripresa, filmato, chiave, da, mia, fermati, vuoti, aiuto,
+                            davanti)
+                if fermati():
+                    return 0
+
+        def emetti(indice, visti, piena, punteggi) -> int:
+            letto = leggi(indice, visti, piena, punteggi)
+            dai(indice, letto)
+            if strada is not None:
+                strada.quadri[int(indice)] = letto
+            return 1
+
+        fatti = self._propaga(filmato, chiave, da, mia, inizio, fine, emetti, fermati,
+                              vuoti=vuoti, guide=guide, lontane=lontane, aiuto=aiuto,
+                              davanti=davanti)
+        ripresa = self._riprese.get(impronta)
+        arrivo = inizio if indietro else fine
+        if ripresa is None:
+            return fatti
+        ripresa["nata"] = nata
+        if ripresa[verso] != arrivo:
+            ripresa["storia"] = (("ignota",),)
+            return fatti
+        ripresa["storia"] = (*storia, (verso, inizio, fine, *(("larga",) if larga else ())))
+        if strada is None:
+            return fatti
+        strada.fino = arrivo
+        if aiuto is None and not davanti and not storia:
+            self._piu_avanti(filmato, chiave, scelte, tratto, vuoti, guide, ripresa, strada,
+                             leggi, fermati)
+        return fatti
+
+    def _rifai(self, impronta: str, ripresa: dict, filmato, chiave: str, da: int, mia: list,
+               fermati, vuoti: list, aiuto, davanti: bool) -> None:
+        guide, lontane = ripresa["nata"]
+        del self._riprese[impronta]
+        for _, inizio, fine, *_ in ripresa["storia"]:
+            self._propaga(filmato, chiave, da, mia, inizio, fine, lambda *_: 0, fermati,
+                          vuoti=vuoti, guide=guide, lontane=lontane, aiuto=aiuto,
+                          davanti=davanti)
+        if impronta in self._riprese:
+            self._riprese[impronta].update(storia=ripresa["storia"], nata=ripresa["nata"])
+
+    def _piu_avanti(self, filmato, chiave: str, scelte: dict, tratto: Tratto, vuoti: list,
+                    guide: list, ripresa: dict, strada, leggi, fermati) -> None:
+        arrivo = gia_seguiti.fin_dove(self._oltre, tratto)
+        if arrivo is None:
+            return
+        indietro = _indietro(tratto)
+        inizio, fine = (arrivo, tratto.inizio - 1) if indietro else (tratto.fine + 1, arrivo)
+        if any(f not in {v for _, v in vuoti}
+               for f in vuoti_nel_tratto(scelte, tratto.da, inizio, fine)):
+            return
+        mia = [(OGGETTO, scelte[tratto.da])]
+        impronta = _impronta(chiave, filmato, tratto.da, mia, None, vuoti, guide)
+
+        def emetti(indice, visti, piena, punteggi) -> int:
+            strada.quadri[int(indice)] = leggi(indice, visti, piena, punteggi)
+            strada.fino = int(indice)
+            return 1
+
+        vere = self._riprese
+        self._riprese = {impronta: gia_seguiti.copia_lo_stato(ripresa)}
+        try:
+            self._propaga(filmato, chiave, tratto.da, mia, inizio, fine, emetti, fermati,
+                          vuoti=vuoti, guide=guide)
+        finally:
+            self._riprese = vere
+        if strada.fino == arrivo:
+            strada.inizio, strada.fine = min(strada.inizio, inizio), max(strada.fine, fine)
 
     @staticmethod
     def _lontane(aiuto, scelte_per: dict, tratto: Tratto) -> list:

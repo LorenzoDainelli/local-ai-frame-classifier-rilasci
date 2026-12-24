@@ -76,3 +76,99 @@ Con «meno movimento» acceso non si muove niente. Un'animazione non fa mai aspe
 - L'accento va solo dove c'è da agire.
 - Le foto prima di tutto: grandi, senza cornice.
 - Si dice «scatti» quando si parla di foto, video e live insieme.
+- Un numero, una scheda o un avviso compare solo quando c'è qualcosa da dire («Non riuscite» solo
+  se ce n'è almeno una).
+- La barra di scorrimento della pagina non si vede. Resta sottile dentro elenchi e menu.
+
+## Pezzi pronti
+
+Prima di scrivere un pezzo nuovo si guarda qui. «Dove copiarlo» è l'esempio buono da riprendere.
+Un pezzo che ha il nome di una pagina (`mg-`, `ds-`, `tg-`) e serve in una seconda pagina si
+sposta in `componenti.css` con un nome senza prefisso: non si riscrive e non si ricopia.
+
+### Copiare i dettagli tecnici
+
+Deciso dall'utente. È l'unico modo giusto di fare un tasto che copia, qualunque cosa copi.
+
+- Un `tasto-linea` solo, in alto a destra, sulla riga del titolo. C'è scritto «Dettagli tecnici»:
+  niente «Copia i…», niente riquadro col testo, niente spiegazione accanto.
+- Al clic la scritta diventa «Copiati!» con la spunta, in `--bene`, per 3 secondi. Poi torna
+  «Dettagli tecnici».
+- Due passaggi morbidi, andata e ritorno: la scritta vecchia sale, sfoca e svanisce, quella
+  nuova arriva da sotto. La larghezza del tasto cambia insieme, in `--ampia`.
+- Se la copia non riesce, sotto compare «Non sono riuscito a copiare. Il testo è selezionato:
+  premi Ctrl+C.» col testo già selezionato. Il tasto non dice mai «Copiati!» se non è vero.
+- Un `solo-lettori` con `role="status"` ripete «Copiati!» a chi usa la voce.
+- I dettagli tecnici non contengono mai nomi di file, di persone, di nodi o di luoghi: ogni valore
+  passa dai filtri di `officina/miglioria/gara_motori_resoconto.py`, e una prova lo controlla
+  come in `test_miglioria_resoconto.py`.
+- Per copiare si usa `copiaNegliAppunti` di `appunti.js`, che funziona anche nella finestra del
+  programma. Mai `navigator.clipboard` da solo.
+- La parola segue la cosa copiata: «Copiati!» per i dettagli, «Copiata!» per una chiave.
+
+Dove copiarlo: `miglioramento.html` (`data-mg-copia`), `miglioramento.js` (`COPIATI_MS`),
+`miglioramento.css` (`.mg-tecnici`).
+
+### Gli altri pezzi
+
+| Serve… | Si usa | Dove copiarlo |
+|---|---|---|
+| Azione principale | `tasto-forte`, uno per pagina, con icona | `componenti.css` |
+| Altre azioni | `tasto-linea`; `tasto-linea quieto` per togliere o rinunciare | `componenti.css` |
+| Scegliere fra 2 o 3 cose corte | `segmenti` con `aria-pressed` | `componenti.css` |
+| Scegliere da un elenco | il menu nostro: bottone, lista, frecce ed Esc | `_ambito.html`, `ambito.js` |
+| Acceso o spento | `interruttore` | `componenti.css` |
+| Schede | linguette con la riga che scorre sotto quella aperta | `miglioramento.html`, `.mg-linguette` |
+| Spiegare una cosa | il `?` accanto al titolo, si apre al clic | macro `spiega` in `_spiega.html` |
+| Quanto manca | `barretta`, con il numero in classe `numeri` | `componenti.css` |
+| Un tasto che sta lavorando | la classe `sta-partendo` mette la rotella | `componenti.css` |
+| Stato di una cosa | `bollino` (`bene`, `attenzione`) | `componenti.css` |
+| Finestra sopra la pagina | `<dialog class="finestra">` con titolo e × in alto a destra | `sistemare.html` |
+| Uscire senza salvare | `chiediPrimaDiUscire`: «Resta» forte, «Esci senza salvare» leggero | `esci_senza_salvare.js`, `taglio.html` |
+| Riga con miniatura | `righe-coda` e `miniatura-coda`, tasto a destra | `miglioramento.html` |
+| Domanda con le foto | foto sopra, domanda, tasti per rispondere lì | `sistemare.html`, `.ds-carta` |
+| Raccolta di foto | tessera con copertina, nome e quanti scatti | `luoghi.html`, `.lu-tessere` |
+| Togliere foto scelte | si toccano, compare la barra coi tasti, dopo si può annullare | `luogo.html`, `.lg-barra` |
+| Icone | solo quelle di `_icone.html`, con `icona('nome', 16)`; mai emoji | `_icone.html` |
+
+I comandi `tasto-comando` e le parti a riquadri (`riquadro`, `carta`) sono della forma vecchia:
+restano dove ci sono finché la loro pagina non si rifà, e non si mettono in pagine nuove.
+Fanno eccezione le domande di Da sistemare, che l'utente ha voluto in riquadri colorati.
+
+### Quando qualcosa si cancella, si perde o va storto
+
+- Se si può annullare, si fa subito e si offre «Annulla». Se non si può, si chiede prima.
+- La conferma dice quanti sono e cosa resta: «Escono dalla coda tutti i 12 file in attesa. Le
+  foto e i video restano come sono.» Il tasto ripete l'azione: «Sì, toglili tutti», mai «OK».
+- Mai le finestre del browser (`alert`, `confirm`, `prompt`): sempre le nostre.
+- Un errore dice cosa è successo e cosa fare, accanto alla cosa che non è riuscita, con «Riprova»
+  se serve. Mai un codice da solo.
+
+## Parole
+
+- Un tasto dice cosa succede, con un verbo: «Migliora», «Togli da qui», «Confronta e scegli».
+- Frasi corte, italiano semplice, nessuna parola tecnica. I dati tecnici stanno solo nel testo
+  copiato e in Impostazioni, sotto «Dettagli tecnici».
+- Niente sottotitoli che ripetono il titolo.
+- Pagina senza niente da fare: una frase breve, come «Tutto a posto». Niente disegni di scuse.
+- Un'attesa dice cosa sta facendo e, se si sa, quanto manca. Una pausa dice perché.
+
+## Prima di mettere una pagina o un pezzo nuovo
+
+1. Se cambia la forma di una pagina: prima una bozza cliccabile, poi il sì dell'utente, poi il
+   codice. La pagina da cui partire la dice l'utente.
+2. Si guarda in «Pezzi pronti». Se il pezzo non c'è e potrà servire altrove, si aggiunge qui.
+3. Solo gettoni di `fondamenta.css`: nessun colore scritto a mano, e tutto nei due temi.
+4. Il testo e i comandi compaiono insieme alla pagina, non un attimo dopo.
+5. Tutto si usa anche da tastiera, col fuoco visibile, e si ferma con «meno movimento».
+6. Si guarda la pagina vera in scuro e in chiaro, vuota, piena e con un errore.
+7. Si lanciano `test_colori`, `test_moto`, `test_regole`, `test_lingua`,
+   `test_fogli_delle_schermate`, `test_larghezza_pagine` e `test_id_unici`.
+
+## Ancora da portare a questa guida
+
+- Prova sul video, Gara oggetti, Gara motori, Oggetti imparati e Perché mancano hanno ancora
+  «Copia i dettagli tecnici» col tasto vecchio.
+- Il menu è ancora quello di Windows in: Modifica e Ritocco («Volto / Persona / Parte»), Parti del
+  corpo, Galleria, Luoghi, Impostazioni, Chiavi, Fuori, Oggetti da ripassare e Cartella nuova.
+- Ritocco usa ancora le quattro colonne.

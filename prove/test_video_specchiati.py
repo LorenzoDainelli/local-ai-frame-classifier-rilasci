@@ -205,3 +205,21 @@ def test_le_anteprime_vecchie_dei_video_specchiati_si_rifanno_dritte(archivio, t
     assert nome != archivio.nome_miniatura(f"{segno}:{miniature.RICETTA_DEI_VIDEO}", 640, coda)
     with Image.open(io.BytesIO(archivio.leggi_miniatura(nome))) as immagine:
         assert _uguali(immagine, _atteso(_quadro(), MATRICI["specchio"]))
+
+
+def test_la_copia_fatta_prima_della_correzione_non_si_usa_piu(apri, importato):
+    from officina.immagini import compatibile as copie
+
+    cliente = apri()
+    file_id = _file_di(importato, "giro.mp4")
+    with importato.lettura() as connessione:
+        impronta = connessione.execute("SELECT impronta FROM file_media WHERE id = ?",
+                                       (file_id,)).fetchone()[0]
+    vecchia = copie._dove(importato, impronta, False)
+    vecchia.parent.mkdir(parents=True, exist_ok=True)
+    vecchia.write_bytes(b"storta")
+    assert cliente.get(f"/originale/{file_id}").content != b"storta"
+    nuova = copie._dove(importato, impronta + quicktime.A_SPECCHIO, False)
+    nuova.parent.mkdir(parents=True, exist_ok=True)
+    nuova.write_bytes(b"dritta")
+    assert cliente.get(f"/originale/{file_id}").content == b"dritta"
