@@ -373,24 +373,6 @@
                 {{ interruttore("griglia_mosaico", impostazioni.griglia_mosaico) }}
                 {% endcall %}
 
-                <div class="riga" data-copie-galleria data-accese="{{ '1' if impostazioni.copie_galleria else '' }}"
-                     data-parole="video live anteprima mouse copie piccole spazio">
-                    <div class="lato">
-                        <div class="nome">Copie piccole dei video</div>
-                        <p class="ds">Video e foto live partono prima quando ci passi sopra
-                            col mouse. Dei video si copiano i primi 15 secondi, gli originali
-                            non si toccano. Si creano quando non usi il computer.</p>
-                        <p class="ds" role="status" data-copie-testo hidden></p>
-                    </div>
-                    <div class="in-fila">
-                        <button class="tasto-linea" type="button" data-copie-conta>{{
-                            'A che punto sono' if impostazioni.copie_galleria else 'Quanto spazio serve' }}</button>
-                        <button class="tasto-linea" type="button" data-copie-crea hidden>Crea le copie</button>
-                        <button class="tasto-linea quieto" type="button" data-copie-ferma{{
-                            '' if impostazioni.copie_galleria else ' hidden' }}>Ferma</button>
-                    </div>
-                </div>
-
                 {% call riga("Dimensione delle schede", "griglia_altezza_riga", True,
                     "Quante ne stanno per riga. È la dimensione
                      <b>di partenza</b>: sopra la griglia c'è un cursore che la
@@ -851,7 +833,6 @@
 {% block coda %}
 <script type="module" src="{{ statico('/statici/js/impostazioni.js') }}"></script>
 <script type="module" src="{{ statico('/statici/js/impostazioni_tasti.js') }}"></script>
-<script type="module" src="{{ statico('/statici/js/copie_galleria.js') }}"></script>
 <script type="module" src="{{ statico('/statici/js/copia_esterna.js') }}"></script>
 <script type="module" src="{{ statico('/statici/js/impostazioni_versioni.js') }}"></script>
 <script type="module" src="{{ statico('/statici/js/schermo_hdr.js') }}"></script>

@@ -111,7 +111,6 @@ PREDEFINITE: dict[str, object] = {
     "cartella_raccolta": "",
     "griglia_altezza_riga": 150,
     "griglia_mosaico": True,
-    "copie_galleria": False,
     "filtri_forma": "pillole",
 
     "movimento": True,

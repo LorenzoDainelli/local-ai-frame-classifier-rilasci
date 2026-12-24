@@ -146,3 +146,15 @@ def test_lo_scaricatore_dice_come_va_e_non_prende_la_scheda(tmp_path, finti):
     assert scaricatore.lavoro.aspetta_che_finisca(10)
     dopo = scaricatore.come_va()
     assert dopo["in_casa"] and dopo["byte_mancano"] == 0 and not dopo["guasto"]
+
+
+def test_la_pagina_legge_a_che_punto_sono_i_modelli(archivio, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from officina.archivio import accesso
+    from officina.web.server import app
+
+    monkeypatch.setattr(accesso, "aperto", lambda: archivio)
+    risposta = TestClient(app, client=("127.0.0.1", 51000)).get("/api/modelli-togli")
+    assert risposta.status_code == 200
+    assert risposta.json()

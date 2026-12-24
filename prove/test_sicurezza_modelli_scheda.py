@@ -207,6 +207,8 @@ def test_i_siti_che_leggono_un_pt_scaricato_sono_quelli_conosciuti():
         ("officina/miglioria/gimmvfi.py", "torch.load"),
         ("officina/miglioria/ldfvfi.py", "torch.load"),
         ("officina/ritocco/sam31.py", "torch.load"),
+        ("officina/ritocco/togli_effecterase.py", "torch.load"),
+        ("officina/ritocco/togli_wan.py", "torch.load"),
     }
 
 

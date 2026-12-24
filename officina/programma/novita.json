@@ -12,12 +12,17 @@
       [
         "foto",
         "Banco prove: «I modelli per «Togli»» scarica i cinque modelli della gara, 66,8 GB. Se si ferma, riprende da dove era."
+      ],
+      [
+        "foto",
+        "Galleria: le copie piccole dei video si creano da sole, anche mentre usi il programma. Se metti da parte uno scatto la sua copia si toglie, se lo rimetti in Galleria ritorna."
       ]
     ],
     "tecnico": [
       "La fila delle prove sta fra le impostazioni dell'archivio, solo con numeri; i modi già finiti non si rifanno.",
       "I modelli della gara hanno versione, peso e impronta fissati, e ogni file si controlla prima di usarlo.",
-      "Alla chiusura la prova sul video, la gara e lo scaricamento si fermano prima dell'archivio."
+      "Alla chiusura la prova sul video, la gara e lo scaricamento si fermano prima dell'archivio.",
+      "Copie piccole: un filo solo a priorità minima, una pausa di 3 secondi quando usi il programma, e almeno 10 GB lasciati liberi sul disco. La voce nelle Impostazioni non c'è più."
     ]
   },
   {

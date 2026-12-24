@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import shutil
+import sys
+import threading
+import time
 from types import SimpleNamespace
 
 import numpy
@@ -23,7 +26,7 @@ if not compatibile.si_puo_fare():
     pytest.skip("manca il codificatore H.264", allow_module_level=True)
 
 
-def _lungo(dove, secondi: int, lato=(1280, 720), rate: int = 10):
+def _lungo(dove, secondi: int, lato=(1280, 720), rate: int = 10, grana: int = 80):
     dove.parent.mkdir(parents=True, exist_ok=True)
     caso = numpy.random.default_rng(3)
     with av.open(str(dove), "w") as fuori:
@@ -31,7 +34,8 @@ def _lungo(dove, secondi: int, lato=(1280, 720), rate: int = 10):
         traccia.width, traccia.height, traccia.pix_fmt = *lato, "yuv420p"
         suono = fuori.add_stream("aac", rate=44100)
         for _ in range(secondi * rate):
-            tela = caso.integers(0, 255, (lato[1], lato[0], 3), dtype=numpy.uint8)
+            tela = caso.integers(0, 255, (lato[1] // grana, lato[0] // grana, 3),
+                                 dtype=numpy.uint8).repeat(grana, 0).repeat(grana, 1)
             for pezzo in traccia.encode(av.VideoFrame.from_ndarray(tela, format="rgb24")):
                 fuori.mux(pezzo)
         onda = av.AudioFrame.from_ndarray(numpy.zeros((1, 1024), numpy.float32),
@@ -49,8 +53,7 @@ def _lungo(dove, secondi: int, lato=(1280, 720), rate: int = 10):
 def pulito(monkeypatch):
     monkeypatch.setattr(copie_galleria, "_liberi", lambda archivio: 500_000_000_000)
     copie_galleria._saltati.clear()
-    copie_galleria._basta.clear()
-    copie_galleria._adesso["poco_spazio"] = False
+    copie_galleria._tolti.clear()
 
 
 @pytest.fixture
@@ -82,15 +85,9 @@ def _parziali(archivio):
     return list(archivio.dove.miniature.rglob("*.parziale.mp4"))
 
 
-def test_spente_non_si_crea_niente(pieno):
-    assert copie_galleria.un_giro(pieno.archivio, _mai) == 0
-    assert copie_galleria.come_va(pieno.archivio)["pronte"] == 0
-
-
 def test_la_copia_e_piccola_muta_e_di_quindici_secondi(pieno):
     originale = pieno.cartella / "2019" / "lungo.mp4"
     prima = originale.read_bytes()
-    copie_galleria.accendi(pieno.archivio)
     assert copie_galleria.un_giro(pieno.archivio, _mai) == 2
     copia = copie_galleria.pronta(pieno.archivio, pieno.righe["lungo"]["impronta"])
     with av.open(str(copia)) as dentro:
@@ -98,14 +95,18 @@ def test_la_copia_e_piccola_muta_e_di_quindici_secondi(pieno):
         video = dentro.streams.video[0]
         assert (video.width, video.height) == (960, 540)
         assert sum(1 for _ in dentro.decode(video)) == 150
-    assert copia.stat().st_size <= copie_galleria._al_massimo(18_000) * 1.1
     assert originale.read_bytes() == prima
     assert copie_galleria.un_giro(pieno.archivio, _mai) == 0
-    assert copie_galleria.come_va(pieno.archivio)["servono"] == 0
+
+
+def test_anche_il_video_piu_difficile_resta_leggero(tmp_path):
+    copia = tmp_path / "copia.mp4"
+    compatibile.ricodifica_un_pezzo(_lungo(tmp_path / "grana.mp4", 5, grana=1), copia, None,
+                                    copie_galleria.LATO, 4, copie_galleria.BIT_AL_SECONDO)
+    assert copia.stat().st_size <= (4 + 1) * copie_galleria.BIT_AL_SECONDO / 8 * 1.1
 
 
 def test_la_copia_di_un_video_specchiato_e_dritta(pieno, tmp_path):
-    copie_galleria.accendi(pieno.archivio)
     copie_galleria.un_giro(pieno.archivio, _mai)
     copia = copie_galleria.pronta(pieno.archivio, pieno.righe["specchiato"]["impronta"])
     with av.open(str(copia)) as dentro:
@@ -117,7 +118,6 @@ def test_al_passaggio_arriva_la_copia_e_aprendolo_l_originale(pieno):
     numero = pieno.righe["lungo"]["id"]
     originale = (pieno.cartella / "2019" / "lungo.mp4").read_bytes()
     assert pieno.cliente.get(f"/originale/{numero}?sfiora=1").content == originale
-    copie_galleria.accendi(pieno.archivio)
     copie_galleria.un_giro(pieno.archivio, _mai)
     copia = copie_galleria.pronta(pieno.archivio, pieno.righe["lungo"]["impronta"])
     assert pieno.cliente.get(f"/originale/{numero}?sfiora=1").content == copia.read_bytes()
@@ -129,7 +129,6 @@ def test_anche_la_live_usa_la_copia_solo_al_passaggio(pieno):
     pieno.archivio.connessione.execute(
         "UPDATE file_media SET ruolo = 'movimento' WHERE id = ?", (riga["id"],))
     pieno.archivio.connessione.commit()
-    copie_galleria.accendi(pieno.archivio)
     copie_galleria.un_giro(pieno.archivio, _mai)
     copia = copie_galleria.pronta(pieno.archivio, riga["impronta"]).read_bytes()
     assert pieno.cliente.get(f"/live/{riga['scatto_id']}?sfiora=1").content == copia
@@ -138,7 +137,6 @@ def test_anche_la_live_usa_la_copia_solo_al_passaggio(pieno):
 
 def test_quando_torni_si_ferma_a_meta_e_poi_riprende(pieno, monkeypatch):
     monkeypatch.setattr(copie_galleria, "OGNI_QUANTO_SI_GUARDA", 0.0)
-    copie_galleria.accendi(pieno.archivio)
     volte = []
 
     def torni():
@@ -154,7 +152,6 @@ def test_quando_torni_si_ferma_a_meta_e_poi_riprende(pieno, monkeypatch):
 def test_un_file_rovinato_si_salta_e_gli_altri_vanno_avanti(pieno):
     rovinato = pieno.cartella / "2019" / "lungo.mp4"
     rovinato.write_bytes(b"niente" * 100)
-    copie_galleria.accendi(pieno.archivio)
     assert copie_galleria.un_giro(pieno.archivio, _mai) == 1
     conti = copie_galleria.come_va(pieno.archivio)
     assert (conti["pronte"], conti["saltate"]) == (1, 1)
@@ -163,22 +160,47 @@ def test_un_file_rovinato_si_salta_e_gli_altri_vanno_avanti(pieno):
 
 def test_con_poco_spazio_non_parte(pieno, monkeypatch):
     monkeypatch.setattr(copie_galleria, "_liberi", lambda archivio: 9_000_000_000)
-    copie_galleria.accendi(pieno.archivio)
     assert copie_galleria.un_giro(pieno.archivio, _mai) == 0
-    stato = pieno.cliente.get("/api/copie-galleria").json()
-    assert "resta poco spazio" in stato["testo"]
+    assert copie_galleria.come_va(pieno.archivio)["pronte"] == 0
 
 
-def test_si_accende_solo_se_ci_sta_e_si_ferma(pieno, monkeypatch):
-    stato = pieno.cliente.get("/api/copie-galleria").json()
-    assert not stato["accese"] and stato["si_puo"]
-    assert stato["testo"].startswith("Per 2 fra video e foto live servono al massimo")
-    monkeypatch.setattr(copie_galleria, "_liberi", lambda archivio: 1_000_000)
-    assert not pieno.cliente.post("/api/copie-galleria").json()["accese"]
-    monkeypatch.setattr(copie_galleria, "_liberi", lambda archivio: 500_000_000_000)
-    assert pieno.cliente.post("/api/copie-galleria").json()["accese"]
-    assert not pieno.cliente.post("/api/copie-galleria/ferma").json()["accese"]
-    assert copie_galleria.un_giro(pieno.archivio, _mai) == 0
+def _da_parte(pieno, nome, acceso):
+    risposta = pieno.cliente.post("/api/stella", data={
+        "scatto_id": pieno.righe[nome]["scatto_id"], "acceso": int(acceso)})
+    assert risposta.status_code == 200
+
+
+def test_messo_da_parte_perde_la_copia_e_tolto_da_li_la_ritrova(pieno):
+    originale = pieno.cartella / "2019" / "lungo.mp4"
+    prima = originale.read_bytes()
+    impronte = {nome: riga["impronta"] for nome, riga in pieno.righe.items()}
+    copie_galleria.un_giro(pieno.archivio, _mai)
+    for _ in range(2):
+        _da_parte(pieno, "lungo", True)
+        assert copie_galleria.un_giro(pieno.archivio, _mai) == 0
+        assert not copie_galleria.c_e(pieno.archivio, impronte["lungo"])
+        assert copie_galleria.c_e(pieno.archivio, impronte["specchiato"])
+        _da_parte(pieno, "lungo", False)
+        assert copie_galleria.un_giro(pieno.archivio, _mai) == 1
+        assert copie_galleria.c_e(pieno.archivio, impronte["lungo"])
+    assert originale.read_bytes() == prima
+
+
+def test_la_copia_resta_se_la_usa_un_altro_scatto(pieno):
+    copie_galleria.un_giro(pieno.archivio, _mai)
+    usata = pieno.righe["lungo"]["impronta"]
+    base = {"id": 900, "impronta": usata, "mostrata": usata}
+    righe = [{**base, "da_parte": 1}, {**base, "id": 901, "da_parte": 0}]
+    assert copie_galleria._togli_quelle_da_parte(pieno.archivio, righe, _mai) == 0
+    assert copie_galleria.c_e(pieno.archivio, usata)
+
+
+def test_fra_una_copia_e_l_altra_lascia_passare_chi_lavora(pieno):
+    volte = []
+    copie_galleria.un_giro(pieno.archivio, _mai, lambda: volte.append(1))
+    assert len(volte) == 2
+    copie_galleria.un_giro(pieno.archivio, _mai, lambda: volte.append(1))
+    assert len(volte) == 2
 
 
 def test_con_l_archivio_cifrato_la_copia_non_resta_in_chiaro(cifrate, tmp_path):
@@ -194,14 +216,35 @@ def test_con_l_archivio_cifrato_la_copia_non_resta_in_chiaro(cifrate, tmp_path):
         assert b"ftyp" in dentro.read(64)
 
 
-def test_si_lavora_solo_se_nessuno_usa_ne_il_computer_ne_il_programma(monkeypatch):
-    monkeypatch.setattr(blocco, "guardia", blocco.Guardia())
-    monkeypatch.setattr(riposo, "computer_fermo_da", lambda: 5.0)
-    assert not riposo.nessuno_lo_usa(60)
-    monkeypatch.setattr(riposo, "computer_fermo_da", lambda: 90.0)
-    assert riposo.nessuno_lo_usa(60)
-    blocco.guardia.usato_adesso("portatile")
-    assert not riposo.nessuno_lo_usa(60)
+def test_il_programma_le_crea_da_solo_anche_mentre_lo_usi(pieno, monkeypatch):
+    from officina.programma import avvio
+    from officina.web.strade import generale
+
+    assert generale.si_spostano_i_file() is False
+    guardia = blocco.Guardia()
+    monkeypatch.setattr(blocco, "guardia", guardia)
+    monkeypatch.setattr(avvio, "OGNI_QUANTO_LE_COPIE_PICCOLE", 0.05)
+    monkeypatch.setattr(avvio, "RESPIRO_DELLE_COPIE_PICCOLE", 0.2)
+    programma = object.__new__(avvio.Programma)
+    programma._sta_chiudendo = programma._spento = False
+    programma._copie_piccole = None
+    programma._parti_le_copie_piccole()
+    fine = time.monotonic() + 40
+    while time.monotonic() < fine and copie_galleria.come_va(pieno.archivio)["pronte"] < 2:
+        guardia.usato_adesso("fisso")
+        time.sleep(1)
+    programma._sta_chiudendo = True
+    programma._copie_piccole.join(10)
+    assert copie_galleria.come_va(pieno.archivio)["pronte"] == 2
+    assert not programma._copie_piccole.is_alive()
+
+
+def test_il_filo_delle_copie_passa_dopo_gli_altri():
+    esiti = []
+    filo = threading.Thread(target=lambda: esiti.append(riposo.questo_filo_per_ultimo()))
+    filo.start()
+    filo.join()
+    assert esiti == [sys.platform in ("win32", "linux")]
 
 
 def test_lo_spazio_libero_si_legge_dal_disco_dell_archivio(archivio, monkeypatch):

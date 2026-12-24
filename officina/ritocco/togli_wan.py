@@ -38,20 +38,29 @@ def allungati(voci: list, quanti: int) -> list:
     return voci + [voci[-1]] * (quanti - len(voci))
 
 
-def somma_lora(pesi: dict, lora: dict) -> None:
+def _somma(pesi: dict, posto: str | None, su, giu, forza: float) -> None:
     import torch
 
+    if posto not in pesi:
+        raise MancaWan("I pesi del modello non combaciano fra loro: riscaricali.")
+    pesi[posto] = pesi[posto].to(torch.float32) + forza * (
+        su.to(torch.float32) @ giu.to(torch.float32))
+
+
+def somma_lora(pesi: dict, lora: dict) -> None:
     posti = {"lora_unet__" + nome.removesuffix(".weight").replace(".", "_"): nome
              for nome in pesi if nome.endswith(".weight")}
     for giu in [nome for nome in lora if nome.endswith(".lora_down.weight")]:
         strato = giu.removesuffix(".lora_down.weight")
-        if strato not in posti:
-            raise MancaWan("I pesi del modello non combaciano fra loro: riscaricali.")
-        su = lora[strato + ".lora_up.weight"].to(torch.float32)
-        sotto = lora[giu].to(torch.float32)
+        su = lora[strato + ".lora_up.weight"]
         forza = float(lora[strato + ".alpha"]) / su.shape[1] if strato + ".alpha" in lora else 1.0
-        posto = posti[strato]
-        pesi[posto] = pesi[posto].to(torch.float32) + forza * (su @ sotto)
+        _somma(pesi, posti.get(strato), su, lora[giu], forza)
+
+
+def somma_peft(pesi: dict, lora: dict, davanti: str) -> None:
+    for giu in [nome for nome in lora if ".lora_A." in nome]:
+        posto = giu.removeprefix(davanti).split(".lora_A.")[0] + ".weight"
+        _somma(pesi, posto, lora[giu.replace(".lora_A.", ".lora_B.")], lora[giu], 1.0)
 
 
 def metti_i_pesi(modello, pesi: dict, tipo) -> None:
@@ -135,11 +144,14 @@ def frase(nome: str, dove, tipo):
     return piena.to(dove, tipo)
 
 
-def dai_tempi(spostamento: float, passi: int, dove):
+def dai_tempi(spostamento: float, passi: int, dove, fino_a_zero: bool = False):
     from diffusers import FlowMatchEulerDiscreteScheduler
 
     tempi = FlowMatchEulerDiscreteScheduler(num_train_timesteps=1000, shift=spostamento)
-    tempi.set_timesteps(passi, device=dove)
+    if fino_a_zero:
+        tempi.set_timesteps(sigmas=[1.0 - numero / passi for numero in range(passi)], device=dove)
+    else:
+        tempi.set_timesteps(passi, device=dove)
     return tempi
 
 
@@ -162,6 +174,9 @@ class MotoreWan:
     def _calcola(self, video, maschera, dove, tipo):
         raise NotImplementedError
 
+    def _guarda(self, quadri: list, buchi: list) -> None:
+        return None
+
     def _carica(self) -> None:
         import torch
 
@@ -175,9 +190,12 @@ class MotoreWan:
             raise Fermato()
 
     def video(self, quadri: list, buchi: list) -> list[Image.Image]:
+        if not any(buco.getbbox() for buco in buchi):
+            return [quadro.convert("RGB") for quadro in quadri]
         import torch
 
         self._carica()
+        self._guarda(quadri, buchi)
         larga, alta = misura(*quadri[0].size)
         quanti = quanti_servono(len(quadri))
         piccoli = [quadro.resize((larga, alta), Image.Resampling.LANCZOS) for quadro in quadri]

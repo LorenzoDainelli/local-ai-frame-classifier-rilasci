@@ -114,6 +114,12 @@ def lavori_in_corso() -> list[str]:
     return nomi
 
 
+def si_spostano_i_file() -> bool:
+    return any(un_lavoro.sta_lavorando for un_lavoro in (
+        comune.lavoro_raccolta, comune.lavoro_copia_video, comune.lavoro_raddrizza,
+        telefono_web.in_corso.lavoro, sincronia_web.in_corso.lavoro))
+
+
 def disco_occupato() -> bool:
     if lavori_in_corso():
         return True

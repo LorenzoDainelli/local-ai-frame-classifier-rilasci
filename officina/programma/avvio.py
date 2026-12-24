@@ -45,7 +45,7 @@ ATTESA_DELL_ARCHIVIO = 600.0
 OGNI_QUANTO_LA_COPIA = 120.0
 OGNI_QUANTO_LA_SALUTE = 60.0
 OGNI_QUANTO_LE_COPIE_PICCOLE = 60.0
-FERMO_DA_PER_LE_COPIE_PICCOLE = 60.0
+RESPIRO_DELLE_COPIE_PICCOLE = 3.0
 BITLOCKER_AVVISATO_IL = "bitlocker_avvisato_il"
 OGNI_QUANTO_BITLOCKER = 7 * 24 * 3600.0
 FILI_CHE_SCRIVONO = frozenset({"miniature-cifrate", "in-blocco", "ricordi-della-vista",
@@ -1131,22 +1131,33 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
                                                name="copie_galleria", daemon=True)
         self._copie_piccole.start()
 
-    def _non_e_il_momento(self) -> bool:
-        from officina.programma import riposo
+    def _copie_piccole_ferme(self) -> bool:
+        if self._sta_chiudendo or self._spento:
+            return True
+        generale = sys.modules.get("officina.web.strade.generale")
+        return generale is None or generale.si_spostano_i_file()
 
-        return (self._disco_occupato()
-                or not riposo.nessuno_lo_usa(FERMO_DA_PER_LE_COPIE_PICCOLE))
+    def _lascia_passare_chi_lavora(self) -> None:
+        from officina.web import blocco
+
+        while (blocco.guardia.usato_da_poco(RESPIRO_DELLE_COPIE_PICCOLE)
+               and not self._copie_piccole_ferme()):
+            time.sleep(0.25)
 
     def _copie_piccole_in_sottofondo(self) -> None:
         from officina.archivio import accesso
         from officina.immagini import copie_galleria
+        from officina.programma import riposo
 
+        riposo.questo_filo_per_ultimo()
         while not self._sta_chiudendo and not self._spento:
             time.sleep(OGNI_QUANTO_LE_COPIE_PICCOLE)
-            if self._non_e_il_momento():
+            self._lascia_passare_chi_lavora()
+            if self._copie_piccole_ferme():
                 continue
             try:
-                copie_galleria.un_giro(accesso.aperto(), self._non_e_il_momento)
+                copie_galleria.un_giro(accesso.aperto(), self._copie_piccole_ferme,
+                                       self._lascia_passare_chi_lavora)
             except ErroreOfficina:
                 continue
             except (OSError, ValueError, *motore.Error) as guasto:

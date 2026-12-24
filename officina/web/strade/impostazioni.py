@@ -12,7 +12,6 @@ from officina.errori import ErroreOfficina
 from officina.impostazioni import (PAROLE_AMMESSE, PREDEFINITE, SOLO_QUESTA_MACCHINA,
                                    questa_macchina, valore_ammesso)
 from officina.apprendimento import proposte
-from officina.immagini import copie_galleria
 from officina.miglioria import centoventi
 from officina.modello import fotografie, nodi, persone
 from officina.web import blocco, da_sistemare
@@ -111,64 +110,6 @@ def impostazioni(richiesta: Request):
         "versione_programma": _versione_del_programma(),
         "fps120_scaricati": centoventi.scaricati(archivio),
     })
-
-
-def _filmati(quanti: int) -> str:
-    return "1 video o foto live" if quanti == 1 else (
-        f"{vista.numero_a_parole(quanti)} fra video e foto live")
-
-
-def _copie_piccole_a_parole(conti: dict) -> str:
-    if not conti["si_puo"]:
-        return "Manca il pezzo che scrive i video: si installa dai motori dei modelli."
-    if not conti["totale"]:
-        return "Non ci sono video né foto live."
-    mancano = conti["totale"] - conti["pronte"] - conti["saltate"]
-    spazio = (f"al massimo {vista.peso_a_parole(conti['servono'])}. "
-              f"Liberi: {vista.peso_a_parole(conti['liberi'])}.")
-    if not conti["accese"]:
-        if not mancano:
-            return "Le copie ci sono già tutte."
-        if not conti["ci_sta"]:
-            return f"Non c'è abbastanza spazio. Per {_filmati(mancano)} servono {spazio}"
-        return f"Per {_filmati(mancano)} servono {spazio}"
-    pronte = (f"Pronte {vista.numero_a_parole(conti['pronte'])} "
-              f"su {vista.numero_a_parole(conti['totale'])}.")
-    if conti["saltate"]:
-        pronte += (" 1 non si può copiare: parte dall'originale." if conti["saltate"] == 1 else
-                   f" {vista.numero_a_parole(conti['saltate'])} non si possono copiare: "
-                   "partono dall'originale.")
-    if mancano and conti["poco_spazio"]:
-        return f"{pronte} Sono ferme: sul disco resta poco spazio."
-    return pronte
-
-
-def _come_vanno_le_copie_piccole() -> dict:
-    conti = copie_galleria.come_va(accesso.aperto())
-    mancano = conti["totale"] - conti["pronte"] - conti["saltate"]
-    return {"accese": conti["accese"], "testo": _copie_piccole_a_parole(conti),
-            "si_puo": bool(conti["si_puo"] and conti["totale"]
-                           and (conti["ci_sta"] or not mancano))}
-
-
-@strada.get("/api/copie-galleria")
-def api_copie_galleria():
-    return _come_vanno_le_copie_piccole()
-
-
-@strada.post("/api/copie-galleria")
-def api_accendi_le_copie_galleria():
-    adesso = _come_vanno_le_copie_piccole()
-    if adesso["accese"] or not adesso["si_puo"]:
-        return adesso
-    copie_galleria.accendi(accesso.aperto())
-    return _come_vanno_le_copie_piccole()
-
-
-@strada.post("/api/copie-galleria/ferma")
-def api_ferma_le_copie_galleria():
-    copie_galleria.spegni(accesso.aperto())
-    return _come_vanno_le_copie_piccole()
 
 
 def _versione_del_programma() -> str:

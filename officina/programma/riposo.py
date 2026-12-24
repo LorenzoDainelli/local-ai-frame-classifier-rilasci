@@ -1,30 +1,23 @@
 from __future__ import annotations
 
 import ctypes
+import os
 import sys
+import threading
 
-GIRO_DELL_OROLOGIO = 0xFFFFFFFF
-
-
-class _UltimoTocco(ctypes.Structure):
-    _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
+MENO_DI_TUTTI = -2
 
 
-def computer_fermo_da() -> float | None:
-    if sys.platform != "win32":
-        return None
-    tocco = _UltimoTocco()
-    tocco.cbSize = ctypes.sizeof(tocco)
-    if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(tocco)):
-        return None
-    adesso = ctypes.windll.kernel32.GetTickCount()
-    return ((adesso - tocco.dwTime) & GIRO_DELL_OROLOGIO) / 1000.0
-
-
-def nessuno_lo_usa(secondi: float) -> bool:
-    from officina.web import blocco
-
-    fermo = computer_fermo_da()
-    if fermo is not None and fermo < secondi:
+def questo_filo_per_ultimo() -> bool:
+    try:
+        if sys.platform == "win32":
+            nucleo = ctypes.WinDLL("kernel32")
+            nucleo.GetCurrentThread.restype = ctypes.c_void_p
+            nucleo.SetThreadPriority.argtypes = (ctypes.c_void_p, ctypes.c_int)
+            return bool(nucleo.SetThreadPriority(nucleo.GetCurrentThread(), MENO_DI_TUTTI))
+        if sys.platform == "linux":
+            os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)
+            return True
+    except OSError:
         return False
-    return not blocco.guardia.usato_da_poco(secondi)
+    return False

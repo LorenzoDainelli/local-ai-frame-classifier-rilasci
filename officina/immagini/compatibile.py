@@ -164,16 +164,19 @@ def _fai_cifrata(archivio: Archivio, impronta: str, originale: Path,
 
 def ricodifica_un_pezzo(originale: Path, verso: Path, al_passo, lato: int, secondi: float,
                         bit_al_secondo: int) -> None:
-    _ricodifica(originale, verso, al_passo, lato, secondi, bit_al_secondo)
+    _ricodifica(originale, verso, al_passo, lato, secondi, bit_al_secondo, un_filo=True)
 
 
 def _ricodifica(originale: Path, verso: Path, al_passo=None, lato: int = LATO_MASSIMO,
-                secondi: float | None = None, bit_al_secondo: int | None = None) -> None:
+                secondi: float | None = None, bit_al_secondo: int | None = None,
+                un_filo: bool = False) -> None:
     av = fotogrammi.decodificatore()
     with (per_av(originale) as sorgente, av.open(sorgente) as dentro,
           scrivi_av(av, verso) as fuori):
         entrata = dentro.streams.video[0]
         entrata.thread_type = "AUTO"
+        if un_filo:
+            entrata.codec_context.thread_count = 1
 
         larghezza, altezza = _misure(entrata.codec_context.width,
                                      entrata.codec_context.height, lato)
@@ -195,6 +198,11 @@ def _ricodifica(originale: Path, verso: Path, al_passo=None, lato: int = LATO_MA
         if bit_al_secondo:
             uscita.options = {**uscita.options, "maxrate": str(bit_al_secondo),
                               "bufsize": str(bit_al_secondo)}
+
+        if un_filo:
+            uscita.codec_context.thread_count = 1
+            if luce:
+                uscita.options = {**uscita.options, "svtav1-params": "lp=1"}
 
         con_suono = secondi is None and dentro.streams.audio
         entrata_suono = dentro.streams.audio[0] if con_suono else None

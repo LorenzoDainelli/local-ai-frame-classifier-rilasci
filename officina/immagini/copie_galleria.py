@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import hashlib
 import shutil
-import threading
 import time
 from pathlib import Path
 
@@ -14,7 +13,6 @@ from officina.immagini import compatibile, fotogrammi
 from officina.modello import file_media
 from officina.sicuro import blocchi, cache_cifrata, dall_archivio
 
-ACCESE = "copie_galleria"
 LATO = 960
 SECONDI = 15
 BIT_AL_SECONDO = 2_000_000
@@ -22,7 +20,8 @@ SPAZIO_DA_LASCIARE = 10_000_000_000
 OGNI_QUANTO_SI_GUARDA = 0.25
 
 DA_COPIARE = """
-    SELECT f.id, f.impronta, f.durata_ms,
+    SELECT f.id, f.impronta,
+           0 AS da_parte,
            coalesce(
                (SELECT r.impronta_copia FROM ritoccate r
                 WHERE r.file_id = f.id AND r.stato = 'fatta'),
@@ -32,13 +31,42 @@ DA_COPIARE = """
                f.impronta) AS mostrata
     FROM file_media f JOIN scatti s ON s.id = f.scatto_id
     WHERE f.genere = 'video' AND f.ruolo IN ('principale', 'movimento')
-      AND s.fuori_archivio = 0
+      AND s.fuori_archivio = 0 AND s.evidenziato = 0
     ORDER BY s.data_locale DESC, f.id DESC
 """
 
-_basta = threading.Event()
+DA_PARTE = """
+    SELECT f.id, f.impronta,
+           1 AS da_parte,
+           coalesce(
+               (SELECT r.impronta_copia FROM ritoccate r
+                WHERE r.file_id = f.id AND r.stato = 'fatta'),
+               (SELECT m.impronta_migliorata FROM migliorie m
+                WHERE m.file_id = f.id AND m.stato = 'approvata'
+                ORDER BY m.id DESC LIMIT 1),
+               f.impronta) AS mostrata
+    FROM file_media f JOIN scatti s ON s.id = f.scatto_id
+    WHERE f.genere = 'video' AND f.ruolo IN ('principale', 'movimento')
+      AND s.evidenziato = 1
+"""
+
+FUORI = """
+    SELECT f.id, f.impronta,
+           1 AS da_parte,
+           coalesce(
+               (SELECT r.impronta_copia FROM ritoccate r
+                WHERE r.file_id = f.id AND r.stato = 'fatta'),
+               (SELECT m.impronta_migliorata FROM migliorie m
+                WHERE m.file_id = f.id AND m.stato = 'approvata'
+                ORDER BY m.id DESC LIMIT 1),
+               f.impronta) AS mostrata
+    FROM file_media f JOIN scatti s ON s.id = f.scatto_id
+    WHERE f.genere = 'video' AND f.ruolo IN ('principale', 'movimento')
+      AND s.fuori_archivio = 1 AND s.evidenziato = 0
+"""
+
 _saltati: set[tuple[int, str]] = set()
-_adesso = {"poco_spazio": False}
+_tolti: set[tuple[int, str]] = set()
 
 
 class _Interrotta(Exception):
@@ -68,14 +96,10 @@ def pronta(archivio: Archivio, impronta: str) -> Path | None:
     return cache_cifrata.copia_da_guardare(archivio.dove, dove)
 
 
-def _al_massimo(durata_ms: int | None) -> int:
-    secondi = SECONDI if not durata_ms else min(SECONDI, durata_ms / 1000)
-    return int(secondi * BIT_AL_SECONDO / 8)
-
-
 def _righe(archivio: Archivio) -> list:
     with archivio.lettura() as connessione:
-        return tutti(connessione, DA_COPIARE)
+        return [riga for quale in (DA_COPIARE, DA_PARTE, FUORI)
+                for riga in tutti(connessione, quale)]
 
 
 def _liberi(archivio: Archivio) -> int:
@@ -83,34 +107,13 @@ def _liberi(archivio: Archivio) -> int:
 
 
 def come_va(archivio: Archivio) -> dict:
-    righe = _righe(archivio)
+    righe = [riga for riga in _righe(archivio) if not riga["da_parte"]]
     mancano = [riga for riga in righe if not c_e(archivio, riga["mostrata"])]
-    non_riescono = sum((riga["id"], riga["mostrata"]) in _saltati for riga in mancano)
-    servono = sum(_al_massimo(riga["durata_ms"]) for riga in mancano)
-    liberi = _liberi(archivio)
     return {
-        "accese": bool(archivio.impostazione(ACCESE)),
         "totale": len(righe),
         "pronte": len(righe) - len(mancano),
-        "saltate": non_riescono,
-        "servono": servono,
-        "liberi": liberi,
-        "ci_sta": liberi - servono >= SPAZIO_DA_LASCIARE,
-        "poco_spazio": _adesso["poco_spazio"],
-        "si_puo": compatibile.si_puo_fare(),
+        "saltate": sum((riga["id"], riga["mostrata"]) in _saltati for riga in mancano),
     }
-
-
-def accendi(archivio: Archivio) -> None:
-    archivio.imposta(ACCESE, True)
-    _saltati.clear()
-    _adesso["poco_spazio"] = False
-    _basta.clear()
-
-
-def spegni(archivio: Archivio) -> None:
-    archivio.imposta(ACCESE, False)
-    _basta.set()
 
 
 def _una(archivio: Archivio, impronta: str, percorso, al_passo) -> None:
@@ -126,10 +129,52 @@ def _una(archivio: Archivio, impronta: str, percorso, al_passo) -> None:
         temporaneo.unlink(missing_ok=True)
 
 
-def un_giro(archivio: Archivio, freno) -> int:
-    if not archivio.impostazione(ACCESE) or not compatibile.si_puo_fare():
+def _chiuse(archivio: Archivio) -> bool:
+    return (cache_cifrata.copie_cifrate(archivio.dove)
+            and not cache_cifrata.copie_aperte(archivio.dove))
+
+
+def _da_mostrare(archivio: Archivio, riga) -> tuple:
+    with archivio.lettura() as connessione:
+        percorso, migliorata = file_media.da_mostrare(connessione, riga["id"],
+                                                      anche_dall_archivio=True)
+    return percorso, None if percorso is None else chiave(riga, percorso, migliorata)
+
+
+def _togli_quelle_da_parte(archivio: Archivio, righe: list, freno) -> int:
+    in_uso = {riga["mostrata"] for riga in righe if not riga["da_parte"]}
+    _tolti.intersection_update((riga["id"], riga["mostrata"])
+                               for riga in righe if riga["da_parte"])
+    tolte = 0
+    for riga in righe:
+        segno = (riga["id"], riga["mostrata"])
+        if not riga["da_parte"] or segno in _tolti:
+            continue
+        if freno() or _chiuse(archivio):
+            break
+        impronte = {riga["mostrata"]}
+        try:
+            impronte.add(_da_mostrare(archivio, riga)[1])
+        except dall_archivio.DaRifare:
+            break
+        except (ErroreOfficina, OSError, ValueError) as errore:
+            registro.avviso("copia_galleria_da_parte", **registro.dove_si_e_rotto(errore))
+        restano = False
+        for impronta in impronte - in_uso - {None}:
+            if c_e(archivio, impronta):
+                cache_cifrata.copia_butta(archivio.dove, _dove(archivio, impronta))
+                rimasta = c_e(archivio, impronta)
+                restano = restano or rimasta
+                tolte += not rimasta
+        _saltati.discard(segno)
+        if not restano:
+            _tolti.add(segno)
+    return tolte
+
+
+def un_giro(archivio: Archivio, freno, lascia_passare=lambda: None) -> int:
+    if not compatibile.si_puo_fare() or _chiuse(archivio):
         return 0
-    _basta.clear()
     guardato = [0.0]
 
     def al_passo(_millisecondi: int) -> None:
@@ -137,32 +182,25 @@ def un_giro(archivio: Archivio, freno) -> int:
         if adesso - guardato[0] < OGNI_QUANTO_SI_GUARDA:
             return
         guardato[0] = adesso
-        if _basta.is_set() or freno():
+        if freno():
             raise _Interrotta
 
+    righe = _righe(archivio)
+    tolte = _togli_quelle_da_parte(archivio, righe, freno)
     fatte = 0
     av = fotogrammi.decodificatore()
-    for riga in _righe(archivio):
-        if _basta.is_set() or freno():
+    for riga in righe:
+        if freno():
             break
         segno = (riga["id"], riga["mostrata"])
-        if segno in _saltati or c_e(archivio, riga["mostrata"]):
+        if riga["da_parte"] or segno in _saltati or c_e(archivio, riga["mostrata"]):
             continue
-        if not cache_cifrata.copie_aperte(archivio.dove) and cache_cifrata.copie_cifrate(
-                archivio.dove):
-            break
-        _adesso["poco_spazio"] = _liberi(archivio) < SPAZIO_DA_LASCIARE
-        if _adesso["poco_spazio"]:
+        lascia_passare()
+        if freno() or _chiuse(archivio) or _liberi(archivio) < SPAZIO_DA_LASCIARE:
             break
         try:
-            with archivio.lettura() as connessione:
-                percorso, migliorata = file_media.da_mostrare(connessione, riga["id"],
-                                                              anche_dall_archivio=True)
-            if percorso is None:
-                _saltati.add(segno)
-                continue
-            impronta = chiave(riga, percorso, migliorata)
-            if impronta != riga["mostrata"] and c_e(archivio, impronta):
+            percorso, impronta = _da_mostrare(archivio, riga)
+            if percorso is None or impronta != riga["mostrata"] and c_e(archivio, impronta):
                 _saltati.add(segno)
                 continue
             _una(archivio, impronta, percorso, al_passo)
@@ -172,11 +210,10 @@ def un_giro(archivio: Archivio, freno) -> int:
         except (_Interrotta, dall_archivio.DaRifare):
             break
         except (ErroreOfficina, OSError, ValueError, av.FFmpegError) as errore:
-            if not cache_cifrata.copie_aperte(archivio.dove) and cache_cifrata.copie_cifrate(
-                    archivio.dove):
+            if _chiuse(archivio):
                 break
             _saltati.add(segno)
             registro.avviso("copia_galleria_non_riuscita", **registro.dove_si_e_rotto(errore))
-    if fatte:
-        registro.evento("copie_galleria.fatte", quante=fatte)
+    if fatte or tolte:
+        registro.evento("copie_galleria.fatte", quante=fatte, tolte=tolte)
     return fatte
