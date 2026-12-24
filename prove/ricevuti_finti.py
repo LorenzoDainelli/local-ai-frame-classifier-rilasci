@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 from officina import forziere
@@ -18,7 +19,7 @@ def nel_forziere(archivio):
             verso = (dove.ricevute / riga["impronta"][:2]
                      / f"{riga['impronta']}-{riga['id']}{da.suffix.lower()}")
             verso.parent.mkdir(parents=True, exist_ok=True)
-            da.rename(verso)
+            shutil.copy2(da, verso)
             connessione.execute("UPDATE percorsi SET percorso = ?, cartella_id = NULL "
                                 "WHERE id = ?", (str(verso), riga["id"]))
         connessione.execute("DELETE FROM cartelle_sorgente")

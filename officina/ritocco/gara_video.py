@@ -193,7 +193,7 @@ def vota_foto(con, vero, buco, toppa: togliere.Toppa,
            slice(toppa.x, toppa.x + toppa.immagine.width))
     fuori = numpy.asarray(toppa.immagine.getchannel("A")) == 0
     ombre = _Ombre()
-    ombre.guarda(numpy.asarray(toppa.immagine.convert("RGB")), vero[qui], con[qui], fuori)
+    ombre.guarda(messo[qui], vero[qui], con[qui], togliere_video.alfa(buco[qui]) == 0)
     resta = False
     if cerca is not None and dove_guardare is not None:
         dopo.save(dove_guardare)

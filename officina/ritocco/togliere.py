@@ -10,6 +10,7 @@ from PIL import Image, ImageFilter
 
 from officina.descrittori import vettori
 from officina.errori import ErroreOfficina
+from officina.ritocco import ombre
 
 FINTO = "finto"
 
@@ -150,6 +151,13 @@ def con_la_grana(ritaglio: Image.Image, rifatto: Image.Image, buco, seme: int = 
     return Image.fromarray(dopo.clip(0, 255).astype(numpy.uint8), "RGB")
 
 
+def _sfumata(allargato):
+    numpy = vettori.numpy_o_spiega()
+    sfumata = allargato.filter(ImageFilter.MaxFilter(SFUMA * 2 + 1)).filter(
+        ImageFilter.GaussianBlur(SFUMA))
+    return numpy.maximum(numpy.asarray(sfumata), numpy.asarray(allargato))
+
+
 Ingrandisci = Callable[[Image.Image, int, int], Image.Image]
 
 
@@ -178,10 +186,13 @@ def togli(immagine: Image.Image, buco, motore, margine: float = MARGINI[0],
         if rifatto.size != (larga, alta):
             rifatto = rifatto.resize((larga, alta), Image.Resampling.LANCZOS)
     dentro = numpy.asarray(allargato) > 127
-    rifatto = con_la_grana(ritaglio, rifatto, dentro)
-    sfumata = allargato.filter(ImageFilter.MaxFilter(SFUMA * 2 + 1)).filter(
-        ImageFilter.GaussianBlur(SFUMA))
-    alfa = numpy.maximum(numpy.asarray(sfumata), numpy.asarray(allargato))
+    ombra = ombre.segui(numpy.asarray(rifatto), numpy.asarray(ritaglio), dentro)
+    rifatto = con_la_grana(ritaglio, rifatto, dentro | ombra)
+    alfa = _sfumata(allargato)
+    if ombra.any():
+        lati = (x0 > 0, y0 > 0, x1 < immagine.width, y1 < immagine.height)
+        dell_ombra = _sfumata(_allargata(ombra, ALLARGA))
+        alfa = numpy.maximum(alfa, ombre.sfuma_ai_lati(dell_ombra, lati))
     toppa = rifatto.convert("RGBA")
     toppa.putalpha(Image.fromarray(alfa.astype(numpy.uint8), "L"))
     return Toppa(x0, y0, toppa, piu_piccolo)

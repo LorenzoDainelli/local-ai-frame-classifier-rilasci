@@ -51,10 +51,13 @@ def _impara(bottega) -> None:
 
 
 @pytest.mark.parametrize("cifrato", [False, True])
-def test_imparare_a_parte_da_gli_stessi_risultati(archivio_misurabile, monkeypatch, cifrato):
+def test_imparare_a_parte_da_gli_stessi_risultati(archivio_misurabile, cartella_foto_grande,
+                                                  monkeypatch, cifrato):
+    foto = sorted(cartella_foto_grande.rglob("*"))
     if cifrato:
         pytest.importorskip("sqlcipher3")
         nel_forziere(archivio_misurabile)
+        assert sorted(cartella_foto_grande.rglob("*")) == foto
     qui = proposte.Bottega()
     with accesso.aperto().lettura() as connessione:
         qui.riaddestra(connessione)
