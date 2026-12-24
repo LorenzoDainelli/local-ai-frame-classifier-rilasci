@@ -15,7 +15,7 @@ from officina import registro
 from officina.errori import ErroreOfficina
 from officina.finto import pubblici
 
-AGENTE = "LocalAIFrameClassifier-OfficinaProva/1.0"
+AGENTE = "LocBoxProva/1.0"
 SITO_DELLE_FOTO = "open-images-dataset.s3.amazonaws.com"
 SITO_DEI_VIDEO = "upload.wikimedia.org"
 SITO_DELLE_LIBRERIE = "files.pythonhosted.org"

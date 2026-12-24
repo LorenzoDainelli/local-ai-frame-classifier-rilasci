@@ -22,6 +22,7 @@ from officina.programma import (
     recinto,
     segreti,
     sigillo,
+    trasloco,
 )
 from officina.programma.recinto import NOME_PROVA, ProvaRifiutata
 from officina.programma.servitore import Servitore, porta_libera
@@ -30,7 +31,7 @@ ID_PROVA = f"{ID_APP}.Prova"
 PORTA_DI_PROVA = 8097
 MAI_CARICATI = ("torch", "torchvision", "transformers", "diffusers", "onnxruntime",
                 "huggingface_hub", "sam3", "pymobiledevice3")
-GIA_APERTA = "«Officina prova» è già aperta: guarda fra le finestre."
+GIA_APERTA = "«LocBox prova» è già aperta: guarda fra le finestre."
 
 
 def _chiuso(frase: str):
@@ -177,7 +178,7 @@ class ProgrammaDiProva(avvio.Programma):
 
     def aggiorna_adesso(self) -> dict:
         raise ErroreOfficina("Gli aggiornamenti si fanno dal programma normale: "
-                             "«Officina prova» si aggiorna insieme a lui.")
+                             "«LocBox prova» si aggiorna insieme a lui.")
 
     cerca_gli_aggiornamenti_adesso = aggiorna_adesso
 
@@ -265,7 +266,7 @@ class ProgrammaDiProva(avvio.Programma):
             print(GIA_APERTA)
             return 1
         try:
-            print(f"Officina prova: {self.accendi()}", flush=True)
+            print(f"LocBox prova: {self.accendi()}", flush=True)
             print("Per chiudere premi Ctrl+C.", flush=True)
             try:
                 self.uscita.wait()
@@ -275,6 +276,17 @@ class ProgrammaDiProva(avvio.Programma):
             self.spegni_entro()
             self.istanza.lascia()
         return 0
+
+
+def _col_nome_nuovo(prova: Path, vere) -> Path:
+    vecchia = recinto.casa_di_prima(prova)
+    if vecchia is None:
+        trasloco.finisci_la_prova(prova, recinto.scrivi_il_segno)
+        return prova
+    recinto.controlla(vecchia, vere)
+    recinto.controlla(prova, vere)
+    fatto = trasloco.rinomina_la_prova(vecchia, prova, recinto.scrivi_il_segno)
+    return prova if fatto else vecchia
 
 
 def _butta(prova: Path, vere, tentativi: int = 6) -> str:
@@ -309,6 +321,8 @@ def principale(argomenti: list[str] | None = None) -> int:
     parla = scelte.nel_browser or scelte.butta
     try:
         vere = recinto.cartelle_vere()
+        if scelte.cartella is None:
+            prova = _col_nome_nuovo(prova, vere)
         recinto.controlla(prova, vere)
         if scelte.butta or (prova / recinto.DA_BUTTARE).exists():
             detto = _butta(prova, vere)

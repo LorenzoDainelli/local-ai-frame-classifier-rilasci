@@ -379,12 +379,12 @@ def test_i_tasti_chiusi_spiegano_il_perche(strada):
 
 
 def test_l_icona_a_parte_dell_installatore():
-    testo = (RADICE / "installatore" / "local-ai-frame-classifier.iss").read_text(encoding="utf-8")
-    [riga] = [r for r in testo.splitlines() if "Officina prova" in r]
-    assert riga.startswith('Name: "{autoprograms}\\Officina prova"')
+    testo = (RADICE / "installatore" / "locbox.iss").read_text(encoding="utf-8")
+    [riga] = [r for r in testo.splitlines() if "LocBox prova" in r]
+    assert riga.startswith('Name: "{autoprograms}\\LocBox prova"')
     assert 'Parameters: "-m officina.programma.officina_prova"' in riga
     assert 'AppUserModelID: "{#IdApp}.Prova"' in riga
-    assert "Officina prova" not in testo.split("[UninstallDelete]")[1]
+    assert "LocBox prova" not in testo.split("[UninstallDelete]")[1]
 
 
 def test_il_programma_normale_non_conosce_la_prova():

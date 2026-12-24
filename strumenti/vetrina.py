@@ -32,7 +32,7 @@ def valori(deposito: str, versione: str, peso: int) -> dict[str, str]:
     if not UNA_VERSIONE.fullmatch(versione):
         raise VetrinaSbagliata(f"versione non valida: {versione!r}")
     indirizzo = f"https://github.com/{deposito}"
-    file = f"local-ai-frame-classifier-{versione}.exe"
+    file = f"LocBox-{versione}.exe"
     return {
         "DEPOSITO": indirizzo,
         "VERSIONE": versione,

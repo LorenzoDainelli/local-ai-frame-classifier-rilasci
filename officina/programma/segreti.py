@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import sys
 
-from officina.programma import NOME
+from officina.programma import NOME, NOME_DI_PRIMA
 
 CHIAVE_HF = f"{NOME}/huggingface"
 
@@ -107,17 +107,33 @@ def leggi(nome: str) -> str | None:
         return _in_memoria[nome]
     if si_puo_custodire():
         try:
-            return _leggi_windows(nome)
+            return _leggi_windows(nome) or _dal_nome_di_prima(nome)
         except OSError:
             return None
     return None
+
+
+def _nome_di_prima(nome: str) -> str | None:
+    if not nome.startswith(f"{NOME}/"):
+        return None
+    return NOME_DI_PRIMA + nome[len(NOME):]
+
+
+def _dal_nome_di_prima(nome: str) -> str | None:
+    prima = _nome_di_prima(nome)
+    valore = _leggi_windows(prima) if prima else None
+    if valore and _scrivi_windows(nome, valore) and _leggi_windows(nome) == valore:
+        _togli_windows(prima)
+    return valore
 
 
 def togli(nome: str) -> bool:
     _in_memoria.pop(nome, None)
     if si_puo_custodire():
         try:
-            return _togli_windows(nome)
+            prima = _nome_di_prima(nome)
+            vecchia = bool(prima) and _togli_windows(prima)
+            return _togli_windows(nome) or vecchia
         except OSError:
             return False
     return True

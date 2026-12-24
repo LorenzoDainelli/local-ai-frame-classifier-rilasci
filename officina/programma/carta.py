@@ -10,9 +10,11 @@ from pathlib import Path
 
 from officina.archivio import motore
 from officina.errori import ErroreOfficina
-from officina.programma import NOME
+from officina.programma import NOME, NOME_DI_PRIMA
 
 VERSIONE_CARTA = 1
+FILE_CARTA = "programma.json"
+_case_nuove: set[str] = set()
 
 _lucchetto = threading.RLock()
 
@@ -21,16 +23,28 @@ def casa() -> Path:
     scelta = os.environ.get("OFFICINA_CASA_PROGRAMMA")
     if scelta:
         return Path(scelta).expanduser().resolve()
+    nuova, vecchia = case_possibili()
+    if str(nuova) in _case_nuove:
+        return nuova
+    if (nuova / FILE_CARTA).is_file():
+        _case_nuove.add(str(nuova))
+        return nuova
+    return vecchia if (vecchia / FILE_CARTA).is_file() else nuova
+
+
+def case_possibili() -> tuple[Path, Path]:
     if sys.platform == "win32":
-        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
-        return Path(base) / NOME
+        base = Path(os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local"))
+        return base / NOME, base / NOME_DI_PRIMA
     if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / NOME
-    return Path.home() / ".local" / "share" / "local-ai-frame-classifier"
+        base = Path.home() / "Library" / "Application Support"
+        return base / NOME, base / NOME_DI_PRIMA
+    base = Path.home() / ".local" / "share"
+    return base / "locbox", base / "local-ai-frame-classifier"
 
 
 def file_carta() -> Path:
-    return casa() / "programma.json"
+    return casa() / FILE_CARTA
 
 
 def cartella_librerie() -> Path:

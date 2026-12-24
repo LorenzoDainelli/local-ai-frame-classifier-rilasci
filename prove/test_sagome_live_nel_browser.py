@@ -98,3 +98,64 @@ def _scatta(pagina, nome: str) -> None:
     dove = os.environ.get("SCATTI_DELLE_PROVE")
     if dove:
         pagina.screenshot(path=f"{dove}/{nome}.png")
+
+
+GUARDA = """() => {
+    const visti = window.__visti = [];
+    const inizio = performance.now();
+    const giro = () => {
+        const veli = [...document.querySelectorAll(".sg-velo")];
+        const velo = veli[veli.length - 1];
+        const palco = velo.querySelector(".sg-palco").getBoundingClientRect();
+        const intere = [...velo.querySelectorAll(".sg-quadro img")].filter((i) => {
+            const r = i.getBoundingClientRect();
+            const sopra = i.closest(".sg-prima");
+            return i.complete && i.naturalWidth && r.width > 50 && r.left >= palco.left - 1
+                && r.right <= palco.right + 1 && r.bottom <= palco.bottom + 1
+                && (!sopra || getComputedStyle(sopra).opacity > 0.98 || velo.querySelector("#sg-foto").naturalWidth);
+        });
+        visti.push({ quando: performance.now() - inizio, veli: veli.length, foto: intere.length,
+            palco: [palco.x, palco.y, palco.width, palco.height].map(Math.round).join(),
+            striscia: velo.querySelectorAll(".sg-striscia .sg-fg").length,
+            prima: velo.querySelectorAll(".sg-prima").length,
+            nuovo: velo.querySelector("#sg-video") ? "movimento" : "foto" });
+        window.__giro = requestAnimationFrame(giro);
+    };
+    giro();
+}"""
+FERMO = "() => { cancelAnimationFrame(window.__giro); return window.__visti; }"
+
+
+@pytest.mark.parametrize("larga,alta", SCHERMI)
+def test_fra_foto_e_movimento_la_finestra_non_si_svuota_e_non_salta(
+        apri, live, larga, alta):  # noqa: F811
+    cliente = apri()
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, larga, alta)
+        pagina.goto(f"http://prova/officina?scatto={live['scatto']}")
+        pagina.locator("#apri-sagome").click()
+        pagina.wait_for_selector("#sg-live-striscia .sg-fg")
+        pagina.wait_for_load_state("networkidle")
+        for tasto, arrivo in (("ArrowRight", "#sg-video .sg-fg.qui"),
+                              ("ArrowLeft", "#sg-live-foto")) * 2:
+            pagina.evaluate(GUARDA)
+            pagina.keyboard.press(tasto)
+            pagina.wait_for_selector(arrivo)
+            pagina.wait_for_selector(".sg-prima", state="detached")
+            pagina.wait_for_timeout(100)
+            visti = pagina.evaluate(FERMO)
+            assert {v["veli"] for v in visti} == {1}
+            assert len({v["palco"] for v in visti}) == 1, {v["palco"] for v in visti}
+            assert all(v["foto"] >= 1 for v in visti), [v for v in visti if not v["foto"]][:3]
+            assert all(v["striscia"] for v in visti)
+            assert any(v["prima"] for v in visti)
+            passati = [v["quando"] for v in visti if v["prima"]]
+            print(tasto, round(passati[-1] - passati[0]), "ms")
+        pagina.keyboard.press("ArrowRight")
+        pagina.keyboard.press("ArrowLeft")
+        pagina.keyboard.press("ArrowRight")
+        pagina.wait_for_timeout(1500)
+        assert pagina.locator(".sg-velo").count() == 1
+        assert pagina.locator(".sg-prima").count() == 0
+        assert not errori, errori
+        browser.close()

@@ -95,10 +95,11 @@ const VISTA = { zoom: 1, cx: 0.5, cy: 0.5 };
 const ZOOM_MASSIMO = 8;
 const ASPETTA_LA_LIVE_MS = 8000;
 const PUNTI_MASSIMI = 40e6;
+const ASPETTA_LA_FIGURA_MS = 300;
 
 export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, video = false, istante = 0, nodi = [],
     pannello = false, sagomaDi = null, quandoEtichetta = null, quandoSposta = null, proposti = [],
-    live = null, quandoLive = null, movimento = null, posto = null }) {
+    live = null, quandoLive = null, movimento = null, posto = null, passaggio = null }) {
     const velo = document.createElement("div");
     velo.className = `et-finestrina sg-velo${pannello ? " sg-pannello" : ""}`;
     velo.tabIndex = -1;
@@ -123,6 +124,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
                             <button type="button" data-sg="segui-tutto" id="sg-segui-tutto" title="Fai seguire la sagoma fino alla fine del video, anche mentre fai altro" hidden>Segui fino in fondo</button>
                             <button type="button" data-sg="veloce" id="sg-veloce" title="${scampa(aiutoVeloce())}${tra("sagome.controllo")}" hidden>${pannello ? "Controllo" : "Controllo veloce"}<kbd>V</kbd></button>
                             <span class="sg-conta" id="sg-conta" hidden></span>`;
+    const legenda = `<div class="sg-legenda tenue"><span class="utente"></span> tua <span class="sicura"></span> seguita <span class="dubbia"></span> da controllare <span class="nonbuona"></span> non buona <span class="persa"></span> persa <span class="assente"></span> non c'è <span class="controllata"></span> già controllata</div>`;
     const lato = pannello ? `
                 <aside class="sg-lato">
                     <div class="sg-gruppo">
@@ -167,7 +169,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
                             <canvas id="sg-vista"></canvas>
                         </div>
                     </div>
-                    ${video ? `<div class="sg-video" id="sg-video" hidden>
+                    ${video ? `<div class="sg-video" id="sg-video"${passaggio ? "" : " hidden"}>
                         <div class="sg-video-riga">
                             <button type="button" data-sg="prima" title="Fotogramma prima${tra("sagome.prima")}. Se l'hai guardato senza toccarlo, quello fatto dall'IA che lasci diventa Buona">◀</button>
                             <span class="sg-qui" id="sg-qui"></span>
@@ -189,7 +191,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
                             <button type="button" class="tasto-comando piccolo" data-sg="finito" id="sg-finito" title="I fotogrammi preparati di questo video restano salvati finché non premi qui">Ho finito con questo video</button>
                         </div>
                         ${pannello ? `<div class="sg-segni" id="sg-segni" hidden></div>` : ""}
-                        <div class="sg-legenda tenue"><span class="utente"></span> tua <span class="sicura"></span> seguita <span class="dubbia"></span> da controllare <span class="nonbuona"></span> non buona <span class="persa"></span> persa <span class="assente"></span> non c'è <span class="controllata"></span> già controllata</div>
+                        ${legenda}
                         <details class="sg-dettaglio" id="sg-dettaglio" hidden>
                             <summary>Dettagli del guasto</summary>
                             <pre class="sg-passi" id="sg-passi"></pre>
@@ -202,11 +204,15 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
                             <span class="sg-qui">Foto</span>
                             <button type="button" data-sg="al-movimento" data-fg="0" id="sg-al-movimento" title="Primo fotogramma del movimento${tra("sagome.dopo")}" disabled>▶</button>
                             <span class="sg-seguita tenue" id="sg-live-stato" role="status"></span>
+                            <span class="sg-spazio"></span>
+                            <button type="button" class="sg-posto" disabled aria-hidden="true">Non c'è</button>
                         </div>
                         <div class="sg-live">
                             <button type="button" class="sg-la-foto qui" aria-current="true" title="Sei sulla foto, a piena qualità">Foto</button>
                             <div class="sg-striscia" id="sg-live-striscia" aria-label="Fotogrammi del movimento"></div>
                         </div>
+                        <div class="sg-video-riga sg-posto" aria-hidden="true"><button type="button" class="tasto-comando piccolo" disabled>Ho finito con questo video</button></div>
+                        ${legenda}
                     </div>` : ""}
                 </div>
                 ${lato}
@@ -230,7 +236,8 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         basi: new Map(), striscia: "", vistoQui: -1, inUso: new Map(), buttati: new Set() };
     const sc = { verso: 0, inizio: 0, ultimo: 0, giro: 0, attesa: 0, tasto: false, tenuto: false, saltaClic: false,
         visti: [], daMandare: [], mandando: null, ogni: 0 };
-    const lv = { quanti: 0, html: "", giro: 0, fine: 0, passando: false };
+    const lv = { quanti: 0, html: "", giro: 0, fine: 0, passando: false, pronto: passaggio ? passaggio.pronto : null,
+        presi: passaggio ? passaggio.presi : new Map(), laFoto: passaggio ? passaggio.laFoto : null, prima: null };
     const parole = new Map();
     const pr = { segni: [], trascina: null, no: null, proposti: [...proposti], caricando: 0 };
     const sp = { da: null, voci: [], scelto: null, errore: "", lavoro: false, giro: 0, attesa: 0 };
@@ -277,7 +284,63 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         lv.passando = true;
         await chiudi(true);
         if (s.vivo) { lv.passando = false; return; }
-        try { quandoLive({ nodo, fotogramma }); } finally { velo.remove(); }
+        const quadro = lv.prima && vc.mostrato < 0 && live === "movimento" ? lv.prima.firstElementChild : $("sg-quadro");
+        const palco = $("sg-palco").getBoundingClientRect();
+        const q = quadro.getBoundingClientRect();
+        const dati = {
+            quadro, dove: { x: q.left - palco.left, y: q.top - palco.top },
+            pronto: live === "foto" ? lv.pronto : { ...lv.pronto, ...s.video, stato: "pronto" },
+            striscia: $(live === "foto" ? "sg-live-striscia" : "sg-striscia").innerHTML,
+            presi: lv.presi, laFoto: live === "foto" ? immagine : lv.laFoto,
+        };
+        try { quandoLive({ nodo, fotogramma, passaggio: dati }); } finally { velo.remove(); }
+    }
+
+    function tieniQuellaDiPrima() {
+        const { quadro, dove } = passaggio;
+        const palco = $("sg-palco");
+        const sopra = document.createElement("div");
+        sopra.className = "sg-prima";
+        sopra.setAttribute("aria-hidden", "true");
+        Object.assign(sopra.style, {
+            left: `${palco.offsetLeft}px`, top: `${palco.offsetTop}px`,
+            width: `${palco.offsetWidth}px`, height: `${palco.offsetHeight}px`,
+        });
+        [quadro, ...quadro.querySelectorAll("[id]")].forEach((x) => x.removeAttribute("id"));
+        Object.assign(quadro.style, { left: `${dove.x}px`, top: `${dove.y}px` });
+        sopra.append(quadro);
+        palco.after(sopra);
+        lv.prima = sopra;
+    }
+
+    function sfumaQuellaDiPrima() {
+        const sopra = lv.prima;
+        if (!sopra) return;
+        lv.prima = null;
+        const togli = () => sopra.remove();
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { togli(); return; }
+        const stile = getComputedStyle(sopra);
+        sopra.animate([{ opacity: 1 }, { opacity: 0 }], {
+            duration: parseFloat(stile.getPropertyValue("--gesto")) || 180,
+            easing: stile.getPropertyValue("--uscita").trim() || "ease-out", fill: "forwards",
+        }).finished.then(togli, togli);
+    }
+
+    function prendiIlFotogramma(f) {
+        if (live !== "foto" || !lv.pronto || !s.vivo) return;
+        const indirizzo = indirizzoDelFotogramma(movimento, lv.pronto, f);
+        if (lv.presi.has(indirizzo)) return;
+        lv.presi.clear();
+        const preso = scarica(indirizzo);
+        preso.catch(() => { if (lv.presi.get(indirizzo) === preso) lv.presi.delete(indirizzo); });
+        lv.presi.set(indirizzo, preso);
+    }
+
+    function scarica(indirizzo, altro = {}) {
+        return fetch(indirizzo, altro).then((risposta) => {
+            if (!risposta.ok) throw new Error("precarica");
+            return risposta.blob();
+        });
     }
 
     function disegnaLaLive(righe, assenti) {
@@ -292,6 +355,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         if (html === lv.html) return;
         lv.html = html;
         $("sg-live-striscia").innerHTML = html;
+        $("sg-live-striscia").inert = false;
     }
 
     async function guardaLaLive(ancora = 0) {
@@ -327,9 +391,11 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
             if (!s.vivo) return;
             if (dati.stato !== "pronto") { dove.textContent = dati.guasto || "Il movimento non si è preparato."; return; }
             lv.quanti = dati.quanti;
+            lv.pronto = { ...dati, istanti: dati.istanti || [], inizio: dati.inizio || 0 };
             dove.textContent = "";
             $("sg-al-movimento").disabled = false;
-            disegnaLaLive([], []);
+            if (!lv.html && !passaggio) disegnaLaLive([], []);
+            prendiIlFotogramma(0);
             await guardaLaLive();
         } catch (errore) {
             if (s.vivo) dove.textContent = errore.message;
@@ -1628,8 +1694,12 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     }
 
     function indirizzoDellaFoto(f) {
-        const istanteQui = (s.video.inizio || 0) + (s.video.istanti[f] || 0);
-        return `/fotogramma/${foto}?sotto=1&numero=${f}&istante=${istanteQui}&lato=1600`;
+        return indirizzoDelFotogramma(foto, s.video, f);
+    }
+
+    function indirizzoDelFotogramma(file, dati, f) {
+        const istanteQui = (dati.inizio || 0) + (dati.istanti[f] || 0);
+        return `/fotogramma/${file}?sotto=1&numero=${f}&istante=${istanteQui}&lato=1600`;
     }
 
     function indirizzoDellaMaschera(riga) {
@@ -1641,15 +1711,11 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         return voce ? voce.promessa.catch(() => indirizzo) : Promise.resolve(indirizzo);
     }
 
-    function precarica(indirizzo) {
+    function precarica(indirizzo, subito = false) {
         if (vc.pronti.has(indirizzo)) return;
         const voce = { fermo: new AbortController(), url: null };
         const inizio = performance.now();
-        voce.promessa = fetch(indirizzo, { signal: voce.fermo.signal, priority: "low" })
-            .then((risposta) => {
-                if (!risposta.ok) throw new Error("precarica");
-                return risposta.blob();
-            })
+        voce.promessa = (lv.presi.get(indirizzo) || scarica(indirizzo, { signal: voce.fermo.signal, priority: subito ? "high" : "low" }))
             .then((dati) => {
                 if (vc.pronti.get(indirizzo) !== voce) throw new Error("superata");
                 vc.caricaMs += PESO_DEL_NUOVO * (performance.now() - inizio - vc.caricaMs);
@@ -1741,6 +1807,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         if (vc.mostrato !== f) vc.mostratoDa = performance.now();
         vc.mostrato = f;
         $("sg-quadro").dataset.mostrato = String(f);
+        sfumaQuellaDiPrima();
     }
 
     function votaVeloce(buona) {
@@ -1857,7 +1924,9 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     async function preparaIlVideo() {
         let dati;
         try {
-            dati = await chiedi(`/api/sagome/video/${foto}/prepara`, { method: "POST" });
+            const prepara = chiedi(`/api/sagome/video/${foto}/prepara`, { method: "POST" });
+            if (lv.pronto) prepara.catch(() => {});
+            dati = lv.pronto || await prepara;
             while (s.vivo && dati.stato === "in_preparazione") {
                 scrivi(dati.attesi ? `Preparo il video… ${dati.preparati} di ${dati.attesi} fotogrammi` : "Preparo il video…");
                 await new Promise((fatto) => setTimeout(fatto, OGNI_QUANTO));
@@ -1865,10 +1934,11 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
             }
         } catch (errore) {
             if (s.vivo) scrivi(errore.message, true);
+            sfumaQuellaDiPrima();
             return;
         }
         if (!s.vivo) return;
-        if (dati.stato !== "pronto") { scrivi(dati.guasto || "Il video non si è preparato.", true); return; }
+        if (dati.stato !== "pronto") { sfumaQuellaDiPrima(); scrivi(dati.guasto || "Il video non si è preparato.", true); return; }
         s.video = { quanti: dati.quanti, istanti: dati.istanti || [], inizio: dati.inizio || 0, larghezza: dati.larghezza, altezza: dati.altezza };
         s.griglia = [dati.larghezza, dati.altezza];
         ridisegna();
@@ -1876,7 +1946,13 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         const vicino = s.video.istanti.reduce((meglio, _, i) => (distanza(i) < distanza(meglio) ? i : meglio), 0);
         $("sg-video").hidden = false;
         scrivi("");
+        if (passaggio) {
+            s.fotogramma = posto === null ? vicino : posto;
+            precarica(indirizzoDellaFoto(s.fotogramma), true);
+        }
         await aggiorna();
+        if (!s.vivo) return;
+        $("sg-striscia").inert = false;
         if (pannello) mostraIlModo();
         else scrivi("Clicca sulla cosa in questo fotogramma: SAM la contorna e poi l'IA la segue nel video. Se sbaglia, correggi col pennello o col contorno.");
         vaiA(posto === null ? vicino : posto);
@@ -2632,8 +2708,22 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         striscia.addEventListener("pointercancel", lascia);
     }
 
+    if (passaggio) {
+        tieniQuellaDiPrima();
+        const striscia = $(video ? "sg-striscia" : "sg-live-striscia");
+        striscia.innerHTML = passaggio.striscia;
+        striscia.inert = true;
+        striscia.querySelectorAll(".qui").forEach((x) => x.classList.remove("qui"));
+    }
+    if (live === "foto") {
+        $("sg-live-striscia").addEventListener("pointerdown", (evento) => {
+            const cella = evento.target.closest("[data-fg]");
+            if (cella) prendiIlFotogramma(Number(cella.dataset.fg));
+        });
+    }
+
     if (video) {
-        immagine.addEventListener("error", () => scrivi("Questo fotogramma non si legge.", true));
+        immagine.addEventListener("error", () => { sfumaQuellaDiPrima(); scrivi("Questo fotogramma non si legge.", true); });
         if (pannello) mostraIlModo();
         preparaIlVideo();
         return { chiudi };
@@ -2641,6 +2731,8 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
 
     immagine.addEventListener("load", async () => {
         const naturale = [immagine.naturalWidth, immagine.naturalHeight];
+        impagina();
+        setTimeout(sfumaQuellaDiPrima, ASPETTA_LA_FIGURA_MS);
         let [larga, alta] = naturale;
         try {
             const vera = await guarda();
@@ -2659,7 +2751,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
             try {
                 const img = soloIlBianco(await carica(`/api/sagome/${quale.id}/maschera?v=${encodeURIComponent(quale.cambiata_il || quale.id)}`));
                 if (!s.vivo) return;
-                if (superata()) { ridisegna(); preparaLaLive(); return; }
+                if (superata()) { ridisegna(); sfumaQuellaDiPrima(); preparaLaLive(); return; }
                 const [gl, ga] = s.griglia;
                 s.base = { img, come: sagoma.come, x: sagoma.x * gl, y: sagoma.y * ga, w: sagoma.w * gl, h: sagoma.h * ga };
                 if (!stato.textContent) scrivi("Questa è la sagoma salvata: correggila o togli.");
@@ -2671,10 +2763,11 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
             scrivi("Clicca sulla cosa: SAM la contorna. Se sbaglia, usa il pennello o il contorno.");
         }
         ridisegna();
+        sfumaQuellaDiPrima();
         preparaLaLive();
     }, { once: true });
     if (pannello) mostraIlModo();
-    immagine.addEventListener("error", () => scrivi("La foto non si legge.", true), { once: true });
+    immagine.addEventListener("error", () => { sfumaQuellaDiPrima(); scrivi("La foto non si legge.", true); }, { once: true });
     immagine.src = `/immagine/${foto}?lato=1600`;
     return { chiudi };
 }

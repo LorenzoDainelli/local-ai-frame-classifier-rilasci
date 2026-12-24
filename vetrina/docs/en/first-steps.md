@@ -47,7 +47,7 @@ press are written inside the buttons, so there is nothing to memorise.
 | **Lavoro**: Aggiungi scatti, Intelligenza artificiale, Da sistemare | Work: Add shots, Artificial intelligence, To sort out | import, run the AI models, duplicates and broken files |
 | **Lavoro**: Etichetta, Miglioramento, Ritocco | Work: Label, Enhancement, Retouch | label, enhance, pixelate, remove and cut |
 | **Archivio**: Albero dei nodi | Archive: Category tree | your categories |
-| **Collegamenti**: Dispositivi | Links: Devices | Visore for iPhone, another PC, the laptop as a screen |
+| **Collegamenti**: Dispositivi | Links: Devices | LocBox for iPhone, another PC, the laptop as a screen |
 | **Impostazioni** | Settings | updates, appearance, Hugging Face key, keyboard shortcuts, security |
 
 At the top of the menu there is **Cerca a parole** (search by words). Beta

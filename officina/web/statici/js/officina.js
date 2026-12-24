@@ -713,7 +713,7 @@ function segnaLaTipologia() {
     riquadro.title = siApronoLeSagome() ? `Apri Sagome e parole${tra("etichetta.sagome")}: ${quanti}, ${fatte} con la sagoma` : "Scegli i nodi nell'albero";
 }
 
-function disegnaSagoma(id, movimento = false, posto = null) {
+function disegnaSagoma(id, movimento = false, posto = null, passaggio = null) {
     if (!siDisegna()) return;
     const fermo = (st.pezzo.striscia || []).find((q) => q.numero === st.fotogramma);
     const nelMovimento = movimento && conMovimento();
@@ -729,8 +729,9 @@ function disegnaSagoma(id, movimento = false, posto = null) {
         live: conMovimento() ? (nelMovimento ? "movimento" : "foto") : null,
         movimento: conMovimento() ? st.pezzo.scatto.movimento : null,
         posto,
-        quandoLive: ({ nodo: chi, fotogramma }) => {
-            if (st.pezzo && st.pezzo.scatto.id === scattoId) disegnaSagoma(chi, !nelMovimento, fotogramma);
+        passaggio,
+        quandoLive: ({ nodo: chi, fotogramma, passaggio: daQui }) => {
+            if (st.pezzo && st.pezzo.scatto.id === scattoId) disegnaSagoma(chi, !nelMovimento, fotogramma, daQui);
         },
         proposti: proposteAParole(),
         quandoEtichetta: (figlio) => metti(figlio, 0),

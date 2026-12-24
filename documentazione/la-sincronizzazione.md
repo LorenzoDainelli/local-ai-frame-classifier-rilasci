@@ -382,7 +382,7 @@ giorno le due versioni non dicono la stessa cosa, quella buona è la regola.
 
 Il secondo computer lavora con l'archivio **finto** (`--finto`). Non è un
 ripiego: è il motivo per cui l'archivio finto esiste. Con quello si
-programma, si provano le schermate, si fa girare il Visore nell'emulatore e
+programma, si provano le schermate, si fa girare l'app LocBox nell'emulatore e
 si misura. L'archivio vero resta su una macchina sola, dove non può
 divergere da niente.
 

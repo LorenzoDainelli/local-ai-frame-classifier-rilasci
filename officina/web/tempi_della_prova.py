@@ -7,6 +7,7 @@ from officina.archivio.database import uno
 CHIAVE = "sagome_prova_sul_video:tempi"
 PREPARA = "prepara"
 ABBASTANZA = 50
+RISCALDO = 60.0
 PASSI = 10000
 
 
@@ -48,18 +49,51 @@ def _modo(voce) -> str:
 
 class Conto:
 
-    def __init__(self, tempi: dict[str, float], lunghi: dict, segna):
-        noti = [tempi[_modo(voce)] for voce in lunghi if _modo(voce) in tempi]
+    def __init__(self, tempi: dict[str, float], lunghi: dict, segna,
+                 gia_fatti: dict[str, int] | None = None, orologio=None):
+        gia_fatti = gia_fatti or {}
+        self._tempi = dict(tempi)
+        self._orologio = orologio or (lambda: 0.0)
+        self._partito = 0.0
+        self._misurati: dict[str, tuple[float, int]] = {}
+        noti = [tempi[_modo(voce)] for voce in (*lunghi, *gia_fatti) if _modo(voce) in tempi]
         medio = sum(noti) / len(noti) if noti else 1.0
         self._pesi = {voce: n * tempi.get(_modo(voce), medio) for voce, n in lunghi.items()}
         self._lunghi = lunghi
-        self._tutto = sum(self._pesi.values()) or 1.0
+        self._prima = sum(n * tempi.get(modo, medio) for modo, n in gia_fatti.items())
+        self._tutto = (self._prima + sum(self._pesi.values())) or 1.0
         self._segna = segna
-        self._prima = 0.0
         self._modo: object = ""
         self._visti: set[tuple[int, int]] = set()
 
+    @property
+    def percento(self) -> int:
+        return int(100 * self._prima / self._tutto)
+
+    def _con_quello_di_adesso(self) -> dict[str, tuple[float, int]]:
+        misurati = dict(self._misurati)
+        if self._modo:
+            modo = _modo(self._modo)
+            secondi, quanti = misurati.get(modo, (0.0, 0))
+            misurati[modo] = (secondi + self._orologio() - self._partito,
+                              quanti + len(self._visti))
+        return misurati
+
+    def tempi_di_adesso(self) -> dict[str, float]:
+        buoni = {modo: (secondi, quanti)
+                 for modo, (secondi, quanti) in self._con_quello_di_adesso().items()
+                 if quanti >= ABBASTANZA and secondi >= RISCALDO}
+        attesi = sum(self._tempi[m] * n for m, (_, n) in buoni.items() if m in self._tempi)
+        if not attesi:
+            return dict(self._tempi)
+        rapporto = sum(s for m, (s, _) in buoni.items() if m in self._tempi) / attesi
+        return {modo: tempo if modo == PREPARA else tempo * rapporto
+                for modo, tempo in self._tempi.items()} | {
+                    modo: secondi / quanti for modo, (secondi, quanti) in buoni.items()}
+
     def comincia(self, modo) -> None:
+        self._misurati = self._con_quello_di_adesso()
+        self._partito = self._orologio()
         self._prima += self._pesi.get(self._modo, 0.0)
         self._modo = modo
         self._visti = set()

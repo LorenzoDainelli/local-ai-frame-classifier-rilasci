@@ -19,7 +19,7 @@ processore ed è più lento.
 
 1. Dalla pagina dei
    [rilasci](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases)
-   si scarica l'ultimo `local-ai-frame-classifier-….exe`.
+   si scarica l'ultimo `LocBox-….exe`.
 2. Doppio clic. La prima volta Windows dice «PC protetto», perché il file non
    è ancora firmato: si passa con **Ulteriori informazioni → Esegui
    comunque**.
@@ -37,10 +37,10 @@ installano senza chiedere. Le versioni finali invece chiedono prima, con
 *Impostazioni*, e da lì si installa quando vuoi.
 
 **Per disinstallarlo** si va in *Impostazioni di Windows → App → App
-installate → Local AI Frame Classifier → Disinstalla*. Il programma se ne va,
+installate → LocBox → Disinstalla*. Il programma se ne va,
 ma **l'archivio resta**, così una reinstallazione ritrova tutto. Per togliere
 anche quello si cancella la cartella
-`%LOCALAPPDATA%\Local AI Frame Classifier` e, se c'è, quella della versione 1,
+`%LOCALAPPDATA%\LocBox` e, se c'è, quella della versione 1,
 `%LOCALAPPDATA%\Officina`. Le foto restano dove sono; se hai approvato dei
 miglioramenti, nelle loro cartelle restano anche le cartelle `Originali`.
 
@@ -73,7 +73,7 @@ foto.
 
 `python -m officina scorciatoia` è l'ultima riga di comando che serve.
 
-Mette l'icona dell'Officina sul desktop e nel menu Start, e da lì in poi il
+Mette l'icona di LocBox sul desktop e nel menu Start, e da lì in poi il
 programma si apre come si aprono gli altri programmi: doppio clic, e si apre
 una finestra sua — senza barra degli indirizzi e senza schede — perché Chrome
 ed Edge sanno già aprire una pagina come se fosse un'applicazione. Se non c'è
@@ -83,18 +83,18 @@ né l'uno né l'altro si apre il browser normale: è un ripiego, non un guasto.
 Firefox, l'icona apre lo stesso Edge: `--app=` è un'opzione di Chromium e
 Firefox non ha niente di equivalente — con lui si otterrebbe una finestra di
 browser qualunque, con barra degli indirizzi, schede e l'indirizzo
-dell'Officina nella cronologia. Edge qui non fa il browser: fa la cornice. Apre
+di LocBox nella cronologia. Edge qui non fa il browser: fa la cornice. Apre
 una finestra sola su `127.0.0.1`, non naviga da nessuna parte e si chiude
 insieme al programma. Il predefinito torna a contare solo nel ripiego.
 
 Non installa niente. Non serve essere amministratore, non tocca il registro di
 sistema, e per disfarlo si cancella l'icona. Il collegamento punta a
-`Officina.cmd`, dentro questa cartella: se sposti il programma, si rifà con lo
+`LocBox.cmd`, dentro questa cartella: se sposti il programma, si rifà con lo
 stesso comando.
 
 Dietro la finestra ne resta una nera, ridotta a icona. Non è una dimenticanza:
 se l'archivio è dentro un forziere, la password si scrive lì (regola 340).
-Chiudendola, l'Officina si ferma.
+Chiudendola, LocBox si ferma.
 
 #### I modelli, a parte
 
@@ -160,8 +160,8 @@ e con quale modello** (regola 43).
 
 | Sistema | Cartella |
 |---|---|
-| Windows | `%LOCALAPPDATA%\Officina` |
-| macOS | `~/Library/Application Support/Officina` |
+| Windows | `%LOCALAPPDATA%\LocBox\dati` |
+| macOS | `~/Library/Application Support/LocBox/dati` |
 | Linux | `~/.local/share/officina` |
 
 Dentro ci sono due archivi separati, `reale` e `finto`, e non si toccano mai

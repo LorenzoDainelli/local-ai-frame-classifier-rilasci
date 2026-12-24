@@ -65,7 +65,7 @@ link on your home network.
 
 ### Is there a phone app?
 
-Yes, for iPhone: it is called **Visore** and shows your library without a
+Yes, for iPhone: it is called **LocBox** too and shows your library without a
 connection. It is installed with [AltStore](https://altstore.io) and a free
 Apple ID; the signature lasts seven days and has to be renewed. In
 **Dispositivi** (Devices) the computer prepares the encrypted package and

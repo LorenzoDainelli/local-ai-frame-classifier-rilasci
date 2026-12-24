@@ -202,7 +202,7 @@ def riporta(scatto_id: int, foto_id: int, nodo_id: int, come: str, maschera: byt
                     somiglianza=round(allineamento.somiglianza, 3),
                     specchiato=allineamento.specchiato)
     seguire_sagome.seguitore.parti(movimento_id, nodo_id, cartella, percorso, chiave,
-                                   preparato, fotogramma)
+                                   preparato, fotogramma, tutto=True)
     return {"sagoma_id": sagoma_id, "fotogramma": fotogramma}
 
 

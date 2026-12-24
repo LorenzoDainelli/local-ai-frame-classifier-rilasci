@@ -69,7 +69,7 @@ def _aead():
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     except ImportError as errore:
         raise ErroreOfficina(
-            "Per costruire un pacchetto per il Visore serve la libreria "
+            "Per costruire un pacchetto per l'app LocBox serve la libreria "
             "«cryptography», che non è installata. Si mette con:\n\n"
             "    pip install cryptography\n\n"
             "Senza, tutto il resto del programma funziona: è solo il "
@@ -307,7 +307,7 @@ def _leggi_intestazione(dentro) -> tuple[dict, int]:
     firma = dentro.read(len(FIRMA))
     if firma != FIRMA:
         raise PacchettoRovinato(
-            "Questo file non fa parte di un pacchetto del Visore.")
+            "Questo file non fa parte di un pacchetto dell'app LocBox.")
     quanto = int.from_bytes(dentro.read(2), "big")
     grezza = dentro.read(quanto)
     if len(grezza) != quanto:

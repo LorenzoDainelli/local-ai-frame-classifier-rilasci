@@ -69,7 +69,7 @@ def comando_avvia(argomenti) -> int:
     archivio = _apri(argomenti)
 
     print()
-    print(f"  Officina {VERSIONE} — archivio «{archivio.dove.nome}»")
+    print(f"  LocBox {VERSIONE} — archivio «{archivio.dove.nome}»")
     print(f"  {archivio.dove.radice}")
     print()
     print("  Raggiungibile solo da questo computer.")
@@ -97,7 +97,7 @@ def _apri_la_finestra(finestra, porta: int) -> None:
         com_e_andata = "niente"
 
     if com_e_andata == "finestra":
-        print("  Aperta. Per fermare l'Officina, chiudi anche questa "
+        print("  Aperta. Per fermare LocBox, chiudi anche questa "
               "finestra nera.")
     elif com_e_andata == "browser":
         print("  Aperta nel browser. Per una finestra pulita, senza barra "
@@ -546,7 +546,7 @@ def comando_dottore(argomenti) -> int:
     SCHEDE = modelli_in_casa.tutte_le_carte()
 
     capacita = consegna.capacita()
-    print(f"\n  Officina {VERSIONE}")
+    print(f"\n  LocBox {VERSIONE}")
     print(f"  Python {sys.version.split()[0]} su {sys.platform}")
     print()
     print(f"  legge HEIC ....... {'si' if capacita['heic'] else 'NO'}"
@@ -827,7 +827,7 @@ def comando_volti(argomenti) -> int:
             resta = persone.quanti_da_guardare(connessione)
         if resta["senza_nome"]:
             print(f"\n  {resta['senza_nome']} gruppi aspettano un nome: "
-                  "aprili dall'Officina, in «Persone».")
+                  "aprili da LocBox, in «Persone».")
         print()
         return 0
     finally:
@@ -841,19 +841,19 @@ def comando_scorciatoia(argomenti) -> int:
     print()
     if not fatti:
         print("  Non sono riuscito a creare il collegamento, e non so dirti")
-        print("  perché. L'Officina si apre comunque così:")
+        print("  perché. LocBox si apre comunque così:")
         print()
         print("      python -m officina avvia")
         print()
         return 1
-    print("  Fatto. Adesso l'Officina si apre da qui:")
+    print("  Fatto. Adesso LocBox si apre da qui:")
     print()
     for dove in fatti:
         print(f"      {dove}")
     print()
     print("  Doppio clic e parte. Si apre una finestra sua, senza barra degli")
     print("  indirizzi, e dietro resta una finestra nera ridotta a icona: è")
-    print("  il programma che gira, e chiudendola l'Officina si ferma.")
+    print("  il programma che gira, e chiudendola LocBox si ferma.")
     print()
     return 0
 
@@ -980,7 +980,7 @@ def comando_leggi_pacchetto(argomenti) -> int:
         detto = pacchetto.informazioni()
         print()
         print(f"  Pacchetto di «{detto['telefono']}» — formato "
-              f"{detto['versione_formato']}, fatto da Officina "
+              f"{detto['versione_formato']}, fatto da LocBox "
               f"{detto.get('versione_officina', '?')}")
         if not pacchetto.completo:
             print("  ATTENZIONE: dichiarato incompleto. Quello che c'è si "
@@ -1083,7 +1083,7 @@ def comando_sincronizza(argomenti) -> int:
             print("  Per applicarne uno arrivato dall'altro computer:")
             print()
             print("      python -m officina sincronizza --applica "
-                  "C:\\pacchetti\\Officina-da-...")
+                  "C:\\pacchetti\\LocBox-da-...")
             print()
             return 0
 
@@ -1194,9 +1194,9 @@ def _a_che_punto(fase: str, fatti: int, totale: int) -> None:
 def costruisci_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="officina",
-        description="Officina — il classificatore locale di foto e video.",
+        description="LocBox — il classificatore locale di foto e video.",
     )
-    parser.add_argument("--versione", action="version", version=f"Officina {VERSIONE}")
+    parser.add_argument("--versione", action="version", version=f"LocBox {VERSIONE}")
     comandi = parser.add_subparsers(dest="comando", required=True)
 
     avvia = comandi.add_parser("avvia", help="apre l'archivio e accende il server")
@@ -1298,7 +1298,7 @@ def costruisci_parser() -> argparse.ArgumentParser:
     dottore.set_defaults(funzione=comando_dottore)
 
     scorciatoia = comandi.add_parser(
-        "scorciatoia", help="mette l'icona dell'Officina sul desktop")
+        "scorciatoia", help="mette l'icona di LocBox sul desktop")
     scorciatoia.set_defaults(funzione=comando_scorciatoia)
 
     copie_cmd = comandi.add_parser("copie", help="elenca, fa e ripristina le copie")
@@ -1322,7 +1322,7 @@ def costruisci_parser() -> argparse.ArgumentParser:
     forziere_cmd.set_defaults(funzione=comando_forziere)
 
     pacchetto = comandi.add_parser(
-        "pacchetto", help="prepara il pacchetto per il Visore (regola 368)")
+        "pacchetto", help="prepara il pacchetto per l'app LocBox (regola 368)")
     pacchetto.add_argument("--finto", action="store_true")
     pacchetto.add_argument("--telefono", metavar="NOME",
                            help="per quale telefono; senza, li elenca")

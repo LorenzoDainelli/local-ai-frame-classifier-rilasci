@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_spiega.html" import spiega %}
 {% from "_icone.html" import fotina, icona %}
-{% block titolo %}Persone — Local AI Frame Classifier{% endblock %}
+{% block titolo %}Persone — LocBox{% endblock %}
 
 {% macro faccia(voce, grande, ignorata=False) %}
 <a class="pe-faccia {{ 'grande' if grande }}" href="/persone/{{ voce.id }}" data-gruppo="{{ voce.id }}" data-ha-nome="{{ '1' if voce.nome and not ignorata else '' }}" data-ignorata="{{ '1' if ignorata else '' }}" data-nome="{{ (voce.nome or '')|lower }}">

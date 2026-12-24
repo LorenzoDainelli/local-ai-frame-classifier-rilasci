@@ -21,7 +21,7 @@ def _fai_sorgente():
 
 
 def test_la_sorgente_dichiara_i_permessi_del_visore(tmp_path):
-    ipa = tmp_path / "Visore.ipa"
+    ipa = tmp_path / "LocBox.ipa"
     ipa.write_bytes(b"x" * 10)
     app = _fai_sorgente().sorgente("3.0", "3", "18.0", ipa, "https://esempio")["apps"][0]
     privacy = app["appPermissions"]["privacy"]

@@ -119,7 +119,7 @@ class Carta(
             throw ErroreVisore(
                 "Questo pacchetto e' stato fatto da una versione piu' nuova del " +
                     "programma, e questa non lo sa leggere. Aggiorna l'app, " +
-                    "oppure rifai il pacchetto con l'Officina che hai.",
+                    "oppure rifai il pacchetto con il programma che hai.",
                 "formato_troppo_nuovo")
         }
     }

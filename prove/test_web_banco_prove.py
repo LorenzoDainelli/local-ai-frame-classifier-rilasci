@@ -75,7 +75,7 @@ def test_pesa_tutto_il_database_in_sottofondo(cliente):
     import time
 
     testo = cliente.get("/banco-prove", headers={"accept": "text/html"}).text
-    assert 'id="peso-pesa"' in testo and 'id="peso-copia"' in testo
+    assert not any(f'id="{nome}"' in testo for nome in ("peso-pesa", "compatta-vai", "copie-vai"))
     partito = cliente.post("/api/peso-database").json()
     assert partito["stato"] in ("in corso", "fatto")
     scade = time.monotonic() + 30

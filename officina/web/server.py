@@ -36,7 +36,7 @@ from officina.web.strade import prova_sul_video as prova_sul_video_strade
 from officina.web.strade import sagome as sagome_strade
 from officina.web.strade import foto_profilo as foto_profilo_strade
 
-app = FastAPI(title="Local AI Frame Classifier", version=VERSIONE, openapi_url=None,
+app = FastAPI(title="LocBox", version=VERSIONE, openapi_url=None,
               docs_url=None, redoc_url=None)
 
 LIMITE_DEL_CORPO = 2 ** 20

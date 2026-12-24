@@ -263,7 +263,7 @@ RACCOLTE = {
     "SELECT p.percorso, f.id AS file_id, f.scatto_id, f.genere, s.genere AS tipo, "
     "s.durata_ms, s.origine_data, s.data_locale, s.latitudine FROM percorsi p JOIN "
     "file_media f ON f.id = p.file_id JOIN scatti s ON s.id = f.scatto_id":
-        "solo in «Officina prova», una volta sola mentre si prepara l'archivio di prova: "
+        "solo in «LocBox prova», una volta sola mentre si prepara l'archivio di prova: "
         "lega ogni scatto appena importato ai suoi risultati, quindi li passa tutti.",
 }
 

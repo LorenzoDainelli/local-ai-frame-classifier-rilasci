@@ -57,7 +57,7 @@ def test_un_pacchetto_si_scrive_e_si_rilegge(archivio_con_roba):
 
     assert fatto.carta.completa
     assert fatto.carta.quanti_file == 2
-    assert fatto.cartella.name.startswith("Officina-da-")
+    assert fatto.cartella.name.startswith("LocBox-da-")
 
     with lettore.apri(fatto.cartella, PAROLA) as pacchetto:
         gesti = pacchetto.cambiamenti()

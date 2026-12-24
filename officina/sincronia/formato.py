@@ -154,7 +154,7 @@ def nome_a_caso() -> str:
 
 def nome_cartella(mittente_nome: str, al_seriale: int) -> str:
     pulito = "".join(c for c in mittente_nome if c.isalnum() or c in "-_") or "PC"
-    return f"Officina-da-{pulito}-{al_seriale:06d}"
+    return f"LocBox-da-{pulito}-{al_seriale:06d}"
 
 
 def posto_dell_originale() -> str:

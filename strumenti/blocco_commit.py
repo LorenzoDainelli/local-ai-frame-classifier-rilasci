@@ -57,14 +57,22 @@ ESTENSIONI_TESTO = {".py", ".md", ".txt", ".html", ".css", ".js", ".json",
                     ".yml", ".yaml", ".toml", ".cfg", ".ini", ".sql", ".sh"}
 
 
-def cartella_archivio() -> Path:
+def cartelle_archivio() -> list[Path]:
     da_ambiente = os.environ.get("OFFICINA_ARCHIVIO")
     if da_ambiente:
-        return Path(da_ambiente).expanduser()
+        return [Path(da_ambiente).expanduser()]
     if sys.platform == "win32":
-        base = os.environ.get("LOCALAPPDATA") or str(Path.home())
-        return Path(base) / "Officina"
-    return Path.home() / ".local" / "share" / "officina"
+        base = Path(os.environ.get("LOCALAPPDATA") or str(Path.home()))
+        return [base / "LocBox" / "dati", base / "Local AI Frame Classifier" / "dati",
+                base / "Officina"]
+    base = Path.home() / ".local" / "share"
+    return [base / "locbox" / "dati", base / "local-ai-frame-classifier" / "dati",
+            base / "officina"]
+
+
+def elenco_vietate() -> Path:
+    posti = [c / "parole-vietate.txt" for c in cartelle_archivio()]
+    return next((p for p in posti if p.exists()), posti[0])
 
 
 def normalizza(testo: str) -> str:
@@ -74,7 +82,7 @@ def normalizza(testo: str) -> str:
 
 
 def parole_vietate() -> list[str]:
-    percorso = cartella_archivio() / "parole-vietate.txt"
+    percorso = elenco_vietate()
     if not percorso.exists():
         return []
     parole = []
@@ -87,27 +95,40 @@ def parole_vietate() -> list[str]:
 
 def file_in_commit() -> list[str]:
     risultato = subprocess.run(
-        ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"],
-        capture_output=True, text=True, check=False,
+        ["git", "diff", "--cached", "--name-only", "-z", "--no-renames", "--diff-filter=d"],
+        capture_output=True, check=True,
     )
-    return [r for r in risultato.stdout.splitlines() if r.strip()]
+    return [os.fsdecode(r) for r in risultato.stdout.split(b"\0") if r]
+
+
+def solo_spostati() -> set[str]:
+    risultato = subprocess.run(
+        ["git", "diff", "--cached", "--name-status", "-z", "-M100%", "-l0", "--diff-filter=R"],
+        capture_output=True, check=True,
+    )
+    campi = [os.fsdecode(c) for c in risultato.stdout.split(b"\0") if c]
+    return {
+        nuovo for segno, vecchio, nuovo in zip(*[iter(campi)] * 3, strict=True)
+        if segno == "R100" and Path(vecchio).suffix.lower() == Path(nuovo).suffix.lower()
+    }
 
 
 def contenuto_in_commit(percorso: str) -> bytes:
     risultato = subprocess.run(
-        ["git", "show", f":{percorso}"], capture_output=True, check=False,
+        ["git", "show", f":{percorso}"], capture_output=True, check=True,
     )
     return risultato.stdout
 
 
-def controlla(percorso: str, contenuto: bytes, vietate: list[str]) -> list[str]:
+def controlla(percorso: str, contenuto: bytes, vietate: list[str],
+              spostato: bool = False) -> list[str]:
     if AMMESSI_DALL_UTENTE.get(percorso) == hashlib.sha256(contenuto).hexdigest():
         return []
 
     motivi = []
     p = Path(percorso)
 
-    if p.suffix.lower() in ESTENSIONI_VIETATE:
+    if not spostato and p.suffix.lower() in ESTENSIONI_VIETATE:
         motivi.append(f"estensione {p.suffix} non ammessa")
 
     if p.name.lower() == ".env" or p.name.lower().startswith(".env."):
@@ -118,15 +139,15 @@ def controlla(percorso: str, contenuto: bytes, vietate: list[str]) -> list[str]:
             f"sta in «{p.parts[0]}/» alla radice, che è una cartella di dati"
         )
 
-    if len(contenuto) > PESO_MASSIMO:
+    if not spostato and len(contenuto) > PESO_MASSIMO:
         motivi.append(f"pesa {len(contenuto) // 1024} KB: troppo per del codice")
 
-    for firma, descrizione in FIRME:
+    for firma, descrizione in () if spostato else FIRME:
         if contenuto.startswith(firma):
             motivi.append(f"i primi byte dicono che è {descrizione}")
             break
     else:
-        for scarto, firma, descrizione in FIRME_CON_SCARTO:
+        for scarto, firma, descrizione in () if spostato else FIRME_CON_SCARTO:
             if contenuto[scarto:scarto + len(firma)] == firma:
                 motivi.append(f"i primi byte dicono che è {descrizione}")
                 break
@@ -149,10 +170,11 @@ def controlla(percorso: str, contenuto: bytes, vietate: list[str]) -> list[str]:
 def principale() -> int:
     vietate = parole_vietate()
     bloccati: dict[str, list[str]] = {}
+    spostati = solo_spostati()
 
     for percorso in file_in_commit():
         contenuto = contenuto_in_commit(percorso)
-        motivi = controlla(percorso, contenuto, vietate)
+        motivi = controlla(percorso, contenuto, vietate, percorso in spostati)
         if motivi:
             bloccati[percorso] = motivi
 
@@ -186,7 +208,7 @@ def installa() -> int:
     )
     hook.chmod(0o755)
     print(f"Blocco installato in {hook}")
-    elenco = cartella_archivio() / "parole-vietate.txt"
+    elenco = elenco_vietate()
     if not elenco.exists():
         print()
         print("Manca l'elenco delle parole vietate. Crealo qui:")

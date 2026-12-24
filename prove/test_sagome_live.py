@@ -192,7 +192,7 @@ def test_il_riporto_salva_la_guida_e_fa_partire_il_seguito(pronto, sam3, monkeyp
                         lambda archivio, file_id: (Path("foto"), None))
     monkeypatch.setattr(live_sagome.lettura, "copia_di_lavoro", lambda percorso, lato: foto)
     monkeypatch.setattr(seguire_sagome_web.seguitore, "parti",
-                        lambda *dati: partiti.append(dati) or {})
+                        lambda *dati, tutto=False: partiti.append((tutto, *dati)) or {})
     maschera = maschere.comprimi(_piena(), (0, 0), LARGA_FOTO, ALTA_FOTO)
     fatto = live_sagome.riporta(pronto["scatto_id"], movimento, pronto["cosa"], sagome.MANO,
                                 maschera)
@@ -204,6 +204,7 @@ def test_il_riporto_salva_la_guida_e_fa_partire_il_seguito(pronto, sam3, monkeyp
     salvata = maschere.apri(riga["maschera"])
     assert (salvata.larghezza, salvata.altezza) == (480, 360)
     assert partiti and partiti[0][-1] == fatto["fotogramma"]
+    assert partiti[0][0] is True
     di_nuovo = live_sagome.riporta(pronto["scatto_id"], movimento, pronto["cosa"],
                                    sagome.MANO, maschera)
     assert di_nuovo is not None
@@ -239,7 +240,7 @@ def test_la_live_ha_una_schermata_sola():
     sagoma = (RADICE / "officina/web/statici/js/sagoma.js").read_text(encoding="utf-8")
     officina = (RADICE / "officina/web/statici/js/officina.js").read_text(encoding="utf-8")
     assert "Movimento della Live" not in sagoma and "Foto della Live" not in sagoma
-    assert "disegnaSagoma(chi, !nelMovimento, fotogramma)" in officina
+    assert "disegnaSagoma(chi, !nelMovimento, fotogramma, daQui)" in officina
     assert "sagomaDi: (chi) => sagomaDi(chi, nelMovimento)" in officina
 
 

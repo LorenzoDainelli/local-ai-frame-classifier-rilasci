@@ -123,7 +123,7 @@ def casa(tmp_path, monkeypatch):
 def _scaricato(contenuto: bytes) -> Path:
     cartella = carta.cartella_scaricati()
     cartella.mkdir(parents=True, exist_ok=True)
-    nome = "local-ai-frame-classifier-2.0.0-beta.9.exe"
+    nome = "LocBox-2.0.0-beta.9.exe"
     file = cartella / nome
     file.write_bytes(contenuto)
     rilascio = aggiornamenti.Rilascio(
@@ -177,7 +177,7 @@ def test_uno_scaricato_appena_controllato_non_si_rilegge(casa, monkeypatch):
     contenuto = b"installatore" * 1000
     rilascio = aggiornamenti.Rilascio(
         versione="2.0.0-beta.9", indirizzo="https://github.com/x/i.exe",
-        nome_file="local-ai-frame-classifier-2.0.0-beta.9.exe", peso=len(contenuto),
+        nome_file="LocBox-2.0.0-beta.9.exe", peso=len(contenuto),
         sha256=hashlib.sha256(contenuto).hexdigest(), note="", pubblicato="", firma="firmato")
 
     class Risposta:

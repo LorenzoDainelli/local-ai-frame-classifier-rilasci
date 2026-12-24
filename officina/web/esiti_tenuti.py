@@ -10,6 +10,8 @@ from officina.archivio import accesso
 
 MISURA = "1"
 PRECISO = 10000
+STUDIO = "studio"
+COME = "come"
 
 
 def _semplice(valore):
@@ -30,6 +32,14 @@ def firma(risposte: dict[int, bytes], tenute: list[int], nascoste: list[int], tr
         testo = json.dumps([
             MISURA, _semplice(risposte), _semplice(tenute), _semplice(nascoste),
             [[t.da, t.inizio, t.fine, list(t.guide)] for t in tratti], _semplice(opzioni or {})])
+    except TypeError:
+        return None
+    return hashlib.sha256(testo.encode("utf-8")).hexdigest()
+
+
+def firma_dei_dati(*dati) -> str | None:
+    try:
+        testo = json.dumps([MISURA, _semplice(dati)])
     except TypeError:
         return None
     return hashlib.sha256(testo.encode("utf-8")).hexdigest()
@@ -72,6 +82,39 @@ def butta_i_pezzi(archivio, file_id: int, chiave: int, modo: str) -> None:
     with archivio.scrittura() as connessione:
         connessione.execute("DELETE FROM impostazioni WHERE substr(chiave, 1, ?) = ?",
                             (len(inizio), inizio))
+
+
+def tieni_i_dati(archivio, file_id: int, chiave: int, quali: str, segno: str | None,
+                 dati) -> None:
+    if segno is None:
+        return
+    testo = json.dumps([MISURA, segno, dati], separators=(",", ":")).encode("utf-8")
+    archivio.imposta(_chiave(file_id, chiave, quali),
+                     base64.b64encode(zlib.compress(testo, 9)).decode("ascii"))
+
+
+def prendi_i_dati(archivio, file_id: int, chiave: int, quali: str, segno: str | None):
+    testo = archivio.impostazione(_chiave(file_id, chiave, quali)) if segno else None
+    if not testo:
+        return None
+    try:
+        misura, letto, dati = json.loads(zlib.decompress(base64.b64decode(testo)))
+    except (binascii.Error, zlib.error, TypeError, ValueError):
+        return None
+    return dati if (misura, letto) == (MISURA, segno) else None
+
+
+def tieni_lo_studio(archivio, file_id: int, chiave: int, segno: str | None, spec: dict) -> None:
+    tieni_i_dati(archivio, file_id, chiave, STUDIO, segno, {
+        **spec, "pesi": base64.b64encode(spec["pesi"]).decode("ascii")})
+
+
+def prendi_lo_studio(archivio, file_id: int, chiave: int, segno: str | None) -> dict | None:
+    dati = prendi_i_dati(archivio, file_id, chiave, STUDIO, segno)
+    try:
+        return dati and {**dati, "pesi": base64.b64decode(dati["pesi"])}
+    except (binascii.Error, KeyError, TypeError, ValueError):
+        return None
 
 
 def prendi(archivio, file_id: int, chiave: int, modo: str, segno: str | None,

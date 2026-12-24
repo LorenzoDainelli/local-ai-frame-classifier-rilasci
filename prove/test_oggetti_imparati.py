@@ -371,7 +371,7 @@ def test_togliere_l_oggetto_toglie_quello_che_ha_imparato(archivio_pieno):
         assert uno(connessione, "SELECT count(*) AS q FROM oggetti_imparati")["q"] == 0
 
 
-def test_la_pagina_del_banco_prove_dice_che_servono_due_video(archivio_pieno):
+def test_la_pagina_parcheggiata_dice_che_servono_due_video(archivio_pieno):
     from fastapi.testclient import TestClient
 
     from officina.web.server import app
@@ -379,7 +379,7 @@ def test_la_pagina_del_banco_prove_dice_che_servono_due_video(archivio_pieno):
     video = _video(archivio_pieno, 1)
     _con_sagome(archivio_pieno, video, buone_per_video=10)
     cliente = TestClient(app, client=("127.0.0.1", 51000))
-    assert "/prova-oggetti-imparati" in cliente.get("/banco-prove").text
+    assert "/prova-oggetti-imparati" not in cliente.get("/banco-prove").text
     pagina = cliente.get("/prova-oggetti-imparati").text
     assert "Prova oggetti imparati" in pagina and "almeno 2 video diversi" in pagina
     assert "coperto non si riconosce da solo" in pagina

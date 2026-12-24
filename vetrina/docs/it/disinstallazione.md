@@ -4,9 +4,9 @@
 
 ## Togliere il programma
 
-1. Chiudi Local AI Frame Classifier.
+1. Chiudi LocBox.
 2. Apri **Impostazioni di Windows → App → App installate**.
-3. Cerca **Local AI Frame Classifier**, premi **⋯** e scegli **Disinstalla**.
+3. Cerca **LocBox**, premi **⋯** e scegli **Disinstalla**.
 
 Se ne vanno il programma, il suo Python e le sue librerie.
 
@@ -30,7 +30,7 @@ Per cancellare anche l'archivio, dopo la disinstallazione cancella questa
 cartella:
 
 ```
-%LOCALAPPDATA%\Local AI Frame Classifier
+%LOCALAPPDATA%\LocBox
 ```
 
 Puoi incollare la riga nella barra degli indirizzi di Esplora file. Se usavi

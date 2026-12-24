@@ -51,8 +51,8 @@ def test_dopo_la_copia_e_gia_aggiornato(archivio_pieno, telefono, tmp_path):
     assert (detto["nuove"], detto["migliorate"], detto["cambiate"], detto["tolte"]) == (
         0, 0, 0, 0)
     assert detto["a_parole"] == ("L'iPhone è già aggiornato: dall'ultima copia non è "
-                                 "cambiato niente. Se hai cancellato o reinstallato il "
-                                 "Visore, quando attacchi l'iPhone me ne accorgo e porto "
+                                 "cambiato niente. Se hai cancellato o reinstallato "
+                                 "l'app LocBox, quando attacchi l'iPhone me ne accorgo e porto "
                                  "tutto da capo.")
     assert detto["tempo_da_capo"]
 
@@ -79,8 +79,8 @@ def test_con_qualcosa_di_cambiato_si_dice_anche_il_caso_del_visore_nuovo(
 
 def test_un_telefono_android_non_parla_del_visore(archivio_pieno, tmp_path):
     tutto_pronto_per_il_telefono(archivio_pieno)
-    assert "Visore" not in pagina.novita_a_parole(True, True, 0, 0, 0, 0, False, "android")
-    assert "Visore" not in pagina.novita_a_parole(True, False, 1, 0, 0, 0, False, "android")
+    assert "LocBox" not in pagina.novita_a_parole(True, True, 0, 0, 0, 0, False, "android")
+    assert "LocBox" not in pagina.novita_a_parole(True, False, 1, 0, 0, 0, False, "android")
 
 
 def test_una_etichetta_cambiata_si_conta(archivio_pieno, telefono, tmp_path):

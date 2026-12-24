@@ -1,7 +1,53 @@
 [
   {
-    "numero": 33,
+    "numero": 34,
     "versione": null,
+    "data": "24 dicembre",
+    "titolo": "Il programma adesso si chiama LocBox",
+    "semplice": [
+      [
+        "scintilla",
+        "Il programma e l'app per iPhone si chiamano LocBox. Al primo avvio la cartella con l'archivio cambia nome da sola: niente viene copiato o cancellato. Se un file è aperto, resta il nome di prima e riprova all'avvio dopo."
+      ],
+      [
+        "scintilla",
+        "Sagome, foto live: fra «Foto» e movimento la finestra non si svuota e non salta più. Resta ferma, e la foto sfuma nel fotogramma."
+      ],
+      [
+        "scintilla",
+        "Sagome, foto live: la sagoma salvata sulla «Foto» viene seguita in tutto il movimento, avanti e indietro, senza fermarsi ai 100 fotogrammi più vicini."
+      ],
+      [
+        "orologio",
+        "Prova sul video: se chiudi il programma a metà, quando premi «Riprendi» riparte da dov'era. Anche la percentuale tiene conto del lavoro già fatto."
+      ],
+      [
+        "orologio",
+        "Prova sul video: l'ora di fine della fila si corregge mentre lavora, con la velocità di adesso. Prima usava quella dell'ultima prova finita e poteva dire quasi il doppio."
+      ],
+      [
+        "scintilla",
+        "Gara di «Togli»: quando un modello cancella anche l'ombra di chi togli, adesso l'ombra sparisce anche dal video finito, senza tremolare."
+      ],
+      [
+        "spunta",
+        "Banco prove più corto: tolte sei voci che non servivano più. Tre del database (peso delle tabelle, «Compatta», «Rimpicciolisci») e tre prove («Confronto pezzi», «La gara degli oggetti», «Prova oggetti imparati»), con i loro tasti in Galleria."
+      ],
+      [
+        "orologio",
+        "I modelli per «Togli»: mentre scaricano si vedono la percentuale, i GB arrivati e l'ora in cui finiscono."
+      ]
+    ],
+    "tecnico": [
+      "Nome: <code>trasloco.rinomina_la_casa</code> rinomina la cartella dei dati e corregge i percorsi nella carta, nei file e nel database; se si interrompe, riprende. L'installatore mette il programma in <code>Programs\\LocBox</code> e toglie la cartella e i collegamenti di prima. Credenziali, regola del firewall e copia esterna passano al nome nuovo. Etichette della cifratura e chiave di Windows Hello restano con il nome di prima, altrimenti l'archivio cifrato non si aprirebbe.",
+      "Prova sul video: ogni partenza di ogni modo si salva appena finita, qualunque sia il numero di giri; si tengono anche lo studio delle sagome (pesi compresi) e lo sguardo alle nascoste, firmati sui loro ingressi.",
+      "togliere_video.Peso: l'ombra sale di 0,25 a fotogramma e scende del 10%; pellicola e gara_video usano lo stesso calcolo.",
+      "Strade, motori e pagine delle sei voci tolte restano; righe e tasti sono in appunti/parcheggiati."
+    ]
+  },
+  {
+    "numero": 33,
+    "versione": "2.0.0-beta.332",
     "data": "24 dicembre",
     "titolo": "Programma più leggero mentre lo usi",
     "semplice": [

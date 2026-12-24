@@ -138,17 +138,19 @@ def vota(clip: Path, toppa: Path, fatto: dict, strato: pellicola.Strato,
     mezzo = strato.quanti // 2
     resta = False
     ombre = _Ombre()
+    pesi = togliere_video.Peso(x, y, larga, alta, (strato.larghezza, strato.altezza))
     for numero, (rifatto, vero, con) in enumerate(zip(
             togliere_video.leggi(toppa), togliere_video.leggi(clip / SENZA),
             togliere_video.leggi(clip / CON), strict=False)):
         buco = _buco_intero(strato, numero)[y:y + alta, x:x + larga]
-        peso = togliere_video.alfa(buco)[..., None]
-        zona = con[y:y + alta, x:x + larga].astype(numpy.float32)
+        qui = con[y:y + alta, x:x + larga]
+        peso = pesi.al(rifatto, qui, buco)[..., None]
+        zona = qui.astype(numpy.float32)
         messo = (zona * (1.0 - peso) + rifatto.astype(numpy.float32) * peso).astype(numpy.uint8)
         vero_qui = vero[y:y + alta, x:x + larga]
         uguale.append(_psnr(messo, vero_qui, buco))
         if numero % OGNI_QUANTI == 0:
-            ombre.guarda(rifatto, vero_qui, zona.astype(numpy.uint8), ~(peso[..., 0] > 0))
+            ombre.guarda(messo, vero_qui, qui, togliere_video.alfa(buco) == 0)
         resto.append(_psnr(messo, zona.astype(numpy.uint8), ~(peso[..., 0] > 0)))
         if not buco.any():
             continue

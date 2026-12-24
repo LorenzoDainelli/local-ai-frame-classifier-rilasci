@@ -1351,7 +1351,7 @@ class Spedizioniere:
             if pulizia:
                 frasi.append(
                     f"Attenzione: Windows svuota da solo il Cestino dopo {pulizia} giorni "
-                    "(Sensore memoria): apri l'Officina prima, così faccio il ricontrollo. "
+                    "(Sensore memoria): apri LocBox prima, così faccio il ricontrollo. "
                     "Se vuoi tenerle nel Cestino più a lungo, mettilo a «Mai» in "
                     "Impostazioni, Sistema, Archiviazione.")
             if self.quaderno.collaudo == DA_FARE:

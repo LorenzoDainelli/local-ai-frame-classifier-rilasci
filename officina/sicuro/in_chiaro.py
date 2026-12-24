@@ -10,7 +10,7 @@ from typing import Callable, Iterable
 
 from officina.sicuro.chiavetta import tutti_i_dischi
 
-CARTELLA = "Local AI Frame Classifier"
+CARTELLE = ("LocBox", "Local AI Frame Classifier")
 ELENCO = "elenco.json"
 ULTIMA = "ultima.json"
 ARCHIVIO = "archivio"
@@ -177,10 +177,8 @@ def _basi(cartelle: Iterable, dischi: Iterable) -> list[Path]:
 
 
 def _case(base: Path) -> list[Path]:
-    contenitore = base / CARTELLA
-    if not _cartella_vera(contenitore):
-        return []
-    return [Path(voce.path) for voce in _voci(contenitore) if _cartella(voce)]
+    return [Path(voce.path) for nome in CARTELLE if _cartella_vera(base / nome)
+            for voce in _voci(base / nome) if _cartella(voce)]
 
 
 def trova(cartelle: Iterable = (), dischi: Callable[[], Iterable] | None = None,

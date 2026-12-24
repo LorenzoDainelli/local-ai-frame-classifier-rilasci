@@ -54,14 +54,14 @@ async function guardaLeNovita() {
         dove.classList.toggle("aggiornato", Boolean(dati.aggiornato));
         const tempo = document.getElementById("fu-tempo");
         const daCapo = dati.tempo_da_capo && dati.tempo_da_capo !== dati.tempo
-            ? ` Se il Visore è stato reinstallato e porto tutto, ci vorranno ${dati.tempo_da_capo}.` : "";
+            ? ` Se l'app LocBox è stata reinstallata e porto tutto, ci vorranno ${dati.tempo_da_capo}.` : "";
         if (tempo && dati.tempo && !dati.aggiornato) {
             tempo.textContent = (dati.tempo_a_occhio
                 ? `Ci vorranno ${dati.tempo}: è una stima a occhio, dalla prossima copia la misuro sul tuo computer.`
                 : `Ci vorranno ${dati.tempo}, secondo le copie di prima.`) + daCapo;
             tempo.hidden = false;
         } else if (tempo && dati.aggiornato && dati.tempo_da_capo) {
-            tempo.textContent = `Se il Visore è stato reinstallato e porto tutto, ci vorranno ${dati.tempo_da_capo}.`;
+            tempo.textContent = `Se l'app LocBox è stata reinstallata e porto tutto, ci vorranno ${dati.tempo_da_capo}.`;
             tempo.hidden = false;
         }
     } catch (errore) {

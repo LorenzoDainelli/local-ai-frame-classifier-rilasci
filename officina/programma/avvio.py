@@ -15,6 +15,7 @@ from officina.errori import ErroreOfficina
 from officina.programma import (
     ID_APP,
     NOME,
+    NOME_DI_PRIMA,
     aggiornamenti,
     carta,
     cronometro,
@@ -115,7 +116,7 @@ def la_versione_vecchia_risponde(porta: int = PORTA_PREFERITA) -> bool:
             testo = risposta.read(64 * 1024).decode("utf-8", "replace")
     except OSError:
         return False
-    return "Officina" in testo or "Local AI Frame Classifier" in testo
+    return any(nome in testo for nome in (NOME, NOME_DI_PRIMA, "Officina"))
 
 
 def descrivi_la_scheda(esame: scheda.Esame) -> str:
@@ -1800,6 +1801,21 @@ def _senza_terminale() -> None:
     threading.excepthook = racconta_filo
 
 
+def _rinomina_la_casa() -> str:
+    from officina.programma import trasloco
+
+    unica = istanza.Istanza() if sys.platform == "win32" else None
+    if unica is not None and not unica.prendi():
+        return "programma_aperto"
+    try:
+        return trasloco.rinomina_la_casa()
+    except (OSError, ValueError, LookupError):
+        return "guasto"
+    finally:
+        if unica is not None:
+            unica.lascia()
+
+
 def principale(argomenti: list[str] | None = None) -> int:
     scelte = list(sys.argv[1:] if argomenti is None else argomenti)
     if scelte and scelte[0] == "--collaudo":
@@ -1808,5 +1824,8 @@ def principale(argomenti: list[str] | None = None) -> int:
         return collaudo.principale(scelte[1:])
     _senza_terminale()
     os.environ.setdefault("OFFICINA_NEL_PROGRAMMA", "1")
+    com_e_andata = _rinomina_la_casa()
     registro.imposta(registro.Registro(carta.casa() / "registro"))
+    if com_e_andata != "niente_da_rinominare":
+        registro.evento("programma.casa_rinominata", esito=registro.Parola(com_e_andata))
     return Programma().avvia()

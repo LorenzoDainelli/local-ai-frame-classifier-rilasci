@@ -9,7 +9,7 @@
 
 {% macro testa(passo) -%}
 <header class="guida-su">
-    <span class="guida-marchio">{{ fotina('piccola') }}<b>Frame Classifier</b></span>
+    <span class="guida-marchio">{{ fotina('piccola') }}<b>LocBox</b></span>
     <nav class="guida-passi" aria-label="I sei passi della guida">
         {% for numero, nome, dove in PASSI_DELLA_GUIDA %}
         <a href="{{ dove }}" class="{{ 'qui' if numero == passo }} {{ 'fatto' if numero < passo }}"

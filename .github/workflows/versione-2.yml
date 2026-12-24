@@ -317,7 +317,7 @@ jobs:
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { Write-Output "su questa macchina di GitHub manca Inno Setup 6"; exit 1 }
-          & $iscc "/DVersione=$env:VERSIONE" "/DVersioneNumerica=$env:NUMERICA" installatore\local-ai-frame-classifier.iss
+          & $iscc "/DVersione=$env:VERSIONE" "/DVersioneNumerica=$env:NUMERICA" installatore\locbox.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Impronta dell'installatore
@@ -326,8 +326,8 @@ jobs:
         env:
           VERSIONE: ${{ steps.versione.outputs.versione }}
         run: |
-          python installatore/prepara.py --versione x --impronta "uscita/local-ai-frame-classifier-$VERSIONE.exe"
-          IMPRONTA=$(cut -d ' ' -f 1 "uscita/local-ai-frame-classifier-$VERSIONE.exe.sha256")
+          python installatore/prepara.py --versione x --impronta "uscita/LocBox-$VERSIONE.exe"
+          IMPRONTA=$(cut -d ' ' -f 1 "uscita/LocBox-$VERSIONE.exe.sha256")
           [[ "$IMPRONTA" =~ ^[0-9a-f]{64}$ ]] || exit 1
           echo "impronta=$IMPRONTA" >> "$GITHUB_OUTPUT"
 
@@ -383,18 +383,56 @@ jobs:
           VERSIONE: ${{ needs.costruzione.outputs.versione }}
           IMPRONTA: ${{ needs.costruzione.outputs.impronta }}
         run: |
-          $installatore = "uscita\local-ai-frame-classifier-$env:VERSIONE.exe"
+          $installatore = "uscita\LocBox-$env:VERSIONE.exe"
           if ((Get-FileHash -Algorithm SHA256 $installatore).Hash.ToLower() -ne $env:IMPRONTA) { Write-Output "l'installatore non è quello costruito"; exit 1 }
           Start-Process -Wait -FilePath $installatore -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'
-          $casa = Join-Path $env:LOCALAPPDATA "Programs\Local AI Frame Classifier"
+          $casa = Join-Path $env:LOCALAPPDATA "Programs\LocBox"
           if (-not (Test-Path "$casa\python\pythonw.exe")) { Write-Output "non installato in $casa"; exit 1 }
-          $collegamento = Join-Path ([Environment]::GetFolderPath('Programs')) "Local AI Frame Classifier.lnk"
+          $collegamento = Join-Path ([Environment]::GetFolderPath('Programs')) "LocBox.lnk"
           if (-not (Test-Path $collegamento)) { Write-Output "manca il collegamento nel menu Start"; exit 1 }
           & "$casa\python\python.exe" -m officina.programma --collaudo collaudo-installato.json
           $esito = $LASTEXITCODE
           Start-Process -Wait -FilePath "$casa\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'
           if (Test-Path "$casa\python") { Write-Output "la disinstallazione ha lasciato python"; exit 1 }
           exit $esito
+
+      - name: Dalla versione col nome di prima a LocBox
+        timeout-minutes: 15
+        env:
+          VERSIONE: ${{ needs.costruzione.outputs.versione }}
+        run: |
+          $vecchio = Join-Path $env:RUNNER_TEMP "local-ai-frame-classifier-2.0.0-beta.332.exe"
+          Invoke-WebRequest -Uri "https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.332/local-ai-frame-classifier-2.0.0-beta.332.exe" -OutFile $vecchio
+          Start-Process -Wait -FilePath $vecchio -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=desktop'
+          $programmi = [Environment]::GetFolderPath('Programs')
+          $scrivania = [Environment]::GetFolderPath('Desktop')
+          $prima = Join-Path $env:LOCALAPPDATA "Programs\Local AI Frame Classifier"
+          if (-not (Test-Path "$prima\python\pythonw.exe")) { Write-Output "la 332 non si è installata"; exit 1 }
+          $datiPrima = Join-Path $env:LOCALAPPDATA "Local AI Frame Classifier"
+          $datiDopo = Join-Path $env:LOCALAPPDATA "LocBox"
+          if (Test-Path $datiDopo) { Remove-Item -Recurse -Force $datiDopo }
+          New-Item -ItemType Directory -Force "$datiPrima\dati\reale" | Out-Null
+          Set-Content -Path "$datiPrima\dati\reale\prova.txt" -Value "resta"
+          @{ cartella_dati = "$datiPrima\dati" } | ConvertTo-Json | Set-Content -Path "$datiPrima\programma.json" -Encoding utf8NoBOM
+          $installatore = (Resolve-Path "uscita\LocBox-$env:VERSIONE.exe").Path
+          Start-Process -Wait -FilePath $installatore -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'
+          $casa = Join-Path $env:LOCALAPPDATA "Programs\LocBox"
+          if (-not (Test-Path "$casa\python\pythonw.exe")) { Write-Output "non installato in $casa"; exit 1 }
+          if (Test-Path $prima) { Get-ChildItem $prima; Write-Output "è rimasta la cartella di prima"; exit 1 }
+          foreach ($resto in @("$programmi\Local AI Frame Classifier.lnk", "$programmi\Officina prova.lnk", "$scrivania\Local AI Frame Classifier.lnk")) {
+            if (Test-Path $resto) { Write-Output "è rimasto $resto"; exit 1 }
+          }
+          foreach ($nuovo in @("$programmi\LocBox.lnk", "$programmi\LocBox prova.lnk", "$scrivania\LocBox.lnk")) {
+            if (-not (Test-Path $nuovo)) { Write-Output "manca $nuovo"; exit 1 }
+          }
+          Push-Location "$casa\app"
+          & "$casa\python\python.exe" -c "from officina.programma import trasloco, carta; print(trasloco.rinomina_la_casa()); print(carta.cartella_dati())"
+          Pop-Location
+          if ((Get-Content "$datiDopo\dati\reale\prova.txt") -ne "resta") { Write-Output "l'archivio non è arrivato in LocBox"; exit 1 }
+          if (Test-Path $datiPrima) { Write-Output "è rimasta la cartella dei dati di prima"; exit 1 }
+          Start-Process -Wait -FilePath "$casa\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'
+          if (Test-Path "$casa\python") { Write-Output "la disinstallazione ha lasciato python"; exit 1 }
+          if (-not (Test-Path "$datiDopo\dati\reale\prova.txt")) { Write-Output "la disinstallazione ha toccato l'archivio"; exit 1 }
 
       - name: Cosa ha detto il collaudo
         if: always()
@@ -405,13 +443,13 @@ jobs:
         env:
           VERSIONE: ${{ needs.costruzione.outputs.versione }}
         run: |
-          $installatore = (Resolve-Path "uscita\local-ai-frame-classifier-$env:VERSIONE.exe").Path
+          $installatore = (Resolve-Path "uscita\LocBox-$env:VERSIONE.exe").Path
           Start-Process -Wait -FilePath $installatore -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'
           $scuro = python -c "from officina.programma import aspetto; print(aspetto.colori_per_l_aggiornamento({'tema': 'scuro', 'accento': 'arancio'}, False))"
           $chiaro = python -c "from officina.programma import aspetto; print(aspetto.colori_per_l_aggiornamento({'tema': 'chiaro', 'accento': 'arancio'}, True))"
           python strumenti\collaudo_finestra_aggiornamento.py $installatore finestra-aggiornamento --tavolozza "scuro=$scuro" --tavolozza "chiaro=$chiaro"
           $esito = $LASTEXITCODE
-          $casa = Join-Path $env:LOCALAPPDATA "Programs\Local AI Frame Classifier"
+          $casa = Join-Path $env:LOCALAPPDATA "Programs\LocBox"
           Start-Process -Wait -FilePath "$casa\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'
           exit $esito
 
@@ -456,7 +494,7 @@ jobs:
           IMPRONTA: ${{ needs.costruzione.outputs.impronta }}
           FIRMA_AGGIORNAMENTI: ${{ secrets.FIRMA_AGGIORNAMENTI }}
         run: |
-          NOME="local-ai-frame-classifier-$VERSIONE.exe"
+          NOME="LocBox-$VERSIONE.exe"
           [ "$(sha256sum "uscita/$NOME" | cut -d ' ' -f 1)" = "$IMPRONTA" ] || { echo "l'installatore non è quello costruito" >&2; exit 1; }
           [ -n "$FIRMA_AGGIORNAMENTI" ] || { echo "manca la chiave di firma nell'ambiente «rilascio»" >&2; exit 1; }
           umask 077
@@ -476,6 +514,25 @@ jobs:
           base64 -w0 "$RUNNER_TEMP/firma.bin" > "uscita/$NOME.firma"
           echo "firmato con la chiave $PUBBLICA"
 
+      - name: Una copia col nome di prima per chi si aggiorna dalle versioni vecchie
+        env:
+          VERSIONE: ${{ needs.costruzione.outputs.versione }}
+          IMPRONTA: ${{ needs.costruzione.outputs.impronta }}
+          FIRMA_AGGIORNAMENTI: ${{ secrets.FIRMA_AGGIORNAMENTI }}
+        run: |
+          VECCHIO="local-ai-frame-classifier-$VERSIONE.exe"
+          cp "uscita/LocBox-$VERSIONE.exe" "uscita/$VECCHIO"
+          printf '%s  %s\n' "$IMPRONTA" "$VECCHIO" > "uscita/$VECCHIO.sha256"
+          umask 077
+          CHIAVE="$RUNNER_TEMP/firma.pem"
+          printf '%s\n' "$FIRMA_AGGIORNAMENTI" > "$CHIAVE"
+          printf 'local-ai-frame-classifier aggiornamento 1\nversione %s\nfile %s\nsha256 %s\n' \
+            "$VERSIONE" "$VECCHIO" "$IMPRONTA" > "$RUNNER_TEMP/messaggio.txt"
+          openssl pkeyutl -sign -inkey "$CHIAVE" -rawin -in "$RUNNER_TEMP/messaggio.txt" \
+            -out "$RUNNER_TEMP/firma.bin"
+          rm -f "$CHIAVE"
+          base64 -w0 "$RUNNER_TEMP/firma.bin" > "uscita/$VECCHIO.firma"
+
       - name: Pubblica il rilascio
         env:
           GH_TOKEN: ${{ github.token }}
@@ -489,16 +546,16 @@ jobs:
           git log -1 --pretty=%B > note.txt
           if [ "$DEPOSITO_RILASCI" != "$GITHUB_REPOSITORY" ]; then
             gh release create "v$VERSIONE" uscita/*.exe uscita/*.sha256 uscita/*.firma $SEGNO \
-              --target "$GITHUB_SHA" --title "Local AI Frame Classifier $VERSIONE" \
+              --target "$GITHUB_SHA" --title "LocBox $VERSIONE" \
               --notes-file note.txt \
               || echo "::warning::la copia di riserva nel progetto principale è stata rifiutata, si pubblica lo stesso nei rilasci"
           fi
-          PESO=$(wc -c < "uscita/local-ai-frame-classifier-$VERSIONE.exe")
+          PESO=$(wc -c < "uscita/LocBox-$VERSIONE.exe")
           python3 strumenti/vetrina.py --deposito "$DEPOSITO_RILASCI" --versione "$VERSIONE" \
             --peso "$PESO" --note note-pubbliche.md
           python3 strumenti/novita_guardia.py --segno >> note-pubbliche.md
           GH_TOKEN="$TOKEN_RILASCI" gh release create "v$VERSIONE" uscita/*.exe uscita/*.sha256 uscita/*.firma $SEGNO \
-            --repo "$DEPOSITO_RILASCI" --target main --title "Local AI Frame Classifier $VERSIONE" \
+            --repo "$DEPOSITO_RILASCI" --target main --title "LocBox $VERSIONE" \
             --notes-file note-pubbliche.md
           PYTHON=python3 bash strumenti/vetrina.sh "$VERSIONE" "$PESO"
 

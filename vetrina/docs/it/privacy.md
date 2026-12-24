@@ -75,9 +75,9 @@ dentro: tienine una copia.
   su una chiavetta. In rete non passa niente.
 - **Portatile come schermo del fisso**: foto e pagine viaggiano solo nella rete
   di casa, con un collegamento cifrato che abbini con un codice di sei cifre.
-- **iPhone**: il pacchetto per il Visore è cifrato file per file e si copia col
+- **iPhone**: il pacchetto per l'app LocBox è cifrato file per file e si copia col
   cavo. Fuori dalla parte cifrata non ci sono il nome del telefono, quanti
-  scatti ci sono o le date. Il Visore non usa internet. Chiede solo la
+  scatti ci sono o le date. L'app LocBox non usa internet. Chiede solo la
   posizione, per un diario di quando e dove lo apri: resta cifrato sul
   telefono e torna solo al tuo computer, col cavo. Puoi rifiutare il permesso.
 

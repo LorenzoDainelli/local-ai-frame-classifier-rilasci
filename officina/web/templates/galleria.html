@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icone.html" import icona %}
-{% block titolo %}Galleria — Local AI Frame Classifier{% endblock %}
+{% block titolo %}Galleria — LocBox{% endblock %}
 
 {% block corpo %}
 <div class="corpo galleria">
@@ -131,15 +131,6 @@
             <div class="bs-sotto" data-pannello="lavoro" hidden>
                 <button class="bs-tasto" type="button" data-migliora
                         title="Porta le foto e i video piccoli alla misura scelta, qui sul computer">Migliora</button>
-                {% if laboratorio %}<button class="bs-tasto" type="button" data-confronto
-                        title="Le foto scelte entrano nel confronto dei pezzi del Banco prove (al massimo 12)">Metti nel confronto dei pezzi</button>{% endif %}
-                {% if laboratorio %}<button class="bs-tasto" type="button" data-gara-oggetti
-                        title="Gli scatti scelti entrano nella gara degli oggetti del Banco prove, come foto dove l'oggetto c'è o non c'è">Gara degli oggetti</button>
-                <span class="in-fila" data-gara-oggetti-scelta hidden>
-                    <select class="campo bs-campo" data-gara-oggetti-quale aria-label="Oggetto della gara"></select>
-                    <button class="bs-tasto" type="button" data-gara-oggetti-si>C'è</button>
-                    <button class="bs-tasto" type="button" data-gara-oggetti-no>Non c'è</button>
-                </span>{% endif %}
                 <span class="separatore"></span>
                 <button class="bs-tasto pericolo" type="button" data-fuori
                         title="Sparisce da tutto, ma non viene mai cancellato">Metti fuori archivio</button>

@@ -1,4 +1,4 @@
-# Il Visore
+# LocBox su iPhone
 
 Il secondo programma del progetto: quello che sta sul telefono e serve a
 guardare (regole 6, 250). Non etichetta, non addestra niente, non fa girare
@@ -7,7 +7,7 @@ funziona da solo, senza rete (regole 7, 358).
 
 ## A che punto è
 
-Il Visore **per iPhone esiste** ed è alla versione 3. Sta in
+L'app LocBox **per iPhone esiste** ed è alla versione 3. Sta in
 [`iphone/`](../iphone/LEGGIMI.md), è scritto in Swift e chiede almeno iOS 18.
 
 | Pezzo | Stato |
@@ -54,8 +54,8 @@ lavoro va avanti. Si può fermare, e riprende da dove era.
 Per l'iPhone il tasto è **«Prepara e copia col cavo»** (regola 602). Il
 programma prende dal telefono preferiti, raccolte e diario, prepara il
 pacchetto e copia sull'iPhone **solo i file che mancano o sono cambiati**. Ogni
-file viene riletto dal telefono e confrontato. Finché la copia non è finita, il
-Visore resta chiuso: non apre mai un pacchetto a metà.
+file viene riletto dal telefono e confrontato. Finché la copia non è finita,
+l'app LocBox resta chiusa: non apre mai un pacchetto a metà.
 
 Funziona anche con l'iPhone attaccato al portatile collegato (regola 605).
 
@@ -134,7 +134,7 @@ Si cifra **file per file**: il telefono deve poter aprire una foto senza toccare
 le altre, e saltare a metà di un video senza decifrare tutto quello che viene
 prima.
 
-**Sul telefono.** Appena esci dall'app, o cambi app, il Visore si richiude
+**Sul telefono.** Appena esci dall'app, o cambi app, l'app LocBox si richiude
 (regola 596). La prima volta la password si mette nel Portachiavi dell'iPhone,
 aperta solo da Face ID, per sette giorni. Una password sbagliata non cancella
 niente: fa aspettare due secondi, poi quattro, poi otto, fino a un'ora.
@@ -155,9 +155,9 @@ Il pacchetto e il file dei preferiti sono **esclusi dal backup di iCloud**:
 altrimenti l'archivio finirebbe su un server altrui. Se il telefono si perde, si
 rifà dal PC.
 
-Se lo schermo viene registrato o duplicato, il Visore si copre. Negli screenshot
+Se lo schermo viene registrato o duplicato, l'app LocBox si copre. Negli screenshot
 esce nero. È una difesa parziale: una seconda fotocamera la supera. Se su una
-versione di iOS questo blocco non funziona, il Visore lo scrive.
+versione di iOS questo blocco non funziona, l'app LocBox lo scrive.
 
 Se il file che il telefono scrive (`ritorno.db`) un giorno non si legge più,
 l'app non lo cancella: lo sposta accanto e riparte dalla copia di scorta.
@@ -167,7 +167,7 @@ l'app non lo cancella: lo sposta accanto e riparte dalla copia di scorta.
 Con un ID Apple gratuito, un'app installata così **smette di aprirsi dopo sette
 giorni** se non si rinnova la firma. È un limite di Apple. AltStore la rinnova
 da solo quando l'iPhone è sulla rete di casa e il computer con AltServer è
-acceso. Il Visore scrive quanti giorni mancano (regole 357, 589).
+acceso. L'app LocBox scrive quanti giorni mancano (regole 357, 589).
 
 | | Cosa succede |
 |---|---|
@@ -211,7 +211,7 @@ In basso ci sono le miniature delle foto di prima e di dopo. I video partono da
 soli, muti; l'audio si accende con un tasto. La foto aperta è sempre
 l'originale: finché lo si decifra si vede la miniatura.
 
-Il Visore è scuro sempre, e foto e video HDR si vedono pieni (regola 595).
+L'app LocBox è scura sempre, e foto e video HDR si vedono pieni (regola 595).
 
 ## Preferiti e raccolte
 
@@ -244,7 +244,7 @@ cifrato, torna solo al PC insieme ai preferiti e si guarda in **Dispositivi**.
 
 - **Si può rifiutare il permesso**, e l'app funziona lo stesso: il diario segna
   quando e quanto, senza il dove.
-- Il Visore non ha un tasto per svuotarlo. Sul PC, togliere il telefono dal
+- L'app LocBox non ha un tasto per svuotarla. Sul PC, togliere il telefono dal
   programma fa dimenticare anche il suo diario; vedi
   [Come si dismette](dismissione.md).
 
@@ -257,7 +257,7 @@ cifrato, torna solo al PC insieme ai preferiti e si guarda in **Dispositivi**.
 | Il pacchetto è fatto da una versione più nuova | chiede di aggiornare l'app |
 | Password del forziere cambiata sul PC | il pacchetto di prima vuole ancora quella di prima |
 
-## Quello che il Visore non fa mai
+## Quello che l'app LocBox non fa mai
 
 - **non modifica l'archivio**: le foto si guardano soltanto (regole 68, 250,
   373);

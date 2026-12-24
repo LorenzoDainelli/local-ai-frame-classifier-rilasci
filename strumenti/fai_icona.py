@@ -11,7 +11,7 @@ MONTE = (190, 185, 172, 255)
 
 DOVE = (Path(__file__).resolve().parent.parent
         / "officina" / "web" / "statici" / "officina.ico")
-DOVE_IPHONE = (Path(__file__).resolve().parent.parent / "iphone" / "Visore"
+DOVE_IPHONE = (Path(__file__).resolve().parent.parent / "iphone" / "LocBox"
                / "Assets.xcassets" / "AppIcon.appiconset" / "icona.png")
 
 LATO = 1024

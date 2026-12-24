@@ -79,8 +79,8 @@ parole semplici, e anche dove la difesa finisce.
 - Un pacchetto fatto da una versione precedente si rifà: quello del telefono si
   riscrive tutto al primo travaso, quello per l'altro computer va rifatto
   sull'altro computer.
-- Sull'iPhone il pacchetto è escluso dal backup di iCloud. Negli screenshot il
-  Visore esce nero: è una difesa parziale.
+- Sull'iPhone il pacchetto è escluso dal backup di iCloud. Negli screenshot
+  l'app LocBox esce nero: è una difesa parziale.
 
 ## Le password nuove
 

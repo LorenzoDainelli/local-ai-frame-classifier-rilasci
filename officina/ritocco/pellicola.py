@@ -104,11 +104,11 @@ class _Pronto:
 
 class _Toppa:
 
-    def __init__(self, strato: Strato):
+    def __init__(self, strato: Strato, intera: tuple[int, int]):
         from officina.ritocco import togliere_video
 
-        self._togliere_video = togliere_video
         self.x, self.y, self.larga, self.alta = strato.zona
+        self._peso = togliere_video.Peso(*strato.zona, intera)
         self._quadri = togliere_video.leggi(Path(strato.toppa))
 
     def prossimo(self):
@@ -125,8 +125,9 @@ class _Toppa:
         x1, y1 = min(larga, pezzo.x + larghezza), min(alta, pezzo.y + altezza)
         buco[pezzo.y:y1, pezzo.x:x1] = pezzo.maschera[:y1 - pezzo.y, :x1 - pezzo.x]
         dentro = buco[self.y:self.y + self.alta, self.x:self.x + self.larga]
-        peso = self._togliere_video.alfa(dentro)[..., None]
-        zona = quadro[self.y:self.y + self.alta, self.x:self.x + self.larga].astype(numpy.float32)
+        zona = quadro[self.y:self.y + self.alta, self.x:self.x + self.larga]
+        peso = self._peso.al(rifatto, zona, dentro)[..., None]
+        zona = zona.astype(numpy.float32)
         misto = zona * (1.0 - peso) + rifatto.astype(numpy.float32) * peso
         quadro[self.y:self.y + self.alta, self.x:self.x + self.larga] = numpy.clip(
             misto + 0.5, 0, 255).astype(numpy.uint8)
@@ -150,7 +151,8 @@ def pixela_il_video(sorgente: Path, verso: Path, strati: list[Strato],
         raise ErroreOfficina(NON_TORNA, codice="ritocco_video_non_torna")
     attesi = quanti.pop()
     pronti = [_Pronto(strato, piano.larghezza, piano.altezza) for strato in strati]
-    toppe = [_Toppa(strato) if strato.toppa else None for strato in strati]
+    toppe = [_Toppa(strato, (piano.larghezza, piano.altezza)) if strato.toppa else None
+             for strato in strati]
     contati = [0]
     frenato = Frenato(freno)
 

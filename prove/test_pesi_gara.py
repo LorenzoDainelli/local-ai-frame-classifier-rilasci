@@ -148,6 +148,25 @@ def test_lo_scaricatore_dice_come_va_e_non_prende_la_scheda(tmp_path, finti):
     assert dopo["in_casa"] and dopo["byte_mancano"] == 0 and not dopo["guasto"]
 
 
+def test_mentre_scarica_dice_la_percentuale(tmp_path, finti):
+    import threading
+
+    a_meta, avanti = threading.Event(), threading.Event()
+
+    def finta(_dove, a_che_punto, **_resto):
+        a_che_punto(30, 100)
+        a_meta.set()
+        avanti.wait(10)
+
+    scaricatore = pesi_gara.Scaricatore(tmp_path, scarica=finta)
+    assert scaricatore.parti() and a_meta.wait(10)
+    try:
+        assert scaricatore.come_va()["tutto"] == 30
+    finally:
+        avanti.set()
+    assert scaricatore.lavoro.aspetta_che_finisca(10)
+
+
 def test_la_pagina_legge_a_che_punto_sono_i_modelli(archivio, monkeypatch):
     from fastapi.testclient import TestClient
 

@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import sqlite3
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -15,6 +17,9 @@ PERCORSI = "percorsi"
 TESTI = (".json", ".txt")
 MASSIMO_TESTO = 5 * 1024 * 1024
 NON_SI_GUARDANO = {"modelli", "copie"}
+CASA = "casa"
+TENTATIVI = 12
+ATTESA = 0.25
 
 
 def _varianti(da: Path, a: Path) -> list[list[str]]:
@@ -79,11 +84,12 @@ def _riscrivi_la_carta(coppie, uguali) -> None:
 
 def _riscrivi_i_file(radice: Path, coppie, uguali) -> int:
     cambiati = 0
+    della_carta = Path(radice) / carta.FILE_CARTA
     for cartella, sotto, file in os.walk(radice):
         sotto[:] = [s for s in sotto if not (Path(cartella) == radice and s in NON_SI_GUARDANO)]
         for nome in file:
             percorso = Path(cartella) / nome
-            if percorso.suffix.lower() not in TESTI:
+            if percorso.suffix.lower() not in TESTI or percorso == della_carta:
                 continue
             try:
                 if percorso.stat().st_size > MASSIMO_TESTO:
@@ -103,10 +109,97 @@ def _riscrivi_i_file(radice: Path, coppie, uguali) -> int:
 
 def _dopo_la_rinomina(segno: dict) -> None:
     a = Path(segno["a"])
-    carta.aggiorna(cartella_dati=str(a), **{SEGNO: {**segno, "fase": PERCORSI}})
-    file = _riscrivi_i_file(a, segno["coppie"], segno["uguali"])
-    _riscrivi_la_carta(segno["coppie"], segno["uguali"])
+    if segno.get(CASA):
+        file = _dopo_la_casa(a, segno)
+    else:
+        carta.aggiorna(cartella_dati=str(a), **{SEGNO: {**segno, "fase": PERCORSI}})
+        file = _riscrivi_i_file(a, segno["coppie"], segno["uguali"])
+        _riscrivi_la_carta(segno["coppie"], segno["uguali"])
     registro.evento("trasloco.fatto", file=file)
+
+
+def _dopo_la_casa(a: Path, segno: dict) -> int:
+    _riscrivi_la_carta(segno["coppie"], segno["uguali"])
+    dati = carta.cartella_dati()
+    con_i_dati = dati is not None and dati.is_relative_to(a) and dati.is_dir()
+    file = _riscrivi_i_file(dati, segno["coppie"], segno["uguali"]) if con_i_dati else 0
+    carta.aggiorna(**{SEGNO: {**segno, "fase": PERCORSI} if con_i_dati else None})
+    return file
+
+
+def rinomina_la_casa(tentativi: int = TENTATIVI) -> str:
+    if os.environ.get("OFFICINA_CASA_PROGRAMMA"):
+        return "casa_scelta_a_mano"
+    a, da = carta.case_possibili()
+    segno = carta.leggi().get(SEGNO)
+    if segno and not (segno.get(CASA) and segno.get("fase") == RINOMINA):
+        return "prima_finisce_l_altro"
+    if segno:
+        _riprendi(segno)
+        if not da.is_dir():
+            return "ripreso"
+    if carta.casa() != da or not da.is_dir():
+        return "niente_da_rinominare"
+    if a.exists() and (not a.is_dir() or any(a.iterdir())):
+        return "la_nuova_non_e_vuota"
+    da = da.resolve()
+    segno = {CASA: True, "da": str(da), "a": str(a), "fase": RINOMINA,
+             "coppie": _varianti(da, a), "uguali": _uguali(da, a)}
+    carta.aggiorna(**{SEGNO: segno})
+    if not _rinomina(da, a, tentativi):
+        carta.aggiorna(**{SEGNO: None})
+        return "file_aperto"
+    _dopo_la_rinomina(segno)
+    return "fatto"
+
+
+def _rinomina(da: Path, a: Path, tentativi: int) -> bool:
+    for giro in range(tentativi):
+        try:
+            if a.exists():
+                a.rmdir()
+            os.rename(da, a)
+            return True
+        except OSError:
+            if giro + 1 < tentativi:
+                time.sleep(ATTESA)
+    return False
+
+
+@contextlib.contextmanager
+def _con_la_casa(casa: Path):
+    prima = os.environ.get("OFFICINA_CASA_PROGRAMMA")
+    os.environ["OFFICINA_CASA_PROGRAMMA"] = str(casa)
+    try:
+        yield
+    finally:
+        if prima is None:
+            os.environ.pop("OFFICINA_CASA_PROGRAMMA", None)
+        else:
+            os.environ["OFFICINA_CASA_PROGRAMMA"] = prima
+
+
+def rinomina_la_prova(da: Path, a: Path, firma: Callable[[Path], None],
+                      tentativi: int = TENTATIVI) -> bool:
+    segno = {CASA: True, "da": str(da), "a": str(a), "fase": RINOMINA,
+             "coppie": _varianti(da, a), "uguali": _uguali(da, a)}
+    with _con_la_casa(da):
+        carta.aggiorna(**{SEGNO: segno})
+        if not _rinomina(da, a, tentativi):
+            carta.aggiorna(**{SEGNO: None})
+            return False
+    finisci_la_prova(a, firma)
+    return True
+
+
+def finisci_la_prova(a: Path, firma: Callable[[Path], None]) -> None:
+    with _con_la_casa(a):
+        segno = carta.leggi().get(SEGNO)
+        if not segno or not segno.get(CASA) or segno.get("fase") != RINOMINA:
+            return
+        _riscrivi_i_file(a, segno["coppie"], segno["uguali"])
+        firma(a)
+        carta.aggiorna(**{SEGNO: {**segno, "fase": PERCORSI}})
 
 
 def _riprendi(segno: dict) -> None:

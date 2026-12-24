@@ -12,12 +12,12 @@ quando si smette di usare il programma.
 
 ## In che ordine
 
-**1. Il pacchetto sul telefono** (regola 7). Si disinstalla il Visore: porta
+**1. Il pacchetto sul telefono** (regola 7). Si disinstalla l'app LocBox: porta
 via con sé il pacchetto cifrato, i preferiti e il diario dell'uso, che vivono
 tutti nello spazio dell'app (regole 367, 381). Il pacchetto e il diario sono
 esclusi apposta dal backup di iCloud. **È il modo di cancellare il diario sul
 telefono**, che dall'app non si svuota — vedi
-[Il Visore](il-visore.md#il-diario-delluso). La password salvata per Face ID
+[LocBox su iPhone](il-visore.md#il-diario-delluso). La password salvata per Face ID
 sta nel Portachiavi dell'iPhone, protetta da Face ID.
 
 **2. Le copie di sicurezza esterne.** I due supporti fisici della regola 10.
@@ -28,8 +28,8 @@ carta da qualche parte.
 
 | Sistema | Cartella da cancellare |
 |---|---|
-| Windows | `%LOCALAPPDATA%\Officina` |
-| macOS | `~/Library/Application Support/Officina` |
+| Windows | `%LOCALAPPDATA%\LocBox` |
+| macOS | `~/Library/Application Support/LocBox` |
 | Linux | `~/.local/share/officina` |
 
 Dentro c'è tutto: database, miniature, copie, modelli, registro. Se

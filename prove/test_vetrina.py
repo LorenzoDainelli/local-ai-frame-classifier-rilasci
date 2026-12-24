@@ -74,7 +74,7 @@ def test_i_due_readme_si_chiamano_a_vicenda(uscita):
 def test_il_tasto_scarica_porta_all_installatore_giusto(uscita):
     testo = (uscita / "README.md").read_text(encoding="utf-8")
     assert ("https://github.com/Qualcuno/prova-rilasci/releases/download/"
-            "v2.0.0-beta.7/local-ai-frame-classifier-2.0.0-beta.7.exe") in testo
+            "v2.0.0-beta.7/LocBox-2.0.0-beta.7.exe") in testo
     assert "37 MB" in testo
 
 
@@ -128,7 +128,7 @@ def test_da_riga_di_comando(tmp_path, capsys):
                                 "--note", str(note)])
     assert esito == 0
     assert "README.md" in capsys.readouterr().out
-    assert "local-ai-frame-classifier-2.0.1.exe" in note.read_text(encoding="utf-8")
+    assert "LocBox-2.0.1.exe" in note.read_text(encoding="utf-8")
     assert vetrina.principale(["--deposito", "x", "--versione", "2.0.0",
                                "--peso", "1"]) == 1
 

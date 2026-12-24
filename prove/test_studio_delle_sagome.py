@@ -59,7 +59,8 @@ def test_l_allenamento_riceve_le_sagome_nell_ordine_di_prima(archivio, monkeypat
     monkeypatch.setattr(imparate, "allena", lambda esempi: ricevuti.extend(esempi))
     monkeypatch.setattr(prova, "_impronte",
                         lambda *_: ((n, None) for n in (5, 1, 7, 0, 2, 6, 3, 4)))
-    prova._parte_senza(None, None, 1, 1, set(range(8)))
+    carta = types.SimpleNamespace(nome="finta", versione="1")
+    prova._parte_senza(None, carta, 1, 1, set(range(8)))
     assert ricevuti == list(range(8))
 
 

@@ -14,7 +14,8 @@ from urllib.parse import urlsplit
 from officina.errori import ErroreOfficina
 from officina.programma import carta
 
-NOME_PROVA = "Officina prova"
+NOME_PROVA = "LocBox prova"
+NOME_PROVA_DI_PRIMA = "Officina prova"
 FILE_DEL_SEGNO = "archivio-di-prova.json"
 DA_BUTTARE = "da-buttare"
 TIPO_DEL_SEGNO = "archivio-di-prova-di-officina"
@@ -49,11 +50,20 @@ class FuoriDalRecinto(PermissionError):
 def casa_di_partenza(ambiente=None) -> Path:
     ambiente = os.environ if ambiente is None else ambiente
     if sys.platform == "win32":
-        base = ambiente.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
-        return Path(base) / NOME_PROVA
+        base = Path(ambiente.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local"))
+        return base / NOME_PROVA
     if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / NOME_PROVA
-    return Path.home() / ".local" / "share" / "officina-prova"
+        base = Path.home() / "Library" / "Application Support"
+        return base / NOME_PROVA
+    return Path.home() / ".local" / "share" / "locbox-prova"
+
+
+def casa_di_prima(prova: Path) -> Path | None:
+    nome = NOME_PROVA_DI_PRIMA if prova.name == NOME_PROVA else "officina-prova"
+    vecchia = prova.with_name(nome)
+    if prova.exists() or not (vecchia / FILE_DEL_SEGNO).is_file():
+        return None
+    return vecchia
 
 
 @contextlib.contextmanager
@@ -70,8 +80,8 @@ def _senza_le_variabili():
 def _case_vere() -> list[Path]:
     con_l_ambiente = carta.casa()
     with _senza_le_variabili():
-        senza = carta.casa()
-    return [senza] if con_l_ambiente == senza else [con_l_ambiente, senza]
+        senza = list(carta.case_possibili())
+    return list(dict.fromkeys([con_l_ambiente, *senza]))
 
 
 def _dati_scritti(casa: Path) -> Path | None:
@@ -229,6 +239,10 @@ def metti_il_segno(prova: Path) -> None:
         return
     if any(prova.iterdir()):
         raise ProvaRifiutata(f"«{prova}» non è vuota: non ci metto l'archivio di prova.")
+    scrivi_il_segno(prova)
+
+
+def scrivi_il_segno(prova: Path) -> None:
     (prova / FILE_DEL_SEGNO).write_text(json.dumps(
         {"tipo": TIPO_DEL_SEGNO, "versione": VERSIONE_DEL_SEGNO,
          "dove": os.path.realpath(prova)}, indent=2), encoding="utf-8")

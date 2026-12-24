@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_icone.html" import icona %}
 {% from "_ritocca_video.html" import scelta_delle_parti %}
-{% block titolo %}{{ 'Anteprima dell\'unione' if unione else 'Modifica' }} — Local AI Frame Classifier{% endblock %}
+{% block titolo %}{{ 'Anteprima dell\'unione' if unione else 'Modifica' }} — LocBox{% endblock %}
 
 {% block corpo %}
 <div class="corpo tg-pagina" id="tg-pagina" data-scatto="{{ scatto_id }}"{% if unione %} data-unione="{{ unione }}"{% else %} data-file="{{ file_id }}"{% if not perche_non_si_copre %} data-si-copre{% endif %}{% if not perche_non_si_taglia %} data-si-taglia{% endif %}{% endif %}>

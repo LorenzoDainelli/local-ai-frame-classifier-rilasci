@@ -15,7 +15,8 @@ from officina.errori import ErroreOfficina
 from officina.sicuro.dall_archivio import in_lettura
 from officina.sicuro.ricevuti import sul_disco
 
-CARTELLA = "Local AI Frame Classifier"
+CARTELLA = "LocBox"
+CARTELLA_DI_PRIMA = "Local AI Frame Classifier"
 ELENCO = "elenco.json"
 ULTIMA = "ultima.json"
 IN_ARRIVO = ".in-arrivo"
@@ -78,8 +79,19 @@ def ferma_e_aspetta(secondi: float = 120) -> None:
     filo.join(secondi)
 
 
+def _contenitore(destinazione: Path) -> Path:
+    nuovo, vecchio = destinazione / CARTELLA, destinazione / CARTELLA_DI_PRIMA
+    if nuovo.exists() or not vecchio.is_dir():
+        return nuovo
+    try:
+        os.rename(vecchio, nuovo)
+    except OSError:
+        return vecchio
+    return nuovo
+
+
 def dove_va(destinazione: Path, nome_archivio: str) -> Path:
-    return destinazione / CARTELLA / re.sub(r"[^\w.-]", "_", nome_archivio)
+    return _contenitore(destinazione) / re.sub(r"[^\w.-]", "_", nome_archivio)
 
 
 def ultima(destinazione: Path, nome_archivio: str) -> dict | None:

@@ -8,7 +8,8 @@ import sys
 from officina import registro
 from officina.programma import carta
 
-NOME_DELLA_REGOLA = "Local AI Frame Classifier - portatile"
+NOME_DELLA_REGOLA = "LocBox - portatile"
+NOME_DI_PRIMA = "Local AI Frame Classifier - portatile"
 RETI_AMMESSE = "private,domain"
 SENZA_FINESTRA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -86,6 +87,7 @@ def lascia_passare_il_portatile() -> bool:
         return True
     netsh = _di_sistema("netsh.exe")
     comandi = (
+        f'"{netsh}" advfirewall firewall delete rule name="{NOME_DI_PRIMA}" & '
         f'"{netsh}" advfirewall firewall delete rule name="{NOME_DELLA_REGOLA}" & '
         f'"{netsh}" advfirewall firewall add rule name="{NOME_DELLA_REGOLA}" dir=in action=allow '
         f'program="{programma}" enable=yes profile={RETI_AMMESSE} remoteip=localsubnet')

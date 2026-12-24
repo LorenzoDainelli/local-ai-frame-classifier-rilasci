@@ -1,5 +1,6 @@
-#define NomeApp "Local AI Frame Classifier"
-#define IdApp "LorenzoDainelli.LocalAIFrameClassifier"
+#define NomeApp "LocBox"
+#define NomeDiPrima "Local AI Frame Classifier"
+#define IdApp "LorenzoDainelli.LocBox"
 
 #ifndef Versione
   #define Versione "2.0.0-sviluppo"
@@ -25,6 +26,8 @@ VersionInfoVersion={#VersioneNumerica}
 VersionInfoProductName={#NomeApp}
 VersionInfoDescription=Installazione di {#NomeApp}
 DefaultDirName={autopf}\{#NomeApp}
+UsePreviousAppDir=no
+UsePreviousGroup=no
 DefaultGroupName={#NomeApp}
 DisableProgramGroupPage=yes
 DisableDirPage=yes
@@ -36,7 +39,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputDir={#Uscita}
-OutputBaseFilename=local-ai-frame-classifier-{#Versione}
+OutputBaseFilename=LocBox-{#Versione}
 SetupIconFile=..\officina\web\statici\officina.ico
 UninstallDisplayIcon={app}\app\officina\web\statici\officina.ico
 UninstallDisplayName={#NomeApp}
@@ -62,10 +65,15 @@ Source: "{#Sorgente}\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: d
 Source: "aggiornamento\officina-serif.ttf"; Flags: dontcopy
 Source: "aggiornamento\OFL.txt"; Flags: dontcopy
 
+[InstallDelete]
+Type: files; Name: "{autoprograms}\{#NomeDiPrima}.lnk"
+Type: files; Name: "{autoprograms}\Officina prova.lnk"
+Type: files; Name: "{autodesktop}\{#NomeDiPrima}.lnk"
+
 [Icons]
 Name: "{autoprograms}\{#NomeApp}"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m officina.programma"; WorkingDir: "{app}\app"; IconFilename: "{app}\app\officina\web\statici\officina.ico"; Comment: "Le tue foto, sul tuo computer"; AppUserModelID: "{#IdApp}"
 Name: "{autodesktop}\{#NomeApp}"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m officina.programma"; WorkingDir: "{app}\app"; IconFilename: "{app}\app\officina\web\statici\officina.ico"; Comment: "Le tue foto, sul tuo computer"; AppUserModelID: "{#IdApp}"; Tasks: desktop
-Name: "{autoprograms}\Officina prova"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m officina.programma.officina_prova"; WorkingDir: "{app}\app"; IconFilename: "{app}\app\officina\web\statici\officina.ico"; Comment: "Il programma con foto e video pubblici, separato dal tuo archivio"; AppUserModelID: "{#IdApp}.Prova"
+Name: "{autoprograms}\LocBox prova"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m officina.programma.officina_prova"; WorkingDir: "{app}\app"; IconFilename: "{app}\app\officina\web\statici\officina.ico"; Comment: "Il programma con foto e video pubblici, separato dal tuo archivio"; AppUserModelID: "{#IdApp}.Prova"
 
 [Run]
 Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "Preparo la finestra del programma..."; Flags: waituntilterminated; Check: ServeWebView2
@@ -114,11 +122,38 @@ var
   Finito: Boolean;
   Spostati: Boolean;
 
-procedure FermaIlProgramma;
+function CasaDiPrima: String;
+begin
+  Result := ExpandConstant('{autopf}\{#NomeDiPrima}');
+end;
+
+procedure FermaChiStaIn(Cartella: String);
 var
   Codice: Integer;
 begin
-  Exec('powershell.exe', '-NoProfile -NonInteractive -WindowStyle Hidden -Command "$d=''' + ExpandConstant('{app}') + '\''; Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue"', '', SW_HIDE, ewWaitUntilTerminated, Codice);
+  Exec('powershell.exe', '-NoProfile -NonInteractive -WindowStyle Hidden -Command "$d=''' + Cartella + '\''; Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue"', '', SW_HIDE, ewWaitUntilTerminated, Codice);
+end;
+
+procedure FermaIlProgramma;
+begin
+  FermaChiStaIn(ExpandConstant('{app}'));
+  if DirExists(CasaDiPrima) then
+    FermaChiStaIn(CasaDiPrima);
+end;
+
+procedure TogliLaCasaDiPrima;
+var
+  Casa: String;
+begin
+  Casa := CasaDiPrima;
+  if not DirExists(Casa) then
+    Exit;
+  DelTree(Casa + '\app', True, True, True);
+  DelTree(Casa + '\python', True, True, True);
+  DelTree(Casa + '\app.vecchia', True, True, True);
+  DelTree(Casa + '\python.vecchia', True, True, True);
+  DelTree(Casa + '\unins000.*', False, True, False);
+  RemoveDir(Casa);
 end;
 
 function Sposta(Da, A: String): Boolean;
@@ -154,10 +189,12 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
   SetCurrentDir(ExpandConstant('{tmp}'));
-  if not DirExists(ExpandConstant('{app}')) then
+  if (not DirExists(ExpandConstant('{app}'))) and (not DirExists(CasaDiPrima)) then
     Exit;
   FermaIlProgramma;
   Sleep(1000);
+  if not DirExists(ExpandConstant('{app}')) then
+    Exit;
   Spostati := True;
   if Sposta(ExpandConstant('{app}\app'), ExpandConstant('{app}\app.vecchia')) then
   begin
@@ -506,6 +543,7 @@ begin
     Finito := True;
     DelTree(ExpandConstant('{app}\app.vecchia'), True, True, True);
     DelTree(ExpandConstant('{app}\python.vecchia'), True, True, True);
+    TogliLaCasaDiPrima;
     if Vestita then
     begin
       Quota := 100;

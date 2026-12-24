@@ -94,7 +94,7 @@ def _server() -> dict:
 def _segreti() -> dict:
     from officina.programma import segreti
 
-    nome = "Local AI Frame Classifier/collaudo"
+    nome = "LocBox/collaudo"
     valore = "hf_" + "c0llaud0" * 5
     scritto = segreti.custodisci(nome, valore)
     letto = segreti.leggi(nome)

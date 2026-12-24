@@ -34,13 +34,13 @@ NESSUNO = ("Non vedo nessun iPhone attaccato col cavo. Attaccalo, sbloccalo e ri
            "che usa AltStore.")
 FIDATI = ("Sull'iPhone è comparso «Vuoi autorizzare questo computer?»: sbloccalo, premi "
           "«Autorizza», scrivi il codice dell'iPhone e poi riprova.")
-SENZA_APP = ("Sull'iPhone attaccato non trovo il Visore. Installalo con AltStore, aprilo "
+SENZA_APP = ("Sull'iPhone attaccato non trovo l'app LocBox. Installala con AltStore, aprila "
              "una volta e poi riprova.")
-DUE_APP = ("Sull'iPhone attaccato ci sono due Visore. Tienine uno solo, così so dove "
+DUE_APP = ("Sull'iPhone attaccato ci sono due app LocBox. Tienine una sola, così so dove "
            "copiare, e poi riprova.")
-APRILO = ("Apri il Visore una volta sull'iPhone e poi riprova: è lui che prepara la "
+APRILO = ("Apri l'app LocBox una volta sull'iPhone e poi riprova: è lei che prepara la "
           "cartella dove copio.")
-STACCATO = ("L'iPhone si è staccato o si è bloccato a metà copia. Il Visore resta chiuso "
+STACCATO = ("L'iPhone si è staccato o si è bloccato a metà copia. L'app LocBox resta chiusa "
             "finché non finisco: riattacca l'iPhone, tienilo sbloccato e riparti. "
             "Copio solo quello che manca.")
 MANCA_IL_PEZZO = ("Manca il pezzo del programma che parla con l'iPhone. Rifai "
@@ -117,11 +117,11 @@ class EsitoCavo:
 
     def a_parole(self) -> str:
         if self.interrotto:
-            return ("Copia col cavo fermata a metà: il Visore resta chiuso finché non "
+            return ("Copia col cavo fermata a metà: l'app LocBox resta chiusa finché non "
                     "la finisci. Ripartendo copio solo quello che manca.")
         if self.guasti:
             return (f"Copia col cavo NON finita: {len(self.guasti)} file non tornano "
-                    "uguali dopo la copia. Il Visore resta chiuso: riprova.")
+                    "uguali dopo la copia. L'app LocBox resta chiusa: riprova.")
         if not self.mandati and not self.tolti:
             return "Sull'iPhone era già tutto uguale: non ho copiato niente."
         return (f"Copiati sull'iPhone {self.mandati} file ({_misura(self.peso)}), "
@@ -146,7 +146,7 @@ def controlla(telefono: Telefono, cartella: Path,
     if lassu.get("archivio") != qui.archivio:
         raise ErroreOfficina(
             "Sull'iPhone c'è il pacchetto di **un altro archivio**: non lo copro. "
-            "Se vuoi davvero cambiarlo, prima cancella il Visore dall'iPhone e "
+            "Se vuoi davvero cambiarlo, prima cancella l'app LocBox dall'iPhone e "
             "reinstallalo.", codice="cavo_altro_archivio")
     if not formato.stesso_telefono(lassu, asdict(qui), segreto):
         raise ErroreOfficina(
@@ -652,8 +652,8 @@ class IPhone:
                                                          documents_only=True)
         except e.PyMobileDevice3Exception:
             raise ErroreOfficina(
-                "L'iPhone non mi lascia entrare nella cartella del Visore. Aggiorna il "
-                "Visore con AltStore e riprova.", codice="cavo_chiuso") from None
+                "L'iPhone non mi lascia entrare nella cartella dell'app LocBox. Aggiorna l'app "
+                "LocBox con AltStore e riprova.", codice="cavo_chiuso") from None
         await self._afc.__aenter__()
         if not await self._afc.exists(self._base):
             self._base = ""

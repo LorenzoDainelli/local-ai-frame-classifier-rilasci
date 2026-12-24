@@ -419,14 +419,14 @@ def test_le_strade_della_gara(archivio, tmp_path, monkeypatch, rete):
     assert json.loads(cliente.post("/api/gara-oggetti/ferma").text)["sta_lavorando"] is False
 
 
-def test_il_banco_prove_porta_alla_gara(archivio):
+def test_la_gara_e_parcheggiata_e_il_banco_prove_non_ci_porta(archivio):
     from fastapi.testclient import TestClient
 
     from officina.web.server import app
 
     testo = TestClient(app, client=("127.0.0.1", 51000)).get(
         "/banco-prove", headers={"accept": "text/html"}).text
-    assert 'href="/gara-oggetti"' in testo and "data-gara-oggetti" in testo
+    assert "Banco prove" in testo and "gara-oggetti" not in testo
 
 
 class Descrittore:

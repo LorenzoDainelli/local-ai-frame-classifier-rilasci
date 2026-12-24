@@ -352,7 +352,7 @@ risponde con un errore.
 C'è un dettaglio che confonde e che vale la pena sapere in anticipo: **un
 modello che chiede il permesso, a chi non ha una chiave, risponde che non
 esiste.** È voluto. Non vuole nemmeno ammettere di esserci. Per questo il
-messaggio di errore dell'Officina tratta le due cose insieme e manda a
+messaggio di errore di LocBox tratta le due cose insieme e manda a
 guardare la pagina del modello, che scioglie il dubbio in due secondi: se si
 apre e chiede di accettare qualcosa, è il permesso; se dice che non esiste
 davvero, il modello ha cambiato nome e va corretta la scheda.

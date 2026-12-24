@@ -779,7 +779,7 @@ def novita_a_parole(conosciuto: bool, aggiornato: bool, nuove: int, migliorate: 
     if not conosciuto:
         return (f"{dove} non l'ho ancora visto finire una copia: questa volta porto "
                 "tutto quello che serve, poi ti dirò ogni volta cosa è cambiato.")
-    da_capo = (" Se hai cancellato o reinstallato il Visore, quando attacchi l'iPhone me ne "
+    da_capo = (" Se hai cancellato o reinstallato l'app LocBox, quando attacchi l'iPhone me ne "
                "accorgo e porto tutto da capo." if sistema == "ios" else "")
     if aggiornato:
         return f"{dove} è già aggiornato: dall'ultima copia non è cambiato niente.{da_capo}"
@@ -817,7 +817,7 @@ ASPETTO_L_IPHONE = (
     "L'iPhone si è staccato o si è bloccato a metà copia. Non serve ripartire: riattaccalo "
     "e tienilo sbloccato. Appena torna riprendo da solo da dove ero (aspetto fino a 2 ore).")
 FERMATO_MENTRE_ASPETTAVO = (
-    "Fermato mentre aspettavo che tornasse il collegamento. Il Visore resta chiuso finché "
+    "Fermato mentre aspettavo che tornasse il collegamento. L'app LocBox resta chiusa finché "
     "non finisci la copia: quando riparti copio solo quello che manca.")
 
 def _versione() -> str:

@@ -194,8 +194,8 @@ Per pixelare volti e zone, anche nei video, e per togliere quello che non vuoi.
 ### Dispositivi: il telefono
 
 Si aggiunge un iPhone, si sceglie cosa ci va, e con **«Prepara e copia col
-cavo»** il pacchetto cifrato finisce nel Visore. Tutti i passi sono in
-[Il Visore](il-visore.md).
+cavo»** il pacchetto cifrato finisce nell'app LocBox. Tutti i passi sono in
+[LocBox su iPhone](il-visore.md).
 
 ### Dispositivi: l'altro computer
 

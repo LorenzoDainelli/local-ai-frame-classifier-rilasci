@@ -3,11 +3,16 @@ import { chiedi, manda } from "/statici/js/comune.js";
 
 const riga = document.querySelector("[data-modelli-togli]");
 const OGNI = 3000;
+const MINIMO_DA_DIRE = 1e8;
 
 const gb = (byte) => `${(byte / 1e9).toLocaleString("it-IT", { maximumFractionDigits: 1 })} GB`;
 
 function frase(stato) {
-    if (stato.sta_lavorando) return (stato.righe || []).slice(-1)[0] || "Comincio a scaricare…";
+    if (stato.sta_lavorando) {
+        const ultima = (stato.righe || []).slice(-1)[0] || "Comincio a scaricare…";
+        if (!(stato.byte_totali >= MINIMO_DA_DIRE)) return ultima;
+        return `Arrivati ${gb(stato.byte_totali - stato.byte_mancano)} di ${gb(stato.byte_totali)} · ${ultima}`;
+    }
     if (stato.guasto) return stato.guasto.split("\n")[0];
     if (stato.in_casa) return `Arrivati tutti: ${gb(stato.byte_totali)}.`;
     const liberi = stato.byte_liberi == null ? "" : ` Liberi sul disco: ${gb(stato.byte_liberi)}.`;

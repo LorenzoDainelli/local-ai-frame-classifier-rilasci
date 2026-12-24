@@ -951,3 +951,35 @@ def test_coi_tempi_ricordati_la_stima_c_e_dal_primo_modo(pronto, monkeypatch):
     al_clic.segui = lambda *a, **k: (viste.append(prova.come_va()["manca"]), vero(*a, **k))[1]
     prova._corri(pronto["file_id"], pronto["chiave"], pronto["video"])
     assert viste[0] is not None and viste[0] > 0
+
+
+def test_la_fila_si_stima_con_la_velocita_di_adesso(pronto, monkeypatch):
+    ora = [0.0]
+    vecchi = {tempi_della_prova.PREPARA: 1.0, "a": 4.0, "b": 2.0}
+    conto = tempi_della_prova.Conto(vecchi, {"a": 100, "b": 100}, lambda *_: None,
+                                    orologio=lambda: ora[0])
+    assert conto.tempi_di_adesso() == vecchi
+    conto.comincia("a")
+    ora[0] = 40.0
+    conto.arrivati([(f, 0, b"", 0.9) for f in range(20)])
+    assert conto.tempi_di_adesso() == vecchi
+    ora[0] = 200.0
+    conto.arrivati([(f, 0, b"", 0.9) for f in range(100)])
+    assert conto.tempi_di_adesso() == {tempi_della_prova.PREPARA: 1.0, "a": 2.0, "b": 1.0}
+    conto.comincia("b")
+    ora[0] = 500.0
+    conto.arrivati([(f, 0, b"", 0.9) for f in range(100)])
+    assert conto.tempi_di_adesso() == {tempi_della_prova.PREPARA: 1.0, "a": 2.0, "b": 3.0}
+    prova, _ = _prova(pronto, _bravi(), monkeypatch)
+    for cosa in (tempi_della_prova.PREPARA, *prova_sul_video.SEMPRE):
+        tempi_della_prova.ricorda(pronto["archivio"], cosa, 400.0, 100)
+    prova._coda.append((1, 2, None))
+    prova._misure[(1, 2)] = (100, 100)
+    lenta = prova._manca_alla_coda(0)
+    prova._conto = tempi_della_prova.Conto(
+        tempi_della_prova.salvati(pronto["archivio"]), {prova_sul_video.VECCHIA: 100},
+        lambda *_: None, orologio=lambda: ora[0])
+    prova._conto.comincia(prova_sul_video.VECCHIA)
+    ora[0] += 200.0
+    prova._conto.arrivati([(f, 0, b"", 0.9) for f in range(100)])
+    assert prova._manca_alla_coda(0) == 400 + (lenta - 400) / 2

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_spiega.html" import spiega %}
 {% from "_icone.html" import icona %}
-{% block titolo %}Dispositivi — Local AI Frame Classifier{% endblock %}
+{% block titolo %}Dispositivi — LocBox{% endblock %}
 
 {% macro finestra(quale, titolo, larga) -%}
 <dialog class="finestra {{ 'larga' if larga }}" id="{{ quale }}" aria-label="{{ titolo }}">
@@ -74,7 +74,7 @@
         "bene" if copia_ora or uno.ultimo_travaso_il else "attesa",
         "/fuori?quale=" ~ uno.id, dove == 'telefono' and telefono and telefono.id == uno.id,
         "/telefono/" ~ uno.id ~ "/dimentica" if qui_o_portatile else "",
-        "Il programma dimentica il telefono, le sue scelte, il diario e le copie di prima, e toglie dal fisso i file del suo pacchetto. Le foto dell'archivio non si toccano, e nemmeno il Visore sul telefono.") }}
+        "Il programma dimentica il telefono, le sue scelte, il diario e le copie di prima, e toglie dal fisso i file del suo pacchetto. Le foto dell'archivio non si toccano, e nemmeno l'app LocBox sul telefono.") }}
     {% endfor %}
     {{ carta_dispositivo("computer", "computer", "Altro computer", "Due archivi uguali, con una chiavetta",
         "al lavoro" if in_sincronia.sta_lavorando else ((da_aprire|length) ~ " da aprire" if da_aprire else "niente di nuovo"),
@@ -149,12 +149,12 @@
         <button class="tasto-comando accento fu-grande" type="submit" name="cavo" value="1" id="tasto-cavo" {{ 'disabled' if in_corso.sta_lavorando }}>{{ icona('cavo', 17) }}Prepara e copia col cavo</button>
         {% endif %}
     </div>
-    <p class="minuscolo tenue">{% if serve_password %}La password è quella che il Visore chiede a ogni apertura.{% else %}Si cifra con la password del forziere: non te la richiedo.{% endif %}
+    <p class="minuscolo tenue">{% if serve_password %}La password è quella che l'app LocBox chiede a ogni apertura.{% else %}Si cifra con la password del forziere: non te la richiedo.{% endif %}
         {% if a_meta %}C'è una copia lasciata a metà: riprende da dov'era.{% endif %}
         {% if telefono.sistema == 'ios' %}{% call spiega("Come funziona il cavo") %}
             <p>Prima prendo preferiti, raccolte e diario dall'iPhone, poi preparo il pacchetto e copio sull'iPhone solo i file nuovi, rileggendoli uno per uno.</p>
             {% if dal_portatile %}<p>Dal portatile: il fisso manda i file già cifrati, uno alla volta, nel collegamento cifrato. Sul portatile ognuno resta solo finché non è sull'iPhone, poi si cancella.</p>{% endif %}
-            <p>Tieni l'iPhone sbloccato fino alla fine: finché la copia non è finita, il Visore resta chiuso.</p>
+            <p>Tieni l'iPhone sbloccato fino alla fine: finché la copia non è finita, l'app LocBox resta chiusa.</p>
         {% endcall %}{% endif %}</p>
 </form>
 {% endif %}
@@ -186,7 +186,7 @@
     <div class="fu-prossimo-testo">
         <span class="fu-etichetta">{{ "Pronto" if conto.quanti_scatti else "Il prossimo passo" }}</span>
         <h2>{% if telefono.sistema == 'ios' %}Attacca l'iPhone e copia{% else %}Prepara il pacchetto{% endif %}</h2>
-        <p>{% if telefono.sistema == 'ios' %}iPhone sbloccato, Visore chiuso, blocco automatico su «Mai». {% endif %}Va avanti anche se chiudi la finestra. La prima volta porta tutto, poi solo quello che cambia.</p>
+        <p>{% if telefono.sistema == 'ios' %}iPhone sbloccato, app LocBox chiusa, blocco automatico su «Mai». {% endif %}Va avanti anche se chiudi la finestra. La prima volta porta tutto, poi solo quello che cambia.</p>
         <p class="fu-novita" id="fu-novita" data-novita="{{ telefono.id }}"><span class="piccolo tenue">Guardo cosa è cambiato dall'ultima copia…</span></p>
         <p class="piccolo tenue" id="fu-tempo" hidden></p>
     </div>
@@ -314,17 +314,17 @@
 </div>
 {% if diario.non_mostrate %}<p class="minuscolo tenue">E altre {{ diario.non_mostrate }} più vecchie.</p>{% endif %}
 {% else %}
-<p class="piccolo tenue">Ancora niente. Il diario segna quando, quanto e dove hai aperto il Visore. Vive cifrato nel pacchetto e torna qui con i preferiti.</p>
+<p class="piccolo tenue">Ancora niente. Il diario segna quando, quanto e dove hai aperto l'app LocBox. Vive cifrato nel pacchetto e torna qui con i preferiti.</p>
 {% endif %}
 {% endmacro %}
 
 {% macro le_misure() %}
 {% if misure and misure.quante %}
-<p class="piccolo attenuato">Come sono andati gli ultimi video aperti sul Visore: solo numeri, niente nomi né foto. Copiali e mandameli se qualcosa non va.</p>
+<p class="piccolo attenuato">Come sono andati gli ultimi video aperti sull'app LocBox: solo numeri, niente nomi né foto. Copiali e mandameli se qualcosa non va.</p>
 <pre class="fu-misure minuscolo numeri" id="fu-misure-testo">{{ misure.testo }}</pre>
 <button class="tasto-comando piccolo" type="button" id="fu-misure-copia">Copia</button>
 {% else %}
-<p class="piccolo tenue">Ancora niente. Quando apri un video sul Visore, il telefono segna se si è fermato e quanto, e lo riporta qui alla prossima copia.</p>
+<p class="piccolo tenue">Ancora niente. Quando apri un video sull'app LocBox, il telefono segna se si è fermato e quanto, e lo riporta qui alla prossima copia.</p>
 {% endif %}
 {% endmacro %}
 
@@ -583,7 +583,7 @@
     {% call finestra("aggiungi", "Aggiungi un dispositivo") %}
         <div class="fu-scegli">
             <details class="carta fu-scegli-voce" name="aggiungi" open>
-                <summary><span class="fu-dev-ico">{{ icona('telefono', 19) }}</span><span class="fu-dev-testo"><b>Un iPhone</b><small>Per il Visore. Si copia col cavo.</small></span></summary>
+                <summary><span class="fu-dev-ico">{{ icona('telefono', 19) }}</span><span class="fu-dev-testo"><b>Un iPhone</b><small>Per l'app LocBox. Si copia col cavo.</small></span></summary>
                 {{ nuovo_telefono('ios') }}
             </details>
             <details class="carta fu-scegli-voce" name="aggiungi">

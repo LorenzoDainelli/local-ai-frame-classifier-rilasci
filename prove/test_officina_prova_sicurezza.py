@@ -31,7 +31,7 @@ def fotografia(cartella: Path) -> dict:
 def computer(tmp_path):
     casa_utente = tmp_path / "utente"
     windows = sys.platform == "win32"
-    vera = (casa_utente / "AppData" / "Local" / "Local AI Frame Classifier" if windows
+    vera = (casa_utente / "AppData" / "Local" / "LocBox" if windows
             else casa_utente / ".local" / "share" / "local-ai-frame-classifier")
     dati = tmp_path / "disco" / "Le mie foto"
     foto = tmp_path / "disco" / "Rullino"
@@ -53,7 +53,7 @@ def computer(tmp_path):
         for nome in recinto.VARIABILI_DELL_UTENTE:
             ambiente.pop(nome, None)
     return {"radice": tmp_path, "vera": vera, "dati": dati, "foto": foto, "ambiente": ambiente,
-            "prova": tmp_path / "prove" / "Officina prova", "casa": casa_utente}
+            "prova": tmp_path / "prove" / "LocBox prova", "casa": casa_utente}
 
 
 def lancia(computer, codice: str, **ambiente):

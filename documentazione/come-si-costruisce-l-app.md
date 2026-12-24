@@ -3,10 +3,10 @@
 > **Questa pagina è storia.** Parla del primo tentativo di app per Android (la
 > cartella `visore/`), rimasto a metà. L'app per iPhone oggi esiste, si
 > costruisce sui Mac di GitHub e si installa con AltStore: vedi
-> [Il Visore](il-visore.md) e [`iphone/LEGGIMI.md`](../iphone/LEGGIMI.md).
+> [LocBox su iPhone](il-visore.md) e [`iphone/LEGGIMI.md`](../iphone/LEGGIMI.md).
 
-Questa non è una guida per chi userà il Visore: è **l'elenco della spesa** per
-chi lo costruisce, cioè per il PC Windows su cui gira l'Officina. Si fa una
+Questa non è una guida per chi userà l'app LocBox: è **l'elenco della spesa** per
+chi lo costruisce, cioè per il PC Windows su cui gira LocBox. Si fa una
 volta sola, e serve prima che esista la prima schermata.
 
 Si parla di **Android**, e viene prima per il motivo scritto nella regola 356:

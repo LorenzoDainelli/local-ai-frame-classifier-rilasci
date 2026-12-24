@@ -11,7 +11,7 @@ from pathlib import Path
 
 from officina import registro
 from officina.errori import ErroreOfficina
-from officina.programma import NOME
+from officina.programma import NOME, NOME_DI_PRIMA
 
 VERSIONE = 1
 HELLO = "hello"
@@ -25,7 +25,7 @@ BLOCCO_SCRYPT = 8
 PARALLELO = 1
 TENTATIVI_WINDOWS = 3
 
-ENTROPIA = f"{NOME}/sigillo/{VERSIONE}".encode("utf-8")
+ENTROPIA = f"{NOME_DI_PRIMA}/sigillo/{VERSIONE}".encode("utf-8")
 FINESTRA_DI_HELLO = "Credential Dialog Xaml Host"
 ATTESA_DAVANTI = 15.0
 
@@ -93,7 +93,7 @@ def file_del_sigillo(nome_archivio: str) -> Path:
 
 
 def nome_della_chiave(nome_archivio: str) -> str:
-    return f"{NOME} - cassaforte - {file_del_sigillo(nome_archivio).stem}"
+    return f"{NOME_DI_PRIMA} - cassaforte - {file_del_sigillo(nome_archivio).stem}"
 
 
 def c_e(nome_archivio: str) -> bool:
@@ -173,7 +173,7 @@ def togli(nome_archivio: str, hello=None) -> None:
 
 
 def _accompagnamento(nome_archivio: str, quale: str) -> bytes:
-    return f"{NOME}/sigillo/{VERSIONE}/{quale}/{nome_archivio}".encode("utf-8")
+    return f"{NOME_DI_PRIMA}/sigillo/{VERSIONE}/{quale}/{nome_archivio}".encode("utf-8")
 
 
 def _aead():

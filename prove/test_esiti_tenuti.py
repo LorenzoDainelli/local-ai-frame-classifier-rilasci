@@ -180,3 +180,76 @@ def test_se_cambia_il_seguito_si_decide_se_i_numeri_tenuti_valgono_ancora():
     assert hashlib.sha256(letti.encode("utf-8")).hexdigest()[:16] == CODICE_CHE_MISURA, (
         "Il codice che segue è cambiato: se cambia i risultati alza esiti_tenuti.MISURA, "
         "poi aggiorna qui l'impronta.")
+
+
+def _una_partenza_alla_volta(al_clic, ferma_dopo=None):
+    from officina.web.prova_sul_video import Fermata
+
+    fatte = []
+
+    def segui_(cartella, chiave, percorso, scelte, tratti, al_passo=None, **altro):
+        for da, suoi in prova_sul_video.per_partenza(tratti).items():
+            if len(fatte) == ferma_dopo:
+                raise Fermata()
+            type(al_clic).segui(al_clic, cartella, chiave, percorso, scelte, suoi, al_passo,
+                                **altro)
+            fatte.append((_modo(altro["opzioni"]), da))
+        return {}
+
+    al_clic.segui = segui_
+    return fatte
+
+
+@pytest.mark.parametrize("ferma_dopo", [2, 5, 9])
+def test_chiudendo_a_meta_di_un_modo_si_rifa_al_massimo_una_partenza(
+        pronto, monkeypatch, ferma_dopo):  # noqa: F811
+    monkeypatch.setattr(prova_sul_video, "ogni_quanti", lambda: 12)
+    bravi = _bravi(futuro=solo_facili, vecchia=solo_facili)
+    prova, al_clic = _prova(pronto, bravi, monkeypatch)
+    tutte = _una_partenza_alla_volta(al_clic)
+    _corri(prova, pronto)
+    intera = _esito(pronto)
+    intera.pop("ripresi")
+    with pronto["archivio"].scrittura() as connessione:
+        connessione.execute("DELETE FROM impostazioni WHERE substr(chiave, 1, ?) = ?",
+                            (len(accesso.SOLO_NUMERI_DELLE_PROVE),
+                             accesso.SOLO_NUMERI_DELLE_PROVE))
+    prova, al_clic = _prova(pronto, bravi, monkeypatch)
+    prima = _una_partenza_alla_volta(al_clic, ferma_dopo)
+    with pytest.raises(prova_sul_video.Fermata):
+        _corri(prova, pronto)
+    nuova, al_clic = _prova(pronto, bravi, monkeypatch)
+    monkeypatch.setattr(nuova, "_in_ordine", lambda *_: pytest.fail("riguarda le nascoste"))
+    dopo_ = _una_partenza_alla_volta(al_clic)
+    percento = []
+    vero = nuova.lavoro.a_che_punto_a_pezzi
+    monkeypatch.setattr(nuova.lavoro, "a_che_punto_a_pezzi",
+                        lambda fatti, attesi: (percento.append(fatti / attesi), vero(fatti, attesi)))
+    _corri(nuova, pronto)
+    assert len(tutte) > 9 and len(set(tutte)) == len(tutte)
+    assert set(prima[:-1]).isdisjoint(dopo_) and set(prima) | set(dopo_) == set(tutte)
+    assert percento[0] >= (len(prima) - 1) / len(tutte) * 0.4 and percento[-1] == 1.0
+    esito = _esito(pronto)
+    esito.pop("ripresi")
+    assert esito == intera
+    with pronto["archivio"].lettura() as connessione:
+        assert not connessione.execute("SELECT count(*) FROM impostazioni WHERE "
+                                       "instr(chiave, '#') > 0").fetchone()[0]
+
+
+def test_lo_studio_delle_sagome_si_tiene_e_cambia_solo_con_le_sagome(pronto, monkeypatch):  # noqa: F811
+    from prove.test_oggetti_imparati import Carta, Descrittore
+
+    prova, _ = _prova(pronto, _bravi(), monkeypatch)
+    monkeypatch.undo()
+    guardate = []
+    vero = prova._impronte
+    prova._impronte = lambda *a: (guardate.append(1), vero(*a))[1]
+    chi = (Descrittore(), Carta, pronto["file_id"], pronto["chiave"])
+    tenute = set(CON_SAGOMA)
+    primo = prova._oggetto_senza(*chi[:3], -chi[3], tenute)
+    assert primo is not None and len(guardate) == 1 and not prova._studio_ripreso
+    assert prova._oggetto_senza(*chi[:3], -chi[3], tenute) == primo
+    assert len(guardate) == 1 and prova._studio_ripreso
+    prova._oggetto_senza(*chi[:3], -chi[3], tenute - {CON_SAGOMA[0]})
+    assert len(guardate) == 2 and not prova._studio_ripreso

@@ -1,4 +1,4 @@
-# Local AI Frame Classifier
+# LocBox
 
 **Le tue foto e i tuoi video, ordinati dall'intelligenza artificiale, tutto
 sul tuo computer.**
@@ -79,8 +79,8 @@ la mette.
   l'archivio con la tua password: senza, sul disco c'è solo rumore.
 - **Dispositivi**: il portatile può fare da schermo al fisso, con un codice di
   sei cifre e un collegamento cifrato nella rete di casa. L'archivio passa
-  anche su un altro computer con una chiavetta. Il pacchetto cifrato per il
-  Visore dell'iPhone si prepara e si copia col cavo.
+  anche su un altro computer con una chiavetta. Il pacchetto cifrato per
+  LocBox su iPhone si prepara e si copia col cavo.
 - **Si fa a modo tuo**: tema chiaro o scuro, accento arancio o bianco, il
   modo in cui si muove ogni pagina (e la fotina che ti accompagna), e i tasti
   da cambiare uno per uno.
@@ -93,9 +93,9 @@ La descrizione lunga, tappa per tappa, è in
 per versione sta nelle novità dentro il programma, scritte in
 [`officina/programma/novita.json`](officina/programma/novita.json).
 
-## Il Visore iPhone
+## LocBox su iPhone
 
-Il Visore è l'app che mostra l'archivio sull'iPhone, anche senza connessione.
+È l'app che mostra l'archivio sull'iPhone, anche senza connessione.
 Non etichetta e non fa girare nessun modello: legge il pacchetto cifrato fatto
 dal computer, con la password del forziere, e si apre con Face ID. Il codice
 è nella cartella [`iphone/`](iphone/), dove ci sono anche le sue regole di
@@ -127,7 +127,7 @@ spenta. Il testo per chi usa il programma è in
 
 ## La documentazione
 
-Alcune guide sono più vecchie del codice, soprattutto quelle sul Visore: per
+Alcune guide sono più vecchie del codice, soprattutto quelle sull'app LocBox: per
 sapere com'è il programma oggi valgono questo file e le novità.
 
 **Per chi lo usa**
@@ -141,7 +141,7 @@ sapere com'è il programma oggi valgono questo file e le novità.
   programma
 - [La misura](documentazione/la-misura.md)
 - [I due computer](documentazione/la-sincronizzazione.md)
-- [Il Visore](documentazione/il-visore.md), cioè il telefono
+- [LocBox su iPhone](documentazione/il-visore.md), cioè il telefono
 
 **Per chi ci lavora**
 
@@ -157,8 +157,8 @@ sapere com'è il programma oggi valgono questo file e le novità.
 ```
 officina/          il programma: Python, FastAPI e le pagine della finestra
 installatore/      come si costruisce il .exe (Inno Setup) e «Recupera foto.exe»
-iphone/            il Visore per iPhone (Swift)
-visore/            il primo tentativo del Visore per Android (Kotlin)
+iphone/            LocBox per iPhone (Swift)
+visore/            il primo tentativo dell'app LocBox per Android (Kotlin)
 prove/             le prove automatiche, tutte su dati finti
 strumenti/         attrezzi per chi sviluppa: gare, collaudi, blocco prima del commit
 documentazione/    le guide
@@ -178,14 +178,14 @@ Nella radice ci sono anche i file `requirements*.txt`, uno per ogni scopo:
 | `requirements-modelli.txt` | i modelli grandi e il decodificatore dei video |
 | `requirements-miglioria.txt` | le librerie del miglioramento, che il programma installa da solo |
 
-`Officina.cmd` è l'avvio della versione 1, con la finestra nera. Resta nella
+`LocBox.cmd` è l'avvio della versione 1, con la finestra nera. Resta nella
 radice finché non si smantella (vedi
 [Come si dismette](documentazione/dismissione.md)).
 
 ### Dentro `officina/`
 
-«Officina» è il nome del codice: chi usa il programma vede sempre **Local AI
-Frame Classifier** (regola 470).
+«Officina» è il nome del codice: chi usa il programma vede sempre
+**LocBox** (regola 470).
 
 | Cartella | Cosa fa |
 |---|---|
@@ -209,7 +209,7 @@ Frame Classifier** (regola 470).
 | `sicuro/` | l'Archivio sicuro: copia cifrata, chiavetta e recupero |
 | `schermo/` | il portatile come schermo del fisso: abbinamento e collegamento cifrato |
 | `sincronia/` | porta il lavoro su un altro computer |
-| `telefono/` | il pacchetto cifrato per il Visore e la copia col cavo |
+| `telefono/` | il pacchetto cifrato per l'app LocBox e la copia col cavo |
 | `misura/` | il banco di misura e il suo rapporto |
 | `finto/` | l'archivio finto per le prove: foto generate, mai vere |
 
@@ -279,7 +279,7 @@ i collaudi.
 - [`AIUTANTI.md`](AIUTANTI.md): come si dividono i compiti fra gli aiutanti.
 - [`appunti/`](appunti/): appunti di lavoro e il registro degli aiutanti.
 - [`sviluppo/REGOLE.md`](sviluppo/REGOLE.md): la memoria delle decisioni:
-  610 regole numerate. Non descrive come è fatto il programma, perché quello lo
+  611 regole numerate. Non descrive come è fatto il programma, perché quello lo
   dice il codice: spiega **perché** è fatto così. Nel codice le regole sono
   citate per numero, e quando una scelta sembra strana la spiegazione è lì. I
   numeri non si riusano e le regole superate non si cancellano (regole 164

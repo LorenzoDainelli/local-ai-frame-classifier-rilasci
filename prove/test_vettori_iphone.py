@@ -9,7 +9,7 @@ pytest.importorskip("cryptography")
 from officina.telefono import cifratura
 from officina.telefono.formato import Carta
 
-VETTORI = Path(__file__).resolve().parents[1] / "iphone/VisoreKit/Tests/VisoreKitTests/Vettori"
+VETTORI = Path(__file__).resolve().parents[1] / "iphone/LocBoxKit/Tests/LocBoxKitTests/Vettori"
 
 if not VETTORI.is_dir():
     pytest.skip("l'app dell'iPhone sta nel suo deposito", allow_module_level=True)
@@ -32,7 +32,7 @@ def test_l_iphone_legge_la_stessa_versione_del_formato():
     import re
 
     from officina.telefono.formato import VERSIONE_FORMATO
-    sorgente = (VETTORI.parents[2] / "Sources/VisoreKit/Pacchetto.swift").read_text(encoding="utf-8")
+    sorgente = (VETTORI.parents[2] / "Sources/LocBoxKit/Pacchetto.swift").read_text(encoding="utf-8")
     assert re.search(r"versioneFormatoLetta = (\d+)", sorgente).group(1) == str(VERSIONE_FORMATO)
     assert Carta.leggi(VETTORI).versione_formato == VERSIONE_FORMATO
 

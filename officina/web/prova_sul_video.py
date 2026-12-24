@@ -699,6 +699,7 @@ class ProvaSulVideo:
         self._misure: dict[tuple[int, int], tuple[int, int]] = {}
         self.saltati = 0
         self._durate: dict[str, tuple[float, int]] = {}
+        self._conto: tempi_della_prova.Conto | None = None
 
     @property
     def turno(self):
@@ -763,7 +764,9 @@ class ProvaSulVideo:
             attesa = [self._misure.get(voce[:2]) for voce in self._coda]
         if adesso is None or not attesa:
             return None
-        tempi = tempi_della_prova.salvati(self.archivio)
+        conto = self._conto
+        tempi = (conto.tempi_di_adesso() if conto is not None
+                 else tempi_della_prova.salvati(self.archivio))
         tutti_ = [None if voce is None else tempi_della_prova.previsti(
             tempi, voce[0], dict.fromkeys(SEMPRE, voce[1])) for voce in attesa]
         return None if None in tutti_ else round(adesso + sum(tutti_))
@@ -1006,10 +1009,25 @@ class ProvaSulVideo:
         quadri, posti = [], {}
         come_sono = {}
         self._durate = {}
-        for f, immagine in self._in_ordine(file_id, nascoste, preparato):
-            self._controlla()
-            come_sono[f] = self._come(immagine, f, risposte[f], distanza(f, tenute))
-            self.lavoro.a_che_punto_a_pezzi(len(come_sono), len(nascoste))
+        self._conto = None
+        self._studio_ripreso = False
+        segno_come = esiti_tenuti.firma(risposte, tenute_f, nascoste, [], {"video": chiave_video})
+        visti_prima = esiti_tenuti.prendi_i_dati(self.archivio, file_id, chiave,
+                                                 esiti_tenuti.COME, segno_come)
+        if visti_prima and len(visti_prima) == len(nascoste):
+            come_sono = {f: types.SimpleNamespace(come=come, distanza=lontano)
+                         for f, (come, lontano) in zip(nascoste, visti_prima, strict=True)}
+        else:
+            visti_prima = None
+            for f, immagine in self._in_ordine(file_id, nascoste, preparato):
+                self._controlla()
+                come_sono[f] = self._come(immagine, f, risposte[f], distanza(f, tenute))
+                self.lavoro.a_che_punto_a_pezzi(len(come_sono), len(nascoste))
+            if len(come_sono) == len(nascoste):
+                esiti_tenuti.tieni_i_dati(
+                    self.archivio, file_id, chiave, esiti_tenuti.COME, segno_come,
+                    [[{k: bool(v) for k, v in come_sono[f].come.items()}, come_sono[f].distanza]
+                     for f in nascoste])
         for f in nascoste:
             if f in come_sono:
                 posti[f] = len(quadri)
@@ -1047,17 +1065,16 @@ class ProvaSulVideo:
                        quanti_insieme(len(tenute)))
         pezzi = {modo: {} for modo in modi if gia[modo] is None}
         firme: dict[tuple[str, int], str | None] = {}
-        if len(giri) > 1:
-            for modo, i_suoi in pezzi.items():
-                for da, suoi in per_partenza(percorsi[modo]).items():
-                    dentro = _dentro(suoi, letti)
-                    firme[modo, da] = esiti_tenuti.firma(risposte, tenute_f, dentro, suoi,
-                                                         modi[modo])
-                    pronto = esiti_tenuti.prendi(self.archivio, file_id, chiave,
-                                                 esiti_tenuti.pezzo(modo, da),
-                                                 firme[modo, da], len(dentro))
-                    if pronto is not None:
-                        i_suoi[da] = pronto
+        for modo, i_suoi in pezzi.items():
+            for da, suoi in per_partenza(percorsi[modo]).items():
+                dentro = _dentro(suoi, letti)
+                firme[modo, da] = esiti_tenuti.firma(risposte, tenute_f, dentro, suoi, modi[modo])
+                pronto = esiti_tenuti.prendi(self.archivio, file_id, chiave,
+                                             esiti_tenuti.pezzo(modo, da),
+                                             firme[modo, da], len(dentro))
+                if pronto is not None:
+                    i_suoi[da] = pronto
+        ripresi_a_pezzi = {modo for modo, i_suoi in pezzi.items() if i_suoi}
         da_fare = {(modo, n): [t for t in tratti_ if t.da not in pezzi[modo]]
                    for n, giro in enumerate(giri) for modo, tratti_ in giro.items()}
         da_fare = {voce: tratti_ for voce, tratti_ in da_fare.items() if tratti_}
@@ -1068,11 +1085,18 @@ class ProvaSulVideo:
         restano = tempi_della_prova.previsti(tempi, 0, per_modo)
         if restano:
             self.lavoro.avanzamento.prevedi(restano)
-        conto = tempi_della_prova.Conto(tempi, lunghi, self.lavoro.a_che_punto_a_pezzi)
-        tempi_della_prova.ricorda(self.archivio, tempi_della_prova.PREPARA,
-                                  self.lavoro.avanzamento.tempo() - partita, len(nascoste))
+        gia_fatti = {modo: tempi_della_prova.lungo(percorsi[modo]) - per_modo.get(modo, 0)
+                     for modo in modi}
+        if not (visti_prima or self._studio_ripreso):
+            tempi_della_prova.ricorda(self.archivio, tempi_della_prova.PREPARA,
+                                      self.lavoro.avanzamento.tempo() - partita, len(nascoste))
+        tempi = tempi_della_prova.salvati(self.archivio)
+        conto = tempi_della_prova.Conto(tempi, lunghi, self.lavoro.a_che_punto_a_pezzi, gia_fatti,
+                                        self.lavoro.avanzamento.tempo)
+        self._conto = conto
         self.lavoro.fase("modi")
-        self.lavoro.di("seguo il video con SAM")
+        self.lavoro.di("seguo il video con SAM" + (
+            f" · ripreso da dove era, {conto.percento}% già fatto" if conto.percento else ""))
         if da_fare:
             self._precedenza().prendi()
         finiti = {modo: voce for modo, voce in gia.items() if voce is not None}
@@ -1092,8 +1116,7 @@ class ProvaSulVideo:
                 altro = {"soglie": soglie, "dove": dove}
             finiti[modo] = tutti_, altro
             esiti_tenuti.tieni(self.archivio, file_id, chiave, modo, segni[modo], tutti_, altro)
-            if len(giri) > 1:
-                esiti_tenuti.butta_i_pezzi(self.archivio, file_id, chiave, modo)
+            esiti_tenuti.butta_i_pezzi(self.archivio, file_id, chiave, modo)
 
         numeri = {modo: n for n, modo in enumerate(modi, start=1)}
         secondi = dict.fromkeys(per_modo, 0.0)
@@ -1108,22 +1131,25 @@ class ProvaSulVideo:
             oltre = (gia_seguiti.oltre(da_fare.get((AVANTI, giro), []))
                      if modo == VECCHIA else ())
             opz = {**modi[modo], visti.VISTI: visti.opzione(giro, tenute, oltre)}
-            if len(giri) > 1:
+            if len(giri) > 1 or modo in ripresi_a_pezzi:
                 opz[segui.DA_CAPO] = True
-            trovate, alle_soglie = self._segui(
-                cartella, chiave_video, percorso, tenute, tratti_, opz, conto.arrivati)
-            secondi[modo] += self.lavoro.avanzamento.tempo() - partita
-            self._segna_la_durata(f"modo {modo}", partita, lunghi[modo, giro])
-            for da, suoi in per_partenza(tratti_).items():
-                dentro = _dentro(suoi, letti)
+
+            partenze = per_partenza(tratti_)
+
+            def finita(da: int, trovate: dict, alle_soglie: dict, modo=modo,
+                       partenze=partenze) -> None:
+                dentro = _dentro(partenze[da], letti)
                 esiti_ = {n: esito(risposte[f], trovate.get(f)) for n, f in enumerate(dentro)}
                 altro = (self._il_troppo(dentro, risposte, trovate, alle_soglie)
                          if modo == VECCHIA else {})
                 pezzi[modo][da] = (esiti_, altro)
-                if len(giri) > 1:
-                    esiti_tenuti.tieni(self.archivio, file_id, chiave,
-                                       esiti_tenuti.pezzo(modo, da), firme[modo, da],
-                                       esiti_, altro)
+                esiti_tenuti.tieni(self.archivio, file_id, chiave, esiti_tenuti.pezzo(modo, da),
+                                   firme[modo, da], esiti_, altro)
+
+            self._segui(cartella, chiave_video, percorso, tenute, tratti_, opz, conto.arrivati,
+                        finita)
+            secondi[modo] += self.lavoro.avanzamento.tempo() - partita
+            self._segna_la_durata(f"modo {modo}", partita, lunghi[modo, giro])
             if all(t.da in pezzi[modo] for t in percorsi[modo]):
                 chiudi(modo)
                 tempi_della_prova.ricorda(self.archivio, modo, secondi[modo], per_modo[modo])
@@ -1166,17 +1192,28 @@ class ProvaSulVideo:
             for cosa, (secondi, quanti) in dict(self._durate).items())]
 
     def _segui(self, cartella, chiave_video: str, percorso, tenute: dict, tratti: list,
-               opz: dict | None, arrivati: Callable[[list], None]) -> tuple[dict, dict]:
+               opz: dict | None, arrivati: Callable[[list], None],
+               finita: Callable[[int, dict, dict], None]) -> None:
         from officina.ritocco import segui
         from officina.web import ritocco
 
         trovate: dict[int, bytes] = {}
         alle_soglie: dict[int, tuple] = {}
         ultimo: list[int] = []
+        ultimo_posto = {int(tratto.da): n for n, tratto in enumerate(tratti)}
+        primo_posto = {int(t.da): n for n, t in reversed(list(enumerate(tratti)))}
+        aperte = list(ultimo_posto)
+
+        def chiudi_fino_a(posto: int) -> None:
+            for da in [da for da in aperte if ultimo_posto[da] < posto]:
+                aperte.remove(da)
+                finita(da, trovate, alle_soglie)
 
         def al_passo(dati: dict) -> None:
             for voce in dati.get("fotogrammi") or []:
-                ultimo.append(int(voce[1]))
+                if not ultimo or ultimo[-1] != int(voce[1]):
+                    chiudi_fino_a(primo_posto.get(int(voce[1]), 0))
+                    ultimo.append(int(voce[1]))
                 trovate[int(voce[0])] = voce[2] or b""
                 if len(voce) > 4:
                     alle_soglie[int(voce[0])] = tuple(voce[4])
@@ -1193,7 +1230,8 @@ class ProvaSulVideo:
                 esito_ = {"fermato": True}
             self._controlla()
             if not esito_.get("fermato"):
-                return trovate, alle_soglie
+                chiudi_fino_a(len(tratti))
+                return
             restano = da_dove_riprendere(restano, ultimo[-1] if ultimo else None)
             opzioni = {**(opz or {}), segui.DA_CAPO: True}
             self._precedenza().cedi()
@@ -1287,6 +1325,11 @@ class ProvaSulVideo:
         esempi = {tipo: [r for r in righe if r.get("file_id") != file_id
                          or (tipo != imp.NON_BUONA and int(r["fotogramma"]) in tenute)]
                   for tipo, righe in esempi.items()}
+        segno = esiti_tenuti.firma_dei_dati(imp.VERSIONE, imparate.CASELLE, carta.nome,
+                                            carta.versione, esempi)
+        if (gia := self._studio_di_prima(file_id, -oggetto_id, segno)) is not None:
+            return gia
+        saltati = self.saltati
         fatti = {}
         scelti = imp.da_guardare(esempi)
         for numero, immagine in self._impronte(descrittore, carta, [r for _, r in scelti]):
@@ -1299,8 +1342,20 @@ class ProvaSulVideo:
         allenato = imp.allena_su(quadri, oggetto_id, imp.soglia_alla_cieca(quadri))
         if allenato is None:
             return None
-        return {"pesi": imparate.in_byte(allenato.modello), "soglia": float(allenato.soglia),
-                "larga": float(allenato.larga), "alta": float(allenato.alta)}
+        return self._tieni_lo_studio(file_id, -oggetto_id, segno, saltati, {
+            "pesi": imparate.in_byte(allenato.modello), "soglia": float(allenato.soglia),
+            "larga": float(allenato.larga), "alta": float(allenato.alta)})
+
+    def _studio_di_prima(self, file_id: int, chiave: int, segno: str | None) -> dict | None:
+        gia = esiti_tenuti.prendi_lo_studio(self.archivio, file_id, chiave, segno)
+        self._studio_ripreso = gia is not None
+        return gia
+
+    def _tieni_lo_studio(self, file_id: int, chiave: int, segno: str | None, saltati: int,
+                         spec: dict) -> dict:
+        if self.saltati == saltati:
+            esiti_tenuti.tieni_lo_studio(self.archivio, file_id, chiave, segno, spec)
+        return spec
 
     def _parte_senza(self, descrittore, carta, file_id: int, nodo_id: int,
                      tenute: set[int]) -> dict | None:
@@ -1312,6 +1367,10 @@ class ProvaSulVideo:
                                                                              parte_id)
         sagome_ = [s for s in sagome_ if s.get("file_id") != file_id
                    or int(s["fotogramma"]) in tenute]
+        segno = esiti_tenuti.firma_dei_dati(imparate.CASELLE, carta.nome, carta.versione, sagome_)
+        if (gia := self._studio_di_prima(file_id, nodo_id, segno)) is not None:
+            return gia
+        saltati = self.saltati
         fatti = {}
         for numero, immagine in self._impronte(descrittore, carta, sagome_):
             esempio = imparate.esempio_da(descrittore, carta, immagine, sagome_[numero])
@@ -1324,7 +1383,8 @@ class ProvaSulVideo:
         if fatto is None:
             return None
         modello, resoconto = fatto
-        return {"pesi": imparate.in_byte(modello), "soglia": float(resoconto["soglia"])}
+        return self._tieni_lo_studio(file_id, nodo_id, segno, saltati, {
+            "pesi": imparate.in_byte(modello), "soglia": float(resoconto["soglia"])})
 
 
 _prova: ProvaSulVideo | None = None

@@ -68,12 +68,12 @@ def _collega(da: Path, verso: Path, cartella: bool = False) -> None:
 
 
 def test_i_nomi_sono_quelli_della_copia_vecchia():
-    assert in_chiaro.CARTELLA == riserva.CARTELLA
+    assert in_chiaro.CARTELLE == (riserva.CARTELLA, riserva.CARTELLA_DI_PRIMA)
     assert in_chiaro.ELENCO == riserva.ELENCO
     assert in_chiaro.ULTIMA == riserva.ULTIMA
     assert in_chiaro.DATABASE == (".sqlite", ".sqlite" + riserva.IN_ARRIVO)
     assert in_chiaro.CHIUSO == (".forziere", ".forziere" + riserva.IN_ARRIVO)
-    assert riserva.dove_va(Path("disco"), "x").parent.name == in_chiaro.CARTELLA
+    assert riserva.dove_va(Path("disco"), "x").parent.name == in_chiaro.CARTELLE[0]
 
 
 def test_una_copia_vera_della_versione_vecchia_si_trova(archivio, tmp_path):

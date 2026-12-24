@@ -1,4 +1,5 @@
-NOME = "Local AI Frame Classifier"
-ID_APP = "LorenzoDainelli.LocalAIFrameClassifier"
+NOME = "LocBox"
+NOME_DI_PRIMA = "Local AI Frame Classifier"
+ID_APP = "LorenzoDainelli.LocBox"
 A_COSA_SERVE = "Le tue foto, sul tuo computer"
 DEPOSITO_DEI_RILASCI = "LorenzoDainelli/Local-AI-Frame-Classifier"

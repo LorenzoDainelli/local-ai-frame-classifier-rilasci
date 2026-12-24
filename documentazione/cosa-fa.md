@@ -7,18 +7,18 @@ la [pagina principale](../README.md).
 
 Due programmi (regola 6):
 
-|  | **Il programma** (PC) | **Visore** (iPhone) |
+|  | **Il programma** (PC) | **LocBox** (iPhone) |
 |---|---|---|
 | Cosa fa | importa, analizza, etichetta, riconosce, migliora | mostra, filtra, cerca |
 | Ha bisogno di modelli? | sì | no, nessuno |
 
-Il Visore riceve dal PC un pacchetto cifrato col cavo e da lì vive senza rete
-(regole 7, 358). Il resto è in [Il Visore](il-visore.md).
+L'app LocBox riceve dal PC un pacchetto cifrato col cavo e da lì vive senza rete
+(regole 7, 358). Il resto è in [LocBox su iPhone](il-visore.md).
 
 ## A che punto è
 
 Il programma è in **beta**, per Windows 10 e 11, con l'interfaccia in italiano.
-Il Visore per iPhone è alla versione 3. Un'app per Android è solo un primo
+LocBox per iPhone è alla versione 3. Un'app per Android è solo un primo
 tentativo, non finito.
 
 ## Cosa fa
@@ -72,7 +72,7 @@ tentativo, non finito.
 - il portatile fa da schermo al fisso, con un codice di sei cifre e un
   collegamento cifrato nella rete di casa;
 - il lavoro passa su un altro computer con una chiavetta;
-- il pacchetto per il Visore si prepara dal programma e si copia col cavo.
+- il pacchetto per l'app LocBox si prepara dal programma e si copia col cavo.
 
 **Tutti i giorni**
 

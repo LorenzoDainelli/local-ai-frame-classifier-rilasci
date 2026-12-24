@@ -430,7 +430,7 @@ def _firma_di(versione, nome, sha256):
     return base64.b64encode(CHIAVE_DI_PROVA.sign(firma.messaggio(versione, nome, sha256))).decode()
 
 
-def _rilascio(tag, nome="local-ai-frame-classifier-2.0.0.exe", digest="sha256:" + "a" * 64,
+def _rilascio(tag, nome="LocBox-2.0.0.exe", digest="sha256:" + "a" * 64,
               bozza=False):
     indirizzo_firma = f"https://github.com/x/{tag}/{nome}.firma"
     if digest.startswith("sha256:"):
@@ -465,7 +465,7 @@ def test_un_rilascio_senza_impronta_non_si_installa():
 
 def test_l_impronta_puo_stare_in_un_file_accanto():
     dati = [_rilascio("v2.0.0", digest="")]
-    dati[0]["assets"].append({"name": "local-ai-frame-classifier-2.0.0.exe.sha256",
+    dati[0]["assets"].append({"name": "LocBox-2.0.0.exe.sha256",
                               "browser_download_url": "https://github.com/x/s"})
     rilasci = aggiornamenti.rilasci_da(dati, lambda _: "b" * 64 + "  file.exe\n")
     assert rilasci[0].sha256 == "b" * 64
@@ -485,7 +485,7 @@ class RispostaFinta(io.BytesIO):
 
 
 def _rilascio_vero(contenuto: bytes, versione="2.0.0-beta.9") -> aggiornamenti.Rilascio:
-    nome = f"local-ai-frame-classifier-{versione}.exe"
+    nome = f"LocBox-{versione}.exe"
     impronta = hashlib.sha256(contenuto).hexdigest()
     return aggiornamenti.Rilascio(
         versione=versione, indirizzo="https://github.com/x/i.exe",
@@ -594,7 +594,7 @@ def test_i_colori_della_finestra_vengono_dalle_pagine(tema, accento, chiaro_di_s
 
 def test_l_installatore_porta_il_carattere_e_la_finestra_vestita():
     radice = Path(__file__).resolve().parent.parent / "installatore"
-    testo = (radice / "local-ai-frame-classifier.iss").read_text(encoding="utf-8")
+    testo = (radice / "locbox.iss").read_text(encoding="utf-8")
     assert (radice / "aggiornamento" / "officina-serif.ttf").stat().st_size > 20000
     assert "Reserved Font Name" in (radice / "aggiornamento" / "OFL.txt").read_text(encoding="utf-8")
     assert 'Source: "aggiornamento\\officina-serif.ttf"; Flags: dontcopy' in testo
@@ -748,7 +748,7 @@ def test_gli_installatori_vecchi_si_buttano(casa):
     contenuto = b"nuovo"
     tenuto = aggiornamenti.scarica(_rilascio_vero(contenuto, "9.0.0-beta.1"),
                                    apri=lambda *a, **k: RispostaFinta(contenuto))
-    vecchio = carta.cartella_scaricati() / "local-ai-frame-classifier-1.0.0.exe"
+    vecchio = carta.cartella_scaricati() / "LocBox-1.0.0.exe"
     vecchio.write_bytes(b"vecchio")
     assert aggiornamenti.pulisci_gli_scaricati() == 1
     assert tenuto.exists() and not vecchio.exists()

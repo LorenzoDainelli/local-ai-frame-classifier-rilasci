@@ -11,7 +11,7 @@ from typing import Callable, Iterator
 from PIL import Image, ImageFilter
 
 from officina.descrittori import vettori
-from officina.ritocco import pellicola, togliere
+from officina.ritocco import ombre, pellicola, togliere
 
 FINESTRA = 32
 SOVRAPPOSTI = 4
@@ -21,6 +21,8 @@ ANELLO = 8
 FORMATO = "bgr0"
 CODEC = "ffv1"
 IN_SCRITTURA = 8
+L_OMBRA_SALE = 0.25
+L_OMBRA_RESTA = 0.9
 
 
 def _mai() -> bool:
@@ -195,7 +197,9 @@ def togli_nel_video(sorgente: Path, strato: pellicola.Strato, motore, verso: Pat
                 rifatto = rifatto.resize((zona.larghezza, zona.altezza),
                                          Image.Resampling.LANCZOS)
             dentro = numpy.asarray(togliere._allargata(buco, togliere.ALLARGA)) > 127
-            rifatti.append((togliere.con_la_grana(ritaglio, rifatto, dentro), ritaglio, dentro))
+            ombra = ombre.segui(numpy.asarray(rifatto), numpy.asarray(ritaglio), dentro)
+            rifatti.append((togliere.con_la_grana(ritaglio, rifatto, dentro | ombra),
+                            ritaglio, dentro))
         frenato.conta(time.monotonic() - partito)
         for indice, (rifatto, ritaglio, dentro) in enumerate(rifatti):
             if indice < len(coda_di_prima):
@@ -247,7 +251,26 @@ def togli_nel_video(sorgente: Path, strato: pellicola.Strato, motore, verso: Pat
 def alfa(buco):
     numpy = vettori.numpy_o_spiega()
     allargato = togliere._allargata(buco, togliere.ALLARGA)
-    sfumata = allargato.filter(ImageFilter.MaxFilter(togliere.SFUMA * 2 + 1)).filter(
-        ImageFilter.GaussianBlur(togliere.SFUMA))
-    return numpy.maximum(numpy.asarray(sfumata), numpy.asarray(allargato)).astype(
-        numpy.float32) / 255.0
+    return togliere._sfumata(allargato).astype(numpy.float32) / 255.0
+
+
+class Peso:
+
+    def __init__(self, x: int, y: int, larga: int, alta: int, intera: tuple[int, int]):
+        self._lati = (x > 0, y > 0, x + larga < intera[0], y + alta < intera[1])
+        self._ombra = None
+
+    def al(self, rifatto, originale, buco):
+        numpy = vettori.numpy_o_spiega()
+        peso = alfa(buco)
+        if not buco.any():
+            return peso
+        dentro = numpy.asarray(togliere._allargata(buco, togliere.ALLARGA)) > 127
+        ombra = ombre.segui(rifatto, originale, dentro)
+        adesso = (togliere.peso_dell_ombra(ombra, self._lati) / 255.0 if ombra.any()
+                  else numpy.zeros(buco.shape)).astype(numpy.float32)
+        if self._ombra is not None:
+            adesso = numpy.maximum(numpy.minimum(adesso, self._ombra + L_OMBRA_SALE),
+                                   self._ombra * L_OMBRA_RESTA)
+        self._ombra = adesso
+        return numpy.maximum(peso, adesso)

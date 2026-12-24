@@ -336,7 +336,10 @@ body.et-intero .et-scena:hover .et-bottoni { opacity: 1; }
 .sg-piede { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
 .sg-piede .primario { background: var(--accento); color: var(--su-accento); border-color: var(--accento); font-weight: 600; }
 .sg-piede .sg-togli { color: var(--male); }
-.sg-sinistra { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sg-sinistra { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sg-prima { position: absolute; z-index: 1; overflow: hidden; pointer-events: none; }
+.sg-prima .sg-quadro { position: absolute; margin: 0; }
+.sg-posto { visibility: hidden; }
 .sg-video { flex: none; border-top: 1px solid var(--linea); padding: 8px 12px 10px; display: flex; flex-direction: column; gap: 6px; }
 .sg-video-riga { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 12px; min-height: 30px; }
 .sg-video-riga button { flex: none; white-space: nowrap; font: inherit; font-size: 12px; height: 28px; padding: 0 10px; border-radius: var(--raggio-controllo); border: 1px solid var(--linea-forte); background: var(--superficie); color: var(--ink); cursor: pointer; }

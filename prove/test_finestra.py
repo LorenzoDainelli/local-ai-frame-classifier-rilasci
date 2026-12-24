@@ -108,33 +108,33 @@ def test_se_non_si_apre_niente_lo_dice_invece_di_fingere():
 
 
 def test_il_desktop_non_si_indovina_si_chiede_a_windows():
-    testo = finestra.righe_di_powershell(Path("C:/o/Officina.cmd"), Path("C:/o"),
+    testo = finestra.righe_di_powershell(Path("C:/o/LocBox.cmd"), Path("C:/o"),
                                          Path("C:/o/icona.ico"))
     assert "GetFolderPath('Desktop')" in testo
     assert "\\Desktop" not in testo
 
 
 def test_va_anche_nel_menu_start_cosi_si_trova_scrivendo():
-    testo = finestra.righe_di_powershell(Path("C:/o/Officina.cmd"), Path("C:/o"),
+    testo = finestra.righe_di_powershell(Path("C:/o/LocBox.cmd"), Path("C:/o"),
                                          Path("C:/o/icona.ico"))
     assert "GetFolderPath('Programs')" in testo
 
 
 def test_un_apice_nel_nome_utente_non_spezza_il_comando():
     testo = finestra.righe_di_powershell(
-        Path("C:/Users/D'Angelo/Officina.cmd"), Path("C:/Users/D'Angelo"),
+        Path("C:/Users/D'Angelo/LocBox.cmd"), Path("C:/Users/D'Angelo"),
         Path("C:/i.ico"))
     assert "D''Angelo" in testo
 
 
 def test_la_finestra_nera_parte_ridotta_a_icona_non_nascosta():
-    testo = finestra.righe_di_powershell(Path("C:/o/Officina.cmd"), Path("C:/o"),
+    testo = finestra.righe_di_powershell(Path("C:/o/LocBox.cmd"), Path("C:/o"),
                                          Path("C:/i.ico"))
     assert "WindowStyle = 7" in testo
 
 
 def test_il_collegamento_si_dice_fatto_solo_se_il_file_c_e(tmp_path):
-    testo = finestra.righe_di_powershell(Path("C:/o/Officina.cmd"), Path("C:/o"),
+    testo = finestra.righe_di_powershell(Path("C:/o/LocBox.cmd"), Path("C:/o"),
                                          Path("C:/i.ico"))
     assert "Test-Path" in testo
     posto_del_test = testo.index("Test-Path")
@@ -142,7 +142,7 @@ def test_il_collegamento_si_dice_fatto_solo_se_il_file_c_e(tmp_path):
 
 
 def test_il_collegamento_punta_al_cmd_che_sa_cosa_fare(tmp_path):
-    (tmp_path / "Officina.cmd").write_text("@echo off\n")
+    (tmp_path / "LocBox.cmd").write_text("@echo off\n")
     visto = {}
 
     def finto_powershell(script):
@@ -152,29 +152,29 @@ def test_il_collegamento_punta_al_cmd_che_sa_cosa_fare(tmp_path):
     fatti = finestra.crea_scorciatoia(radice=tmp_path, piattaforma="win32",
                                       esegui=finto_powershell)
     assert fatti == ["C:/Users/x/Desktop/Officina.lnk"]
-    assert "Officina.cmd" in visto["testo"]
+    assert "LocBox.cmd" in visto["testo"]
 
 
 def test_senza_il_cmd_non_crea_un_collegamento_al_vuoto(tmp_path):
     with pytest.raises(ErroreOfficina) as errore:
         finestra.crea_scorciatoia(radice=tmp_path, piattaforma="win32",
                                   esegui=lambda s: "")
-    assert "Officina.cmd" in str(errore.value)
+    assert "LocBox.cmd" in str(errore.value)
 
 
 def test_se_windows_non_lo_crea_dice_come_farlo_a_mano(tmp_path):
-    (tmp_path / "Officina.cmd").write_text("@echo off\n")
+    (tmp_path / "LocBox.cmd").write_text("@echo off\n")
     with pytest.raises(ErroreOfficina) as errore:
         finestra.crea_scorciatoia(radice=tmp_path, piattaforma="win32",
                                   esegui=lambda s: "\n  \n")
     messaggio = str(errore.value)
     assert "Invia a" in messaggio
-    assert "Officina.cmd" in messaggio
+    assert "LocBox.cmd" in messaggio
     assert str(tmp_path) in messaggio
 
 
 def test_il_ripiego_a_mano_riporta_anche_cosa_ha_detto_windows():
-    messaggio = finestra.a_mano(Path("C:/o"), Path("C:/o/Officina.cmd"),
+    messaggio = finestra.a_mano(Path("C:/o"), Path("C:/o/LocBox.cmd"),
                                 "accesso negato")
     assert "accesso negato" in messaggio
 
@@ -195,7 +195,7 @@ def test_lo_script_viaggia_nel_formato_che_powershell_si_aspetta():
 
 def test_niente_apici_da_proteggere_nella_riga_di_comando():
     script = finestra.righe_di_powershell(
-        Path("C:/Users/D'Angelo/Officina.cmd"), Path("C:/Users/D'Angelo"),
+        Path("C:/Users/D'Angelo/LocBox.cmd"), Path("C:/Users/D'Angelo"),
         Path("C:/i.ico"))
     comando = finestra.comando_di_powershell("ps.exe", script)
     assert not any("'" in pezzo for pezzo in comando)

@@ -102,9 +102,9 @@ Le cartelle arrivate dopo:
 | `sicuro/` | cifratura, copia cifrata, chiavetta e recupero |
 | `schermo/` | il portatile come schermo del fisso |
 | `sincronia/` | porta il lavoro su un altro computer |
-| `telefono/` | il pacchetto per il Visore e la copia col cavo |
+| `telefono/` | il pacchetto per l'app LocBox e la copia col cavo |
 
-Accanto, e non dentro `officina/`, c'è il **Visore per iPhone** in
+Accanto, e non dentro `officina/`, c'è **LocBox per iPhone** in
 [`iphone/`](../iphone/LEGGIMI.md), scritto in Swift. La cartella `visore/` è un
 primo tentativo per Android, non finito, con il lettore del pacchetto in Kotlin
 (regola 386):

@@ -182,7 +182,7 @@ def riquadri_a_parole(voce: dict | None) -> str:
     if liberati:
         return detto + f": sul disco hai {_gb(liberati)} liberi in più."
     return (detto + f": occupavano {_gb(int(voce.get('byte_impronte') or 0))}. "
-            "Per liberare lo spazio sul disco compatta il database dal Banco prove.")
+            "Quello spazio si riempie con i dati nuovi.")
 
 
 def _peso_del_database(file: Path) -> int:

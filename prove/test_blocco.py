@@ -109,7 +109,7 @@ def test_lo_schermo_coperto_non_dice_niente_dell_archivio(
     testo = cliente.get("/blocco").text
     assert "barra-alta" not in testo
     assert "scatti</span>" not in testo
-    assert "<title>Local AI Frame Classifier</title>" in testo
+    assert "<title>LocBox</title>" in testo
 
 
 def test_lo_schermo_coperto_riceve_il_suo_foglio_di_stile(

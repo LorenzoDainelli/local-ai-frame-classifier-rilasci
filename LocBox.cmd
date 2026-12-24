@@ -1,11 +1,11 @@
 @echo off
-rem  L'Officina, con un doppio clic.
+rem  LocBox, con un doppio clic.
 rem
 rem  Questo file esiste per una ragione sola: aprire le proprie foto non deve
 rem  voler dire aprire un terminale e scrivere un comando. Il collegamento sul
 rem  desktop punta qui dentro, e da qui in poi il programma fa da se'.
 rem
-rem  La finestra nera resta aperta e ridotta a icona mentre l'Officina gira.
+rem  La finestra nera resta aperta e ridotta a icona mentre LocBox gira.
 rem  Non e' una dimenticanza: se l'archivio e' dentro un forziere, la password
 rem  si scrive li' (regola 340). Chiudendola, il programma si ferma.
 rem
@@ -13,7 +13,7 @@ rem  Per farsi l'icona sul desktop:  python -m officina scorciatoia
 
 setlocal EnableExtensions
 cd /d "%~dp0"
-title Officina
+title LocBox
 
 set "PY="
 py -3 -c "" >nul 2>nul && set "PY=py -3"
@@ -38,7 +38,7 @@ set ESITO=%ERRORLEVEL%
 
 if not "%ESITO%"=="0" (
     echo.
-    echo   L'Officina si e' fermata. La finestra resta aperta apposta, cosi'
+    echo   LocBox si e' fermata. La finestra resta aperta apposta, cosi'
     echo   si legge quello che c'e' scritto qui sopra.
     echo.
     pause

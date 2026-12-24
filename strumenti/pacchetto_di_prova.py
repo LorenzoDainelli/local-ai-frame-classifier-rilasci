@@ -278,7 +278,7 @@ def _pezzi(pacchetto, scatti: list[dict]) -> list[dict]:
 def impacchetta(cartella: Path) -> str:
     cartella = Path(cartella)
     righe = [
-        "# Un pacchetto del Visore, piccolo e finto (regola 114).",
+        "# Un pacchetto di LocBox, piccolo e finto (regola 114).",
         "#",
         "# Lo rifà: python strumenti/pacchetto_di_prova.py --rifai",
         f"# La password è: {PAROLA}",

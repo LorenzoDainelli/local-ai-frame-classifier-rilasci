@@ -11,7 +11,7 @@ from typing import Callable, Sequence
 
 RADICE = Path(__file__).resolve().parent.parent
 ICONA = Path(__file__).resolve().parent / "web" / "statici" / "officina.ico"
-NOME_VISIBILE = "Officina"
+NOME_VISIBILE = "LocBox"
 A_COSA_SERVE = "Le tue foto, sul tuo computer"
 
 

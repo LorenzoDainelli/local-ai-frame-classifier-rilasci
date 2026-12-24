@@ -216,11 +216,7 @@ def test_le_strade_del_confronto(archivio, monkeypatch):
     assert cliente.post("/api/confronto-pezzi/svuota").status_code == 200
 
 
-def test_banco_prove_e_galleria_portano_al_confronto():
+def test_il_confronto_e_parcheggiato_e_nessuna_pagina_ci_porta():
     cartella = Path(__file__).resolve().parents[1] / "officina/web"
-    banco = (cartella / "templates/banco-prove.html").read_text(encoding="utf-8")
-    assert 'href="/confronto-pezzi">Apri il confronto' in banco
-    galleria = (cartella / "templates/galleria.html").read_text(encoding="utf-8")
-    assert "data-confronto" in galleria
-    js = (cartella / "statici/js/galleria.js").read_text(encoding="utf-8")
-    assert '"/api/confronto-pezzi/scatti"' in js
+    for pagina in ("templates/banco-prove.html", "templates/galleria.html", "statici/js/galleria.js"):
+        assert "confronto-pezzi" not in (cartella / pagina).read_text(encoding="utf-8")

@@ -28,7 +28,7 @@ MANI = 2
 
 PORTATILE_ZITTO = ("Il portatile non risponde. Tieni aperto il programma sul portatile, "
                    "collegato al fisso, con l'iPhone attaccato al portatile, e riprova.")
-PORTATILE_PERSO = ("Il portatile ha smesso di rispondere a metà copia. Il Visore resta "
+PORTATILE_PERSO = ("Il portatile ha smesso di rispondere a metà copia. L'app LocBox resta "
                    "chiuso finché non finisco: ricollega il portatile, riattacca l'iPhone "
                    "e riparti. Copio solo quello che manca.")
 NON_CAPITO = "Il portatile ha ricevuto un comando che non conosce: aggiorna il programma."

@@ -27,7 +27,7 @@ ATTESA_RETE = 8.0
 _gia_controllati: dict[str, tuple[int, int, str]] = {}
 _lucchetto_controllati = threading.Lock()
 
-NOME_INSTALLATORE = re.compile(r"(?i)^local-ai-frame-classifier-.*\.exe$")
+NOME_INSTALLATORE = re.compile(r"(?i)^(?:locbox|local-ai-frame-classifier)-.*\.exe$")
 
 UNA_VERSIONE = re.compile(
     r"^v?(?P<grande>\d+)\.(?P<media>\d+)\.(?P<piccola>\d+)"
@@ -130,7 +130,9 @@ def rilasci_da(dati: list, leggi_testo: Callable[[str], str | None]) -> list[Ril
         if chiave_di(versione) is None:
             continue
         risorse = [a for a in rilascio.get("assets") or [] if isinstance(a, dict)]
-        installatori = [a for a in risorse if NOME_INSTALLATORE.match(str(a.get("name") or ""))]
+        installatori = sorted(
+            (a for a in risorse if NOME_INSTALLATORE.match(str(a.get("name") or ""))),
+            key=lambda a: not str(a["name"]).lower().startswith("locbox-"))
         if not installatori:
             continue
         asset = installatori[0]
@@ -247,7 +249,7 @@ class ImprontaSbagliata(ErroreOfficina):
 
 def _nome_sicuro(nome: str) -> str:
     pulito = re.sub(r"[^A-Za-z0-9._-]", "_", nome)
-    return pulito if NOME_INSTALLATORE.match(pulito) else "local-ai-frame-classifier-aggiornamento.exe"
+    return pulito if NOME_INSTALLATORE.match(pulito) else "LocBox-aggiornamento.exe"
 
 
 def scarica(rilascio: Rilascio, al_passo: Callable[[int, int], None] | None = None,

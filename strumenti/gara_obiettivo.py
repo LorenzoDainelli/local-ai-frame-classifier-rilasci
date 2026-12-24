@@ -15,7 +15,7 @@ import zipfile
 from pathlib import Path
 
 SEME = 7
-AGENTE = ("LocalAIFrameClassifierGara/1.0 "
+AGENTE = ("LocBoxGara/1.0 "
           "(https://github.com/LorenzoDainelli/Local-AI-Frame-Classifier)")
 LATO_WIKI = 1024
 INSIEMI_GEOCALIB = {

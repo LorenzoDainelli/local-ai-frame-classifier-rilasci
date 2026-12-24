@@ -218,6 +218,8 @@ class Scaricatore:
     def _gira(self) -> None:
         from officina.programma import segreti
 
+        self.lavoro.fasi(scarico=1)
+        self.lavoro.fase("scarico")
         try:
             self._scarica(self.cartella, di=self.lavoro.di, a_che_punto=self.lavoro.a_che_punto,
                           chiave=segreti.chiave_hf(), fermati=self._fermati)

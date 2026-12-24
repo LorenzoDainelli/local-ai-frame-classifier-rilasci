@@ -1,4 +1,4 @@
-# Un pacchetto del Visore, piccolo e finto (regola 114).
+# Un pacchetto di LocBox, piccolo e finto (regola 114).
 #
 # Lo rifà: python strumenti/pacchetto_di_prova.py --rifai
 # La password è: tre parole che ricordi

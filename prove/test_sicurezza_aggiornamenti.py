@@ -38,7 +38,7 @@ def _firma(privata, versione, nome, sha256) -> str:
 
 
 def _rilascio(tag, sha256="a" * 64, firma_testo=None):
-    nome = f"local-ai-frame-classifier-{tag.lstrip('v')}.exe"
+    nome = f"LocBox-{tag.lstrip('v')}.exe"
     risorse = [{"name": nome, "size": 10, "digest": f"sha256:{sha256}",
                 "browser_download_url": f"https://github.com/x/{tag}/{nome}"}]
     if firma_testo is not None:
@@ -62,21 +62,21 @@ def _scegli(coppie, attuale="2.0.0-beta.1"):
 def test_il_messaggio_firmato_e_quello_che_scrive_github():
     atteso = ("local-ai-frame-classifier aggiornamento 1\n"
               "versione 2.0.0-beta.5\n"
-              "file local-ai-frame-classifier-2.0.0-beta.5.exe\n"
+              "file LocBox-2.0.0-beta.5.exe\n"
               f"sha256 {'a' * 64}\n").encode()
-    assert firma.messaggio("2.0.0-beta.5", "local-ai-frame-classifier-2.0.0-beta.5.exe",
+    assert firma.messaggio("2.0.0-beta.5", "LocBox-2.0.0-beta.5.exe",
                            "A" * 64) == atteso
 
 
 def test_un_rilascio_firmato_si_prende():
-    nome = "local-ai-frame-classifier-2.0.0-beta.5.exe"
+    nome = "LocBox-2.0.0-beta.5.exe"
     scelto = _scegli([_rilascio("v2.0.0-beta.5", firma_testo=_firma(NOSTRA, "2.0.0-beta.5", nome,
                                                                    "a" * 64))])
     assert scelto is not None and scelto.versione == "2.0.0-beta.5" and scelto.firmato
 
 
 def test_senza_firma_non_si_prende_e_resta_il_firmato_piu_vecchio():
-    nome = "local-ai-frame-classifier-2.0.0-beta.5.exe"
+    nome = "LocBox-2.0.0-beta.5.exe"
     scelto = _scegli([
         _rilascio("v2.0.0-beta.5", firma_testo=_firma(NOSTRA, "2.0.0-beta.5", nome, "a" * 64)),
         _rilascio("v2.0.0-beta.9"),
@@ -85,18 +85,18 @@ def test_senza_firma_non_si_prende_e_resta_il_firmato_piu_vecchio():
 
 
 def test_una_firma_di_un_altra_chiave_non_basta():
-    nome = "local-ai-frame-classifier-2.0.0-beta.5.exe"
+    nome = "LocBox-2.0.0-beta.5.exe"
     assert _scegli([_rilascio("v2.0.0-beta.5",
                               firma_testo=_firma(ESTRANEA, "2.0.0-beta.5", nome, "a" * 64))]) is None
 
 
 def test_un_vecchio_installatore_firmato_non_passa_per_uno_nuovo():
-    vecchio = _firma(NOSTRA, "2.0.0-beta.2", "local-ai-frame-classifier-2.0.0-beta.2.exe", "a" * 64)
+    vecchio = _firma(NOSTRA, "2.0.0-beta.2", "LocBox-2.0.0-beta.2.exe", "a" * 64)
     assert _scegli([_rilascio("v2.0.0-beta.9", firma_testo=vecchio)]) is None
 
 
 def test_la_firma_vale_solo_per_quell_impronta():
-    nome = "local-ai-frame-classifier-2.0.0-beta.5.exe"
+    nome = "LocBox-2.0.0-beta.5.exe"
     giusta = _firma(NOSTRA, "2.0.0-beta.5", nome, "a" * 64)
     assert _scegli([_rilascio("v2.0.0-beta.5", sha256="b" * 64, firma_testo=giusta)]) is None
 
@@ -108,7 +108,7 @@ def test_una_firma_rovinata_non_ferma_niente():
 
 def test_senza_chiavi_pubbliche_non_si_aggiorna(monkeypatch):
     monkeypatch.setattr(firma, "CHIAVI_PUBBLICHE", ())
-    nome = "local-ai-frame-classifier-2.0.0-beta.5.exe"
+    nome = "LocBox-2.0.0-beta.5.exe"
     assert _scegli([_rilascio("v2.0.0-beta.5",
                               firma_testo=_firma(NOSTRA, "2.0.0-beta.5", nome, "a" * 64))]) is None
 
@@ -127,7 +127,7 @@ class _Risposta(io.BytesIO):
 
 
 def _pronto(contenuto, firma_testo):
-    nome = "local-ai-frame-classifier-2.0.0-beta.9.exe"
+    nome = "LocBox-2.0.0-beta.9.exe"
     return aggiornamenti.Rilascio(
         versione="2.0.0-beta.9", indirizzo="https://github.com/x/i.exe", nome_file=nome,
         peso=len(contenuto), sha256=hashlib.sha256(contenuto).hexdigest(), note="",
@@ -144,7 +144,7 @@ def test_lo_scaricamento_rifiuta_un_aggiornamento_senza_firma(casa):
 def test_prima_di_installare_la_firma_si_ricontrolla(casa, monkeypatch):
     contenuto = b"installatore"
     impronta = hashlib.sha256(contenuto).hexdigest()
-    nome = "local-ai-frame-classifier-2.0.0-beta.9.exe"
+    nome = "LocBox-2.0.0-beta.9.exe"
     rilascio = _pronto(contenuto, _firma(NOSTRA, "2.0.0-beta.9", nome, impronta))
     file = aggiornamenti.scarica(rilascio, apri=lambda *a, **k: _Risposta(contenuto))
     assert aggiornamenti.pronto_da_installare(attuale="2.0.0-beta.1")[1] == file

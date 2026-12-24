@@ -158,6 +158,10 @@ def _sfumata(allargato):
     return numpy.maximum(numpy.asarray(sfumata), numpy.asarray(allargato))
 
 
+def peso_dell_ombra(ombra, lati: tuple[bool, bool, bool, bool]):
+    return ombre.sfuma_ai_lati(_sfumata(_allargata(ombra, ALLARGA)), lati)
+
+
 Ingrandisci = Callable[[Image.Image, int, int], Image.Image]
 
 
@@ -190,9 +194,8 @@ def togli(immagine: Image.Image, buco, motore, margine: float = MARGINI[0],
     rifatto = con_la_grana(ritaglio, rifatto, dentro | ombra)
     alfa = _sfumata(allargato)
     if ombra.any():
-        lati = (x0 > 0, y0 > 0, x1 < immagine.width, y1 < immagine.height)
-        dell_ombra = _sfumata(_allargata(ombra, ALLARGA))
-        alfa = numpy.maximum(alfa, ombre.sfuma_ai_lati(dell_ombra, lati))
+        alfa = numpy.maximum(alfa, peso_dell_ombra(
+            ombra, (x0 > 0, y0 > 0, x1 < immagine.width, y1 < immagine.height)))
     toppa = rifatto.convert("RGBA")
     toppa.putalpha(Image.fromarray(alfa.astype(numpy.uint8), "L"))
     return Toppa(x0, y0, toppa, piu_piccolo)

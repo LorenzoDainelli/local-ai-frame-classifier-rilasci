@@ -10,7 +10,7 @@ import pytest
 from officina.programma import aggiornamenti, aggiornarsi, carta
 
 NUOVA = aggiornamenti.Rilascio(versione="2.0.0-beta.999", indirizzo="https://x/y.exe",
-                               nome_file="local-ai-frame-classifier-2.0.0-beta.999.exe",
+                               nome_file="LocBox-2.0.0-beta.999.exe",
                                peso=84_000_000, sha256="a" * 64, note="", pubblicato="")
 
 
@@ -32,7 +32,7 @@ def _programma():
 
 
 def _rilasci() -> bytes:
-    nome = "local-ai-frame-classifier-2.0.0-beta.999.exe"
+    nome = "LocBox-2.0.0-beta.999.exe"
     risorse = [{"name": nome, "size": 1, "digest": "sha256:" + "b" * 64,
                 "browser_download_url": "https://x/" + nome}]
     risorse.append({"name": nome + ".firma", "browser_download_url": "https://x/" + nome + ".firma"})

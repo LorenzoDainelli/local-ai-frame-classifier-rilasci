@@ -81,7 +81,7 @@ def test_il_sigillo_non_calcola_un_costo_esagerato():
 
 
 def test_il_visore_legge_il_costo_dal_pacchetto_e_accetta_quello_nuovo():
-    sorgente = (RADICE / "iphone" / "VisoreKit" / "Sources" / "VisoreKit"
+    sorgente = (RADICE / "iphone" / "LocBoxKit" / "Sources" / "LocBoxKit"
                 / "Cifratura.swift")
     if not sorgente.parent.parent.parent.is_dir():
         pytest.skip("il codice del Visore non è in questa copia")

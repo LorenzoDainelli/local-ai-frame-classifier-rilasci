@@ -391,7 +391,7 @@ def test_una_seconda_apertura_non_parte(casa, monkeypatch):
 
 def test_in_beta_un_aggiornamento_scaricato_si_installa_prima_di_aprire(casa, monkeypatch, tmp_path):
     lanciati = []
-    file = tmp_path / "local-ai-frame-classifier-2.0.0-beta.9.exe"
+    file = tmp_path / "LocBox-2.0.0-beta.9.exe"
     rilascio = aggiornamenti.Rilascio("2.0.0-beta.9", "https://x", file.name, 1, "a", "", "")
     monkeypatch.setattr(aggiornamenti, "pronto_da_installare", lambda: (rilascio, file))
     monkeypatch.setattr(aggiornamenti, "installa", lambda f: lanciati.append(f))
@@ -407,7 +407,7 @@ def test_aggiorna_adesso_chiude_e_poi_installa(casa, monkeypatch, tmp_path):
     carta.comincia_da_zero()
     carta.aggiorna(obblighi_sospesi=True, chiave_chiesta=True)
     file = tmp_path / "nuovo.exe"
-    rilascio = aggiornamenti.Rilascio("9.0.0", "https://x", "local-ai-frame-classifier-9.0.0.exe",
+    rilascio = aggiornamenti.Rilascio("9.0.0", "https://x", "LocBox-9.0.0.exe",
                                       3, "a" * 64, "", "")
     monkeypatch.setattr(aggiornamenti, "scarica",
                         lambda r, al_passo=None: (al_passo(3, 3), file)[1])
@@ -434,7 +434,7 @@ def test_aggiorna_adesso_chiude_e_poi_installa(casa, monkeypatch, tmp_path):
 
 
 def test_rifiutare_lascia_l_aggiornamento_in_sospeso(casa, monkeypatch):
-    rilascio = aggiornamenti.Rilascio("9.0.0", "https://x", "local-ai-frame-classifier-9.0.0.exe",
+    rilascio = aggiornamenti.Rilascio("9.0.0", "https://x", "LocBox-9.0.0.exe",
                                       3, "a" * 64, "", "")
     programma, _ = _programma()
     programma.aggiornamento_trovato = rilascio
@@ -667,7 +667,7 @@ def test_le_finestre_nuove_si_aprono_al_centro_dello_schermo(casa):
 
 def test_cerca_adesso_trova_l_aggiornamento_senza_aspettare(casa, monkeypatch):
     rilascio = aggiornamenti.Rilascio("9.0.0", "https://x",
-                                      "local-ai-frame-classifier-9.0.0.exe",
+                                      "LocBox-9.0.0.exe",
                                       3, "a" * 64, "", "")
     cercati = []
     monkeypatch.setattr(aggiornamenti, "cerca", lambda: (cercati.append(1), rilascio)[1])

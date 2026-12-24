@@ -196,7 +196,7 @@ def _tabella(righe: list[Riga]) -> list[str]:
 
 def come_testo(rapporto: Rapporto) -> str:
     fuori = [
-        f"MISURA DELLE SCELTE — Officina {rapporto.versione_programma}",
+        f"MISURA DELLE SCELTE — LocBox {rapporto.versione_programma}",
         f"regole 105 e 336 · archivio «{rapporto.archivio}» · {rapporto.fatta_il}",
         "",
         "Questo rapporto contiene solo numeri. Nessun nome di nodo, nessun nome",
