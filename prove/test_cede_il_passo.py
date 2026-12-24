@@ -88,7 +88,10 @@ def _in_un_filo(fai):
 
 def _segui(banco):
     banco.prova._precedenza().prendi()
-    return banco.prova._segui(Path("c"), "video", Path("v.mp4"), {}, TRATTI, None, lambda voci: None)[0]
+    trovate: dict = {}
+    banco.prova._segui(Path("c"), "video", Path("v.mp4"), {}, TRATTI, None, lambda voci: None,
+                       lambda _da, fin_qui, _soglie: trovate.update(fin_qui))
+    return trovate
 
 
 def test_un_clic_mette_in_pausa_la_prova_e_i_risultati_sono_gli_stessi(banco):
