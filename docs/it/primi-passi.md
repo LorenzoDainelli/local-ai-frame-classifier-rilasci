@@ -44,7 +44,7 @@ sono scritti dentro le pillole, quindi non c'è niente da imparare a memoria.
 | **Lavoro**: Aggiungi scatti, Intelligenza artificiale, Da sistemare | importare, far lavorare i modelli, doppioni e file rovinati |
 | **Lavoro**: Etichetta, Miglioramento, Ritocco | etichettare, migliorare, pixelare, togliere e tagliare |
 | **Archivio**: Albero dei nodi | le tue categorie |
-| **Collegamenti**: Dispositivi | il Visore per iPhone, un altro PC, il portatile come schermo |
+| **Collegamenti**: Dispositivi | LocBox per iPhone, un altro PC, il portatile come schermo |
 | **Impostazioni** | aggiornamenti, aspetto, chiave di Hugging Face, tasti, sicurezza |
 
 In cima al menu c'è **Cerca a parole**. Nelle versioni beta c'è anche il

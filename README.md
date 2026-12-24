@@ -1,8 +1,8 @@
-# Local AI Frame Classifier
+# LocBox
 
 **Sort your photos and videos with AI, entirely on your own computer.**
 
-**[⬇ Download for Windows](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.332/local-ai-frame-classifier-2.0.0-beta.332.exe)** · version 2.0.0-beta.332 · 95 MB ·
+**[⬇ Download for Windows](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.333/LocBox-2.0.0-beta.333.exe)** · version 2.0.0-beta.333 · 95 MB ·
 [all versions](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases) · **[Italiano](README.it.md)**
 
 > **Beta.** The program works and updates itself, but it is still being
@@ -56,7 +56,7 @@ your computer.
 - **Uses an NVIDIA graphics card** when there is one, and works without it.
 - **Updates itself.**
 
-There is also **Visore for iPhone**: an app that shows your library without a
+There is also **LocBox for iPhone**: an app that shows your library without a
 connection. The computer prepares an encrypted package and copies it over the
 cable; the app is installed with [AltStore](https://altstore.io) and a free
 Apple ID, and its signature has to be renewed every seven days. It does not
@@ -64,10 +64,10 @@ label anything and runs no AI model.
 
 ## Install in three steps
 
-1. **[Download the installer](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.332/local-ai-frame-classifier-2.0.0-beta.332.exe)** (95 MB).
+1. **[Download the installer](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.333/LocBox-2.0.0-beta.333.exe)** (95 MB).
 2. Double-click it. Windows may say *"Windows protected your PC"* because the
    file is not signed yet: click **More info → Run anyway**.
-3. Open **Local AI Frame Classifier** from the Start menu. On the first start
+3. Open **LocBox** from the Start menu. On the first start
    it prepares its AI engines for your hardware (a download of about 0.5 GB,
    or 2.7 GB with an NVIDIA card) and then guides you through choosing your
    photo folder.

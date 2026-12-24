@@ -60,7 +60,7 @@ da schermo al fisso, con un collegamento cifrato nella rete di casa.
 
 ### C'è un'app per il telefono?
 
-Sì, per iPhone: si chiama **Visore** e mostra l'archivio anche senza
+Sì, per iPhone: si chiama **LocBox** anche lei e mostra l'archivio anche senza
 connessione. Si installa con [AltStore](https://altstore.io) e un ID Apple
 gratuito; la firma dura sette giorni e va rinnovata. In **Dispositivi** il
 computer prepara il pacchetto cifrato e lo copia sul telefono col cavo. Per

@@ -77,9 +77,9 @@ copy of them.
   on a USB stick. Nothing travels over the network.
 - **Laptop as a screen for the desktop**: photos and pages travel only on your
   home network, over an encrypted link that you pair with a six-digit code.
-- **iPhone**: the package for Visore is encrypted file by file and copied over
+- **iPhone**: the package for the iPhone app is encrypted file by file and copied over
   the cable. Outside the encrypted part there is no phone name, no count of
-  shots and no dates. Visore does not use the internet. It only asks for your
+  shots and no dates. The iPhone app does not use the internet. It only asks for your
   location, for a diary of when and where you open it: the diary stays
   encrypted on the phone and returns only to your computer, over the cable.
   You can refuse the permission.

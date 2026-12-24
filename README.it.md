@@ -1,9 +1,9 @@
-# Local AI Frame Classifier
+# LocBox
 
 **Le tue foto e i tuoi video, ordinati dall'intelligenza artificiale, tutto
 sul tuo computer.**
 
-**[⬇ Scarica per Windows](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.332/local-ai-frame-classifier-2.0.0-beta.332.exe)** · versione 2.0.0-beta.332 · 95 MB ·
+**[⬇ Scarica per Windows](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.333/LocBox-2.0.0-beta.333.exe)** · versione 2.0.0-beta.333 · 95 MB ·
 [tutte le versioni](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases) · **[English](README.md)**
 
 > **Beta.** Il programma funziona e si aggiorna da solo, ma è ancora in
@@ -56,7 +56,7 @@ etichetti esce mai dal tuo computer.
 - **Usa la scheda video NVIDIA** se c'è, e funziona anche senza.
 - **Si aggiorna da solo.**
 
-C'è anche il **Visore per iPhone**: un'app che mostra l'archivio anche senza
+C'è anche **LocBox per iPhone**: un'app che mostra l'archivio anche senza
 connessione. Il computer prepara un pacchetto cifrato e lo copia col cavo;
 l'app si installa con [AltStore](https://altstore.io) e un ID Apple gratuito,
 e la firma va rinnovata ogni sette giorni. Non etichetta e non fa girare
@@ -64,10 +64,10 @@ nessun modello.
 
 ## Si installa in tre passi
 
-1. **[Scarica l'installatore](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.332/local-ai-frame-classifier-2.0.0-beta.332.exe)** (95 MB).
+1. **[Scarica l'installatore](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.333/LocBox-2.0.0-beta.333.exe)** (95 MB).
 2. Doppio clic. Windows può dire *«PC protetto»*, perché il file non è ancora
    firmato: premi **Ulteriori informazioni → Esegui comunque**.
-3. Apri **Local AI Frame Classifier** dal menu Start. Al primo avvio prepara i
+3. Apri **LocBox** dal menu Start. Al primo avvio prepara i
    motori per il tuo computer (circa 0,5 GB da scaricare, 2,7 GB con una
    scheda NVIDIA) e poi ti accompagna nella scelta della cartella delle foto.
 

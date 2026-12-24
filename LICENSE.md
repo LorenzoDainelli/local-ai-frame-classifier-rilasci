@@ -1,4 +1,4 @@
-# Licenza d'uso — Local AI Frame Classifier
+# Licenza d'uso — LocBox
 
 Copyright © 2026 Lorenzo Dainelli. Tutti i diritti riservati.
 

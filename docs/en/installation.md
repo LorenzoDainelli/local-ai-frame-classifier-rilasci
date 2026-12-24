@@ -14,7 +14,7 @@ is slower but gives the same results.
 
 ## Install
 
-1. Download the latest installer: **[local-ai-frame-classifier-2.0.0-beta.332.exe](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.332/local-ai-frame-classifier-2.0.0-beta.332.exe)**.
+1. Download the latest installer: **[LocBox-2.0.0-beta.333.exe](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.333/LocBox-2.0.0-beta.333.exe)**.
    Older versions are on the [releases page](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases).
 2. Double-click the file.
 3. Windows may show **"Windows protected your PC"**. This happens because the
@@ -26,7 +26,7 @@ is slower but gives the same results.
 
 ## The first start
 
-Open **Local AI Frame Classifier** from the Start menu.
+Open **LocBox** from the Start menu.
 
 1. A small window checks your computer and prepares the **AI engines** that
    suit it: about 2.7 GB to download with an NVIDIA card, about 0.5 GB
@@ -44,7 +44,7 @@ Every release also contains a `.sha256` file with the fingerprint of the
 installer. To compare it, open PowerShell in the download folder and run:
 
 ```powershell
-Get-FileHash .\local-ai-frame-classifier-2.0.0-beta.332.exe
+Get-FileHash .\LocBox-2.0.0-beta.333.exe
 ```
 
 The value must match the one in the `.sha256` file. This step is optional:
@@ -52,8 +52,7 @@ the program checks the fingerprint of every update on its own.
 
 ## Something went wrong?
 
-- **The installer says the program is already running.** Close Local AI Frame
-  Classifier and start the installer again.
+- **The installer says the program is already running.** Close LocBox and start the installer again.
 - **The first start stopped while downloading the engines.** Check your
   connection and open the program again: it starts the download again.
 - Anything else: see the [FAQ](faq.md) or
