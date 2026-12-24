@@ -15,6 +15,7 @@ UN_ALTRO_LAVORO = "un altro lavoro"
 
 _ritoccatore = None
 _gara = None
+_scaricatore = None
 
 
 class Seguitore:
@@ -169,6 +170,8 @@ def ferma_la_gara(aspetta: float = 0.0) -> None:
 def ferma(aspetta: float = 0.0) -> None:
     ferma_la_coda(aspetta)
     ferma_la_gara(aspetta)
+    if _scaricatore is not None:
+        _scaricatore.ferma(aspetta)
 
 
 def parti_la_gara(archivio) -> bool:
@@ -180,6 +183,18 @@ def parti_la_gara(archivio) -> bool:
 def ferma_la_gara_dall_utente(archivio, aspetta: float = 2.0) -> None:
     sosta.per_la_copia.fermato_da_te(sosta.GARA)
     la_gara(archivio).ferma(aspetta)
+
+
+def lo_scaricatore(archivio):
+    global _scaricatore
+    from officina.ritocco import pesi_gara
+
+    modelli = Path(archivio.dove.modelli)
+    if _scaricatore is None or _scaricatore.cartella != modelli:
+        if _scaricatore is not None:
+            _scaricatore.ferma()
+        _scaricatore = pesi_gara.Scaricatore(modelli)
+    return _scaricatore
 
 
 def la_gara(archivio):

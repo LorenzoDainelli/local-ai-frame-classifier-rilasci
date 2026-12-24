@@ -7,7 +7,7 @@ from fastapi.responses import RedirectResponse
 
 from officina import avvisi, registro
 from officina.archivio import accesso
-from officina.web import blocco, coda_ritocco, in_disparte, sosta
+from officina.web import blocco, coda_ritocco, in_disparte, prova_sul_video, sosta
 from officina.web import miglioramento as miglioramento_web
 from officina.web import sincronia as sincronia_web
 from officina.web import telefono as telefono_web
@@ -53,7 +53,8 @@ _DOVE_SI_GUARDA = {
 
 
 _NOMI_BELLI = {"ritocchi": "Ritocco", "importazione": "L'aggiunta delle foto", "ritocco": "Ritocca", "miglioramento": "Miglioramento",
-               "gara_video": "La gara dei video", "stampa_veloce": "Le foto a parte"}
+               "gara_video": "La gara dei video",
+               "modelli_togli": "I modelli per «Togli»", "stampa_veloce": "Le foto a parte"}
 
 
 def _nome_bello(cosa: str) -> str:
@@ -127,6 +128,10 @@ def ferma_tutto(entro: float = 5.0) -> None:
 
     rifacimento.del_programma.smetti()
     sosta.per_la_copia.smetti(entro)
+    try:
+        prova_sul_video.ferma_alla_chiusura(entro)
+    except Exception as guasto:
+        registro.errore("chiusura.prova_non_fermata", **registro.dove_si_e_rotto(guasto))
     comune.raddrizza_basta.set()
     comune.date_basta.set()
     comune.macchine_basta.set()

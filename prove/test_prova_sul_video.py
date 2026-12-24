@@ -771,6 +771,72 @@ def test_ferma_svuota_la_coda_e_poi_si_riparte(pronto, monkeypatch):
     assert fatte == chiavi and not prova.lavoro.guasto
 
 
+def _riaperta(prova):
+    return prova_sul_video.ProvaSulVideo(prova.archivio, turno=prova.turno,
+                                         al_clic=prova.al_clic)
+
+
+def test_la_fila_resta_dopo_la_chiusura_e_dopo_ferma(pronto, monkeypatch):
+    partita, avanti, fatte = threading.Event(), threading.Event(), []
+
+    def corri(prova, chiave):
+        fatte.append(chiave)
+        partita.set()
+        while not prova._fermati.wait(0.01) and not avanti.is_set():
+            continue
+        prova._controlla()
+
+    prova, _, chiavi = _con_la_coda(pronto, monkeypatch, corri)
+    file_id = pronto["file_id"]
+    tutte = [(file_id, c, pronto["video"]) for c in chiavi]
+    nomi = [f"{file_id}:{c}" for c in chiavi]
+    prova.metti_in_coda(tutte)
+    assert partita.wait(10.0)
+    assert _riaperta(prova).come_va()["coda"]["ferme"] == nomi
+    prova.ferma(10.0)
+    assert prova.come_va()["coda"]["ferme"] == nomi
+    assert prova.togli_dalla_coda(file_id, chiavi[1])
+    assert _riaperta(prova).come_va()["coda"]["ferme"] == [nomi[0], nomi[2]]
+    avanti.set()
+    prova.metti_in_coda([tutte[0]])
+    assert prova.lavoro.aspetta_che_finisca(10.0)
+    assert _riaperta(prova).come_va()["coda"]["ferme"] == [nomi[2]]
+    prova.svuota()
+    assert _riaperta(prova).come_va()["coda"]["ferme"] == []
+
+
+def test_chiudendo_il_programma_la_fila_non_si_svuota_se_sam_si_spegne(pronto, monkeypatch):
+    from officina.web.strade import generale
+
+    partita, fatte = threading.Event(), []
+
+    def corri(prova, chiave):
+        fatte.append(chiave)
+        partita.set()
+        prova._fermati.wait(5.0)
+        raise ErroreOfficina("SAM si è chiuso.", codice="ritocco_chiuso")
+
+    prova, _, chiavi = _con_la_coda(pronto, monkeypatch, corri)
+    monkeypatch.setattr(prova_sul_video, "_prova", prova)
+    prova.metti_in_coda([(pronto["file_id"], c, pronto["video"]) for c in chiavi])
+    assert partita.wait(10.0)
+    assert prova_sul_video.sta_girando()
+    generale.ferma_tutto(3.0)
+    assert not prova.lavoro.sta_lavorando and fatte == chiavi[:1]
+    assert _riaperta(prova).come_va()["coda"]["ferme"] == [
+        f"{pronto['file_id']}:{c}" for c in chiavi]
+
+
+def test_a_fila_finita_non_resta_niente_e_una_fila_rovinata_non_blocca(pronto, monkeypatch):
+    prova, _, chiavi = _con_la_coda(pronto, monkeypatch, lambda prova, chiave: None)
+    prova.metti_in_coda([(pronto["file_id"], c, pronto["video"]) for c in chiavi])
+    assert prova.lavoro.aspetta_che_finisca(10.0)
+    assert prova_sul_video.fila_salvata(pronto["archivio"]) == []
+    for rovinata in ("non json", "[1]", '{"a": 1}', '[["x", 2]]'):
+        pronto["archivio"].imposta(prova_sul_video.FILA, rovinata)
+        assert _riaperta(prova).come_va()["coda"]["ferme"] == []
+
+
 def test_la_pagina_mette_in_coda_e_toglie(pronto, monkeypatch):
     from officina.archivio import accesso
     from officina.web.strade import prova_sul_video as strada

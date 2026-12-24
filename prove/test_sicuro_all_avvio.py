@@ -252,6 +252,24 @@ def test_prima_di_chiudere_si_dicono_tutte_e_due_le_cose(casa, monkeypatch):
     assert chiudo == "Chiudo?"
 
 
+def test_prima_di_chiudere_si_dice_che_la_fila_delle_prove_resta(casa, monkeypatch):
+    from officina.programma import avvio
+    from officina.ritocco import gara_video, pesi_gara
+    from officina.web import prova_sul_video
+
+    assert prova_sul_video.COSA == avvio.LA_PROVA_SUL_VIDEO
+    assert set(avvio.RIPRENDONO) == {gara_video.COSA, pesi_gara.COSA}
+    programma, _ = finestre._programma()
+    monkeypatch.setattr(programma, "_lavori_lunghi", lambda: [prova_sul_video.COSA])
+    assert programma.domanda_prima_di_chiudere() == (
+        "C'è una prova sul video in corso. Se chiudi adesso si ferma, ma la fila resta "
+        "salvata: alla riapertura premi «Riprendi».\n\nChiudo?")
+    monkeypatch.setattr(programma, "_lavori_lunghi", lambda: [pesi_gara.COSA, "altro"])
+    domanda = programma.domanda_prima_di_chiudere()
+    assert "lo scaricamento dei modelli per «Togli»" in domanda
+    assert "altro" not in domanda and "Riprendi" not in domanda
+
+
 def test_se_l_archivio_non_dice_i_suoi_lavori_si_chiude_lo_stesso(casa, monkeypatch):
     programma, _ = finestre._programma()
 

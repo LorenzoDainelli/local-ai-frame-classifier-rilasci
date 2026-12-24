@@ -38,6 +38,8 @@ from officina.programma.servitore import (
 
 ATTESA_DELLO_SPEGNIMENTO = 60.0
 ATTESA_DEL_SALUTO = 1.5
+LA_PROVA_SUL_VIDEO = "la prova sul video"
+RIPRENDONO = {"gara_video": "la gara dei video", "modelli_togli": "lo scaricamento dei modelli per «Togli»"}
 ATTESA_DELL_ARCHIVIO = 600.0
 
 OGNI_QUANTO_LA_COPIA = 120.0
@@ -1318,13 +1320,19 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
 
     def domanda_prima_di_chiudere(self) -> str | None:
         in_corso = self.lavori_in_corso()
+        lunghi = self._lavori_lunghi()
+        in_corso += [detto for nome, detto in RIPRENDONO.items() if nome in lunghi]
         dell_archivio = self._lavori_dell_archivio()
-        if not in_corso and not dell_archivio:
+        prova = LA_PROVA_SUL_VIDEO in lunghi
+        if not in_corso and not dell_archivio and not prova:
             return None
         frasi = []
         if in_corso:
             frasi.append(f"Sta ancora lavorando: {', '.join(in_corso)}. Se chiudi adesso "
                          "si ferma, e la prossima volta riprende da dove era.")
+        if prova:
+            frasi.append("C'è una prova sul video in corso. Se chiudi adesso si ferma, ma la "
+                         "fila resta salvata: alla riapertura premi «Riprendi».")
         if dell_archivio:
             frasi.append("Nell'Archivio sicuro è ancora in corso: "
                          f"{', '.join(dell_archivio)}. Se chiudi adesso si ferma senza "

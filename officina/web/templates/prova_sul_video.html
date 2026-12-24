@@ -48,7 +48,9 @@
         </div>
         <p class="in-fila pv-comandi">
             <button class="tasto-comando primario" type="button" id="pv-in-coda" disabled>Metti in coda</button>
-            <button class="tasto-comando nudo" type="button" id="pv-ferma" hidden>Ferma tutto</button>
+            <button class="tasto-comando nudo" type="button" id="pv-ferma" hidden>Ferma</button>
+            <button class="tasto-comando" type="button" id="pv-riprendi" hidden>Riprendi</button>
+            <button class="tasto-comando nudo" type="button" id="pv-svuota" hidden>Svuota la fila</button>
         </p>
         <p class="ds" id="pv-stato"></p>
         <p class="ds numeri" id="pv-dove" hidden></p>
@@ -56,7 +58,7 @@
         <p class="ds tenue">Usa la scheda video: aspetta il suo turno. Rifà il seguito da tre a sette volte, quindi può durare a lungo.{% call spiega("Come funziona la coda") %}
             <p>Le prove girano una alla volta, nell'ordine in cui le metti. Puoi aggiungerne o toglierne mentre lavora.</p>
             <p>Ogni risultato si salva appena finito. Se una prova non riesce, il motivo resta nella tabella e parte la prossima.</p>
-            <p>«Ferma tutto» svuota la coda. Anche chiudere il programma la svuota. I risultati già finiti restano.</p>
+            <p>Se premi «Ferma» o chiudi il programma, la fila resta salvata: per continuare premi «Riprendi». La prova a metà tiene i modi già finiti e rifà quello in corso.</p>
         {% endcall %}</p>
     </section>
 

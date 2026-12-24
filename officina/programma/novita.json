@@ -1,7 +1,28 @@
 [
   {
-    "numero": 30,
+    "numero": 31,
     "versione": null,
+    "data": "24 dicembre",
+    "titolo": "La fila delle prove video resta salvata",
+    "semplice": [
+      [
+        "foto",
+        "Prova sul video: se premi «Ferma» o chiudi il programma, anche con la X, la fila resta. Alla riapertura premi «Riprendi»."
+      ],
+      [
+        "foto",
+        "Banco prove: «I modelli per «Togli»» scarica i cinque modelli della gara, 66,8 GB. Se si ferma, riprende da dove era."
+      ]
+    ],
+    "tecnico": [
+      "La fila delle prove sta fra le impostazioni dell'archivio, solo con numeri; i modi già finiti non si rifanno.",
+      "I modelli della gara hanno versione, peso e impronta fissati, e ogni file si controlla prima di usarlo.",
+      "Alla chiusura la prova sul video, la gara e lo scaricamento si fermano prima dell'archivio."
+    ]
+  },
+  {
+    "numero": 30,
+    "versione": "2.0.0-beta.329",
     "data": "24 dicembre",
     "titolo": "Il programma non si blocca più mentre SAM lavora",
     "semplice": [

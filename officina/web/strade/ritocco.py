@@ -345,6 +345,35 @@ def _ferma_la_gara() -> dict:
     return _la_gara()
 
 
+def _i_modelli() -> dict:
+    return coda_ritocco.lo_scaricatore(accesso.aperto()).come_va()
+
+
+def _scarica_i_modelli() -> dict:
+    coda_ritocco.lo_scaricatore(accesso.aperto()).parti()
+    return _i_modelli()
+
+
+def _ferma_i_modelli() -> dict:
+    coda_ritocco.lo_scaricatore(accesso.aperto()).ferma(2.0)
+    return _i_modelli()
+
+
+@strada.get("/api/modelli-togli")
+async def api_i_modelli():
+    return await consegna.subito(_i_modelli)
+
+
+@strada.post("/api/modelli-togli/avvia")
+async def api_scarica_i_modelli():
+    return await consegna.subito(_scarica_i_modelli)
+
+
+@strada.post("/api/modelli-togli/ferma")
+async def api_ferma_i_modelli():
+    return await consegna.subito(_ferma_i_modelli)
+
+
 @strada.get("/api/gara-video")
 async def api_la_gara():
     return await consegna.subito(_la_gara)

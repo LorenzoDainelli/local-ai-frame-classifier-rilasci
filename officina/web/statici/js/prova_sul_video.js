@@ -58,6 +58,10 @@ function scriviGenerale() {
 
 const chiaveDi = (voce) => `${voce.file_id}:${voce.chiave}`;
 
+function fermeAdesso() {
+    return stato.coda.ferme || [];
+}
+
 function siPuoScegliere(voce) {
     const chiave = chiaveDi(voce);
     return stato.coda.adesso !== chiave && !stato.coda.attesa.includes(chiave);
@@ -68,6 +72,7 @@ function comeVa(voce) {
     if (stato.coda.adesso === chiave) return "In prova adesso.";
     const posto = stato.coda.attesa.indexOf(chiave);
     if (posto >= 0) return posto === 0 ? "In coda: è la prossima." : `In coda: ne ha ${posto} davanti.`;
+    if (fermeAdesso().includes(chiave)) return "In fila, ferma.";
     if (stato.coda.guasti[chiave]) return `Non riuscita: ${stato.coda.guasti[chiave]}`;
     const esito = voce.esito;
     if (!esito) return "Ancora da provare.";
@@ -126,7 +131,7 @@ function scriviRighe() {
         const chiave = chiaveDi(voce);
         const nome = voce.nome || (voce.oggetto ? "Oggetto" : "Nodo");
         const cella = elemento("td");
-        if (stato.coda.attesa.includes(chiave)) {
+        if (stato.coda.attesa.includes(chiave) || fermeAdesso().includes(chiave)) {
             const tasto = elemento("button", "Togli", "tasto-comando piccolo nudo");
             tasto.type = "button";
             tasto.title = "Togli dalla coda";
@@ -143,7 +148,11 @@ function scriviRighe() {
 }
 
 function scriviLavoro() {
+    const ferme = stato.sta_lavorando ? 0 : fermeAdesso().length;
     $("pv-ferma").hidden = !stato.sta_lavorando;
+    $("pv-riprendi").hidden = !ferme;
+    $("pv-riprendi").textContent = `Riprendi (${ferme})`;
+    $("pv-svuota").hidden = !ferme;
     $("pv-dove").hidden = !(stato.sta_lavorando && (stato.dove || stato.coda.totale > 1));
     const tante = stato.coda.totale > 1 ? `Prova ${stato.coda.numero} di ${stato.coda.totale} · ` : "";
     const fine = stato.coda.manca == null ? "" : ` · tutta la coda finisce ${quando(stato.coda.manca)} (circa ${durata(stato.coda.manca)})`;
@@ -253,6 +262,17 @@ async function premi(dove, dati) {
     }
 }
 
+async function riprendi() {
+    const voci = fermeAdesso().map((chiave) => {
+        const [file, cosa] = chiave.split(":").map(Number);
+        return { file_id: file, chiave: cosa };
+    });
+    if (!voci.length) return;
+    $("pv-riprendi").disabled = true;
+    await premi("avvia", { voci });
+    $("pv-riprendi").disabled = false;
+}
+
 async function mettiInCoda() {
     const voci = stato.voci.filter((voce) => siPuoScegliere(voce) && scelti.has(chiaveDi(voce)))
         .map((voce) => ({ file_id: voce.file_id, chiave: voce.chiave }));
@@ -289,6 +309,8 @@ async function copia() {
 }
 
 $("pv-ferma").addEventListener("click", () => premi("ferma", {}));
+$("pv-riprendi").addEventListener("click", riprendi);
+$("pv-svuota").addEventListener("click", () => premi("svuota", {}));
 $("pv-in-coda").addEventListener("click", mettiInCoda);
 $("pv-tutti").addEventListener("change", scegliTutti);
 $("pv-copia-tasto").addEventListener("click", copia);

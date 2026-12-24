@@ -1,0 +1,545 @@
+{
+ "revisioni": {
+  "Wan-AI/Wan2.1-VACE-1.3B": "574e6a744642ce3bee319afc31496b88bde8aac4",
+  "HigherHu/SVOR": "7dcc26e975f8cb0bf04ccd352bbed513352bb24c",
+  "alibaba-pai/Wan2.1-Fun-1.3B-InP": "9bcbbcf673c0e6a996df6f3f25bee596ffa36d47",
+  "FudanCVL/EffectErase": "95c9d455300c265c57159767ba3e3e1eebb347b0",
+  "YarvixPA/FLUX.1-Fill-dev-GGUF": "78b83f1da140a4dcd6466580516544e1f6effe3e",
+  "QinmingZhou/OSOR": "9288156766b1df44e5f50fb697876a6f2fd8c062",
+  "kandinskylab/Kandinsky-ImageSR-2.0-GGUF": "0bbbd2f4d6bdd2bb80b8c5151a0a95ab7b05023c",
+  "unsloth/Qwen-Image-2.1-GGUF": "2c31ccd392b367a6637841a143813320a02dff55",
+  "Qwen/Qwen-Image-2.1": "d26bb61231c349cf6b7896fa83353113880e1ba3",
+  "PrunaAI/P-Q-Image-2.1": "b479282ea5ca0d17eb8b415bc09c1394dc29f6c5",
+  "PrunaAI/P-Q-Image-2.1-Remove-Object": "7394b745965c014f0e4c8d613992f6e2d8591523",
+  "jixin0101/ObjectClear": "c73af80888dbd519819d0a521b5c8d0f3cda6859"
+ },
+ "file": {
+  "FudanCVL/EffectErase": {
+   "EffectErase.ckpt": [
+    "4e9ace4607a348a0d820328f827f7f4f751a0e44d4cf60665c03e9740dfa024d",
+    1438679011
+   ]
+  },
+  "HigherHu/SVOR": {
+   "remove_model_stage1.safetensors": [
+    "7846f8a188aa88904f55bcf6c49f0cbb9aaca2da4669dca50af75990ac6beb15",
+    544330008
+   ],
+   "remove_model_stage2.safetensors": [
+    "fd52a47c4c49f5f2d73e2b823c32ab245030060ead4c4ce3aa4d7198fc197b9d",
+    544330008
+   ]
+  },
+  "PrunaAI/P-Q-Image-2.1": {
+   "p_q_image_2.1_6_steps_v0.2.safetensors": [
+    "d10a0ab365df3829d460be9196f6a8a7d0e8f5498f5a3f25d924b8f9ee8c94bb",
+    688027008
+   ]
+  },
+  "PrunaAI/P-Q-Image-2.1-Remove-Object": {
+   "p_q_image_2.1_remove_object_6_steps_v0.1.safetensors": [
+    "83a83eac3a0294d9eb40154ed390e34f15c11556086da7314331118451b9170b",
+    167833192
+   ]
+  },
+  "QinmingZhou/OSOR": {
+   "osor-fluxfill/weights/fluxfill_phase2.pth": [
+    "de3d70b35b48ca1529954474e315a3c3b3b6fb22318bfbc1853b3a61d223b307",
+    598728788
+   ]
+  },
+  "Qwen/Qwen-Image-2.1": {
+   "model_index.json": [
+    "cf1ecd104ea090855d60d8cec0895c1e9d6ee41b2f87e231b678beecd1cf7809",
+    447
+   ],
+   "processor/added_tokens.json": [
+    "c0284b582e14987fbd3d5a2cb2bd139084371ed9acbae488829a1c900833c680",
+    707
+   ],
+   "processor/chat_template.jinja": [
+    "3636d0f0bd6bef02654cdffdc447b79cb2cef8ab02cc75267345946291a489e4",
+    5292
+   ],
+   "processor/merges.txt": [
+    "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+    1671853
+   ],
+   "processor/preprocessor_config.json": [
+    "93585062a80db5e8ca038efc7726a3e6411d9db948472d81d63c6303993be8c5",
+    782
+   ],
+   "processor/special_tokens_map.json": [
+    "76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd",
+    613
+   ],
+   "processor/tokenizer.json": [
+    "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+    11422654
+   ],
+   "processor/tokenizer_config.json": [
+    "81ec7bb9530159b326c0bef1d0b6c33d392090524014ea3f0123a3c1eb9c2af5",
+    5445
+   ],
+   "processor/video_preprocessor_config.json": [
+    "59c5c9eb52182eb14c06ffb10ca9effd29adce5f238a95de23ca14a38dbd2cb1",
+    817
+   ],
+   "processor/vocab.json": [
+    "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+    2776833
+   ],
+   "scheduler/scheduler_config.json": [
+    "5895f3a167c14a967fe9ac70c64924ae5acc79799e0679fd12907e594a713cd1",
+    485
+   ],
+   "text_encoder/config.json": [
+    "6001331949f7f86ab6d791a80b12246d4f8da5159fa08c3e62368a39f36d63a9",
+    1517
+   ],
+   "text_encoder/generation_config.json": [
+    "4d9818c3d27895c0058828a5f68bc7a4de80c3ae1bcdac90936ce24178063f59",
+    213
+   ],
+   "text_encoder/model-00001-of-00004.safetensors": [
+    "dde00291b5f7fb92013895310a3da0ddba78674df9f10d505d375243dc01fc6f",
+    4998056552
+   ],
+   "text_encoder/model-00002-of-00004.safetensors": [
+    "9047faccc0a6d98496a52d55f27be1c94a9c259d1e283fbea0128d054a948d42",
+    4915962464
+   ],
+   "text_encoder/model-00003-of-00004.safetensors": [
+    "8c54187654c0176b73ae73785bf791dc9a14c9df7fb4310083a09d42048cb57e",
+    4915962496
+   ],
+   "text_encoder/model-00004-of-00004.safetensors": [
+    "5311532aaaeae3259eb6a7b2c600636be1159adf7ded35f53579f7d0e7d43cdd",
+    2704357976
+   ],
+   "text_encoder/model.safetensors.index.json": [
+    "859146bff8db1d617fca8b457a5223edff963bb70076b3645f2189fe0540a147",
+    67795
+   ],
+   "transformer/config.json": [
+    "56ae3281c4e6c2d1aa3658252d187488071815fd79bef15808bb0205fc1a2241",
+    370
+   ],
+   "vae/config.json": [
+    "9785d527b278cb8b210e9f48a8028d92a4190968ce7e24c8fc85d9d1b82f6ba2",
+    2079
+   ],
+   "vae/diffusion_pytorch_model.safetensors": [
+    "a07a1b7c4ee2966a1b3bdc37de9b4f983d56937e46619f709a80b6e490675417",
+    1350989512
+   ]
+  },
+  "Wan-AI/Wan2.1-VACE-1.3B": {
+   "Wan2.1_VAE.pth": [
+    "38071ab59bd94681c686fa51d75a1968f64e470262043be31f7a094e442fd981",
+    507609880
+   ],
+   "config.json": [
+    "e19df24acf3f440e0aea37d299f22b96f88d164f3349ae696daecd960a35ab1e",
+    349
+   ],
+   "diffusion_pytorch_model.safetensors": [
+    "c46a6f5f7d32c453c3983bbc59761ea41cd02ad584fb55d1a7ee2b76145847a2",
+    7146067848
+   ]
+  },
+  "YarvixPA/FLUX.1-Fill-dev-GGUF": {
+   "flux1-fill-dev-Q8_0.gguf": [
+    "345ffd7acf39148e391133ae2a2fa7cc3f85e8dd0dbdb4636e760c3e7fe7952d",
+    12727035168
+   ]
+  },
+  "alibaba-pai/Wan2.1-Fun-1.3B-InP": {
+   "config.json": [
+    "5c987c9e1824d23e6ba53db32194099bc00072fb495d442e26ef9a3d85f9fd22",
+    249
+   ],
+   "diffusion_pytorch_model.safetensors": [
+    "8495d2b1673ffb18abb548a64ff3b0e4bd367734f653096f7a8a3ad46954d511",
+    3128957992
+   ],
+   "models_clip_open-clip-xlm-roberta-large-vit-huge-14.pth": [
+    "628c9998b613391f193eb67ff68da9667d75f492911e4eb3decf23460a158c38",
+    4772359047
+   ]
+  },
+  "jixin0101/ObjectClear": {
+   "image_prompt_encoder/config.json": [
+    "96eaadaeeb52b21b9d0856cd0e6ff9d8b9231f48a2c3720dcaf857d6a48b0e6b",
+    1218
+   ],
+   "image_prompt_encoder/model.fp16.safetensors": [
+    "0ebf6aa2b0f8db475ca7bd1148fcc2dc131f989cb452a45103ff23e3ece825c8",
+    855304146
+   ],
+   "model_index.json": [
+    "eb5879ebaa9438feb542b8c3a23d96a6948f9f62344454de727348eb44957713",
+    677
+   ],
+   "postfuse_module/config.json": [
+    "e77d22f7c0ea6ce33cd63bd05fa7370014fb735570b37efa16d86246a472c970",
+    88
+   ],
+   "postfuse_module/model.fp16.safetensors": [
+    "3e3f1dca78cfe25f36ff8b9a8b16ab52cfd0982c81afd04864cace1e4c2afaaf",
+    28348576
+   ],
+   "scheduler/scheduler_config.json": [
+    "a8e9a8517e8739938ea85819012bad195d41ccb3e11e2501cf196da64099b1f6",
+    479
+   ],
+   "text_encoder/config.json": [
+    "fcb477b961c7233eff97a02375bee975c4925075b80720793933fec5602878f9",
+    631
+   ],
+   "text_encoder/model.fp16.safetensors": [
+    "fc83cf401d930147807e7c44021c164bcc5508c9d4cc0ff35f4e354685ca9cd0",
+    246144867
+   ],
+   "text_encoder_2/config.json": [
+    "927bbd612346a9da1de0bc10d79f24ec7d64756cc8bb0ca1257604f163c83f4a",
+    641
+   ],
+   "text_encoder_2/model.fp16.safetensors": [
+    "a8622bd41f8d359df484fdf9de091edb9337a2fd747f0a5c9c320a62e24d1fd3",
+    1389382884
+   ],
+   "tokenizer/merges.txt": [
+    "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a",
+    524619
+   ],
+   "tokenizer/special_tokens_map.json": [
+    "c4864a9376a8401918425bed71fc14fc0e81f9b59ec45c1cf96cccb2df508eac",
+    472
+   ],
+   "tokenizer/tokenizer_config.json": [
+    "19d7b034cb0cc3ce9766c2231373ab8aa8991fc72e2c8f76558bfaae3de0d563",
+    737
+   ],
+   "tokenizer/vocab.json": [
+    "e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349",
+    1059962
+   ],
+   "tokenizer_2/merges.txt": [
+    "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a",
+    524619
+   ],
+   "tokenizer_2/special_tokens_map.json": [
+    "f118ab3a983206e4f32583448de6bd6aae4ee21869135cef1f5848a753cdaab6",
+    460
+   ],
+   "tokenizer_2/tokenizer_config.json": [
+    "c9d23941f76a41cbd50eda9290f57be7828f0a7a677939e9ef181f7e12bd1bdf",
+    725
+   ],
+   "tokenizer_2/vocab.json": [
+    "e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349",
+    1059962
+   ],
+   "unet/config.json": [
+    "d0b7bf0c11f5811883d6bd6afc99c9779286e58b62fe7ad4acbfda5f9d2aef5d",
+    1955
+   ],
+   "unet/diffusion_pytorch_model.fp16.safetensors": [
+    "fb0c35b0be8bba4ecd61dfca4e716a0a9878639c5fc271a05a780b4dc2366c31",
+    5135178536
+   ],
+   "vae/config.json": [
+    "d51651b33b00f1c4a1f4aeb9e6a7efe56b0ff8c0c822f5a902c028a5161cfc10",
+    678
+   ],
+   "vae/diffusion_pytorch_model.fp16.safetensors": [
+    "4ad62825e5c8b31eefb77355ba6693785619bf7d669d9b1a6fd9f19dec6d65b3",
+    167335338
+   ]
+  },
+  "kandinskylab/Kandinsky-ImageSR-2.0-GGUF": {
+   "vae/config.json": [
+    "d37d708148a6d63f00080f2e9ab67904de8a52cb75b2601b1ca9dbd3674850a1",
+    824
+   ],
+   "vae/diffusion_pytorch_model.safetensors": [
+    "f5b59a26851551b67ae1fe58d32e76486e1e812def4696a4bea97f16604d40a3",
+    167666902
+   ]
+  },
+  "unsloth/Qwen-Image-2.1-GGUF": {
+   "qwen-image-2.1-Q8_0.gguf": [
+    "c0ed4b2ffd56cbe9c3df1e4a4098045256484ebe94ba5a7e4338d35ec046baa5",
+    7640860384
+   ]
+  }
+ },
+ "modelli": {
+  "svor": {
+   "titolo": "SVOR",
+   "file": [
+    [
+     "Wan-AI/Wan2.1-VACE-1.3B",
+     "config.json"
+    ],
+    [
+     "Wan-AI/Wan2.1-VACE-1.3B",
+     "diffusion_pytorch_model.safetensors"
+    ],
+    [
+     "Wan-AI/Wan2.1-VACE-1.3B",
+     "Wan2.1_VAE.pth"
+    ],
+    [
+     "HigherHu/SVOR",
+     "remove_model_stage1.safetensors"
+    ],
+    [
+     "HigherHu/SVOR",
+     "remove_model_stage2.safetensors"
+    ]
+   ]
+  },
+  "effecterase": {
+   "titolo": "EffectErase",
+   "file": [
+    [
+     "alibaba-pai/Wan2.1-Fun-1.3B-InP",
+     "config.json"
+    ],
+    [
+     "alibaba-pai/Wan2.1-Fun-1.3B-InP",
+     "diffusion_pytorch_model.safetensors"
+    ],
+    [
+     "alibaba-pai/Wan2.1-Fun-1.3B-InP",
+     "models_clip_open-clip-xlm-roberta-large-vit-huge-14.pth"
+    ],
+    [
+     "Wan-AI/Wan2.1-VACE-1.3B",
+     "Wan2.1_VAE.pth"
+    ],
+    [
+     "FudanCVL/EffectErase",
+     "EffectErase.ckpt"
+    ]
+   ]
+  },
+  "osor": {
+   "titolo": "OSOR",
+   "file": [
+    [
+     "YarvixPA/FLUX.1-Fill-dev-GGUF",
+     "flux1-fill-dev-Q8_0.gguf"
+    ],
+    [
+     "QinmingZhou/OSOR",
+     "osor-fluxfill/weights/fluxfill_phase2.pth"
+    ],
+    [
+     "kandinskylab/Kandinsky-ImageSR-2.0-GGUF",
+     "vae/config.json"
+    ],
+    [
+     "kandinskylab/Kandinsky-ImageSR-2.0-GGUF",
+     "vae/diffusion_pytorch_model.safetensors"
+    ]
+   ]
+  },
+  "qwen": {
+   "titolo": "Qwen-Image 2.1 con Pruna",
+   "file": [
+    [
+     "unsloth/Qwen-Image-2.1-GGUF",
+     "qwen-image-2.1-Q8_0.gguf"
+    ],
+    [
+     "Qwen/Qwen-Image-2.1",
+     "model_index.json"
+    ],
+    [
+     "Qwen/Qwen-Image-2.1",
+     "processor/added_tokens.json"
+    ],
+    [
+     "Qwen/Qwen-Image-2.1",
+     "processor/chat_template.jinja"
+    ],
+    [
+     "Qwen/Qwen-Image-2.1",
+     "processor/merges.txt"
+    ],
+    [
+     "Qwen/Qwen-Image-2.1",
+     "processor/preprocessor_config.json"
+    ],
+    [
+     "Qwen/Qwen-Image-2.1",
+     "processor/special_tokens_map.json"
+    ],
+    [
+     "Qwen/Qwen-Image-2.1",
+     "processor/tokenizer.json"
+    ],
+    [
+     "Qwen/Qwen-Image-2.1",
+     "processor/tokenizer_config.json"
+    ],
+    [
+     "Qwen/Qwen-Image-2.1",
+     "processor/video_preprocessor_config.json"
+    ],
+    [
+     "Qwen/Qwen-Image-2.1",
+     "processor/vocab.json"
+    ],
+    [
+     "Qwen/Qwen-Image-2.1",
+     "scheduler/scheduler_config.json"
+    ],
+    [
+     "Qwen/Qwen-Image-2.1",
+     "text_encoder/config.json"
+    ],
+    [
+     "Qwen/Qwen-Image-2.1",
+     "text_encoder/generation_config.json"
+    ],
+    [
+     "Qwen/Qwen-Image-2.1",
+     "text_encoder/model-00001-of-00004.safetensors"
+    ],
+    [
+     "Qwen/Qwen-Image-2.1",
+     "text_encoder/model-00002-of-00004.safetensors"
+    ],
+    [
+     "Qwen/Qwen-Image-2.1",
+     "text_encoder/model-00003-of-00004.safetensors"
+    ],
+    [
+     "Qwen/Qwen-Image-2.1",
+     "text_encoder/model-00004-of-00004.safetensors"
+    ],
+    [
+     "Qwen/Qwen-Image-2.1",
+     "text_encoder/model.safetensors.index.json"
+    ],
+    [
+     "Qwen/Qwen-Image-2.1",
+     "transformer/config.json"
+    ],
+    [
+     "Qwen/Qwen-Image-2.1",
+     "vae/config.json"
+    ],
+    [
+     "Qwen/Qwen-Image-2.1",
+     "vae/diffusion_pytorch_model.safetensors"
+    ],
+    [
+     "PrunaAI/P-Q-Image-2.1",
+     "p_q_image_2.1_6_steps_v0.2.safetensors"
+    ],
+    [
+     "PrunaAI/P-Q-Image-2.1-Remove-Object",
+     "p_q_image_2.1_remove_object_6_steps_v0.1.safetensors"
+    ]
+   ]
+  },
+  "objectclear": {
+   "titolo": "ObjectClear",
+   "file": [
+    [
+     "jixin0101/ObjectClear",
+     "image_prompt_encoder/config.json"
+    ],
+    [
+     "jixin0101/ObjectClear",
+     "image_prompt_encoder/model.fp16.safetensors"
+    ],
+    [
+     "jixin0101/ObjectClear",
+     "model_index.json"
+    ],
+    [
+     "jixin0101/ObjectClear",
+     "postfuse_module/config.json"
+    ],
+    [
+     "jixin0101/ObjectClear",
+     "postfuse_module/model.fp16.safetensors"
+    ],
+    [
+     "jixin0101/ObjectClear",
+     "scheduler/scheduler_config.json"
+    ],
+    [
+     "jixin0101/ObjectClear",
+     "text_encoder/config.json"
+    ],
+    [
+     "jixin0101/ObjectClear",
+     "text_encoder/model.fp16.safetensors"
+    ],
+    [
+     "jixin0101/ObjectClear",
+     "text_encoder_2/config.json"
+    ],
+    [
+     "jixin0101/ObjectClear",
+     "text_encoder_2/model.fp16.safetensors"
+    ],
+    [
+     "jixin0101/ObjectClear",
+     "tokenizer/merges.txt"
+    ],
+    [
+     "jixin0101/ObjectClear",
+     "tokenizer/special_tokens_map.json"
+    ],
+    [
+     "jixin0101/ObjectClear",
+     "tokenizer/tokenizer_config.json"
+    ],
+    [
+     "jixin0101/ObjectClear",
+     "tokenizer/vocab.json"
+    ],
+    [
+     "jixin0101/ObjectClear",
+     "tokenizer_2/merges.txt"
+    ],
+    [
+     "jixin0101/ObjectClear",
+     "tokenizer_2/special_tokens_map.json"
+    ],
+    [
+     "jixin0101/ObjectClear",
+     "tokenizer_2/tokenizer_config.json"
+    ],
+    [
+     "jixin0101/ObjectClear",
+     "tokenizer_2/vocab.json"
+    ],
+    [
+     "jixin0101/ObjectClear",
+     "unet/config.json"
+    ],
+    [
+     "jixin0101/ObjectClear",
+     "unet/diffusion_pytorch_model.fp16.safetensors"
+    ],
+    [
+     "jixin0101/ObjectClear",
+     "vae/config.json"
+    ],
+    [
+     "jixin0101/ObjectClear",
+     "vae/diffusion_pytorch_model.fp16.safetensors"
+    ]
+   ]
+  }
+ }
+}

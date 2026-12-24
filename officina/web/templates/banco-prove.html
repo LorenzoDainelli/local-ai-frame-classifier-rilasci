@@ -19,6 +19,21 @@
         <h2>Le gare</h2>
         <p class="sd">Su foto e video pubblici, con le risposte giuste controllate e tanti casi difficili.</p>
         <div class="riquadro scheda-righe">
+            <div class="riga" data-modelli-togli>
+                <div class="lato">
+                    <div class="nome">I modelli per «Togli»</div>
+                    <p class="ds">Cinque modelli da provare nella gara: due per i video e tre per le foto.{% call spiega("Come funziona") %}
+                        <p>Puoi scaricarli mentre vanno le prove video: non usano la scheda video.</p>
+                        <p>Se fermi o chiudi il programma, quello che è arrivato resta. Premi di nuovo «Scarica» per riprendere.</p>{% endcall %}</p>
+                    <p class="ds" data-modelli-togli-stato role="status"></p>
+                    <div data-modelli-togli-avanza hidden></div>
+                </div>
+                <div class="in-fila">
+                    <button class="tasto-comando" type="button" data-modelli-togli-avvia hidden>Scarica</button>
+                    <button class="tasto-comando nudo" type="button" data-modelli-togli-ferma hidden>Ferma</button>
+                </div>
+            </div>
+
             {% if gara_video_pronta %}
             <div class="riga" data-gara-video>
                 <div class="lato">
@@ -161,5 +176,6 @@
 
 {% block coda %}
 <script type="module" src="{{ statico('/statici/js/gara_video.js') }}"></script>
+<script type="module" src="{{ statico('/statici/js/modelli_togli.js') }}"></script>
 <script type="module" src="{{ statico('/statici/js/tempi.js') }}"></script>
 {% endblock %}

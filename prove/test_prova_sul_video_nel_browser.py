@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 
 from officina.web import prova_sul_video
@@ -47,3 +48,38 @@ def test_la_pagina_mostra_i_confronti_e_quando_finisce_la_coda(
         assert scritta in letti["tabelle"], scritta
     assert "undefined" not in letti["tabelle"] and letti["largo"]
     assert len(prova_sul_video.MISURE) == 5
+
+
+def test_la_fila_salvata_si_riprende_e_si_svuota(
+        pronto, cliente, navigatore, monkeypatch):  # noqa: F811
+    prova, _ = _prova(pronto, _bravi(), monkeypatch)
+    monkeypatch.setattr(prova_sul_video, "la_prova", lambda archivio: prova)
+    voce = {"file_id": pronto["file_id"], "chiave": pronto["chiave"]}
+    prova._ferme = [(voce["file_id"], voce["chiave"])]
+    chieste = []
+    vero = cliente.request
+
+    def finto(metodo, indirizzo, **altro):
+        if indirizzo == f"{INDIRIZZO}/avvia":
+            import httpx
+
+            chieste.append(altro["content"])
+            return httpx.Response(200, json=prova.come_va())
+        return vero(metodo, indirizzo, **altro)
+
+    monkeypatch.setattr(cliente, "request", finto)
+
+    def premi(pagina):
+        pagina.wait_for_selector("#pv-riprendi:not([hidden])")
+        assert pagina.inner_text("#pv-riprendi") == "Riprendi (1)"
+        assert "In fila, ferma." in pagina.inner_text("#pv-righe")
+        if os.environ.get("FOTO_DELLA_FILA"):
+            pagina.screenshot(path=os.environ["FOTO_DELLA_FILA"], full_page=True)
+        pagina.click("#pv-riprendi")
+        pagina.wait_for_function("() => !document.querySelector('#pv-riprendi').disabled")
+        pagina.click("#pv-svuota")
+        pagina.wait_for_selector("#pv-riprendi", state="hidden")
+
+    assert _guarda(navigatore, cliente, "/prova-sul-video", premi) == []
+    assert [json.loads(c) for c in chieste] == [{"voci": [voce]}]
+    assert prova_sul_video.fila_salvata(pronto["archivio"]) == []

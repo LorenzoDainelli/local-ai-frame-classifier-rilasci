@@ -38,6 +38,7 @@ VICINO = 1.0
 MEDIO = 3.0
 POSTI = ("bordo", "medio", "lontano", "staccati", "sopra", "sotto", "sinistra", "destra")
 ESITI = f"sagome_prova_sul_video:v{VERDETTI}:esiti"
+FILA = "sagome_prova_sul_video:fila"
 
 NIENTE_DA_PROVARE = ("Per questa prova servono almeno 2 sagome tue nello stesso video, "
                      "disegnate o segnate Buona.")
@@ -516,6 +517,14 @@ def esiti_salvati(archivio) -> dict:
     return _json(archivio, ESITI)
 
 
+def fila_salvata(archivio) -> list[tuple[int, int]]:
+    try:
+        voci = json.loads(archivio.impostazione(FILA) or "[]")
+        return list(dict.fromkeys((int(f), int(c)) for f, c in voci))
+    except (TypeError, ValueError):
+        return []
+
+
 def salva_l_esito(archivio, file_id: int, chiave: int, esito_: dict) -> None:
     tutti_ = esiti_salvati(archivio)
     tutti_[f"{int(file_id)}:{int(chiave)}"] = esito_
@@ -663,6 +672,8 @@ class ProvaSulVideo:
         self._adesso: tuple[int, int] | None = None
         self._gira_la_coda = False
         self._fatte = 0
+        self._ferme = fila_salvata(archivio)
+        self._scrive = threading.Lock()
         self._guasti: dict[tuple[int, int], str] = {}
         self._misure: dict[tuple[int, int], tuple[int, int]] = {}
         self.saltati = 0
@@ -690,13 +701,32 @@ class ProvaSulVideo:
     def come_va(self) -> dict:
         stato = self.lavoro.come_va()
         esiti_ = esiti_salvati(self.archivio)
+        voci = self.voci()
         stato["voci"] = [{**voce, "esito": esiti_.get(f"{voce['file_id']}:{voce['chiave']}")}
-                         for voce in self.voci()]
+                         for voce in voci]
         for cosa in NUOVE:
             stato[cosa] = self.archivio.impostazione(chiave_generale(cosa)) == "1"
         stato["minimo_video"] = minimo_video()
         stato["coda"] = {**self._la_coda(), "manca": self._manca_alla_coda(stato.get("manca"))}
+        ci_sono = {(voce["file_id"], voce["chiave"]) for voce in voci}
+        with self._lucchetto:
+            stato["coda"]["ferme"] = [f"{f}:{c}" for f, c in self._ferme if (f, c) in ci_sono]
         return stato
+
+    def _ricorda_la_fila(self) -> None:
+        with self._scrive:
+            with self._lucchetto:
+                viva = [v for v in (self._adesso, *(v[:2] for v in self._coda)) if v]
+                fila = list(dict.fromkeys([*viva, *self._ferme]))
+            try:
+                self.archivio.imposta(FILA, json.dumps(fila))
+            except (ErroreOfficina, *GUASTI_DI_UNA_PROVA) as errore:
+                registro.errore("sagome.fila_non_salvata", **registro.dove_si_e_rotto(errore))
+
+    def svuota(self) -> None:
+        with self._lucchetto:
+            self._ferme = []
+        self._ricorda_la_fila()
 
     def _la_coda(self) -> dict:
         with self._lucchetto:
@@ -727,7 +757,10 @@ class ProvaSulVideo:
     def ferma(self, aspetta: float = 0.0) -> None:
         with self._lucchetto:
             self._fermati.set()
+            viva = [v for v in (self._adesso, *(v[:2] for v in self._coda)) if v]
+            self._ferme = list(dict.fromkeys([*viva, *self._ferme]))
             self._coda.clear()
+        self._ricorda_la_fila()
         self.turno.rinuncia(COSA)
         self.al_clic.ferma_lo_sfondo()
         if aspetta:
@@ -737,6 +770,11 @@ class ProvaSulVideo:
         return self.metti_in_coda([(file_id, chiave, video)])
 
     def metti_in_coda(self, prove: list[tuple[int, int, object]]) -> bool:
+        aggiunte = self._aggiungi(prove)
+        self._ricorda_la_fila()
+        return aggiunte
+
+    def _aggiungi(self, prove: list[tuple[int, int, object]]) -> bool:
         buone = {(v["file_id"], v["chiave"]) for v in self.voci()}
         nuove = {(int(f), int(c)): video for f, c, video in prove}
         if not nuove or not buone.issuperset(nuove):
@@ -754,6 +792,8 @@ class ProvaSulVideo:
             for f, c, _ in aggiunte:
                 self._guasti.pop((f, c), None)
             self._coda.extend(aggiunte)
+            ferme = self._ferme
+            self._ferme = [v for v in ferme if v not in nuove]
             if self._gira_la_coda:
                 return bool(aggiunte)
             self._fermati.clear()
@@ -762,14 +802,19 @@ class ProvaSulVideo:
             self._gira_la_coda = self.lavoro.parti(self._gira, nome=COSA)
             if not self._gira_la_coda:
                 self._coda.clear()
+                self._ferme = ferme
                 raise ErroreOfficina(STA_FERMANDO, codice="prova_sul_video_si_ferma")
             return True
 
     def togli_dalla_coda(self, file_id: int, chiave: int) -> bool:
         with self._lucchetto:
-            prima = len(self._coda)
-            self._coda = [v for v in self._coda if v[:2] != (int(file_id), int(chiave))]
-            return len(self._coda) < prima
+            via = (int(file_id), int(chiave))
+            prima = len(self._coda) + len(self._ferme)
+            self._coda = [v for v in self._coda if v[:2] != via]
+            self._ferme = [v for v in self._ferme if v != via]
+            tolta = len(self._coda) + len(self._ferme) < prima
+        self._ricorda_la_fila()
+        return tolta
 
     def _controlla(self) -> None:
         if self._fermati.is_set():
@@ -796,12 +841,14 @@ class ProvaSulVideo:
     def _gira(self) -> None:
         try:
             while (voce := self._prossima()) is not None:
+                self._ricorda_la_fila()
                 self._una(*voce)
         finally:
             with self._lucchetto:
                 self._coda.clear()
                 self._adesso = None
                 self._gira_la_coda = False
+            self._ricorda_la_fila()
         if self._guasti:
             self.lavoro.guasto = (
                 next(iter(self._guasti.values())) if self._fatte == 1
@@ -1241,3 +1288,12 @@ def la_prova(archivio, fabbrica: Callable[[object], ProvaSulVideo] | None = None
             _prova.ferma()
         _prova = (fabbrica or ProvaSulVideo)(archivio)
         return _prova
+
+
+def sta_girando() -> bool:
+    return _prova is not None and _prova.lavoro.sta_lavorando
+
+
+def ferma_alla_chiusura(aspetta: float = 0.0) -> None:
+    if sta_girando():
+        _prova.ferma(aspetta)

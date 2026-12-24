@@ -122,6 +122,12 @@ def _ferma() -> dict:
     return prova.come_va()
 
 
+def _svuota() -> dict:
+    prova = _la_prova()
+    prova.svuota()
+    return prova.come_va()
+
+
 def _dettagli() -> dict:
     return {"testo": _la_prova().dettagli()}
 
@@ -163,6 +169,11 @@ async def api_togli(richiesta: Request):
 @strada.post(f"{BASE}/ferma")
 async def api_ferma():
     return await _risposta(_ferma)
+
+
+@strada.post(f"{BASE}/svuota")
+async def api_svuota():
+    return await _risposta(_svuota)
 
 
 @strada.get(f"{BASE}/dettagli")
