@@ -122,7 +122,7 @@ VIDEO = {
         "d08e2a8a1188ed8a5e7779d2c1d608a89a45a75616de2b45d2eea8e590624332",
         "34050bddb9c525be98f1a574938b4196258fc0c5677e589bd1293cf7bb14f6ab",
     )),
-    "M_0019": (("tagliato dal bordo"), (
+    "M_0019": (("tagliato dal bordo",), (
         "0a76538c7fa5c2b3f0af1b1be50cb6e4a14307b7b6bceb759ab8f3c03a9453fc",
         "21c20acff5fdebffbace3701ba3c332c8170e09d369f795a1d27e299c72969cd",
         "0351fcb0110a0627201c626c3cd01baf08f62406f5cb35b3cf059bb98c9624bf",

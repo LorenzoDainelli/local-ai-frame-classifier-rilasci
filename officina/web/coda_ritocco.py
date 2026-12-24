@@ -205,7 +205,8 @@ def la_gara(archivio):
         return _gara
     if _gara is not None:
         _gara.ferma()
-    _gara = gara_video.Gara(archivio, scarica=gara_raccolta.scarica)
+    _gara = gara_video.Gara(archivio, foto=gara_video.CANDIDATI_FOTO,
+                            scarica=gara_raccolta.scarica)
     _gara.cerca = Seguitore(archivio).cerca(_gara.lavoro)
     return _gara
 

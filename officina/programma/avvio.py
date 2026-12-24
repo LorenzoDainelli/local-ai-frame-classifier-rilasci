@@ -39,13 +39,13 @@ from officina.programma.servitore import (
 ATTESA_DELLO_SPEGNIMENTO = 60.0
 ATTESA_DEL_SALUTO = 1.5
 LA_PROVA_SUL_VIDEO = "la prova sul video"
-RIPRENDONO = {"gara_video": "la gara dei video", "modelli_togli": "lo scaricamento dei modelli per «Togli»"}
+RIPRENDONO = {"gara_video": "la gara di «Togli»", "modelli_togli": "lo scaricamento dei modelli per «Togli»"}
 ATTESA_DELL_ARCHIVIO = 600.0
 
 OGNI_QUANTO_LA_COPIA = 120.0
 OGNI_QUANTO_LA_SALUTE = 60.0
 OGNI_QUANTO_LE_COPIE_PICCOLE = 60.0
-RESPIRO_DELLE_COPIE_PICCOLE = 3.0
+RESPIRO_SE_NON_VA = 10
 BITLOCKER_AVVISATO_IL = "bitlocker_avvisato_il"
 OGNI_QUANTO_BITLOCKER = 7 * 24 * 3600.0
 FILI_CHE_SCRIVONO = frozenset({"miniature-cifrate", "in-blocco", "ricordi-della-vista",
@@ -1137,31 +1137,46 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         generale = sys.modules.get("officina.web.strade.generale")
         return generale is None or generale.si_spostano_i_file()
 
-    def _lascia_passare_chi_lavora(self) -> None:
-        from officina.web import blocco
-
-        while (blocco.guardia.usato_da_poco(RESPIRO_DELLE_COPIE_PICCOLE)
-               and not self._copie_piccole_ferme()):
-            time.sleep(0.25)
-
     def _copie_piccole_in_sottofondo(self) -> None:
-        from officina.archivio import accesso
-        from officina.immagini import copie_galleria
-        from officina.programma import riposo
-
-        riposo.questo_filo_per_ultimo()
-        while not self._sta_chiudendo and not self._spento:
-            time.sleep(OGNI_QUANTO_LE_COPIE_PICCOLE)
-            self._lascia_passare_chi_lavora()
+        attesa = OGNI_QUANTO_LE_COPIE_PICCOLE
+        while not self._aspetta_o_chiudi(attesa):
+            attesa = OGNI_QUANTO_LE_COPIE_PICCOLE
             if self._copie_piccole_ferme():
                 continue
             try:
-                copie_galleria.un_giro(accesso.aperto(), self._copie_piccole_ferme,
-                                       self._lascia_passare_chi_lavora)
+                if self._un_giro_di_copie_piccole() == 0:
+                    attesa *= RESPIRO_SE_NON_VA
             except ErroreOfficina:
                 continue
             except (OSError, ValueError, *motore.Error) as guasto:
                 registro.errore("copie_galleria.fallite", **registro.dove_si_e_rotto(guasto))
+
+    def _aspetta_o_chiudi(self, secondi: float) -> bool:
+        fine = time.monotonic() + secondi
+        while time.monotonic() < fine and not (self._sta_chiudendo or self._spento):
+            time.sleep(min(0.5, secondi))
+        return self._sta_chiudendo or self._spento
+
+    def _un_giro_di_copie_piccole(self) -> int | None:
+        from officina.archivio import accesso
+        from officina.immagini import copie_galleria
+        from officina.web import copie_piccole
+        from officina.web.strade import comune
+
+        archivio = accesso.aperto()
+        prima = copie_galleria.come_va(archivio)["pronte"]
+        if not copie_piccole.parti(archivio):
+            return None
+        fermate = False
+        while comune.lavoro_copie_piccole.sta_lavorando:
+            if self._copie_piccole_ferme() and not fermate:
+                fermate = True
+                copie_piccole.ferma()
+            time.sleep(0.25)
+        if fermate or self._copie_piccole_ferme():
+            return None
+        copie_piccole.dopo(archivio, prima)
+        return copie_galleria.come_va(archivio)["pronte"] - prima
 
     def _guarda_la_cifratura_del_disco(self, dove) -> None:
         from officina import forziere

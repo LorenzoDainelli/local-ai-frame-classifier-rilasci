@@ -70,6 +70,7 @@ programma_di_qui = None
 lavoro_ia = lavori.Lavoro("l'intelligenza artificiale", scheda=True, avvisa=True)
 fila_ia: dict = {"scelti": [], "adesso": "", "fermata": False, "dove_guasto": ""}
 scaricatore_mg = None
+lavoro_copie_piccole = lavori.Lavoro("le copie piccole dei video")
 lavoro_qualita = lavori.Lavoro("il controllo degli scatti", avvisa=True)
 ferma_la_qualita = threading.Event()
 

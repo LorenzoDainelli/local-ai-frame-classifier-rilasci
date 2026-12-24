@@ -28,7 +28,7 @@ NOMI = {IA: "l'intelligenza artificiale", IMPRONTE: "il calcolo delle impronte",
         CHI_E: "la ricerca di chi è senza volto", FACCE: "lo studio delle facce insegnate",
         DOPPIONI: "la ricerca dei doppioni", QUALITA: "il controllo degli scatti",
         MIGLIORAMENTO: "il miglioramento", RITOCCO: "la coda del ritocco",
-        GARA: "la gara dei video",
+        GARA: "la gara di «Togli»",
         IMPORTAZIONE: "l'importazione rimasta a metà"}
 
 ASPETTA_LA_COPIA = ("L'Archivio sicuro sta facendo la prima copia: {chi} parte appena "

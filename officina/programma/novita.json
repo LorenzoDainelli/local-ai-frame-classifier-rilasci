@@ -1,7 +1,34 @@
 [
   {
-    "numero": 31,
+    "numero": 32,
     "versione": null,
+    "data": "24 dicembre",
+    "titolo": "La gara di «Togli» prova anche le foto",
+    "semplice": [
+      [
+        "video",
+        "Le copie piccole dei video si preparano in un processo separato: se una si rompe, il programma resta aperto e salta quel video. L'avanzamento si vede in basso a sinistra, in «In corso»."
+      ],
+      [
+        "foto",
+        "Nel Banco prove, la gara di «Togli» prova tre modelli per le foto e due per i video, con un tasto solo. Dura al massimo 6 ore: prima le foto, poi i video."
+      ],
+      [
+        "riprova",
+        "Dal portatile, se il fisso tarda a rispondere, la pagina richiede da sola e la percentuale riparte. Prima restava ferma sull'avviso."
+      ]
+    ],
+    "tecnico": [
+      "I tre motori usano diffusers con i passaggi degli autori. In miniatura ObjectClear e OSOR danno la stessa immagine; Qwen-Image differisce al massimo di un livello su 255.",
+      "OSOR e Qwen-Image restano in RAM e passano sulla scheda un blocco alla volta.",
+      "Le foto della gara sono tre fotogrammi per ciascuno dei 30 video pubblici di PROVE-Bench, 23 difficili. Alle foto va al massimo un terzo del tempo.",
+      "Sette pagine smettevano di chiedere lo stato dopo una risposta mancata (504): modelli e gara di «Togli», prova sul video, gara degli oggetti, oggetti imparati, copia esterna, controllo delle misure.",
+      "Le copie della Galleria passano da in_disparte, con priorità più bassa. Dopo 5 cadute di fila senza copie nuove si fermano fino al riavvio."
+    ]
+  },
+  {
+    "numero": 31,
+    "versione": "2.0.0-beta.330",
     "data": "24 dicembre",
     "titolo": "La fila delle prove video resta salvata",
     "semplice": [

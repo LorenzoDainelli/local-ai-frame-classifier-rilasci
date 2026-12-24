@@ -189,6 +189,68 @@ def test_lo_stato_dice_a_che_video_e_con_quanti_passi_mentre_lavora(archivio, tm
     assert viste[0]["tutto"] < viste[-1]["tutto"]
 
 
+def test_un_giro_di_foto_e_poi_i_video(archivio, tmp_path):
+    cartella = tmp_path / "gara"
+    for nome in ("uno", "due"):
+        _clip(cartella, nome)
+    gara = _gara(archivio, cartella, candidati=("finto",), foto=("pigro", "finto"))
+    gara._ci_sono_tutti = lambda _giro: True
+    _corri(gara)
+    voti = json.loads((cartella / gara_video.VOTI).read_text(encoding="utf-8"))
+    assert voti["foto"]["finita"]["primi"] == ["finto", "pigro"]
+    [primo, secondo] = voti["foto"]["finita"]["classifica"]
+    assert primo["uguale"] > secondo["uguale"] and primo["quante"] == 2
+    assert voti["finita"]["primi"] == ["finto"]
+    assert json.loads(archivio.impostazione(gara_video.SCELTI_FOTO)) == ["finto", "pigro"]
+    assert json.loads(archivio.impostazione(gara_video.SCELTI)) == ["finto"]
+    assert gara.come_va()["primi"] == {"foto": ["finto", "pigro"], "video": ["finto"]}
+    assert gara_video.titolo("qwen") == "Qwen-Image 2.1 con Pruna"
+    assert not (cartella / "prove").exists()
+
+
+def test_le_foto_non_mangiano_il_tempo_dei_video(archivio, tmp_path):
+    cartella = tmp_path / "gara"
+    for numero in range(6):
+        _clip(cartella, f"v{numero}")
+    orologio = _Orologio()
+    gara, contati = _a_tempo(archivio, cartella, orologio, 100.0, limite=900.0,
+                             candidati=("finto",), foto=("pigro", "finto"))
+    gara._ci_sono_tutti = lambda _giro: True
+    una, giri = gara._una, []
+
+    def segnata(*tutto):
+        giri.append(gara._giro.chi)
+        return una(*tutto)
+
+    gara._una = segnata
+    _corri(gara)
+    assert 2 <= giri.count("foto") <= 3 and giri.count("video") >= 5
+    assert giri == sorted(giri) and len(contati) == len(giri)
+    assert orologio.adesso <= 900.0
+
+
+def test_con_i_soli_modelli_delle_foto_corrono_solo_le_foto(archivio, tmp_path):
+    cartella = tmp_path / "gara"
+    _clip(cartella, "uno")
+    gara = _gara(archivio, cartella, candidati=("finto",), foto=("finto",))
+    gara._ci_sono_tutti = lambda giro: giro.chi == "foto"
+    _corri(gara)
+    stato = gara.come_va()
+    assert stato["foto"]["primi"] == ["finto"] and stato["finita"] is None
+
+
+def test_le_foto_si_prendono_dove_c_e_qualcosa_da_togliere(tmp_path):
+    from officina.ritocco import pellicola
+
+    _clip(tmp_path, "uno")
+    strato = gara_video.strato_del_buco(tmp_path / "prove" / "uno" / gara_video.BUCO)
+    scelti = gara_video._dove_le_foto(strato)
+    assert scelti == [2, 6, 10]
+    corto = pellicola.Strato(strato.larghezza, strato.altezza, QUANTI,
+                             {7: strato.maschere[7]}, strato.cosa)
+    assert gara_video._dove_le_foto(corto) == [7]
+
+
 class _Orologio:
 
     def __init__(self):

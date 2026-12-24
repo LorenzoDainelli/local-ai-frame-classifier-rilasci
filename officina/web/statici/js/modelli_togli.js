@@ -26,16 +26,19 @@ function scrivi(stato) {
     if (stato.sta_lavorando) riga.tra = setTimeout(guarda, OGNI);
 }
 
-async function chiama(cosa) {
+async function chiama(cosa, riprova = false) {
     try {
         scrivi(await cosa());
     } catch (errore) {
         riga.querySelector("[data-modelli-togli-stato]").textContent = errore.message;
+        if (!riprova && !errore.zitto) return;
+        clearTimeout(riga.tra);
+        riga.tra = setTimeout(guarda, OGNI);
     }
 }
 
 function guarda() {
-    return chiama(() => chiedi("/api/modelli-togli"));
+    return chiama(() => chiedi("/api/modelli-togli"), true);
 }
 
 if (riga) {

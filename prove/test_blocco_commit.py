@@ -7,11 +7,12 @@ from strumenti import blocco_commit
 RADICE = Path(__file__).resolve().parents[1]
 SAGOME = "officina/finto/sagome_pubbliche.zip"
 FRASI = "officina/ritocco/frasi_wan.safetensors"
+FRASE_FOTO = "officina/ritocco/frasi_flux.safetensors"
 
 
-def test_passano_solo_i_due_file_approvati():
-    assert list(blocco_commit.AMMESSI_DALL_UTENTE) == [SAGOME, FRASI]
-    for nome in (SAGOME, FRASI):
+def test_passano_solo_i_tre_file_approvati():
+    assert list(blocco_commit.AMMESSI_DALL_UTENTE) == [SAGOME, FRASI, FRASE_FOTO]
+    for nome in (SAGOME, FRASI, FRASE_FOTO):
         assert blocco_commit.controlla(nome, (RADICE / nome).read_bytes(), []) == []
 
 

@@ -211,10 +211,10 @@ def test_la_pagina_dice_chi_tiene_la_scheda_mentre_la_fila_aspetta(archivio_pien
                                "numeri": {"in_attesa_della_scheda": "gara_video"}})
     try:
         dati = _cliente().get("/api/intelligenza?solo_fila=1").json()
-        assert dati["aspetta_la_scheda"] == "la gara dei video"
+        assert dati["aspetta_la_scheda"] == "la gara di «Togli»"
         pagina = _cliente().get("/intelligenza").text
-        assert "Aspetto la scheda video: la sta usando la gara dei video." in pagina
-        assert 'data-aspetta="la gara dei video"' in pagina
+        assert "Aspetto la scheda video: la sta usando la gara di «Togli»." in pagina
+        assert 'data-aspetta="la gara di «Togli»"' in pagina
     finally:
         comune.lavoro_ia.riflesso = None
         comune.lavoro_ia.numeri.clear()

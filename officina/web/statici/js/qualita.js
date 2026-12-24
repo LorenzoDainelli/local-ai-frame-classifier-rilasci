@@ -73,7 +73,8 @@ async function segui(stato) {
             stato = await chiedi("/api/miglioramento/qualita/controllo");
         } catch (errore) {
             trova("data-controllo-detto").textContent = errore.message;
-            break;
+            await new Promise((fatto) => setTimeout(fatto, 5000));
+            continue;
         }
         scriviIlControllo(stato);
     }

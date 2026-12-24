@@ -116,6 +116,27 @@ def come_va(archivio: Archivio) -> dict:
     }
 
 
+def _mancano(archivio: Archivio, righe: list) -> list:
+    return [riga for riga in righe
+            if not riga["da_parte"] and (riga["id"], riga["mostrata"]) not in _saltati
+            and not c_e(archivio, riga["mostrata"])]
+
+
+def c_e_da_fare(archivio: Archivio) -> bool:
+    if not compatibile.si_puo_fare() or _chiuse(archivio):
+        return False
+    righe = _righe(archivio)
+    if any(riga["da_parte"] and (riga["id"], riga["mostrata"]) not in _tolti for riga in righe):
+        return True
+    return bool(_mancano(archivio, righe)) and _liberi(archivio) >= SPAZIO_DA_LASCIARE
+
+
+def salta_la_prossima(archivio: Archivio) -> None:
+    mancano = _mancano(archivio, _righe(archivio))
+    if mancano:
+        _saltati.add((mancano[0]["id"], mancano[0]["mostrata"]))
+
+
 def _una(archivio: Archivio, impronta: str, percorso, al_passo) -> None:
     dove = _dove(archivio, impronta)
     temporaneo = cache_cifrata.copia_da_fare(archivio.dove, dove)
@@ -172,7 +193,8 @@ def _togli_quelle_da_parte(archivio: Archivio, righe: list, freno) -> int:
     return tolte
 
 
-def un_giro(archivio: Archivio, freno, lascia_passare=lambda: None) -> int:
+def un_giro(archivio: Archivio, freno, lascia_passare=lambda: None,
+            a_che_punto=lambda _pronte, _totale: None) -> int:
     if not compatibile.si_puo_fare() or _chiuse(archivio):
         return 0
     guardato = [0.0]
@@ -189,11 +211,14 @@ def un_giro(archivio: Archivio, freno, lascia_passare=lambda: None) -> int:
     tolte = _togli_quelle_da_parte(archivio, righe, freno)
     fatte = 0
     av = fotogrammi.decodificatore()
-    for riga in righe:
+    mancano = _mancano(archivio, righe)
+    totale = sum(not riga["da_parte"] for riga in righe)
+    for quale, riga in enumerate(mancano):
         if freno():
             break
+        a_che_punto(totale - len(mancano) + quale, totale)
         segno = (riga["id"], riga["mostrata"])
-        if riga["da_parte"] or segno in _saltati or c_e(archivio, riga["mostrata"]):
+        if c_e(archivio, riga["mostrata"]):
             continue
         lascia_passare()
         if freno() or _chiuse(archivio) or _liberi(archivio) < SPAZIO_DA_LASCIARE:

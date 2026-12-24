@@ -35,7 +35,7 @@ def _tutti_i_lavori() -> list:
              comune.lavoro_copia_video, comune.lavoro_doppioni, comune.lavoro_raddrizza,
              comune.lavoro_date, comune.lavoro_macchine, comune.lavoro_fps,
              telefono_web.in_corso.lavoro, sincronia_web.in_corso.lavoro,
-             comune.lavoro_qualita, comune.lavoro_ia]
+             comune.lavoro_qualita, comune.lavoro_copie_piccole, comune.lavoro_ia]
     ritocchi = coda_ritocco.il_lavoro()
     if ritocchi is not None:
         fuori.append(ritocchi)
@@ -49,12 +49,14 @@ _DOVE_SI_GUARDA = {
     "le scritte nelle foto": "/intelligenza", "le facce insegnate": "/persone",
     "le foto raccolte in un posto solo": "/importazione", "la copia del video": "/miglioramento",
     "il controllo degli scatti": "/miglioramento#qualita", "ritocchi": "/ritocco",
+    "le copie piccole dei video": "/stato",
 }
 
 
 _NOMI_BELLI = {"ritocchi": "Ritocco", "importazione": "L'aggiunta delle foto", "ritocco": "Ritocca", "miglioramento": "Miglioramento",
-               "gara_video": "La gara dei video",
-               "modelli_togli": "I modelli per «Togli»", "stampa_veloce": "Le foto a parte"}
+               "gara_video": "La gara di «Togli»",
+               "modelli_togli": "I modelli per «Togli»", "stampa_veloce": "Le foto a parte",
+               "le copie piccole dei video": "Copie dei video"}
 
 
 def _nome_bello(cosa: str) -> str:
@@ -82,6 +84,14 @@ def api_avvisi(dopo: int = 0):
                        for uno in nuovi]}
 
 
+def _a_parole(un_lavoro, numeri: dict) -> str:
+    if numeri.get("in_attesa_della_scheda"):
+        return IN_ATTESA
+    if un_lavoro is comune.lavoro_copie_piccole and numeri.get("da_scaricare"):
+        return f"{numeri['scaricati']} di {numeri['da_scaricare']}"
+    return ""
+
+
 @strada.get("/api/in-corso")
 def api_in_corso():
     fuori: list[dict] = []
@@ -97,7 +107,7 @@ def api_in_corso():
         fuori.append({"nome": _nome_bello(un_lavoro.cosa),
                       "dove": _DOVE_SI_GUARDA.get(un_lavoro.cosa, "/impostazioni#dettagli"),
                       "percento": numeri.get("percento"),
-                      "detto": IN_ATTESA if numeri.get("in_attesa_della_scheda") else ""})
+                      "detto": _a_parole(un_lavoro, numeri)})
     miglioratore = getattr(miglioramento_web, "_miglioratore", None)
     if miglioratore is not None and miglioratore.lavoro.sta_lavorando:
         aspetta = miglioratore.lavoro.numeri.get("in_attesa_della_scheda")
@@ -108,7 +118,8 @@ def api_in_corso():
 
 def lavori_in_corso() -> list[str]:
     nomi = [un_lavoro.cosa for un_lavoro in _tutti_i_lavori()
-            if un_lavoro.sta_lavorando and un_lavoro is not comune.lavoro_ia]
+            if un_lavoro.sta_lavorando
+            and un_lavoro not in (comune.lavoro_ia, comune.lavoro_copie_piccole)]
     if comune.lavoro is not None and comune.lavoro.sta_lavorando:
         nomi.insert(0, "l'importazione")
     return nomi

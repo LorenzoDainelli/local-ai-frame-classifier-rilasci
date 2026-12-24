@@ -4,6 +4,7 @@ import json
 import shutil
 import threading
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
@@ -26,11 +27,15 @@ COSA = "gara_video"
 CARTELLA = "gara-video"
 VOTI = "voti.json"
 SCELTI = "togli_video_motori"
+SCELTI_FOTO = "togli_foto_motori"
 PRIMI = 2
 ASPETTA_LA_SCHEDA = 30.0
 CANDIDATI = ("svor", "effecterase", "h3remover")
 NECESSARI = ("svor", "effecterase")
+CANDIDATI_FOTO = ("objectclear", "osor", "qwen")
 LIMITE = 6 * 3600.0
+PARTE_DELLE_FOTO = 1 / 3
+DOVE_LE_FOTO = (1 / 6, 1 / 2, 5 / 6)
 MARGINE_DI_TEMPO = 0.95
 OGNI_QUANTI = 5
 AVANZO = 20
@@ -40,6 +45,17 @@ CON, SENZA, BUCO = "con.mp4", "senza.mp4", "buco.mp4"
 NON_PRONTO = "non è installato"
 NON_REGGE = "non regge su questo computer"
 SENZA_PROVE = "Non ci sono video di prova: la gara non può partire."
+
+
+@dataclass(frozen=True)
+class Giro:
+
+    chi: str
+    candidati: tuple[str, ...]
+    necessari: tuple[str, ...]
+    scelti: str
+    parte: float
+    su: str
 
 
 def _psnr(a, b, dove) -> float | None:
@@ -156,6 +172,47 @@ def vota(clip: Path, toppa: Path, fatto: dict, strato: pellicola.Strato,
             "resto": _media(resto), "ombre": ombre.voto(), "bordo": bool(bordi) and sum(bordi) * 2 > len(bordi)}
 
 
+def _dove_le_foto(strato: pellicola.Strato) -> list[int]:
+    pieni = sorted(strato.maschere)
+    return sorted({pieni[int(len(pieni) * parte)] for parte in DOVE_LE_FOTO})
+
+
+def _pezzi_di_foto(clip: Path, strato: pellicola.Strato) -> list[tuple]:
+    voluti = _dove_le_foto(strato)
+    return [(numero, con.copy(), vero.copy()) for numero, (con, vero) in enumerate(zip(
+        togliere_video.leggi(clip / CON), togliere_video.leggi(clip / SENZA), strict=False))
+        if numero in voluti]
+
+
+def vota_foto(con, vero, buco, toppa: togliere.Toppa,
+              cerca: ricontrollo.Cerca | None = None, dove_guardare: Path | None = None) -> dict:
+    numpy = vettori.numpy_o_spiega()
+    dopo = toppa.metti(Image.fromarray(con, "RGB"))
+    messo = numpy.asarray(dopo)
+    qui = (slice(toppa.y, toppa.y + toppa.immagine.height),
+           slice(toppa.x, toppa.x + toppa.immagine.width))
+    fuori = numpy.asarray(toppa.immagine.getchannel("A")) == 0
+    ombre = _Ombre()
+    ombre.guarda(numpy.asarray(toppa.immagine.convert("RGB")), vero[qui], con[qui], fuori)
+    resta = False
+    if cerca is not None and dove_guardare is not None:
+        dopo.save(dove_guardare)
+        try:
+            resta = ricontrollo.controlla(dopo, toppa, buco, cerca, dove_guardare).resta
+        finally:
+            dove_guardare.unlink(missing_ok=True)
+    return {"resta": resta, "uguale": _psnr(messo, vero, buco),
+            "resto": _psnr(messo[qui], con[qui], fuori), "ombre": ombre.voto(),
+            "bordo": ricontrollo.bordo_visibile(dopo, toppa)}
+
+
+def _insieme(voti: list[dict]) -> dict:
+    return {"resta": any(voto["resta"] for voto in voti), "tremola": False,
+            **{quale: _media(voto[quale] for voto in voti)
+               for quale in ("uguale", "resto", "ombre")},
+            "bordo": sum(voto["bordo"] for voto in voti) * 2 > len(voti)}
+
+
 def _medie(fatte: list[dict]) -> dict:
     quante = len(fatte)
     return {"quante": quante,
@@ -188,6 +245,12 @@ def ordine(riga: dict) -> tuple:
     conta = riga.get("difficili") or riga
     return (conta["resta"], conta["tremola"], -(conta["uguale"] or 0.0),
             -(conta["ombre"] or 0.0), -(conta["resto"] or 0.0), conta["bordo"], riga["chi"])
+
+
+def titolo(chi: str) -> str:
+    from officina.ritocco import pesi_gara
+
+    return pesi_gara.elenco()["modelli"].get(chi, {}).get("titolo", chi)
 
 
 def in_comune(candidati: dict) -> set[str]:
@@ -224,7 +287,7 @@ def _scrivi_i_voti(cartella: Path, voti: dict) -> None:
 class Gara:
 
     def __init__(self, archivio, cartella: Path | None = None,
-                 candidati: tuple[str, ...] = CANDIDATI,
+                 candidati: tuple[str, ...] = CANDIDATI, foto: tuple[str, ...] = (),
                  apri: Callable[..., object] = togliere.apri,
                  scarica: Callable[[Path], None] | None = None,
                  cerca: ricontrollo.Cerca | None = None, turno=None, limite: float = LIMITE,
@@ -233,7 +296,10 @@ class Gara:
 
         self.archivio = archivio
         self.cartella = Path(cartella) if cartella else Path(archivio.dove.modelli) / CARTELLA
-        self.candidati = tuple(candidati)
+        self.giri = tuple(giro for giro in (
+            Giro("foto", tuple(foto), tuple(foto), SCELTI_FOTO, PARTE_DELLE_FOTO, "sulla foto"),
+            Giro("video", tuple(candidati), NECESSARI, SCELTI, 1.0, "sul video"))
+            if giro.candidati)
         self._apri = apri
         self._scarica = scarica
         self.cerca = cerca
@@ -251,17 +317,20 @@ class Gara:
             return lavori.turno
         return self._turno
 
-    def _ci_sono_tutti(self) -> bool:
+    def _ci_sono_tutti(self, giro: Giro) -> bool:
         from officina.ritocco import pesi_gara
 
         return all(chi in togliere.MOTORI
                    and pesi_gara.e_in_casa(Path(self.archivio.dove.modelli), chi)
-                   for chi in self.candidati if chi in NECESSARI)
+                   for chi in giro.candidati if chi in giro.necessari)
+
+    def _pronti(self) -> list[Giro]:
+        return [giro for giro in self.giri
+                if any(chi in togliere.MOTORI for chi in giro.candidati)
+                and self._ci_sono_tutti(giro)]
 
     def pronta(self) -> bool:
-        if not any(chi in togliere.MOTORI for chi in self.candidati):
-            return False
-        if not self._ci_sono_tutti():
+        if not self._pronti():
             return False
         return self._scarica is not None or bool(prove(self.cartella))
 
@@ -281,6 +350,10 @@ class Gara:
         voti = _leggi_i_voti(self.cartella)
         stato["classifica"] = riassumi(voti.get("candidati", {}))["classifica"]
         stato["finita"] = voti.get("finita")
+        stato["foto"] = voti.get("foto", {}).get("finita")
+        stato["primi"] = {cosa: [titolo(chi) for chi in finita["primi"]]
+                          for cosa, finita in (("foto", stato["foto"]), ("video", stato["finita"]))
+                          if finita}
         return stato
 
     def _intensita(self) -> int:
@@ -314,7 +387,13 @@ class Gara:
         from officina.descrittori import torcia
 
         self.cartella.mkdir(parents=True, exist_ok=True)
-        self.lavoro.fasi(scarico=5, gara=95)
+        voti = _leggi_i_voti(self.cartella)
+        giri = [giro for giro in self._pronti() if "finita" not in self._del_giro(voti, giro)]
+        if not giri:
+            self.lavoro.di("la gara è già finita")
+            return
+        self.lavoro.fasi(scarico=5, **({"foto": 30, "video": 65} if len(giri) > 1
+                                       else {giri[0].chi: 95}))
         if not prove(self.cartella) and self._scarica is not None:
             self.lavoro.fase("scarico")
             self.lavoro.di("scarico i video pubblici di prova")
@@ -322,40 +401,55 @@ class Gara:
         clip = prove(self.cartella)
         if not clip:
             raise ErroreOfficina(SENZA_PROVE, codice="gara_video_senza_prove")
-        voti = _leggi_i_voti(self.cartella)
-        voti.setdefault("candidati", {})
         self._freno = torcia.Freno(self._intensita(), fermato=self._fermati.is_set)
         (self.cartella / "fatti").mkdir(exist_ok=True)
-        self.lavoro.fase("gara")
         self._clip = len(clip)
+        self._tutti = voti
         self._partito, self._gia = self._orologio(), float(voti.get("secondi") or 0.0)
+        for giro in giri:
+            self.lavoro.fase(giro.chi)
+            self._un_giro(giro, self._del_giro(voti, giro), clip)
+        for dove in (self.cartella / "prove", self.cartella / "fatti"):
+            shutil.rmtree(dove, ignore_errors=True)
+
+    @staticmethod
+    def _del_giro(voti: dict, giro: Giro) -> dict:
+        suoi = voti if giro.chi == "video" else voti.setdefault(giro.chi, {})
+        suoi.setdefault("candidati", {})
+        return suoi
+
+    def _un_giro(self, giro: Giro, voti: dict, clip: list[Path]) -> None:
+        self._giro, self._fino = giro, self.limite * giro.parte
         try:
-            for chi in self.candidati:
+            for chi in giro.candidati:
                 self._prova(voti, chi, clip[:1])
             corrono = self._chi_corre(voti)
             if corrono and "quanti" not in voti:
                 secondi = [voti["candidati"][chi]["clip"][clip[0].name]["secondi"]
                            for chi in corrono]
-                voti["quanti"] = quanti_ce_ne_stanno(secondi, self.limite - self._passati(),
+                voti["quanti"] = quanti_ce_ne_stanno(secondi, self._fino - self._passati(),
                                                      len(clip))
             for chi in corrono:
                 self._prova(voti, chi, clip[:voti["quanti"]])
         finally:
-            voti["secondi"] = round(self._passati(), 1)
-            _scrivi_i_voti(self.cartella, voti)
-        self._chiudi(voti)
+            self._segna()
+        self._chiudi(giro, voti)
+
+    def _segna(self) -> None:
+        self._tutti["secondi"] = round(self._passati(), 1)
+        _scrivi_i_voti(self.cartella, self._tutti)
 
     def _passati(self) -> float:
         return self._gia + self._orologio() - self._partito
 
     def _chi_corre(self, voti: dict) -> list[str]:
-        return [chi for chi in self.candidati
+        return [chi for chi in self._giro.candidati
                 if voti["candidati"][chi]["clip"] and not voti["candidati"][chi].get("non_pronto")]
 
     def _finito_il_tempo(self, suoi: dict) -> bool:
         durate = [voto["secondi"] for voto in suoi["clip"].values()]
         prossimo = max(durate) if durate else 0.0
-        return self._passati() + prossimo > self.limite
+        return self._passati() + prossimo > self._fino
 
     def _prova(self, voti: dict, chi: str, clip: list[Path]) -> None:
         suoi = voti["candidati"].setdefault(chi, {"clip": {}})
@@ -376,7 +470,7 @@ class Gara:
                 if self._finito_il_tempo(suoi):
                     return
                 numero = clip.index(prova) + 1
-                self.lavoro.di(f"provo «{chi}» sul video {numero} di {len(clip)}")
+                self.lavoro.di(f"provo «{titolo(chi)}» {self._giro.su} {numero} di {len(clip)}")
                 self._di_a_che_punto(voti)
                 try:
                     suoi["clip"][prova.name] = self._una(motore, prova, self.cartella / "fatti",
@@ -387,26 +481,27 @@ class Gara:
                     if not suoi["clip"] or len(saltati) >= SALTATI_AL_MASSIMO:
                         self._fuori(voti, chi, f"{NON_REGGE} ({type(guasto).__name__})")
                         return
-                voti["secondi"] = round(self._passati(), 1)
-                _scrivi_i_voti(self.cartella, voti)
+                self._segna()
         finally:
             motore.spegni()
 
     def _di_a_che_punto(self, voti: dict) -> None:
-        dentro = [chi for chi in self.candidati
+        dentro = [chi for chi in self._giro.candidati
                   if not voti["candidati"].get(chi, {}).get("non_pronto")]
         fatti = sum(len(voti["candidati"][chi]["clip"]) + len(voti["candidati"][chi]["saltati"])
                     for chi in dentro if chi in voti["candidati"])
         totale = max(fatti + 1, len(dentro) * voti.get("quanti", self._clip))
         self.lavoro.numeri.update(prova_n=fatti + 1, prova_di=totale)
-        self.lavoro.a_che_punto(fatti, totale, "video")
+        self.lavoro.a_che_punto(fatti, totale, self._giro.chi)
 
     def _fuori(self, voti: dict, chi: str, perche: str) -> None:
         voti["candidati"][chi]["non_pronto"] = perche
-        _scrivi_i_voti(self.cartella, voti)
+        self._segna()
         registro.avviso("gara_video.non_pronto", chi=chi)
 
     def _una(self, motore, prova: Path, fatti_dove: Path, freno) -> dict:
+        if self._giro.chi == "foto":
+            return self._una_foto(motore, prova, fatti_dove)
         strato = strato_del_buco(prova / BUCO)
         toppa = fatti_dove / f"{prova.name}.mkv"
         partito = time.monotonic()
@@ -420,7 +515,21 @@ class Gara:
         voto["secondi"] = round(time.monotonic() - partito, 1)
         return voto
 
-    def _chiudi(self, voti: dict) -> None:
+    def _una_foto(self, motore, prova: Path, fatti_dove: Path) -> dict:
+        strato = strato_del_buco(prova / BUCO)
+        if hasattr(motore, "fermati"):
+            motore.fermati = self._fermati.is_set
+        voti, durata = [], 0.0
+        for numero, con, vero in _pezzi_di_foto(prova, strato):
+            buco = _buco_intero(strato, numero)
+            partito = time.monotonic()
+            toppa = togliere.togli(Image.fromarray(con, "RGB"), buco, motore)
+            voti.append(vota_foto(con, vero, buco, toppa, self.cerca,
+                                  fatti_dove / f"{prova.name}-dopo.png"))
+            durata += time.monotonic() - partito
+        return {**_insieme(voti), "secondi": round(durata, 1)}
+
+    def _chiudi(self, giro: Giro, voti: dict) -> None:
         comuni = in_comune(voti["candidati"])
         classifica = riassumi(voti["candidati"], comuni)["classifica"]
         primi = [riga["chi"] for riga in classifica][:PRIMI]
@@ -428,10 +537,8 @@ class Gara:
                           "fuori": {chi: suoi["non_pronto"]
                                     for chi, suoi in voti["candidati"].items()
                                     if suoi.get("non_pronto")}}
-        _scrivi_i_voti(self.cartella, voti)
+        self._segna()
         if primi:
-            self.archivio.imposta(SCELTI, json.dumps(primi))
-        for dove in (self.cartella / "prove", self.cartella / "fatti"):
-            shutil.rmtree(dove, ignore_errors=True)
-        registro.evento("gara_video.finita", primi=primi, quanti=len(classifica))
-        self.lavoro.di("gara finita: " + (", ".join(primi) if primi else "nessuno ha finito"))
+            self.archivio.imposta(giro.scelti, json.dumps(primi))
+        registro.evento("gara_video.finita", giro=giro.chi, primi=primi, quanti=len(classifica))
+        self.lavoro.di(f"gara finita ({giro.chi}): " + (", ".join(primi) if primi else "nessuno ha finito"))

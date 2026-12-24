@@ -517,7 +517,7 @@ def test_si_fermano_dice_chi_si_fermerebbe(banco, scritti):
 def test_i_nomi_si_possono_dire():
     assert set(NOMI) == set(ORDINE) and len(ORDINE) == len(set(ORDINE)) == 12
     assert ORDINE[0] == IA
-    assert NOMI[GARA] == "la gara dei video"
+    assert NOMI[GARA] == "la gara di «Togli»"
     assert sosta.ASPETTA_LA_COPIA.format(chi=NOMI[IA]) == (
         "L'Archivio sicuro sta facendo la prima copia: l'intelligenza artificiale parte "
         "appena la copia è finita.")

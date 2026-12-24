@@ -20,7 +20,7 @@ GUASTO_IMPREVISTO = (
 
 
 NOMI_NEL_TURNO = {"miglioramento": "il miglioramento", "ritocco": "lo strumento Ritocca",
-                  "ritocchi": "la coda del ritocco", "gara_video": "la gara dei video"}
+                  "ritocchi": "la coda del ritocco", "gara_video": "la gara di «Togli»"}
 
 
 class TurnoDellaScheda:

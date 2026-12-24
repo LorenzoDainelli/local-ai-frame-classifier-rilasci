@@ -51,6 +51,7 @@ export async function chiedi(indirizzo, opzioni = {}) {
         } catch (errore) {  }
         const sbaglio = new Error(messaggio);
         sbaglio.codice = codice;
+        sbaglio.zitto = risposta.status === 504;
         throw sbaglio;
     }
     return risposta.json();

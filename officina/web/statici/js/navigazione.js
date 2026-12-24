@@ -143,6 +143,7 @@ function unLavoro(l) {
     nome.textContent = l.nome;
     const quanto = document.createElement("span");
     quanto.textContent = l.percento != null ? `${l.percento}%` : (l.detto || "");
+    if (l.detto) quanto.title = l.detto;
     riga.append(nome, quanto);
     const barra = document.createElement("span");
     barra.className = "barretta" + (l.percento == null ? " ink sta-girando" : "");

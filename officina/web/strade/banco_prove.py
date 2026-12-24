@@ -34,7 +34,7 @@ def pagina_banco_prove(richiesta: Request):
 
     return base.pagine.TemplateResponse(richiesta, "banco-prove.html", {
         **_a_pezzi("parti comuni", lambda: base.comune(richiesta, "banco-prove")),
-        "gara_video_pronta": _a_pezzi("gara dei video", lambda: coda_ritocco.la_gara(archivio).pronta()),
+        "gara_video_pronta": _a_pezzi("gara di «Togli»", lambda: coda_ritocco.la_gara(archivio).pronta()),
         "gara_motori_c_e": (archivio.dove.modelli / gara_motori.CARTELLA).is_dir(),
     })
 

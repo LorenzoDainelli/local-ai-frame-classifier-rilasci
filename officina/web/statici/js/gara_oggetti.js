@@ -274,7 +274,13 @@ function disegna(nuovo) {
 
 async function guarda() {
     if (document.hidden) { clearTimeout(prossimo); prossimo = setTimeout(guarda, OGNI_LAVORANDO); return; }
-    try { disegna(await chiedi(BASE)); } catch (errore) { dico(errore.message); }
+    try {
+        disegna(await chiedi(BASE));
+    } catch (errore) {
+        dico(errore.message);
+        clearTimeout(prossimo);
+        prossimo = setTimeout(guarda, OGNI_LAVORANDO * 2);
+    }
 }
 
 async function premi(dove, dati = {}) {

@@ -43,7 +43,13 @@ if (riga) {
     }
 
     async function aggiorna() {
-        try { mostra(await chiedi("/copia-esterna")); } catch (e) { sgrida(e.message); }
+        try {
+            mostra(await chiedi("/copia-esterna"));
+        } catch (e) {
+            sgrida(e.message);
+            clearTimeout(gira);
+            gira = setTimeout(aggiorna, 5000);
+        }
     }
 
     async function fai(indirizzo, campi) {

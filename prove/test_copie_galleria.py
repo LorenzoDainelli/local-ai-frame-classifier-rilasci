@@ -224,7 +224,6 @@ def test_il_programma_le_crea_da_solo_anche_mentre_lo_usi(pieno, monkeypatch):
     guardia = blocco.Guardia()
     monkeypatch.setattr(blocco, "guardia", guardia)
     monkeypatch.setattr(avvio, "OGNI_QUANTO_LE_COPIE_PICCOLE", 0.05)
-    monkeypatch.setattr(avvio, "RESPIRO_DELLE_COPIE_PICCOLE", 0.2)
     programma = object.__new__(avvio.Programma)
     programma._sta_chiudendo = programma._spento = False
     programma._copie_piccole = None

@@ -74,11 +74,11 @@ def apri_il_trasformatore(dati: dict, pesi: dict, aggiunta: dict, tipo):
     return modello
 
 
-def parola_dell_oggetto(aggiunta: dict, visto):
+def parola_dell_oggetto(aggiunta: dict, visto, davanti: str = "task_fg_tokenizer."):
     from torch.nn.functional import gelu, layer_norm, linear
 
-    pesi = {nome.removeprefix("task_fg_tokenizer."): peso.to(visto)
-            for nome, peso in aggiunta.items() if nome.startswith("task_fg_tokenizer.")}
+    pesi = {nome.removeprefix(davanti): peso.to(visto)
+            for nome, peso in aggiunta.items() if nome.startswith(davanti)}
 
     def norma(nome, dentro):
         return layer_norm(dentro, dentro.shape[-1:], pesi[f"{nome}.weight"], pesi[f"{nome}.bias"])

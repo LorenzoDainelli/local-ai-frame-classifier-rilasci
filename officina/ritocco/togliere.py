@@ -17,6 +17,9 @@ MOTORI: dict[str, str] = {
     FINTO: "officina.ritocco.togliere:Finto",
     "svor": "officina.ritocco.togli_svor:Svor",
     "effecterase": "officina.ritocco.togli_effecterase:EffectErase",
+    "qwen": "officina.ritocco.togli_qwen:Qwen",
+    "osor": "officina.ritocco.togli_osor:Osor",
+    "objectclear": "officina.ritocco.togli_objectclear:ObjectClear",
 }
 
 MARGINI = (0.5, 1.0, 1.6)
