@@ -1,7 +1,22 @@
 [
   {
-    "numero": 39,
+    "numero": 40,
     "versione": null,
+    "data": "26 dicembre",
+    "titolo": "La prova video cerca chi sbaglia",
+    "semplice": [
+      [
+        "scintilla",
+        "La prova sul video adesso guarda l'immagine e dice, dove la tua sagoma e quella dell'IA non concordano, chi delle due segue meglio l'oggetto. Se non è sicura lo scrive."
+      ]
+    ],
+    "tecnico": [
+      "<code>giudice_sagome.py</code>, versione 11 della prova: colore e bordo del pezzo conteso, controllo su sagome note, conti senza le sagome strette e un giro che parte dalle sagome di SAM."
+    ]
+  },
+  {
+    "numero": 39,
+    "versione": "2.0.0-beta.338",
     "data": "26 dicembre",
     "titolo": "Più sicuro contro chi tocca il computer",
     "semplice": [

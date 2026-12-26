@@ -12,7 +12,10 @@ ANDATA = "andata"
 RITORNO = "ritorno"
 SCELTE = "scelte"
 ACCORDO = "accordo"
-PASSAGGI = (DOPPIE, ANDATA, RITORNO, SCELTE, QUADRUPLE)
+GIUDICE = "giudice"
+DA_SAM = "da_sam"
+PASSAGGI = (DOPPIE, GIUDICE, ANDATA, RITORNO, SCELTE, QUADRUPLE)
+TUTTI = (*PASSAGGI, DA_SAM)
 CHI_AGGIUNGE = (DOPPIE, SCELTE, QUADRUPLE)
 ERRORE_BASSO = 0.05
 VICINANZA = segui.DISTANZA_GUIDE
@@ -135,14 +138,14 @@ def salti(risposte: dict[int, bytes], aree: dict | None = None) -> dict | None:
                      for f, area, alta in grandi[:QUANTI_PEGGIORI]]}
 
 
-def _piu_vicina(f: int, tenute: dict[int, bytes]) -> int | None:
+def piu_vicina(f: int, tenute: dict[int, bytes]) -> int | None:
     return min((t for t, dati in tenute.items() if dati),
                key=lambda t: (abs(t - f), t), default=None)
 
 
 def per_distanza(esiti: dict[int, dict], tenute: dict[int, bytes]) -> list[list]:
     lontano = {f: abs(f - vicina) for f in esiti
-               if (vicina := _piu_vicina(f, tenute)) is not None}
+               if (vicina := piu_vicina(f, tenute)) is not None}
     fuori, sotto = [], 0
     for fino in (*FASCE, None):
         dentro = [f for f, d in lontano.items() if d > sotto and (fino is None or d <= fino)]
@@ -156,7 +159,7 @@ def per_distanza(esiti: dict[int, dict], tenute: dict[int, bytes]) -> list[list]
 def per_sagoma(esiti: dict[int, dict], tenute: dict[int, bytes]) -> list[list]:
     di_chi: dict[int, list[int]] = {}
     for f in esiti:
-        vicina = _piu_vicina(f, tenute)
+        vicina = piu_vicina(f, tenute)
         if vicina is not None:
             di_chi.setdefault(vicina, []).append(f)
     return [[t, conto] for t in sorted(di_chi) if (conto := media(esiti, di_chi[t]))]
@@ -170,7 +173,7 @@ def peggiori(esiti: dict[int, dict], tenute: dict[int, bytes]) -> list[list]:
             break
         if _lontana_da(f, scelti, VICINANZA):
             scelti.append(f)
-    return [[f, esiti[f]["troppo"], esiti[f]["manca"], _piu_vicina(f, tenute)] for f in scelti]
+    return [[f, esiti[f]["troppo"], esiti[f]["manca"], piu_vicina(f, tenute)] for f in scelti]
 
 
 def _area_attesa(f: int, di_sam: list[int], aree: dict) -> float | None:
@@ -185,10 +188,30 @@ def _area_attesa(f: int, di_sam: list[int], aree: dict) -> float | None:
     return aree[prima][0] * (1 - parte) + aree[dopo][0] * parte
 
 
-def tue_contro_sam(tue: set[int], aree: dict) -> dict | None:
+def _rapporti(tue: set[int], aree: dict) -> dict[int, float]:
     di_sam = sorted(f for f in aree if f not in tue)
-    rapporti = {f: aree[f][0] / attesa for f in sorted(tue & set(aree))
-                if (attesa := _area_attesa(f, di_sam, aree))}
+    return {f: aree[f][0] / attesa for f in sorted(tue & set(aree))
+            if (attesa := _area_attesa(f, di_sam, aree))}
+
+
+def le_strette(tue: set[int], risposte: dict[int, bytes]) -> set[int]:
+    return {f for f, quanto in _rapporti(tue, _aree(risposte)).items() if quanto < STRETTA}
+
+
+def partenze_di_sam(tue: set[int], risposte: dict[int, bytes],
+                    tenute: dict[int, bytes]) -> dict[int, int]:
+    libere = [f for f, dati in risposte.items() if dati and f not in tue and f not in tenute]
+    fuori: dict[int, int] = {}
+    for f in sorted(f for f, dati in tenute.items() if dati and f in tue):
+        vicine = [g for g in libere
+                  if abs(g - f) <= CONFRONTA_ENTRO and g not in fuori.values()]
+        if vicine:
+            fuori[f] = min(vicine, key=lambda g, f=f: (abs(g - f), g))
+    return fuori
+
+
+def tue_contro_sam(tue: set[int], aree: dict) -> dict | None:
+    rapporti = _rapporti(tue, aree)
     if not rapporti:
         return None
     gruppi: list[list[int]] = []
@@ -255,6 +278,26 @@ def _righe_di_chi(di_chi: dict | None) -> list[str]:
     return righe
 
 
+def _coppie(dati: dict) -> str:
+    return " · ".join(f"{k} {v}" for k, v in dati.items())
+
+
+def _righe_del_giudice(giudice: dict | None) -> list[str]:
+    if not giudice:
+        return []
+    righe = ["    giudice sull'immagine, prova su sagome note: " + _coppie(giudice["specchio"])
+             + f" · affidabile {'sì' if giudice['affidabile'] else 'no'}"]
+    righe.extend(f"      chi ha ragione, {dove}: {_coppie(conto)}"
+                 for dove, conto in giudice["conti"].items())
+    righe.extend(f"      {quale} da {da} a {a} · pagina Sagome da {da + 1} a {a + 1} · "
+                 f"quante {quante} · pezzo {quanto}"
+                 for quale, tratti_ in giudice["tratti"].items()
+                 for da, a, quante, quanto in tratti_)
+    righe.extend(f"      pezzo in più vicino alla sagoma {tenuta}: {_coppie(dove)}"
+                 for tenuta, dove in giudice["dove"])
+    return righe
+
+
 def dettagli(causa: dict) -> list[str]:
     if not causa:
         return []
@@ -262,6 +305,15 @@ def dettagli(causa: dict) -> list[str]:
     if causa.get("non_serve"):
         return [*righe, "    errore basso: non serve cercare"]
     righe.extend(_righe_di_chi(causa.get("di_chi")))
+    righe.extend(f"    {modo}, {quali}: {_numeri(conto)}"
+                 for quali, modi in (causa.get("senza") or {}).items()
+                 for modo, conto in modi.items())
+    righe.extend(_righe_del_giudice(causa.get("giudice")))
+    da_sam = causa.get("da_sam")
+    if da_sam:
+        righe.append("    partendo da sagome di sam: " + " · ".join(
+            f"{prima} diventa {dopo}" for prima, dopo in da_sam["cambi"]))
+        righe.extend(f"      {nome}: {_numeri(conto)}" for nome, conto in da_sam["conti"].items())
     salti_ = causa.get("salti")
     if salti_:
         righe.append(f"    tue sagome vicine: coppie {salti_['coppie']} · cambio medio "

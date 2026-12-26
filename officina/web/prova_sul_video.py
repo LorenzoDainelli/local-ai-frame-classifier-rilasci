@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 import threading
 import types
@@ -13,11 +14,12 @@ from officina.web import (
     causa_dell_errore,
     cede_il_passo,
     esiti_tenuti,
+    giudice_sagome,
     tempi_della_prova,
 )
 
 COSA = "la prova sul video"
-VERSIONE = "10"
+VERSIONE = "11"
 VERDETTI = "3"
 
 VECCHIA = "vecchia"
@@ -39,7 +41,7 @@ CON_IL_DOVE = (LONTANE_FUTURO, PRUDENTE, DENTRO)
 CON_IL_MANCA = (PRUDENTE, DENTRO)
 PRUDENZE = (0.0, 2.0, 4.0)
 PRUDENZA_DENTRO = 2.0
-GUIDA_CONTRO_OGGI = ("5", "6", "7", "8", "9", VERSIONE)
+GUIDA_CONTRO_OGGI = ("5", "6", "7", "8", "9", "10", VERSIONE)
 MISURE = {DUE_LATI: (VECCHIA, AVANTI), FUTURO: (FUTURO, VECCHIA),
           LONTANE_FUTURO: (LONTANE_FUTURO, VECCHIA),
           "insieme_e_lontane": (LONTANE_FUTURO, LONTANE),
@@ -1260,7 +1262,7 @@ class ProvaSulVideo:
     def _quanto_dura_la_causa(tempi: dict[str, float], nascoste: int) -> float:
         noti = [tempi[modo] for modo in (LONTANE_FUTURO, FUTURO) if modo in tempi]
         return max(1.0, (noti[0] if noti else 0.0) * nascoste
-                   * len(causa_dell_errore.PASSAGGI))
+                   * len(causa_dell_errore.TUTTI))
 
     def _cerca_la_causa(self, video: tuple, file_id: int, chiave: int, risposte: dict,
                         tenute: dict, letti: list[int], di_base: dict[int, dict], base: str,
@@ -1274,8 +1276,14 @@ class ProvaSulVideo:
             return
         self.lavoro.fase("causa")
         self.lavoro.di("cerco da dove viene l'errore")
-        causa.update(cerca.senza_scheda(risposte, tenute, di_base,
-                                        self._le_tue(file_id, chiave), dei_modi))
+        tue = self._le_tue(file_id, chiave)
+        causa.update(cerca.senza_scheda(risposte, tenute, di_base, tue, dei_modi))
+        strette = cerca.le_strette(tue, risposte)
+        if strette:
+            restano = [f for f in letti if f not in strette]
+            causa["senza"] = {"senza le tue strette": {
+                modo: conto for modo, esiti in dei_modi.items()
+                if (conto := cerca.media(esiti, restano))}}
         salva_l_esito(self.archivio, file_id, chiave, fatto)
         con_sagoma = [f for f in letti if risposte[f]]
         doppie = cerca.a_meta(tenute, con_sagoma)
@@ -1298,6 +1306,10 @@ class ProvaSulVideo:
             salva_l_esito(self.archivio, file_id, chiave, fatto)
 
         con_in_piu(cerca.DOPPIE, doppie)
+        voti = self._chi_ha_ragione(video, file_id, chiave, risposte, tenute, letti, tue, opz,
+                                    causa)
+        self._senza_le_smentite(causa, voti, letti, dei_modi)
+        salva_l_esito(self.archivio, file_id, chiave, fatto)
         accordo = self._accordo(video, file_id, chiave, risposte, tenute, letti)
         causa["segnale"] = cerca.segnale(di_base, accordo)
         scelte = cerca.dove_non_sono_d_accordo(
@@ -1305,14 +1317,108 @@ class ProvaSulVideo:
         if scelte:
             con_in_piu(cerca.SCELTE, scelte)
         con_in_piu(cerca.QUADRUPLE, quadruple)
+        if strette:
+            self._partendo_da_sam(video, file_id, chiave, risposte, tenute, letti, tue, opz,
+                                  causa, di_base)
+            salva_l_esito(self.archivio, file_id, chiave, fatto)
         self.lavoro.a_che_punto_a_pezzi(1, 1)
+
+    @staticmethod
+    def _senza_le_smentite(causa: dict, voti: dict[int, dict], letti: list[int],
+                           dei_modi: dict[str, dict[int, dict]]) -> None:
+        cerca = causa_dell_errore
+        if not causa["giudice"]["affidabile"]:
+            return
+        smentite = {f for f, voto in voti.items() if voto["chi"] == giudice_sagome.TROVATA}
+        restano = [f for f in letti if f not in smentite]
+        causa.setdefault("senza", {})["senza le smentite dal giudice"] = {
+            modo: conto for modo, esiti in dei_modi.items()
+            if (conto := cerca.media(esiti, restano))}
+
+    def _partendo_da_sam(self, video: tuple, file_id: int, chiave: int, risposte: dict,
+                         tenute: dict, letti: list[int], tue: set[int], opz: dict, causa: dict,
+                         di_base: dict[int, dict]) -> None:
+        cerca = causa_dell_errore
+        cambi = cerca.partenze_di_sam(tue, risposte, tenute)
+        if not cambi:
+            return
+        sue = {**{f: dati for f, dati in tenute.items() if f not in cambi},
+               **{g: risposte[g] for g in cambi.values()}}
+        restano = [f for f in letti if f not in sue]
+        esiti = self._esiti_con(video, file_id, chiave, cerca.DA_SAM, risposte, sue, restano, opz)
+        gruppi_ = {"tue": [f for f in restano if f in tue],
+                   "sam": [f for f in restano if f not in tue]}
+        causa["da_sam"] = {
+            "cambi": [[prima, dopo] for prima, dopo in cambi.items()],
+            "conti": {f"{nome}, sulle {chi}": conto for chi, quali in gruppi_.items()
+                      for nome, dati in (("prima", di_base), ("dopo", esiti))
+                      if (conto := cerca.media(dati, quali))}}
+
+    def _chi_ha_ragione(self, video: tuple, file_id: int, chiave: int, risposte: dict,
+                        tenute: dict, letti: list[int], tue: set[int], opz: dict,
+                        causa: dict) -> dict[int, dict]:
+        cerca = causa_dell_errore
+        tratti = tratti_per(tenute, letti, int(video[3]["quanti"]))
+        segno = esiti_tenuti.firma(risposte, sorted(tenute), letti, tratti,
+                                   {**opz, cerca.GIUDICE: giudice_sagome.VERSIONE})
+        pronto = esiti_tenuti.prendi_i_dati(self.archivio, file_id, chiave, cerca.GIUDICE, segno)
+        if pronto is None:
+            trovate = self._passaggio(video, cerca.GIUDICE, tenute, tratti, opz)
+            pronto = self._giudica(file_id, video[3], risposte, trovate, tenute, letti)
+            esiti_tenuti.tieni_i_dati(self.archivio, file_id, chiave, cerca.GIUDICE, segno,
+                                      pronto)
+        voti = {int(f): voto for f, voto in pronto["voti"]}
+        gruppi_ = {"sulle tue": [f for f in letti if f in tue],
+                   "sulle sam": [f for f in letti if f not in tue],
+                   **{f"vicino alla sagoma {t}": [f for f in letti
+                                                 if cerca.piu_vicina(f, tenute) == t]
+                      for t, dati in tenute.items() if dati}}
+        causa["giudice"] = {
+            "specchio": pronto["specchio"],
+            "affidabile": giudice_sagome.affidabile(pronto["specchio"]),
+            "conti": {nome: conto for nome, quali in gruppi_.items()
+                      if (conto := giudice_sagome.riassumi(voti, quali))},
+            "tratti": {"smentita la sagoma": giudice_sagome.tratti(voti, giudice_sagome.TROVATA),
+                       "smentita l'IA": giudice_sagome.tratti(voti, giudice_sagome.TUA),
+                       "incerto": giudice_sagome.tratti(voti, giudice_sagome.INCERTO)},
+            "dove": pronto["dove"]}
+        return voti
+
+    def _giudica(self, file_id: int, preparato: dict, risposte: dict, trovate: dict,
+                 tenute: dict, letti: list[int]) -> dict:
+        cerca = causa_dell_errore
+        self.lavoro.di("guardo nell'immagine chi ha ragione")
+        con = [f for f in letti if risposte[f] and trovate.get(f)]
+        simili = {f: esito(risposte[f], trovate[f])["iou"] for f in con}
+        uguali = [f for f in con if simili[f] >= giudice_sagome.D_ACCORDO]
+        passo = max(1, math.ceil(len(uguali) / giudice_sagome.CAMPIONI))
+        campioni = set(uguali[::passo])
+        voti, specchio = [], []
+        for f, immagine in self._in_ordine(file_id, con, preparato):
+            self._controlla()
+            pronta = giudice_sagome.prepara(immagine)
+            voto = giudice_sagome.giudica(immagine, risposte[f], trovate[f], pronta)
+            if voto:
+                voti.append([f, voto])
+            if f in campioni:
+                specchio.extend(giudice_sagome.allo_specchio(pronta, risposte[f]))
+        dove: dict[int, dict[int, dict]] = {}
+        for f in con:
+            self._controlla()
+            posto = dove_sta_il_troppo(risposte[f], trovate[f])
+            if posto:
+                dove.setdefault(cerca.piu_vicina(f, tenute), {})[f] = posto
+        return {"voti": voti, "specchio": giudice_sagome.conta_lo_specchio(specchio),
+                "dove": [[tenuta, {k: sum(p[k] for p in posti.values())
+                                   for k in ("giusti", "troppo", *POSTI)}]
+                         for tenuta, posti in sorted(dove.items())]}
 
     def _passaggio(self, video: tuple, nome: str, tenute: dict, tratti: list,
                    opz: dict) -> dict[int, bytes]:
         from officina.ritocco import segui, visti
 
         cartella, percorso, chiave_video, _ = video
-        ordine = causa_dell_errore.PASSAGGI
+        ordine = causa_dell_errore.TUTTI
         posto, lungo = ordine.index(nome), max(1, tempi_della_prova.lungo(tratti))
         self._controlla()
         self._precedenza().prendi()
