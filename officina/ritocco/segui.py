@@ -30,7 +30,7 @@ GUIDA_DAVANTI = "guida_davanti"
 MEMORIA_PULITA = "memoria_pulita"
 DA_CAPO = "da_capo"
 SOLO_DEL_SEGUITO = (SOGLIE_IN_PIU, GUIDA_DAVANTI, MEMORIA_PULITA, DA_CAPO, visti.VISTI,
-                    correttore.CORRETTORE)
+                    correttore.CORRETTORE, correttore.PRUDENTE)
 SCHEDA = "scheda"
 PROCESSORE = "processore"
 
@@ -284,6 +284,7 @@ class Seguitore:
         self._gia = gia_seguiti.GiaSeguiti()
         self._oltre: tuple = ()
         self._corregge: str | None = None
+        self._prudente = None
         self._correttori: dict[tuple, object] = {}
         self.apri_descrittore: Callable[[str], tuple] | None = None
         self.libera: Callable[[], int | None] | None = None
@@ -366,34 +367,43 @@ class Seguitore:
         self._tieni_i_visti(chiave, (opzioni or {}).get(visti.VISTI))
         aiuto = self._aiuto(filmato, chiave, opzioni)
         try:
-            if (opzioni or {}).get(correttore.CORRETTORE) \
-                    and not self._impara_a_correggere(filmato, scelte, fermati, chiave):
+            prudenze = tuple((opzioni or {}).get(correttore.PRUDENTE) or ())
+            if (prudenze or (opzioni or {}).get(correttore.CORRETTORE)) \
+                    and not self._impara_a_correggere(filmato, scelte, fermati, chiave,
+                                                      prudenze):
                 return 0
             return self._segui(filmato, scelte, tratti, al_fotogramma, fermati, chiave, aiuto,
                                soglie_in_piu(opzioni), bool((opzioni or {}).get(GUIDA_DAVANTI)),
                                (opzioni or {}).get(MEMORIA_PULITA))
         finally:
             if self._corregge is not None:
-                self._corregge = None
+                self._corregge = self._prudente = None
                 correttore.aggancia(self._modello, None)
             if aiuto is not None:
                 aiuto.chiudi()
 
-    def _impara_a_correggere(self, filmato, scelte: dict, fermati, chiave: str | None) -> bool:
+    def _impara_a_correggere(self, filmato, scelte: dict, fermati, chiave: str | None,
+                             prudenze: tuple = ()) -> bool:
         import torch
 
         segno = correttore.segno(scelte)
+        if prudenze:
+            segno = repr((correttore.PRUDENTE, prudenze, segno))
         chi = (chiave, segno)
         if chiave is None or chi not in self._correttori:
             self._correttori.clear()
-            fatto = correttore.impara(
-                self._modello, self._stato_vuoto(filmato, torch.device(self._dispositivo)),
-                scelte, fermati)
+            stato = self._stato_vuoto(filmato, torch.device(self._dispositivo))
+            fatto = (correttore.impara_prudente(self._modello, stato, scelte, fermati, prudenze)
+                     if prudenze else correttore.impara(self._modello, stato, scelte, fermati))
             if fermati():
                 return False
             self._correttori[chi] = fatto
         self._corregge = segno
-        correttore.aggancia(self._modello, self._correttori[chi])
+        if prudenze:
+            self._prudente = self._correttori[chi]
+            correttore.aggancia_prudente(self._modello, self._prudente)
+        else:
+            correttore.aggancia(self._modello, self._correttori[chi])
         return True
 
     def _tieni_i_visti(self, chiave: str | None, quali: dict | None) -> None:
@@ -412,18 +422,22 @@ class Seguitore:
                fermati, chiave: str | None, aiuto, soglie: tuple = (),
                davanti: bool = False, pulita: dict | None = None) -> int:
         fatti = 0
+        prudente = self._prudente
         for tratto in tratti:
             if fermati():
                 break
 
             def leggi(indice, visti, piena, punteggi) -> tuple:
                 maschera_qui, sicurezza = _leggi(piena, punteggi, filmato)
+                if prudente is not None:
+                    altre = _ritagliate(prudente, maschera_qui, piena, filmato)
+                    return altre[len(altre) // 2], sicurezza, altre
                 return (maschera_qui, sicurezza,
                         _alle_soglie(piena, sicurezza, filmato, soglie) if soglie else ())
 
             def dai(indice: int, letto: tuple, da=tratto.da) -> None:
                 maschera_qui, sicurezza, altre = letto
-                if soglie:
+                if soglie or prudente is not None:
                     al_fotogramma(int(indice), da, maschera_qui, sicurezza, altre)
                 else:
                     al_fotogramma(int(indice), da, maschera_qui, sicurezza)
@@ -958,6 +972,23 @@ def _alle_soglie(piena, sicurezza: float, filmato, soglie: tuple,
             fuori.append(b"")
         else:
             fuori.append(maschere.comprimi(maschera, (0, 0), filmato.larghezza, filmato.altezza))
+    return tuple(fuori)
+
+
+def _ritagliate(prudente, maschera: bytes, piena, filmato) -> tuple[bytes, ...]:
+    from torch.nn import functional
+
+    basse = prudente.prendi()
+    if not maschera or basse is None:
+        return (maschera,) * len(prudente.prudenze)
+    fuori = []
+    for bassa in basse:
+        grande = functional.interpolate(senza_puntini(bassa).float(), size=piena.shape[-2:],
+                                        mode="bilinear", align_corners=False)
+        tagliata = (grande[0, 0] > SOGLIA).cpu().numpy() & (piena[0, 0].float()
+                                                           > SOGLIA).cpu().numpy()
+        fuori.append(maschere.comprimi(tagliata, (0, 0), filmato.larghezza, filmato.altezza)
+                     if tagliata.any() else maschera)
     return tuple(fuori)
 
 

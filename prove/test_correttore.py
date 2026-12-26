@@ -89,3 +89,33 @@ def test_si_toglie_anche_se_il_seguito_si_guasta_o_si_ferma(giro, monkeypatch):
     assert agganci == ["imparato", None] and seguitore._corregge is None
     assert _segui(seguitore, {correttore.CORRETTORE: True}, "altro", lambda: True) == 0
     assert agganci == ["imparato", None] and "altro" not in {c for c, _ in seguitore._correttori}
+
+
+def test_il_prudente_taglia_solo_pezzi_spessi_e_non_lima_il_contorno():
+    taglio = numpy.zeros((80, 80), dtype=bool)
+    taglio[0:20, 20:60] = True
+    taglio[20:70, 20] = True
+    resta = correttore.solo_spessi(taglio, 60 * 60)
+    assert resta[3:17, 23:57].all() and not resta[25:70].any()
+    assert not (resta & ~taglio).any()
+
+
+def test_il_prudente_da_un_taglio_per_ogni_prudenza_e_poi_si_toglie(giro, monkeypatch):
+    seguitore, _, agganci = giro
+    imparati, messi, arrivati = [], [], []
+    prudente = correttore.Prudente([], (0.0, 2.0, 4.0))
+
+    def impara_prudente(modello, stato, scelte, fermati, prudenze):
+        imparati.append(prudenze)
+        return prudente
+
+    monkeypatch.setattr(correttore, "impara_prudente", impara_prudente)
+    monkeypatch.setattr(correttore, "aggancia_prudente", lambda _, quale: messi.append(quale))
+    monkeypatch.setattr(segui, "_ritagliate", lambda *_: (b"poco", b"medio", b"tanto"))
+    opzioni = {correttore.PRUDENTE: (0.0, 2.0, 4.0)}
+    fatti = seguitore.segui(_filmato(), dict(SCELTE), [segui.Tratto(0, 1, 5)],
+                            lambda *voce: arrivati.append(voce), lambda: False, "video", opzioni)
+    assert fatti == 5 and imparati == [(0.0, 2.0, 4.0)] and messi == [prudente]
+    assert {voce[2] for voce in arrivati} == {b"medio"}
+    assert {voce[4] for voce in arrivati} == {(b"poco", b"medio", b"tanto")}
+    assert agganci == [None] and seguitore._prudente is None and seguitore._corregge is None

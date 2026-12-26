@@ -1,8 +1,23 @@
 [
   {
-    "numero": 35,
+    "numero": 36,
     "versione": null,
-    "data": "24 dicembre",
+    "data": "26 dicembre",
+    "titolo": "Prova sul video: il correttore prudente",
+    "semplice": [
+      [
+        "scintilla",
+        "Prova sul video: il «Correttore prudente» prende il posto del «Correttore dei bordi». Toglie quello che SAM prende in più solo dove è sicuro, così taglia meno l'oggetto. È ancora una prova: le tue sagome non cambiano."
+      ]
+    ],
+    "tecnico": [
+      "<code>ritocco/correttore.py</code>: quattro reti con la media, tagli solo spessi e solo sotto una soglia, fuori dalla memoria di SAM. Modo nuovo <code>prudente</code>, sopra memoria lunga e guida dal futuro, con tre prudenze (0, 2, 4) in un solo passaggio. Tolti <code>corretto</code> e <code>tre</code>. Nei dettagli c'è anche dove sta il pezzo che manca. I modi già misurati si riprendono."
+    ]
+  },
+  {
+    "numero": 35,
+    "versione": "2.0.0-beta.334",
+    "data": "26 dicembre",
     "titolo": "Prova sul video: il correttore dei bordi",
     "semplice": [
       [

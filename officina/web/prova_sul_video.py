@@ -12,7 +12,7 @@ from officina.errori import ErroreOfficina
 from officina.web import cede_il_passo, esiti_tenuti, tempi_della_prova
 
 COSA = "la prova sul video"
-VERSIONE = "6"
+VERSIONE = "7"
 VERDETTI = "3"
 
 VECCHIA = "vecchia"
@@ -24,17 +24,20 @@ FUTURO = "futuro"
 LONTANE_FUTURO = "lontane_futuro"
 CORRETTO = "corretto"
 TRE = "tre"
+PRUDENTE = "prudente"
 DUE_LATI = "due_lati"
-MODI = (VECCHIA, LONTANE, IMPARA, INSIEME, AVANTI, FUTURO, LONTANE_FUTURO, CORRETTO, TRE)
-SEMPRE = (VECCHIA, LONTANE, AVANTI, FUTURO, LONTANE_FUTURO, CORRETTO, TRE)
-CON_IL_DOVE = (LONTANE_FUTURO, CORRETTO, TRE)
-GUIDA_CONTRO_OGGI = ("5", VERSIONE)
+MODI = (VECCHIA, LONTANE, IMPARA, INSIEME, AVANTI, FUTURO, LONTANE_FUTURO, PRUDENTE)
+SEMPRE = (VECCHIA, LONTANE, AVANTI, FUTURO, LONTANE_FUTURO, PRUDENTE)
+CON_IL_DOVE = (LONTANE_FUTURO, PRUDENTE)
+PRUDENZE = (0.0, 2.0, 4.0)
+GUIDA_CONTRO_OGGI = ("5", "6", VERSIONE)
 MISURE = {DUE_LATI: (VECCHIA, AVANTI), FUTURO: (FUTURO, VECCHIA),
           LONTANE_FUTURO: (LONTANE_FUTURO, VECCHIA),
           "insieme_e_lontane": (LONTANE_FUTURO, LONTANE),
           "insieme_e_futuro": (LONTANE_FUTURO, FUTURO),
           CORRETTO: (CORRETTO, VECCHIA), TRE: (TRE, VECCHIA),
-          "tre_e_due": (TRE, LONTANE_FUTURO)}
+          "tre_e_due": (TRE, LONTANE_FUTURO),
+          PRUDENTE: (PRUDENTE, VECCHIA), "prudente_e_due": (PRUDENTE, LONTANE_FUTURO)}
 NUOVE = (LONTANE, IMPARA)
 GRUPPI = ("totale", "difficili", "vicine", "lontane")
 CHIAVI = ("con", "iou", "trovati", "persi", "senza", "inventati", "troppo", "manca")
@@ -594,8 +597,11 @@ def dettagli(voci: list[dict], esiti_: dict, stato: dict) -> str:
                 contro = AVANTI
             righe.append(f"  {modo}: {nuovo} contro {contro} · esito {dati.get('motivo')}")
             righe.extend(_righe_dei_conti(dati, contro, nuovo))
-        for soglia, conti in (esito_.get("soglie") or {}).items():
-            righe.append(f"  soglia {soglia} (solo misura):")
+        livelli = [*((f"soglia {n}", conti) for n, conti in (esito_.get("soglie") or {}).items()),
+                   *((f"prudenza {n}, contro vecchia", conti)
+                     for n, conti in (esito_.get("prudenze") or {}).items())]
+        for nome, conti in livelli:
+            righe.append(f"  {nome} (solo misura):")
             for gruppo in GRUPPI:
                 conto = conti.get(gruppo)
                 if conto:
@@ -610,8 +616,12 @@ def dettagli(voci: list[dict], esiti_: dict, stato: dict) -> str:
                     numeri = " · ".join(f"{k} {dove.get(k)}"
                                         for k in ("fotogrammi", "pieno", *POSTI))
                     righe.append(f"    {gruppo}: {numeri}")
-        for modo, dove_suo in (esito_.get("dove_nei_modi") or {}).items():
-            righe.append(f"  dove sta il troppo ({modo}, parti del troppo):")
+        parti = [*((f"dove sta il troppo ({modo}, parti del troppo)", dove_suo)
+                   for modo, dove_suo in (esito_.get("dove_nei_modi") or {}).items()),
+                 *([("dove manca (prudente, parti del pezzo che manca)", esito_["dove_manca"])]
+                   if esito_.get("dove_manca") else [])]
+        for nome, dove_suo in parti:
+            righe.append(f"  {nome}:")
             for gruppo in GRUPPI:
                 dove = dove_suo.get(gruppo)
                 if dove:
@@ -1075,9 +1085,8 @@ class ProvaSulVideo:
         modi[FUTURO] = {segui.GUIDA_DAVANTI: True}
         if nome:
             modi[LONTANE_FUTURO] = {**modi[LONTANE], segui.GUIDA_DAVANTI: True}
-        modi[CORRETTO] = {correttore.CORRETTORE: True}
-        if nome:
-            modi[TRE] = {**modi[LONTANE_FUTURO], correttore.CORRETTORE: True}
+        modi[PRUDENTE] = {**modi.get(LONTANE_FUTURO, modi[FUTURO]),
+                          correttore.PRUDENTE: PRUDENZE}
         percorsi = {modo: avanti if modo == AVANTI else tratti for modo in modi}
         letti = [f for f in nascoste if f in posti]
         segni = {modo: esiti_tenuti.firma(risposte, tenute_f, letti, percorsi[modo], opz)
@@ -1137,6 +1146,12 @@ class ProvaSulVideo:
             if modo == VECCHIA:
                 soglie, dove = self._somma_il_troppo(quadri, troppi, tutti_)
                 altro = {"soglie": soglie, "dove": dove}
+            elif modo == PRUDENTE:
+                oggi = finiti[VECCHIA][0] if VECCHIA in finiti else tutti_
+                prudenze, dove = self._somma_il_troppo(quadri, troppi, oggi, PRUDENZE)
+                altro = {"prudenze": prudenze, "dove": dove, "dove_manca": somma_il_dove(
+                    quadri, {n: voce[2] for n, voce in troppi.items()
+                             if len(voce) > 2 and voce[2] is not None})}
             elif modo in CON_IL_DOVE:
                 altro = {"dove": self._somma_il_troppo(quadri, troppi, tutti_)[1]}
             finiti[modo] = tutti_, altro
@@ -1165,7 +1180,8 @@ class ProvaSulVideo:
                        partenze=partenze) -> None:
                 dentro = _dentro(partenze[da], letti)
                 esiti_ = {n: esito(risposte[f], trovate.get(f)) for n, f in enumerate(dentro)}
-                altro = (self._il_troppo(dentro, risposte, trovate, alle_soglie)
+                altro = (self._il_troppo(dentro, risposte, trovate, alle_soglie,
+                                         anche_manca=modo == PRUDENTE)
                          if modo == VECCHIA or modo in CON_IL_DOVE else {})
                 pezzi[modo][da] = (esiti_, altro)
                 esiti_tenuti.tieni(self.archivio, file_id, chiave, esiti_tenuti.pezzo(modo, da),
@@ -1201,6 +1217,8 @@ class ProvaSulVideo:
             "risultati": risultati, "accesi": {c: accesi[c] for c in NUOVE if c in risultati},
             "misure": misura(quadri, esiti_per_modo),
             "soglie": soglie, "dove": dove,
+            "prudenze": (finiti.get(PRUDENTE) or ({}, {}))[1].get("prudenze") or {},
+            "dove_manca": (finiti.get(PRUDENTE) or ({}, {}))[1].get("dove_manca") or {},
             "dove_nei_modi": {modo: finiti[modo][1]["dove"] for modo in CON_IL_DOVE
                               if modo in finiti and finiti[modo][1].get("dove")}})
         registro.evento("sagome.prova_sul_video", nascoste=len(nascoste),
@@ -1264,7 +1282,7 @@ class ProvaSulVideo:
             self._precedenza().cedi()
 
     def _il_troppo(self, dentro: list[int], risposte: dict, trovate: dict,
-                   alle_soglie: dict) -> dict[str, list]:
+                   alle_soglie: dict, anche_manca: bool = False) -> dict[str, list]:
         fuori = {}
         for f in dentro:
             self._controlla()
@@ -1274,18 +1292,19 @@ class ProvaSulVideo:
             else:
                 severe = None
             dove_ = dove_sta_il_troppo(risposte[f], trovate.get(f))
+            manca_ = dove_sta_il_troppo(trovate.get(f), risposte[f]) if anche_manca else None
             if severe is not None or dove_ is not None:
-                fuori[str(f)] = [severe, dove_]
+                fuori[str(f)] = [severe, dove_, *([manca_] if anche_manca else [])]
         return fuori
 
     @staticmethod
     def _somma_il_troppo(quadri: list, troppi: dict[int, list],
-                         vecchia: dict) -> tuple[dict, dict]:
-        per_soglia: dict[float, dict[int, dict]] = {soglia: {} for soglia in SOGLIE}
+                         vecchia: dict, livelli: tuple = SOGLIE) -> tuple[dict, dict]:
+        per_soglia: dict[float, dict[int, dict]] = {soglia: {} for soglia in livelli}
         dove_per_posto: dict[int, dict] = {}
         for posto in sorted(troppi):
-            severe, dove_ = troppi[posto]
-            for soglia, esito_ in zip(SOGLIE, severe or (), strict=False):
+            severe, dove_ = troppi[posto][:2]
+            for soglia, esito_ in zip(livelli, severe or (), strict=False):
                 per_soglia[soglia][posto] = esito_
             if dove_ is not None:
                 dove_per_posto[posto] = dove_

@@ -81,3 +81,48 @@ def test_il_gancio_corregge_solo_il_seguito_e_poi_sparisce():
     assert clic["high_res_masks"] == "di prima"
     correttore.aggancia(modello, None)
     assert "_forward_sam_heads" not in vars(modello)
+
+
+def test_il_prudente_vota_taglia_e_lascia_stare_la_memoria():
+    class _Parere:
+
+        def __init__(self, quanto):
+            self.quanto = quanto
+
+        def parere(self, viste, sopra):
+            fuori = torch.full((1, 1, 288, 288), 9.0)
+            fuori[..., :140, :] = self.quanto
+            return fuori
+
+    bassa = torch.full((1, 1, 288, 288), -5.0)
+    bassa[:, :, 100:200, 120:180] = 5.0
+    prudente = correttore.Prudente([_Parere(-1.0), _Parere(-5.0)], (0.0, 2.0, 4.0))
+    poco, medio, tanto = prudente.tagli([], bassa)
+    assert int((bassa > 0).sum()) == 6000
+    assert int((medio > 0).sum()) < 3700 and torch.equal(poco > 0, medio > 0)
+    assert (medio[..., 145:200, 120:180] > 0).all() and torch.equal(tanto, bassa)
+
+    class _Modello:
+
+        def _forward_sam_heads(self, viste, **altro):
+            return {"low_res_masks": bassa}
+
+    modello = _Modello()
+    correttore.aggancia_prudente(modello, prudente)
+    fuori = modello._forward_sam_heads(None, propagation_high_res_features=["viste"])
+    assert torch.equal(fuori["low_res_masks"], bassa)
+    assert len(prudente.prendi()) == 3 and prudente.prendi() is None
+    correttore.aggancia_prudente(modello, None)
+    assert "_forward_sam_heads" not in vars(modello)
+    piena = torch.nn.functional.interpolate(bassa, size=(576, 576), mode="bilinear")
+    from types import SimpleNamespace
+
+    from officina.ritocco import maschere, segui
+
+    prudente.ultimi = prudente.tagli([], bassa)
+    filmato = SimpleNamespace(larghezza=576, altezza=576)
+    intera = maschere.comprimi((piena[0, 0] > 0).numpy(), (0, 0), 576, 576)
+    voci = segui._ritagliate(prudente, intera, piena, filmato)
+    aree = [int(maschere.apri(voce).maschera.sum()) for voce in voci]
+    assert aree[0] == aree[1] < aree[2] == int((piena > 0).sum())
+    assert segui._ritagliate(prudente, intera, piena, filmato) == (intera,) * 3

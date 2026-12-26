@@ -5,7 +5,11 @@ from collections.abc import Callable
 from itertools import pairwise
 
 CORRETTORE = "correttore"
+PRUDENTE = "correttore_prudente"
 VERSIONE = "1"
+RETI = 4
+SPESSO = 3
+PARTE_SPESSA = 0.06
 LATO = 128
 QUADRETTI = 288
 MARGINE = 0.35
@@ -180,6 +184,16 @@ class Correttore:
         return [(vista.float() - media) / scarto for vista, media, scarto
                 in zip((v[:1] for v in viste), self.medie, self.scarti, strict=True)]
 
+    def parere(self, viste: list, sopra):
+        import torch
+
+        with torch.no_grad(), torch.autocast(sopra.device.type, enabled=False):
+            posti = riquadri(sopra[:, 0])
+            forma = _trasforma(posti)
+            sagoma = (ritaglia(sopra, forma) > 0.5).float()
+            detto = self.rete(_ingresso(self._pari(viste), sagoma, forma))
+            return rimetti(detto, posti, sopra.shape[-1], -10.0)
+
     def correggi(self, viste: list, bassa):
         import torch
 
@@ -187,13 +201,7 @@ class Correttore:
         prima = int(sopra.sum())
         if not prima:
             return bassa
-        with torch.no_grad(), torch.autocast(bassa.device.type, enabled=False):
-            posti = riquadri(sopra[:, 0])
-            forma = _trasforma(posti)
-            sagoma = (ritaglia(sopra, forma) > 0.5).float()
-            detto = self.rete(_ingresso(self._pari(viste), sagoma, forma))
-            nuova = torch.minimum(bassa[:1, :1].float(),
-                                  rimetti(detto, posti, bassa.shape[-1], -10.0))
+        nuova = torch.minimum(bassa[:1, :1].float(), self.parere(viste, sopra))
         if int((nuova > 0).sum()) < RESTA_ALMENO * prima:
             self.lasciati += 1
             return bassa
@@ -203,8 +211,52 @@ class Correttore:
         return fuori
 
 
+def solo_spessi(taglio, area: int):
+    import cv2
+    import numpy
+
+    raggio = min(SPESSO, max(1, round(PARTE_SPESSA * area ** 0.5)))
+    tondo = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * raggio + 1, 2 * raggio + 1))
+    aperto = cv2.morphologyEx(taglio.astype(numpy.uint8), cv2.MORPH_OPEN, tondo)
+    vicino = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+    return taglio & (cv2.dilate(aperto, vicino) > 0)
+
+
+class Prudente:
+
+    def __init__(self, correttori: list, prudenze: tuple):
+        self.correttori = correttori
+        self.prudenze = prudenze
+        self.ultimi: list | None = None
+
+    def tagli(self, viste: list, bassa) -> list:
+        import torch
+
+        sopra = bassa[:1, :1] > 0
+        area = int(sopra.sum())
+        if not area:
+            return [bassa[:1, :1]] * len(self.prudenze)
+        pareri = [uno.parere(viste, sopra) for uno in self.correttori]
+        medio = torch.stack(pareri).mean(0)
+        fuori = []
+        for prudenza in self.prudenze:
+            taglio = solo_spessi((sopra & (medio < -prudenza))[0, 0].cpu().numpy(), area)
+            quanto = int(taglio.sum())
+            if not quanto or area - quanto < RESTA_ALMENO * area:
+                fuori.append(bassa[:1, :1])
+                continue
+            dove = torch.from_numpy(taglio).to(bassa.device)[None, None]
+            fuori.append(torch.where(dove, medio.clamp(max=-1.0).to(bassa.dtype),
+                                     bassa[:1, :1]))
+        return fuori
+
+    def prendi(self) -> list | None:
+        ultimi, self.ultimi = self.ultimi, None
+        return ultimi
+
+
 def allena(viste: list[list], giuste, fermati: Callable[[], bool] = lambda: False,
-           passi: int = PASSI) -> Correttore | None:
+           passi: int = PASSI, seme: int = SEME) -> Correttore | None:
     import torch
     from torch.nn import functional
 
@@ -220,9 +272,9 @@ def allena(viste: list[list], giuste, fermati: Callable[[], bool] = lambda: Fals
     entrano = sum(livello.shape[1] for livello in livelli) + 1
     altri = [dove] if dove.type == "cuda" else []
     with torch.random.fork_rng(devices=altri):
-        torch.manual_seed(SEME)
+        torch.manual_seed(seme)
         rete = _rete(entrano).to(dove)
-    caso = torch.Generator().manual_seed(SEME)
+    caso = torch.Generator().manual_seed(seme)
     guida = torch.optim.AdamW(rete.parameters(), lr=VELOCITA, weight_decay=1e-2)
     ritmo = torch.optim.lr_scheduler.OneCycleLR(guida, VELOCITA, total_steps=passi)
     larghe = riquadri(giuste[:, 0] > 0.5, 1.0)
@@ -269,7 +321,7 @@ def _viste_di(modello, stato, fotogramma: int) -> list:
     return [voce.tensors.float().clone() for voce in uscita["backbone_fpn"][:2]]
 
 
-def impara(modello, stato, scelte: dict, fermati: Callable[[], bool]) -> Correttore | None:
+def _sagome_viste(modello, stato, scelte: dict, fermati: Callable[[], bool]):
     import numpy
     import torch
     from torch.nn import functional
@@ -287,8 +339,53 @@ def impara(modello, stato, scelte: dict, fermati: Callable[[], bool]) -> Corrett
             piena = torch.from_numpy(numpy.asarray(scelte[f], dtype=numpy.float32))
             giuste.append(functional.interpolate(piena[None, None], size=(QUADRETTI, QUADRETTI),
                                                  mode="area"))
-        with torch.enable_grad():
-            return allena(viste, torch.cat(giuste).to(dispositivo), fermati)
+        return viste, torch.cat(giuste).to(dispositivo)
+
+
+def impara(modello, stato, scelte: dict, fermati: Callable[[], bool]) -> Correttore | None:
+    import torch
+
+    pronte = _sagome_viste(modello, stato, scelte, fermati)
+    if pronte is None:
+        return None
+    with torch.inference_mode(False), torch.enable_grad():
+        return allena(*pronte, fermati)
+
+
+def impara_prudente(modello, stato, scelte: dict, fermati: Callable[[], bool],
+                    prudenze: tuple) -> Prudente | None:
+    import torch
+
+    pronte = _sagome_viste(modello, stato, scelte, fermati)
+    if pronte is None:
+        return None
+    reti = []
+    with torch.inference_mode(False), torch.enable_grad():
+        for numero in range(RETI):
+            una = allena(*pronte, fermati, seme=SEME + numero)
+            if una is None:
+                return None
+            reti.append(una)
+    return Prudente(reti, tuple(prudenze))
+
+
+def aggancia_prudente(modello, prudente: Prudente | None) -> None:
+    if "_forward_sam_heads" in vars(modello):
+        del modello._forward_sam_heads
+    if prudente is None:
+        return
+    testa = modello._forward_sam_heads
+
+    def _forward_sam_heads(*argomenti, **altro):
+        fuori = testa(*argomenti, **altro)
+        viste = altro.get("propagation_high_res_features")
+        prudente.ultimi = None
+        if viste is not None and altro.get("point_inputs") is None \
+                and altro.get("mask_inputs") is None:
+            prudente.ultimi = prudente.tagli(viste, fuori["low_res_masks"])
+        return fuori
+
+    modello._forward_sam_heads = _forward_sam_heads
 
 
 def aggancia(modello, correttore: Correttore | None) -> None:
@@ -317,4 +414,5 @@ def aggancia(modello, correttore: Correttore | None) -> None:
     modello._forward_sam_heads = _forward_sam_heads
 
 
-__all__ = ["CORRETTORE", "Correttore", "aggancia", "allena", "impara", "scegli", "segno"]
+__all__ = ["CORRETTORE", "PRUDENTE", "Correttore", "Prudente", "aggancia", "aggancia_prudente",
+           "allena", "impara", "impara_prudente", "scegli", "segno"]
