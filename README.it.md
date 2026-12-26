@@ -3,7 +3,7 @@
 **Le tue foto e i tuoi video, ordinati dall'intelligenza artificiale, tutto
 sul tuo computer.**
 
-**[⬇ Scarica per Windows](https://github.com/LorenzoDainelli/LocBox/releases/download/v2.0.0-beta.334/LocBox-2.0.0-beta.334.exe)** · versione 2.0.0-beta.334 · 95 MB ·
+**[⬇ Scarica per Windows](https://github.com/LorenzoDainelli/LocBox/releases/download/v2.0.0-beta.335/LocBox-2.0.0-beta.335.exe)** · versione 2.0.0-beta.335 · 95 MB ·
 [tutte le versioni](https://github.com/LorenzoDainelli/LocBox/releases) · **[English](README.md)**
 
 > **Beta.** Il programma funziona e si aggiorna da solo, ma è ancora in
@@ -64,7 +64,7 @@ nessun modello.
 
 ## Si installa in tre passi
 
-1. **[Scarica l'installatore](https://github.com/LorenzoDainelli/LocBox/releases/download/v2.0.0-beta.334/LocBox-2.0.0-beta.334.exe)** (95 MB).
+1. **[Scarica l'installatore](https://github.com/LorenzoDainelli/LocBox/releases/download/v2.0.0-beta.335/LocBox-2.0.0-beta.335.exe)** (95 MB).
 2. Doppio clic. Windows può dire *«PC protetto»*, perché il file non è ancora
    firmato: premi **Ulteriori informazioni → Esegui comunque**.
 3. Apri **LocBox** dal menu Start. Al primo avvio prepara i
