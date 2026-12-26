@@ -1,7 +1,22 @@
 [
   {
-    "numero": 36,
+    "numero": 37,
     "versione": null,
+    "data": "26 dicembre",
+    "titolo": "Prova sul video: il correttore che avvisa SAM",
+    "semplice": [
+      [
+        "scintilla",
+        "Prova sul video: il «Correttore prudente» si misura anche in un secondo modo. Quando toglie un pezzo in più lo dice a SAM, che al fotogramma dopo parte dalla sagoma già pulita. È ancora una prova: le tue sagome non cambiano."
+      ]
+    ],
+    "tecnico": [
+      "Modo nuovo <code>prudente_dentro</code>: stesse quattro reti, stessa prudenza 2 e stessi pezzi spessi di <code>prudente</code>, ma il taglio entra nella memoria di SAM. Si confronta con oggi, coi due aiuti e con <code>prudente</code>. Dove sta il pezzo che manca c'è per tutti e due. I modi già misurati si riprendono."
+    ]
+  },
+  {
+    "numero": 36,
+    "versione": "2.0.0-beta.335",
     "data": "26 dicembre",
     "titolo": "Prova sul video: il correttore prudente",
     "semplice": [

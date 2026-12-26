@@ -46,10 +46,11 @@ def test_la_pagina_mostra_i_confronti_e_quando_finisce_la_coda(
     for scritta in ("Memoria lunga e guida dal futuro insieme: fa meglio.",
                     "Insieme, contro la sola memoria lunga", "Solo in avanti",
                     "Correttore prudente, con memoria lunga e guida dal futuro",
-                    "Correttore prudente, contro i due aiuti senza"):
+                    "Correttore prudente, contro i due aiuti senza",
+                    "Correttore che avvisa SAM, contro quello che non avvisa"):
         assert scritta in letti["tabelle"], scritta
     assert "undefined" not in letti["tabelle"] and letti["largo"]
-    assert len(prova_sul_video.MISURE) == 10
+    assert len(prova_sul_video.MISURE) == 13
 
 
 def test_la_fila_salvata_si_riprende_e_si_svuota(

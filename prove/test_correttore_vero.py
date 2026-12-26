@@ -126,3 +126,36 @@ def test_il_prudente_vota_taglia_e_lascia_stare_la_memoria():
     aree = [int(maschere.apri(voce).maschera.sum()) for voce in voci]
     assert aree[0] == aree[1] < aree[2] == int((piena > 0).sum())
     assert segui._ritagliate(prudente, intera, piena, filmato) == (intera,) * 3
+
+
+def test_il_prudente_dentro_passa_a_sam_la_sagoma_gia_tagliata():
+    class _Parere:
+
+        def parere(self, viste, sopra):
+            fuori = torch.full((1, 1, 288, 288), 9.0)
+            fuori[..., :140, :] = -5.0
+            return fuori
+
+    class _Modello:
+
+        image_size = 1008
+
+        def __init__(self, bassa):
+            self.bassa = bassa
+
+        def _forward_sam_heads(self, viste, **altro):
+            return {"low_res_masks": self.bassa, "high_res_masks": "di prima", "obj_ptr": "suo"}
+
+    bassa = torch.full((1, 1, 288, 288), -5.0)
+    bassa[:, :, 100:200, 120:180] = 5.0
+    prudente = correttore.Prudente([_Parere(), _Parere()], (2.0,))
+    modello = _Modello(bassa)
+    correttore.aggancia(modello, prudente)
+    fuori = modello._forward_sam_heads(None, propagation_high_res_features=["viste"])
+    assert int((fuori["low_res_masks"] > 0).sum()) < 3700 and int((bassa > 0).sum()) == 6000
+    assert fuori["high_res_masks"].shape == (1, 1, 1008, 1008) and fuori["obj_ptr"] == "suo"
+    assert int((fuori["low_res_masks"][..., :139, :] > 0).sum()) <= 2
+    assert int((fuori["high_res_masks"][..., :470, :] > 0).sum()) < 40
+    modello.bassa = torch.where(torch.arange(288)[:, None] < 145, -5.0, bassa)
+    intera = modello._forward_sam_heads(None, propagation_high_res_features=["viste"])
+    assert intera["high_res_masks"] == "di prima"

@@ -30,7 +30,7 @@ GUIDA_DAVANTI = "guida_davanti"
 MEMORIA_PULITA = "memoria_pulita"
 DA_CAPO = "da_capo"
 SOLO_DEL_SEGUITO = (SOGLIE_IN_PIU, GUIDA_DAVANTI, MEMORIA_PULITA, DA_CAPO, visti.VISTI,
-                    correttore.CORRETTORE, correttore.PRUDENTE)
+                    correttore.CORRETTORE, correttore.PRUDENTE, correttore.DENTRO)
 SCHEDA = "scheda"
 PROCESSORE = "processore"
 
@@ -367,10 +367,12 @@ class Seguitore:
         self._tieni_i_visti(chiave, (opzioni or {}).get(visti.VISTI))
         aiuto = self._aiuto(filmato, chiave, opzioni)
         try:
-            prudenze = tuple((opzioni or {}).get(correttore.PRUDENTE) or ())
+            dentro = (opzioni or {}).get(correttore.DENTRO)
+            prudenze = ((float(dentro),) if dentro is not None
+                        else tuple((opzioni or {}).get(correttore.PRUDENTE) or ()))
             if (prudenze or (opzioni or {}).get(correttore.CORRETTORE)) \
                     and not self._impara_a_correggere(filmato, scelte, fermati, chiave,
-                                                      prudenze):
+                                                      prudenze, dentro is not None):
                 return 0
             return self._segui(filmato, scelte, tratti, al_fotogramma, fermati, chiave, aiuto,
                                soglie_in_piu(opzioni), bool((opzioni or {}).get(GUIDA_DAVANTI)),
@@ -383,12 +385,12 @@ class Seguitore:
                 aiuto.chiudi()
 
     def _impara_a_correggere(self, filmato, scelte: dict, fermati, chiave: str | None,
-                             prudenze: tuple = ()) -> bool:
+                             prudenze: tuple = (), dentro: bool = False) -> bool:
         import torch
 
         segno = correttore.segno(scelte)
         if prudenze:
-            segno = repr((correttore.PRUDENTE, prudenze, segno))
+            segno = repr((correttore.DENTRO if dentro else correttore.PRUDENTE, prudenze, segno))
         chi = (chiave, segno)
         if chiave is None or chi not in self._correttori:
             self._correttori.clear()
@@ -399,7 +401,7 @@ class Seguitore:
                 return False
             self._correttori[chi] = fatto
         self._corregge = segno
-        if prudenze:
+        if prudenze and not dentro:
             self._prudente = self._correttori[chi]
             correttore.aggancia_prudente(self._modello, self._prudente)
         else:

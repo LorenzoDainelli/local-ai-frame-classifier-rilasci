@@ -6,6 +6,7 @@ from itertools import pairwise
 
 CORRETTORE = "correttore"
 PRUDENTE = "correttore_prudente"
+DENTRO = "correttore_prudente_dentro"
 VERSIONE = "1"
 RETI = 4
 SPESSO = 3
@@ -250,6 +251,14 @@ class Prudente:
                                      bassa[:1, :1]))
         return fuori
 
+    def correggi(self, viste: list, bassa):
+        nuova = self.tagli(viste, bassa)[len(self.prudenze) // 2]
+        if bool((nuova == bassa[:1, :1]).all()):
+            return bassa
+        fuori = bassa.clone()
+        fuori[:1, :1] = nuova
+        return fuori
+
     def prendi(self) -> list | None:
         ultimi, self.ultimi = self.ultimi, None
         return ultimi
@@ -414,5 +423,5 @@ def aggancia(modello, correttore: Correttore | None) -> None:
     modello._forward_sam_heads = _forward_sam_heads
 
 
-__all__ = ["CORRETTORE", "PRUDENTE", "Correttore", "Prudente", "aggancia", "aggancia_prudente",
-           "allena", "impara", "impara_prudente", "scegli", "segno"]
+__all__ = ["CORRETTORE", "DENTRO", "PRUDENTE", "Correttore", "Prudente", "aggancia",
+           "aggancia_prudente", "allena", "impara", "impara_prudente", "scegli", "segno"]

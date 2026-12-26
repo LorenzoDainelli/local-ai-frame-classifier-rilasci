@@ -119,3 +119,22 @@ def test_il_prudente_da_un_taglio_per_ogni_prudenza_e_poi_si_toglie(giro, monkey
     assert {voce[2] for voce in arrivati} == {b"medio"}
     assert {voce[4] for voce in arrivati} == {(b"poco", b"medio", b"tanto")}
     assert agganci == [None] and seguitore._prudente is None and seguitore._corregge is None
+
+
+def test_il_prudente_dentro_corregge_sam_e_da_una_sagoma_sola(giro, monkeypatch):
+    seguitore, _, agganci = giro
+    imparati, arrivati = [], []
+    prudente = correttore.Prudente([], (2.0,))
+
+    def impara_prudente(modello, stato, scelte, fermati, prudenze):
+        imparati.append(prudenze)
+        return prudente
+
+    monkeypatch.setattr(correttore, "impara_prudente", impara_prudente)
+    monkeypatch.setattr(correttore, "aggancia_prudente", lambda *_: agganci.append("fuori"))
+    fatti = seguitore.segui(_filmato(), dict(SCELTE), [segui.Tratto(0, 1, 5)],
+                            lambda *voce: arrivati.append(voce), lambda: False, "video",
+                            {correttore.DENTRO: 2.0})
+    assert fatti == 5 and imparati == [(2.0,)] and agganci == [prudente, None]
+    assert {len(voce) for voce in arrivati} == {4}
+    assert seguitore._prudente is None and seguitore._corregge is None
