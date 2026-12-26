@@ -9,10 +9,15 @@ from collections.abc import Callable
 from officina import registro
 from officina.archivio.database import tutti, uno
 from officina.errori import ErroreOfficina
-from officina.web import cede_il_passo, esiti_tenuti, tempi_della_prova
+from officina.web import (
+    causa_dell_errore,
+    cede_il_passo,
+    esiti_tenuti,
+    tempi_della_prova,
+)
 
 COSA = "la prova sul video"
-VERSIONE = "8"
+VERSIONE = "9"
 VERDETTI = "3"
 
 VECCHIA = "vecchia"
@@ -34,7 +39,7 @@ CON_IL_DOVE = (LONTANE_FUTURO, PRUDENTE, DENTRO)
 CON_IL_MANCA = (PRUDENTE, DENTRO)
 PRUDENZE = (0.0, 2.0, 4.0)
 PRUDENZA_DENTRO = 2.0
-GUIDA_CONTRO_OGGI = ("5", "6", "7", VERSIONE)
+GUIDA_CONTRO_OGGI = ("5", "6", "7", "8", VERSIONE)
 MISURE = {DUE_LATI: (VECCHIA, AVANTI), FUTURO: (FUTURO, VECCHIA),
           LONTANE_FUTURO: (LONTANE_FUTURO, VECCHIA),
           "insieme_e_lontane": (LONTANE_FUTURO, LONTANE),
@@ -635,6 +640,7 @@ def dettagli(voci: list[dict], esiti_: dict, stato: dict) -> str:
                     numeri = " · ".join(f"{k} {dove.get(k)}"
                                         for k in ("fotogrammi", "pieno", *POSTI))
                     righe.append(f"    {gruppo}: {numeri}")
+        righe.extend(causa_dell_errore.dettagli(esito_.get("causa") or {}))
     return "\n".join(righe)
 
 
@@ -1034,12 +1040,13 @@ class ProvaSulVideo:
                   for modo in SEMPRE}
         tempi = tempi_della_prova.salvati(self.archivio)
         previsti = tempi_della_prova.previsti(tempi, len(nascoste), lunghi)
+        cerca = self._quanto_dura_la_causa(tempi, len(nascoste))
         if previsti:
             prima = tempi[tempi_della_prova.PREPARA] * len(nascoste)
-            self.lavoro.fasi(prepara=prima, modi=max(1.0, previsti - prima))
-            self.lavoro.avanzamento.prevedi(previsti)
+            self.lavoro.fasi(prepara=prima, modi=max(1.0, previsti - prima), causa=cerca)
+            self.lavoro.avanzamento.prevedi(previsti + cerca)
         else:
-            self.lavoro.fasi(prepara=20, modi=80)
+            self.lavoro.fasi(prepara=20, modi=80, causa=40)
         self.lavoro.fase("prepara")
         partita = self.lavoro.avanzamento.tempo()
         self.lavoro.di(f"tengo {len(tenute)} risposte e ne nascondo {len(nascoste)}")
@@ -1125,7 +1132,7 @@ class ProvaSulVideo:
             per_modo[modo] = per_modo.get(modo, 0) + quanti_suoi
         restano = tempi_della_prova.previsti(tempi, 0, per_modo)
         if restano:
-            self.lavoro.avanzamento.prevedi(restano)
+            self.lavoro.avanzamento.prevedi(restano + cerca)
         gia_fatti = {modo: tempi_della_prova.lungo(percorsi[modo]) - per_modo.get(modo, 0)
                      for modo in modi}
         if not (visti_prima or self._studio_ripreso):
@@ -1216,7 +1223,7 @@ class ProvaSulVideo:
         for cosa in NUOVE:
             if cosa in risultati:
                 ricorda(self.archivio, cosa, file_id, accesi[cosa])
-        salva_l_esito(self.archivio, file_id, chiave, {
+        fatto = {
             "versione": VERSIONE, "tenute": len(tenute), "nascoste": len(nascoste),
             "lontane": sum(1 for q in quadri if lontana(q.distanza)),
             "difficili": sum(1 for q in quadri if any(q.come.get(k) for k in
@@ -1232,9 +1239,127 @@ class ProvaSulVideo:
             "dove_manca": (finiti.get(PRUDENTE) or ({}, {}))[1].get("dove_manca") or {},
             "dove_manca_dentro": (finiti.get(DENTRO) or ({}, {}))[1].get("dove_manca") or {},
             "dove_nei_modi": {modo: finiti[modo][1]["dove"] for modo in CON_IL_DOVE
-                              if modo in finiti and finiti[modo][1].get("dove")}})
+                              if modo in finiti and finiti[modo][1].get("dove")}}
+        salva_l_esito(self.archivio, file_id, chiave, fatto)
         registro.evento("sagome.prova_sul_video", nascoste=len(nascoste),
                         lontane=bool(accesi.get(LONTANE)), impara=bool(accesi.get(IMPARA)))
+        base = LONTANE_FUTURO if LONTANE_FUTURO in finiti else FUTURO
+        self._cerca_la_causa(video, file_id, chiave, risposte, tenute, letti,
+                             {f: finiti[base][0][posti[f]] for f in letti}, base, modi[base],
+                             fatto)
+
+    @staticmethod
+    def _quanto_dura_la_causa(tempi: dict[str, float], nascoste: int) -> float:
+        noti = [tempi[modo] for modo in (LONTANE_FUTURO, FUTURO) if modo in tempi]
+        return max(1.0, (noti[0] if noti else 0.0) * nascoste
+                   * len(causa_dell_errore.PASSAGGI))
+
+    def _cerca_la_causa(self, video: tuple, file_id: int, chiave: int, risposte: dict,
+                        tenute: dict, letti: list[int], di_base: dict[int, dict], base: str,
+                        opz: dict, fatto: dict) -> None:
+        cerca = causa_dell_errore
+        causa = {"modo": base, "di_base": cerca.media(di_base, letti)}
+        fatto["causa"] = causa
+        if not cerca.serve(causa["di_base"]):
+            causa["non_serve"] = True
+            salva_l_esito(self.archivio, file_id, chiave, fatto)
+            return
+        self.lavoro.fase("causa")
+        self.lavoro.di("cerco da dove viene l'errore")
+        causa.update(cerca.senza_scheda(risposte, tenute, di_base))
+        salva_l_esito(self.archivio, file_id, chiave, fatto)
+        con_sagoma = [f for f in letti if risposte[f]]
+        doppie = cerca.a_meta(tenute, con_sagoma)
+        quadruple = sorted({*doppie, *cerca.a_meta([*tenute, *doppie], con_sagoma)})
+        if not doppie:
+            return
+        esiti_: dict[str, dict[int, dict]] = {}
+        causa["prove"] = {}
+
+        def con_in_piu(nome: str, in_piu: list[int]) -> None:
+            sue = {**tenute, **{f: risposte[f] for f in in_piu}}
+            restano = [f for f in letti if f not in sue]
+            esiti_[nome] = self._esiti_con(video, file_id, chiave, nome, risposte, sue,
+                                           restano, opz)
+            causa["prove"][nome] = {"tenute": len(sue), "in_piu": in_piu}
+            tolte = {f for voce in causa["prove"].values() for f in voce["in_piu"]}
+            comuni = [f for f in letti if f not in tolte]
+            causa["confronto"] = {n: conto for n, e in ((base, di_base), *esiti_.items())
+                                  if (conto := cerca.media(e, comuni))}
+            salva_l_esito(self.archivio, file_id, chiave, fatto)
+
+        con_in_piu(cerca.DOPPIE, doppie)
+        accordo = self._accordo(video, file_id, chiave, risposte, tenute, letti)
+        causa["segnale"] = cerca.segnale(di_base, accordo)
+        scelte = cerca.dove_non_sono_d_accordo(
+            {f: quanto for f, quanto in accordo.items() if risposte[f]}, tenute, len(doppie))
+        if scelte:
+            con_in_piu(cerca.SCELTE, scelte)
+        con_in_piu(cerca.QUADRUPLE, quadruple)
+        self.lavoro.a_che_punto_a_pezzi(1, 1)
+
+    def _passaggio(self, video: tuple, nome: str, tenute: dict, tratti: list,
+                   opz: dict) -> dict[int, bytes]:
+        from officina.ritocco import segui, visti
+
+        cartella, percorso, chiave_video, _ = video
+        ordine = causa_dell_errore.PASSAGGI
+        posto, lungo = ordine.index(nome), max(1, tempi_della_prova.lungo(tratti))
+        self._controlla()
+        self._precedenza().prendi()
+        self.lavoro.numeri.update(dove=f"da dove viene l'errore, {posto + 1} di {len(ordine)}",
+                                  prova_n=posto + 1, prova_di=len(ordine), prova_cosa="modo")
+        partita = self.lavoro.avanzamento.tempo()
+        arrivati: set[tuple[int, int]] = set()
+        fuori: dict[int, bytes] = {}
+
+        def al_passo(voci: list) -> None:
+            arrivati.update((int(voce[1]), int(voce[0])) for voce in voci)
+            parte = min(1.0, len(arrivati) / lungo)
+            self.lavoro.a_che_punto_a_pezzi(round(1000 * (posto + parte)), 1000 * len(ordine))
+
+        def finita(_da: int, trovate: dict, _alle_soglie: dict) -> None:
+            fuori.update(trovate)
+
+        self._segui(cartella, chiave_video, percorso, tenute, tratti,
+                    {**opz, visti.VISTI: visti.opzione(0, tenute), segui.DA_CAPO: True},
+                    al_passo, finita)
+        self._segna_la_durata(f"modo {nome}", partita, lungo)
+        return fuori
+
+    def _esiti_con(self, video: tuple, file_id: int, chiave: int, nome: str, risposte: dict,
+                   tenute: dict, restano: list[int], opz: dict) -> dict[int, dict]:
+        tratti = tratti_per(tenute, restano, int(video[3]["quanti"]))
+        segno = esiti_tenuti.firma(risposte, sorted(tenute), restano, tratti, opz)
+        pronti = esiti_tenuti.prendi(self.archivio, file_id, chiave, nome, segno, len(restano))
+        if pronti is None:
+            trovate = self._passaggio(video, nome, tenute, tratti, opz)
+            suoi = {n: esito(risposte[f], trovate.get(f)) for n, f in enumerate(restano)}
+            esiti_tenuti.tieni(self.archivio, file_id, chiave, nome, segno, suoi)
+        else:
+            suoi = pronti[0]
+        return {f: suoi[n] for n, f in enumerate(restano)}
+
+    def _accordo(self, video: tuple, file_id: int, chiave: int, risposte: dict, tenute: dict,
+                 letti: list[int]) -> dict[int, float]:
+        cerca = causa_dell_errore
+        andata, ritorno = cerca.andata_e_ritorno(tenute, letti)
+        if not andata:
+            return {}
+        segno = esiti_tenuti.firma(risposte, sorted(tenute), letti, [*andata, *ritorno], {})
+        pronto = esiti_tenuti.prendi_i_dati(self.archivio, file_id, chiave, cerca.ACCORDO, segno)
+        if pronto is not None:
+            return {int(f): float(quanto) for f, quanto in pronto}
+        di_qua = self._passaggio(video, cerca.ANDATA, tenute, andata, {})
+        di_la = self._passaggio(video, cerca.RITORNO, tenute, ritorno, {})
+        accordo = {}
+        for f in _dentro(andata, letti):
+            self._controlla()
+            una, altra = di_qua.get(f), di_la.get(f)
+            accordo[f] = (esito(una, altra)["iou"] if una else 0.0 if altra else 1.0)
+        esiti_tenuti.tieni_i_dati(self.archivio, file_id, chiave, cerca.ACCORDO, segno,
+                                  [[f, quanto] for f, quanto in accordo.items()])
+        return accordo
 
     def _segna_la_durata(self, cosa: str, da: float, quanti: int = 0) -> None:
         secondi, prima = self._durate.get(cosa, (0.0, 0))

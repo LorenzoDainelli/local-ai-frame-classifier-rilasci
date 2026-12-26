@@ -53,6 +53,31 @@ def test_la_pagina_mostra_i_confronti_e_quando_finisce_la_coda(
     assert len(prova_sul_video.MISURE) == 13
 
 
+def test_la_pagina_dice_da_dove_viene_l_errore(
+        pronto, cliente, navigatore, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(prova_sul_video, "ogni_quanti", lambda: 20)
+    prova, _ = _prova(pronto, _bravi(), monkeypatch, causa=True)
+    prova._corri(pronto["file_id"], pronto["chiave"], pronto["video"])
+    monkeypatch.setattr(prova_sul_video, "la_prova", lambda archivio: prova)
+    letti = {}
+
+    def leggi(pagina):
+        pagina.wait_for_function("document.querySelectorAll('#pv-tabelle table').length > 0")
+        letti["tabelle"] = pagina.inner_text("#pv-tabelle")
+        letti["largo"] = pagina.evaluate(
+            "document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+        if os.environ.get("FOTO_DELLA_CAUSA"):
+            pagina.locator("#pv-tabelle h4").first.scroll_into_view_if_needed()
+            pagina.screenshot(path=os.environ["FOTO_DELLA_CAUSA"])
+
+    assert _guarda(navigatore, cliente, "/prova-sul-video", leggi) == []
+    for scritta in ("Da dove viene l'errore", "Il doppio, dove SAM è incerto",
+                    "Ancora di più", "I fotogrammi dove SAM sbaglia di più"):
+        assert scritta in letti["tabelle"], scritta
+    assert "undefined" not in letti["tabelle"] and "NaN" not in letti["tabelle"]
+    assert letti["largo"]
+
+
 def test_la_fila_salvata_si_riprende_e_si_svuota(
         pronto, cliente, navigatore, monkeypatch):  # noqa: F811
     prova, _ = _prova(pronto, _bravi(), monkeypatch)

@@ -165,13 +165,15 @@ def pronto(archivio_pieno, monkeypatch):
             "video": (Path("cartella"), Path("video"), "chiave-video", preparato)}
 
 
-def _prova(pronto, bravi, monkeypatch, imparato=SPEC):
+def _prova(pronto, bravi, monkeypatch, imparato=SPEC, causa=False):
     monkeypatch.setattr(ml, "FINESTRA", FINESTRA_DI_PROVA)
     al_clic = AlClicFinto(bravi)
     prova = prova_sul_video.ProvaSulVideo(pronto["archivio"], turno=lavori.TurnoDellaScheda(),
                                           al_clic=al_clic, leggi=_leggi,
                                           descrittore=Descrittore(), carta=Carta)
     monkeypatch.setattr(prova, "_impara_senza", lambda *argomenti: imparato)
+    if not causa:
+        monkeypatch.setattr(prova, "_cerca_la_causa", lambda *argomenti: None)
     return prova, al_clic
 
 
@@ -278,7 +280,7 @@ def test_confronta_vecchio_1_2_e_1_piu_2_e_accende_solo_chi_batte_su_tutti_e_due
     assert 0 < esito["difficili"] < len(nascoste)
     assert set(esito["cause"]) == {"buia", "mossa", "piccola"}
     assert max(esito["cause"].values()) <= esito["difficili"] <= sum(esito["cause"].values())
-    assert 0 < esito["lontane"] < len(nascoste) and esito["versione"] == "8"
+    assert 0 < esito["lontane"] < len(nascoste) and esito["versione"] == "9"
     risultati = esito["risultati"]
     assert risultati["lontane"]["motivo"] == "batte"
     assert risultati["impara"]["motivo"] == "non_batte_sui_difficili"
@@ -353,7 +355,7 @@ def test_i_dettagli_tecnici_hanno_solo_numeri(pronto, monkeypatch):
     for riga in ("totale vecchia:", "difficili lontane:", "lontane lontane:", "troppo 0.0",
                  f"una tenuta ogni {4 * FINESTRA_DI_PROVA}", "riallena ogni 8",
                  "video per accendere 2", "lontane: esito batte · acceso si",
-                 "confronti (solo misura) · versione 8",
+                 "confronti (solo misura) · versione 9",
                  "  futuro: futuro contro vecchia · esito batte",
                  "  insieme_e_lontane: lontane_futuro contro lontane", "totale avanti:", "difficili lontane_futuro:",
                  "pause della prova", "nessuna da quando il programma è aperto", "in mano niente"):

@@ -1,7 +1,22 @@
 [
   {
-    "numero": 37,
+    "numero": 38,
     "versione": null,
+    "data": "26 dicembre",
+    "titolo": "Prova sul video: da dove viene l'errore",
+    "semplice": [
+      [
+        "scintilla",
+        "Prova sul video: ora cerca da dove viene l'errore. Prova con più sagome tue, elenca i fotogrammi dove SAM sbaglia di più e quelli dove la tua sagoma cambia di colpo. Le tue sagome non cambiano."
+      ]
+    ],
+    "tecnico": [
+      "Dopo i confronti, se con i due aiuti l'errore resta sopra il 5%: sagome doppie a metà strada, andata e ritorno, sagome scelte dove andata e ritorno non sono d'accordo, sagome quadruple. Il confronto è sugli stessi fotogrammi."
+    ]
+  },
+  {
+    "numero": 37,
+    "versione": "2.0.0-beta.336",
     "data": "26 dicembre",
     "titolo": "Prova sul video: il correttore che avvisa SAM",
     "semplice": [

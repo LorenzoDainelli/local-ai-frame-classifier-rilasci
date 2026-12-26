@@ -207,6 +207,52 @@ function scriviMisure(dove, esito) {
     }
 }
 
+const NOMI_CAUSA = { lontane_futuro: "Sagome di adesso", futuro: "Sagome di adesso", doppie: "Il doppio, a distanza uguale", scelte: "Il doppio, dove SAM è incerto", quadruple: "Ancora di più" };
+
+function tabellaSemplice(testate, righe) {
+    const scatola = elemento("div", null, "riquadro");
+    const tabella = elemento("table", null, "tabella pv-tabella");
+    const testa = elemento("thead");
+    const prima = elemento("tr");
+    for (const nome of testate) prima.append(elemento("th", nome));
+    testa.append(prima);
+    const corpo = elemento("tbody");
+    for (const celle of righe) {
+        const riga = elemento("tr");
+        celle.forEach((cella, posto) => riga.append(elemento("td", String(cella), posto ? "numeri" : "")));
+        corpo.append(riga);
+    }
+    tabella.append(testa, corpo);
+    scatola.append(tabella);
+    return scatola;
+}
+
+function scriviLaCausa(dove, esito) {
+    const causa = esito.causa;
+    dove.append(elemento("h4", "Da dove viene l'errore"));
+    if (!causa) {
+        dove.append(elemento("p", "Rifai la prova per saperlo. I modi già misurati non si rifanno.", "ds tenue"));
+        return;
+    }
+    if (causa.non_serve) {
+        dove.append(elemento("p", "Con i due aiuti l'errore è già basso.", "ds"));
+        return;
+    }
+    const confronto = Object.keys(NOMI_CAUSA).filter((nome) => (causa.confronto || {})[nome]).map((nome) => [nome, causa.confronto[nome]]);
+    if (confronto.length) {
+        dove.append(elemento("p", "Se disegni più sagome:", "ds"), tabellaSemplice(["", "Sagome", "Di troppo", "Manca", "Persi"],
+            confronto.map(([nome, numeri]) => [NOMI_CAUSA[nome], ((causa.prove || {})[nome] || {}).tenute || esito.tenute, percento(numeri.troppo), percento(numeri.manca), numeri.persi])));
+    }
+    if ((causa.peggiori || []).length) {
+        dove.append(elemento("p", "I fotogrammi dove SAM sbaglia di più:", "ds"), tabellaSemplice(["Fotogramma", "Di troppo", "Manca"],
+            causa.peggiori.map(([fotogramma, troppo, manca]) => [fotogramma, percento(troppo), percento(manca)])));
+    }
+    if (causa.salti && causa.salti.salti) {
+        dove.append(elemento("p", "Qui la tua sagoma cambia di colpo rispetto a quella accanto:", "ds"), tabellaSemplice(["Fotogramma", "Cambio"],
+            causa.salti.dove.map(([fotogramma, area]) => [fotogramma, percento(area)])));
+    }
+}
+
 function scriviRisultati() {
     const dove = $("pv-tabelle");
     dove.replaceChildren();
@@ -221,6 +267,7 @@ function scriviRisultati() {
         for (const [cosa, dati] of Object.entries(voce.esito.risultati)) {
             dove.append(elemento("p", `${NOMI[cosa]}: ${MOTIVI[dati.motivo] || dati.motivo}.`, "ds"), tabellaDi(NOMI[cosa], dati));
         }
+        scriviLaCausa(dove, voce.esito);
         scriviMisure(dove, voce.esito);
     }
 }
