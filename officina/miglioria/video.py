@@ -9,7 +9,7 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Callable, Iterable, Iterator
 
-from officina.sicuro.dall_archivio import per_av
+from officina.sicuro.dall_archivio import apri_av, per_av
 
 CONTENITORI_TENUTI = {".mov": "mov", ".mp4": "mp4", ".m4v": "mp4"}
 SUFFISSO_NUOVO = ".mp4"
@@ -238,7 +238,7 @@ def guarda(percorso) -> Piano:
     from officina.immagini import fotogrammi
 
     av = fotogrammi.decodificatore()
-    with per_av(percorso) as sorgente, av.open(sorgente) as dentro:
+    with per_av(percorso) as sorgente, apri_av(av, sorgente) as dentro:
         entrata = dentro.streams.video[0]
         rotazione = 0
         primo = None
@@ -346,7 +346,7 @@ def dritti(originale, profondo: bool = False, colori: Colori | None = None) -> I
     from officina.immagini import fotogrammi
 
     av = fotogrammi.decodificatore()
-    with per_av(originale) as sorgente, av.open(sorgente) as dentro:
+    with per_av(originale) as sorgente, apri_av(av, sorgente) as dentro:
         entrata = dentro.streams.video[0]
         entrata.thread_type = "AUTO"
         scelti = [colori]
@@ -367,7 +367,7 @@ def _si_scontrano(originale) -> bool:
     from officina.immagini import fotogrammi
 
     av = fotogrammi.decodificatore()
-    with per_av(originale) as sorgente, av.open(sorgente) as dentro:
+    with per_av(originale) as sorgente, apri_av(av, sorgente) as dentro:
         traccia = dentro.streams.video[0]
         if not traccia.average_rate or not traccia.time_base:
             return False
@@ -394,7 +394,7 @@ def lavora(originale, verso: Path, larghezza: int, altezza: int,
     scontri = _si_scontrano(originale)
     verso.parent.mkdir(parents=True, exist_ok=True)
 
-    with per_av(originale) as sorgente, av.open(sorgente) as dentro, \
+    with per_av(originale) as sorgente, apri_av(av, sorgente) as dentro, \
             av.open(str(verso), "w", format=formato,
                     options={"movflags": "use_metadata_tags"}) as fuori:
         entrata = dentro.streams.video[0]
@@ -503,7 +503,7 @@ def _inizio(originale) -> Fraction:
     from officina.immagini import fotogrammi
 
     av = fotogrammi.decodificatore()
-    with per_av(originale) as sorgente, av.open(sorgente) as dentro:
+    with per_av(originale) as sorgente, apri_av(av, sorgente) as dentro:
         for fotogramma in dentro.decode(dentro.streams.video[0]):
             if fotogramma.pts is not None and fotogramma.time_base:
                 return Fraction(fotogramma.pts) * Fraction(fotogramma.time_base)
@@ -517,7 +517,7 @@ def istanti_chiave(originale) -> list[Fraction]:
     av = fotogrammi.decodificatore()
     inizio = _inizio(originale)
     trovati = set()
-    with per_av(originale) as sorgente, av.open(sorgente) as dentro:
+    with per_av(originale) as sorgente, apri_av(av, sorgente) as dentro:
         entrata = dentro.streams.video[0]
         base = Fraction(entrata.time_base)
         for pacchetto in dentro.demux(entrata):
@@ -573,8 +573,8 @@ def unisci_tratti(originale, verso: Path, tratti: list[Path],
     formato = contenitore(suffisso_di_arrivo(originale))
     inizio = _inizio(originale)
     verso.parent.mkdir(parents=True, exist_ok=True)
-    with per_av(originale) as sorgente, av.open(sorgente) as dentro, \
-            av.open(str(tratti[0])) as primo, \
+    with per_av(originale) as sorgente, apri_av(av, sorgente) as dentro, \
+            apri_av(av, str(tratti[0])) as primo, \
             av.open(str(verso), "w", format=formato,
                     options={"movflags": "use_metadata_tags"}) as fuori:
         entrata = dentro.streams.video[0]
@@ -591,7 +591,7 @@ def unisci_tratti(originale, verso: Path, tratti: list[Path],
         suoni = _Suoni(dentro, fuori)
         spostato = Fraction(inizio)
         for numero, file in enumerate(tratti):
-            with av.open(str(file)) as tratto:
+            with apri_av(av, str(file)) as tratto:
                 traccia = tratto.streams.video[0]
                 base = Fraction(traccia.time_base)
                 fine = spostato

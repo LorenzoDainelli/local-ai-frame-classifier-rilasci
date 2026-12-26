@@ -156,3 +156,41 @@ def test_i_dettagli_hanno_solo_numeri_e_nomi_dei_modi(
     testo = "\n".join(causa.dettagli(_corri(prova, pronto)["causa"]))
     assert "stessi fotogrammi, quadruple" in testo and "peggiore" in testo
     assert "Telefono" not in testo and str(NON_C_E[0]) + " · area" not in testo
+
+
+def test_le_tue_piu_strette_si_trovano_confrontandole_con_quelle_di_sam():
+    from prove.test_prova_sul_video import _rettangolo
+
+    larga, stretta = _rettangolo(100, 100, 200, 300), _rettangolo(100, 160, 200, 300)
+    tue = {4, 5, 6, 12}
+    risposte = {f: stretta if f in {4, 5, 6} else larga for f in range(16)}
+    di_chi = causa.senza_scheda(risposte, {0: larga}, {}, tue)["di_chi"]
+    assert di_chi["sagome"] == {"tue": 4, "sam": 12} and di_chi["tenute"] == {"0": "sam"}
+    contro = di_chi["contro"]
+    assert contro["confrontate"] == 4 and contro["quante_strette"] == 3
+    assert [voce[:3] for voce in contro["strette"]] == [[4, 6, 3]]
+    assert contro["strette"][0][3] == pytest.approx(0.7, abs=0.02)
+    assert contro["accanto"] == 4
+    assert causa.senza_scheda({0: larga}, {}, {}, {0})["di_chi"]["contro"] is None
+
+
+def test_la_prova_divide_i_conti_fra_le_tue_e_quelle_di_sam(
+        pronto, monkeypatch, ogni_venti):  # noqa: F811
+    prova, al_clic = _prova(pronto, _bravi(), monkeypatch, causa=True)
+    _corri(prova, pronto)
+    quali = sorted(f for f in CON_SAGOMA if f % 8)
+    with pronto["archivio"].scrittura() as connessione:
+        origine = connessione.execute(
+            "SELECT id FROM sagome WHERE fotogramma = 0").fetchone()[0]
+        connessione.executemany(
+            "UPDATE sagome SET come = 'seguita', controllata = 1, origine_id = ? "
+            "WHERE fotogramma = ?", [(origine, f) for f in quali])
+    al_clic.chiamate.clear()
+    trovata = _corri(prova, pronto)["causa"]
+    assert not al_clic.chiamate
+    di_chi = trovata["di_chi"]
+    assert di_chi["sagome"] == {"tue": len(CON_SAGOMA) - len(quali), "sam": len(quali)}
+    conti = di_chi["modi"][trovata["modo"]]
+    assert conti["tue"]["con"] + conti["sam"]["con"] == trovata["di_base"]["con"]
+    testo = "\n".join(causa.dettagli(trovata))
+    assert "sulle tue" in testo and "sulle sam" in testo

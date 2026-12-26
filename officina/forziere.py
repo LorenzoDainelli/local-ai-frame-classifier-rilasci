@@ -93,6 +93,10 @@ class Forziere:
         return self.file.exists()
 
     @property
+    def protetto(self) -> bool:
+        return self.acceso or _aperta_per(self.cartella) is not None
+
+    @property
     def versione(self) -> int:
         return versione_del_file(self.file)
 
@@ -123,12 +127,19 @@ class Forziere:
         return Stato(acceso=True, aperto=self.aperto, peso=peso)
 
     def la_password_e_giusta(self, password: str) -> bool:
-        if not self.acceso:
-            return False
         try:
             _password_utile(password)
         except ErroreOfficina:
             return False
+        if not self.protetto:
+            from officina.sicuro import sempre
+
+            return sempre.torna_dalla_riserva(self, password)
+        chiave = chiave_aperta(self.cartella)
+        if chiave is not None:
+            from officina.sicuro import sempre
+
+            return sempre.apre_questa_chiave(self, password, chiave)
         try:
             if self.sempre_cifrato:
                 from officina.sicuro import sempre

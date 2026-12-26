@@ -189,7 +189,7 @@ def test_dopo_l_inattivita_un_sigillo_rotto_si_rifa_con_la_password(porte, monke
     assert sigillo.apri("reale") == PAROLA
 
 
-def test_senza_password_la_cassaforte_ne_crea_una_e_la_mostra_una_volta(porte):
+def test_senza_password_ne_crea_una_e_la_mostra_finche_non_e_scritta(porte):
     from fastapi.testclient import TestClient
 
     from officina import forziere
@@ -203,14 +203,17 @@ def test_senza_password_la_cassaforte_ne_crea_una_e_la_mostra_una_volta(porte):
     ponte = ponti.PontePrincipale(programma)
     try:
         esito = ponte.accendi_il_forziere("", "", True)
-        assert esito["vai"].startswith("/forziere/creata?g=")
+        assert esito["vai"] == "/forziere/creata"
         assert forziere.per(accesso.aperto().dove).acceso
         creata = sigillo.apri("reale")
         assert len(creata) == 35
         cliente = TestClient(app, client=("127.0.0.1", 51000))
-        pagina = cliente.get(esito["vai"], follow_redirects=False)
-        assert creata in pagina.text
-        assert pagina.headers["cache-control"] == "no-store"
+        for _ in range(2):
+            pagina = cliente.get(esito["vai"], follow_redirects=False)
+            assert creata in pagina.text
+            assert pagina.headers["cache-control"] == "no-store"
+        scritta = cliente.post(esito["vai"], follow_redirects=False)
+        assert scritta.status_code == 303
         di_nuovo = cliente.get(esito["vai"], follow_redirects=False)
         assert di_nuovo.status_code == 303
         assert creata not in di_nuovo.text

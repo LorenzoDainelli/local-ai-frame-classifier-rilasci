@@ -337,8 +337,11 @@ def test_la_copia_esterna_e_la_raccolta_portano_gli_originali_chiusi(con_foto, t
     assert in_chiaro(con_foto) == []
 
 
-def test_una_copia_rovinata_si_ripara_e_il_rotto_resta_chiuso_nei_rovinati(con_foto):
+def test_una_copia_rovinata_si_ripara_e_il_rotto_resta_chiuso_nei_rovinati(con_foto,
+                                                                           monkeypatch):
     from officina.modello import salute_file
+
+    monkeypatch.setattr(ricevuti, "_non_e_quello_scritto", lambda archivio, percorso: False)
 
     with con_foto.lettura() as connessione:
         riga = uno(connessione, "SELECT p.id, p.percorso, p.file_id, f.impronta "

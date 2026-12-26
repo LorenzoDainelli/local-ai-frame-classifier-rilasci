@@ -11,7 +11,7 @@ from pathlib import Path
 from officina.archivio.database import adesso, tutti, uno, valore
 from officina.errori import ErroreOfficina, FileNonLeggibile
 from officina.importazione import impronta
-from officina.sicuro import ricevuti
+from officina.sicuro import disco, ricevuti
 from officina.sicuro.ricevuti import sul_disco
 
 SANO = "sano"
@@ -389,13 +389,16 @@ def _ripara(archivio, percorso_id: int) -> str:
                 "sostituirla. Libera un po' di spazio e riprova.")
         _togli(provvisorio)
         shutil.copy2(sano, provvisorio)
+        disco.fissa(provvisorio)
         if _segno_o_niente(provvisorio) != attesa:
             raise RiparazioneFerma(
                 f"La copia di «{riga['nome']}» non è venuta identica all'originale, quindi "
                 "non ho toccato niente. Il disco potrebbe avere dei problemi.")
         if bersaglio.exists():
             shutil.copy2(bersaglio, rifugio)
+            disco.fissa(rifugio)
         os.replace(provvisorio, bersaglio)
+        disco.fissa_cartella(bersaglio.parent)
     except OSError as guasto:
         raise RiparazioneFerma(
             f"Non sono riuscito a rimettere a posto «{riga['nome']}»: "

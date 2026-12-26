@@ -227,6 +227,21 @@ function tabellaSemplice(testate, righe) {
     return scatola;
 }
 
+const NOMI_DI_CHI = { tue: "Fatte da te", sam: "Fatte da SAM e controllate" };
+
+function scriviDiChi(dove, causa) {
+    const diChi = causa.di_chi;
+    const conti = diChi && (diChi.modi || {})[causa.modo];
+    if (!conti) return;
+    dove.append(elemento("p", "Quanto sbaglia sulle tue sagome e su quelle di SAM:", "ds"), tabellaSemplice(["", "Sagome", "Di troppo", "Manca", "Persi"],
+        Object.keys(NOMI_DI_CHI).filter((chi) => conti[chi]).map((chi) => [NOMI_DI_CHI[chi], conti[chi].con, percento(conti[chi].troppo), percento(conti[chi].manca), conti[chi].persi])));
+    const strette = (diChi.contro || {}).strette || [];
+    if (strette.length) {
+        dove.append(elemento("p", "Qui le tue sono più piccole di quelle di SAM lì vicino:", "ds"), tabellaSemplice(["Fotogrammi", "Più piccole"],
+            strette.map(([da, a, , quanto]) => [da === a ? da + 1 : `${da + 1}-${a + 1}`, percento(1 - quanto)])));
+    }
+}
+
 function scriviLaCausa(dove, esito) {
     const causa = esito.causa;
     dove.append(elemento("h4", "Da dove viene l'errore"));
@@ -238,6 +253,7 @@ function scriviLaCausa(dove, esito) {
         dove.append(elemento("p", "Con i due aiuti l'errore è già basso.", "ds"));
         return;
     }
+    scriviDiChi(dove, causa);
     const confronto = Object.keys(NOMI_CAUSA).filter((nome) => (causa.confronto || {})[nome]).map((nome) => [nome, causa.confronto[nome]]);
     if (confronto.length) {
         dove.append(elemento("p", "Se disegni più sagome:", "ds"), tabellaSemplice(["", "Sagome", "Di troppo", "Manca", "Persi"],
@@ -245,11 +261,11 @@ function scriviLaCausa(dove, esito) {
     }
     if ((causa.peggiori || []).length) {
         dove.append(elemento("p", "I fotogrammi dove SAM sbaglia di più:", "ds"), tabellaSemplice(["Fotogramma", "Di troppo", "Manca"],
-            causa.peggiori.map(([fotogramma, troppo, manca]) => [fotogramma, percento(troppo), percento(manca)])));
+            causa.peggiori.map(([fotogramma, troppo, manca]) => [fotogramma + 1, percento(troppo), percento(manca)])));
     }
     if (causa.salti && causa.salti.salti) {
         dove.append(elemento("p", "Qui la tua sagoma cambia di colpo rispetto a quella accanto:", "ds"), tabellaSemplice(["Fotogramma", "Cambio"],
-            causa.salti.dove.map(([fotogramma, area]) => [fotogramma, percento(area)])));
+            causa.salti.dove.map(([fotogramma, area]) => [fotogramma + 1, percento(area)])));
     }
 }
 

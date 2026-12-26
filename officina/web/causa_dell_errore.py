@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import statistics
+from bisect import bisect_left
 from itertools import pairwise
 
 from officina.ritocco import segui
@@ -21,6 +22,9 @@ ACCANTO = 2
 FASCE = (5, 15, 50, 100)
 QUANTI_PEGGIORI = 10
 PARTE_SOSPETTA = 0.1
+TUE, SAM = "tue", "sam"
+CONFRONTA_ENTRO = 50
+STRETTA = 0.85
 
 
 def quanto_sbaglia(uno: dict) -> float:
@@ -111,8 +115,8 @@ def _aree(risposte: dict[int, bytes]) -> dict[int, tuple[float, float]]:
     return fuori
 
 
-def salti(risposte: dict[int, bytes]) -> dict | None:
-    aree = _aree(risposte)
+def salti(risposte: dict[int, bytes], aree: dict | None = None) -> dict | None:
+    aree = _aree(risposte) if aree is None else aree
     ordine = sorted(aree)
     coppie = []
     for prima, dopo in pairwise(ordine):
@@ -169,14 +173,86 @@ def peggiori(esiti: dict[int, dict], tenute: dict[int, bytes]) -> list[list]:
     return [[f, esiti[f]["troppo"], esiti[f]["manca"], _piu_vicina(f, tenute)] for f in scelti]
 
 
+def _area_attesa(f: int, di_sam: list[int], aree: dict) -> float | None:
+    posto = bisect_left(di_sam, f)
+    vicine = [g for g in di_sam[max(0, posto - 1):posto + 1] if abs(g - f) <= CONFRONTA_ENTRO]
+    if not vicine:
+        return None
+    if len(vicine) == 1:
+        return aree[vicine[0]][0]
+    prima, dopo = vicine
+    parte = (f - prima) / (dopo - prima)
+    return aree[prima][0] * (1 - parte) + aree[dopo][0] * parte
+
+
+def tue_contro_sam(tue: set[int], aree: dict) -> dict | None:
+    di_sam = sorted(f for f in aree if f not in tue)
+    rapporti = {f: aree[f][0] / attesa for f in sorted(tue & set(aree))
+                if (attesa := _area_attesa(f, di_sam, aree))}
+    if not rapporti:
+        return None
+    gruppi: list[list[int]] = []
+    for f in (f for f, quanto in rapporti.items() if quanto < STRETTA):
+        if gruppi and f - gruppi[-1][-1] <= ACCANTO:
+            gruppi[-1].append(f)
+        else:
+            gruppi.append([f])
+    strette = [[g[0], g[-1], len(g), round(statistics.median(rapporti[f] for f in g), 4)]
+               for g in gruppi]
+    accanto = [aree[a][0] / aree[b][0] if a in tue else aree[b][0] / aree[a][0]
+               for a, b in pairwise(sorted(aree))
+               if b - a <= ACCANTO and (a in tue) != (b in tue)]
+    return {"confrontate": len(rapporti),
+            "rapporto_di_mezzo": round(statistics.median(rapporti.values()), 4),
+            "accanto": len(accanto),
+            "rapporto_accanto": round(statistics.median(accanto), 4) if accanto else None,
+            "quante_strette": sum(g[2] for g in strette),
+            "strette": sorted(strette, key=lambda g: (-g[2] * (1 - g[3]), g[0]))
+            [:QUANTI_PEGGIORI]}
+
+
+def di_chi_sono(tue: set[int], risposte: dict[int, bytes], tenute: dict[int, bytes],
+                esiti_dei_modi: dict[str, dict[int, dict]], aree: dict) -> dict:
+    con = [f for f, dati in risposte.items() if dati]
+    gruppi = {TUE: [f for f in con if f in tue], SAM: [f for f in con if f not in tue]}
+    return {"sagome": {chi: len(quali) for chi, quali in gruppi.items()},
+            "tenute": {str(f): TUE if f in tue else SAM for f, dati in tenute.items() if dati},
+            "modi": {modo: conti for modo, esiti in esiti_dei_modi.items()
+                     if (conti := {chi: conto for chi, quali in gruppi.items()
+                                   if (conto := media(esiti, quali))})},
+            "contro": tue_contro_sam(tue, aree)}
+
+
 def senza_scheda(risposte: dict[int, bytes], tenute: dict[int, bytes],
-                 esiti: dict[int, dict]) -> dict:
-    return {"salti": salti(risposte), "distanze": per_distanza(esiti, tenute),
+                 esiti: dict[int, dict], tue: set[int] | None = None,
+                 dei_modi: dict[str, dict[int, dict]] | None = None) -> dict:
+    aree = _aree(risposte)
+    return {"di_chi": di_chi_sono(tue or set(), risposte, tenute, dei_modi or {}, aree),
+            "salti": salti(risposte, aree), "distanze": per_distanza(esiti, tenute),
             "sagome": per_sagoma(esiti, tenute), "peggiori": peggiori(esiti, tenute)}
 
 
 def _numeri(conto: dict) -> str:
     return " · ".join(f"{k} {conto.get(k)}" for k in ("con", "iou", "troppo", "manca", "persi"))
+
+
+def _righe_di_chi(di_chi: dict | None) -> list[str]:
+    if not di_chi:
+        return []
+    righe = ["    chi ha fatto le sagome: " + " · ".join(
+        f"{chi} {quante}" for chi, quante in di_chi["sagome"].items())]
+    righe.append("    sagome tenute: " + " · ".join(
+        f"{f} {chi}" for f, chi in di_chi["tenute"].items()))
+    righe.extend(f"    {modo}, sulle {chi}: {_numeri(conto)}"
+                 for modo, conti in di_chi["modi"].items() for chi, conto in conti.items())
+    contro = di_chi.get("contro")
+    if contro:
+        righe.append("    grandezza delle tue contro quelle di sam: " + " · ".join(
+            f"{k} {contro[k]}" for k in ("confrontate", "rapporto_di_mezzo", "accanto",
+                                         "rapporto_accanto", "quante_strette")))
+        righe.extend(f"      strette da {da} a {a} · quante {quante} · rapporto {quanto}"
+                     for da, a, quante, quanto in contro["strette"])
+    return righe
 
 
 def dettagli(causa: dict) -> list[str]:
@@ -185,6 +261,7 @@ def dettagli(causa: dict) -> list[str]:
     righe = [f"  da dove viene l'errore (sul modo {causa.get('modo')}, solo misura):"]
     if causa.get("non_serve"):
         return [*righe, "    errore basso: non serve cercare"]
+    righe.extend(_righe_di_chi(causa.get("di_chi")))
     salti_ = causa.get("salti")
     if salti_:
         righe.append(f"    tue sagome vicine: coppie {salti_['coppie']} · cambio medio "

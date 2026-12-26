@@ -549,10 +549,15 @@ class Miglioratore:
             for uno, modo in coppie:
                 confronto.guasto(uno, modo, "non_kandinsky")
             return
+        with confronto.al_lavoro():
+            self._i_confronti(confronto, confronto_pezzi.MODI, coppie)
+        self.adesso = {}
+
+    def _i_confronti(self, confronto, modi: dict, coppie: list) -> None:
         for posto, (uno, modo) in enumerate(coppie, start=1):
             if self._fermati.is_set():
                 return
-            originale = confronto.originale_di(uno)
+            originale = confronto.originale_per_il_lavoro(uno)
             self.adesso = {"nome": f"confronto pezzi {posto} di {len(coppie)}",
                            "fatti": 0, "totale": 0, "partito_il": time.time()}
             self.lavoro.di(f"confronto pezzi {posto} di {len(coppie)}")
@@ -562,7 +567,7 @@ class Miglioratore:
             parziale = confronto.parziale_di(uno, modo)
             parziale.parent.mkdir(parents=True, exist_ok=True)
             lavoro = self._il_lavoro("immagine", originale, 0,
-                                     {"sovrapposto": confronto_pezzi.MODI[modo]})
+                                     {"sovrapposto": modi[modo]})
             self._segna_la_fase("confronto_pezzi")
             esito = self._una_versione(lavoro, parziale, self._al_passo)
             if esito is None:
@@ -575,7 +580,6 @@ class Miglioratore:
             except (OSError, ValueError) as guasto:
                 parziale.unlink(missing_ok=True)
                 confronto.guasto(uno, modo, type(guasto).__name__)
-        self.adesso = {}
 
     def _annota(self, miglioria_id: int) -> None:
         voce, self._voce = self._voce, {}
@@ -1062,10 +1066,9 @@ class Miglioratore:
         with self.archivio.scrittura() as connessione:
             riga = coda.per_id(connessione, miglioria_id)
             if riga is not None and codice not in DA_RIPRENDERE:
-                pezzi.butta_quelli_di(attesa.cartella(connessione,
-                                                      Path(riga["percorso_originale"]),
-                                                      self.archivio.dove.radice),
-                                      miglioria_id)
+                for dove in attesa.cantieri(connessione, Path(riga["percorso_originale"]),
+                                            self.archivio.dove.radice):
+                    pezzi.butta_quelli_di(dove, miglioria_id)
             coda.segna(connessione, miglioria_id, coda.FALLITA, guasto=codice,
                        finita_il=adesso())
         self.lavoro.di(f"non riuscito: {a_parole(codice)}")

@@ -9,6 +9,7 @@ from officina.importazione import quicktime
 from officina.sicuro import cache_cifrata
 from officina.sicuro.dall_archivio import (
     DallArchivio,
+    apri_av,
     per_av,
     scrivi_av,
     si_apre_a_parte,
@@ -158,7 +159,7 @@ def ricodifica(sorgente, arrivo: Path,
     piano = video.guarda(sorgente)
     larga = max(2, piano.larghezza - piano.larghezza % 2)
     alta = max(2, piano.altezza - piano.altezza % 2)
-    with per_av(sorgente) as letto, av.open(letto) as dentro, \
+    with per_av(sorgente) as letto, apri_av(av, letto) as dentro, \
             scrivi_av(av, arrivo, format="mp4",
                       options={"movflags": "faststart"}) as fuori:
         entrata = dentro.streams.video[0]

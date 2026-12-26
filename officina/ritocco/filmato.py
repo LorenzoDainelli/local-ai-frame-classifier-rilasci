@@ -9,7 +9,7 @@ from PIL import Image
 
 from officina.errori import ErroreOfficina
 from officina.immagini import fotogrammi
-from officina.sicuro.dall_archivio import per_av, si_apre_a_parte
+from officina.sicuro.dall_archivio import apri_av, per_av, si_apre_a_parte
 
 LATO = 1008
 MISURE = ((2400, 1008, 90), (7200, 1008, 82), (18000, 720, 78), (None, 512, 72))
@@ -53,7 +53,7 @@ def tempi(percorso) -> Tempi:
     istanti: list[int] = []
     misura = (0, 0)
     try:
-        with per_av(percorso) as sorgente, av.open(sorgente) as contenitore:
+        with per_av(percorso) as sorgente, apri_av(av, sorgente) as contenitore:
             traccia = fotogrammi._la_traccia(contenitore)
             if traccia is None:
                 raise ErroreOfficina(SENZA_FOTOGRAMMI, codice="ritocco_video_vuoto")
@@ -116,7 +116,7 @@ class Filmato:
             raise ErroreOfficina(NON_SI_APRE, codice="ritocco_video_non_si_apre")
         av = fotogrammi.decodificatore()
         try:
-            with per_av(self.percorso) as sorgente, av.open(sorgente) as contenitore:
+            with per_av(self.percorso) as sorgente, apri_av(av, sorgente) as contenitore:
                 traccia = fotogrammi._la_traccia(contenitore)
                 if traccia is None:
                     raise ErroreOfficina(SENZA_FOTOGRAMMI, codice="ritocco_video_vuoto")

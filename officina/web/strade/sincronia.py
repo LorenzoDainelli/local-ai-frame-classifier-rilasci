@@ -84,6 +84,8 @@ def sincronia_applica(richiesta: Request, quale: str = Form(...),
                       password: str = Form("")):
     archivio = accesso.aperto()
     parola = _parola_da_scrivere(archivio, password)
+    with archivio.lettura() as connessione:
+        base.niente_rete_scritta_a_mano(quale, sincronia_web.cartella_ricordata(connessione))
     dove = Path(quale.strip())
     if not dove.is_dir():
         raise ErroreOfficina("Questa cartella non c'è più.")

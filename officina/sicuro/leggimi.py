@@ -22,6 +22,9 @@ PRIMA PARTE: COME RIAVERE LE FOTO
    con il suo nome, le sue sottocartelle e le sue date.
 
 Da sapere:
+- Se la chiavetta è stata in mano ad altri, non aprire «Recupera foto.exe» da
+  lì: qualcuno potrebbe averlo cambiato per rubarti la password. Attaccala a
+  LocBox e aggiornala: lui rimette quello buono.
 - Recupera foto legge soltanto: sulla chiavetta non cambia niente.
 - Se qualcosa non va, accanto alle foto recuperate trovi il file
   «Cosa è successo nel recupero.txt», che racconta cosa è successo.

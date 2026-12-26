@@ -225,6 +225,7 @@ def aggiungi_cartella(percorso: str = Form(...), dove_torno: str = Form(""),
                       gruppo: str | None = Form(None), gruppo_nuovo: str = Form("")):
     from officina.importazione import gruppi, scansione
 
+    base.niente_rete_scritta_a_mano(percorso)
     base.cartella_per_intero(percorso)
     with accesso.aperto().scrittura() as connessione:
         gruppo_id = gruppi.scegli(connessione, gruppo, gruppo_nuovo) if gruppo is not None else None
@@ -337,6 +338,7 @@ def _dove_si_raccoglie(scritto: str = "") -> Path:
         raise ErroreOfficina(
             "Prima bisogna dire in quale cartella copiarle. Con «Sfoglia...» "
             "si sceglie col mouse.")
+    base.niente_rete_scritta_a_mano(dove, archivio.impostazione("cartella_raccolta") or "")
     return Path(dove)
 
 

@@ -192,9 +192,9 @@ def miglioramento_togli(miglioria_id: int):
     with archivio.scrittura() as connessione:
         riga = miglioria_coda.per_id(connessione, miglioria_id)
         if miglioria_coda.togli(connessione, miglioria_id) and riga is not None:
-            dove = attesa.cartella(connessione, Path(riga["percorso_originale"]),
-                                   archivio.dove.radice)
-            pezzi.butta_quelli_di(dove, miglioria_id)
+            for dove in attesa.cantieri(connessione, Path(riga["percorso_originale"]),
+                                        archivio.dove.radice):
+                pezzi.butta_quelli_di(dove, miglioria_id)
     return RedirectResponse("/miglioramento", status_code=303)
 
 
@@ -228,8 +228,9 @@ def miglioramento_togli_tutte(fino_a: int = Form(...)):
     archivio = accesso.aperto()
     with archivio.scrittura() as connessione:
         tolte = miglioria_coda.togli_quelle_in_coda(connessione, fino_a)
-        cantieri = [(attesa.cartella(connessione, Path(riga["percorso_originale"]),
-                                     archivio.dove.radice), riga["id"]) for riga in tolte]
+        cantieri = [(dove, riga["id"]) for riga in tolte
+                    for dove in attesa.cantieri(connessione, Path(riga["percorso_originale"]),
+                                                archivio.dove.radice)]
     for dove, miglioria_id in cantieri:
         pezzi.butta_quelli_di(dove, miglioria_id)
     if tolte:

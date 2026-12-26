@@ -12,6 +12,7 @@ from PIL import Image, ImageFilter
 
 from officina.descrittori import vettori
 from officina.ritocco import ombre, pellicola, togliere
+from officina.sicuro.dall_archivio import apri_av
 
 FINESTRA = 32
 SOVRAPPOSTI = 4
@@ -109,7 +110,7 @@ def leggi(percorso: Path) -> Iterator:
     from officina.immagini import fotogrammi
 
     av = fotogrammi.decodificatore()
-    with av.open(str(percorso)) as dentro:
+    with apri_av(av, str(percorso)) as dentro:
         for quadro in dentro.decode(video=0):
             yield quadro.to_ndarray(format="rgb24")
 

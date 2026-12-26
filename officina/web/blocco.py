@@ -5,10 +5,15 @@ import threading
 import time
 from dataclasses import dataclass
 
-from officina import forziere, registro
+from officina import forziere, registro, schermo
+
+QUI = "qui"
+PORTATILE = "portatile"
+DALLA_COPERTA = ("/api/schermo", "/api/in-corso", "/schermo/coperta", "/schermo/stacca")
 
 NON_E_ATTIVITA = ("/api/lavori", "/api/coda", "/api/importazione",
-                  "/api/telefono", "/statici/", "/miniatura/")
+                  "/api/telefono", "/api/avvisi", "/api/in-corso", "/api/schermo",
+                  "/statici/", "/miniatura/")
 
 PASSA_COMUNQUE = ("/blocco", "/statici/", "/api/telefono/cavo/")
 
@@ -26,6 +31,7 @@ class _Schermo:
     ultimo: float = 0.0
     usato: float | None = None
     bloccato_dal: float = 0.0
+    tenuto: bool = False
 
 
 class Guardia:
@@ -71,10 +77,11 @@ class Guardia:
     def controlla(self, chi: str, dopo_minuti: int, acceso: bool) -> bool:
         if not acceso or dopo_minuti <= 0:
             with self._lucchetto:
-                for schermo in self._schermi.values():
-                    schermo.bloccato = False
-                self._suo(chi).bloccato = False
-            return False
+                self._suo(chi)
+                for uno in self._schermi.values():
+                    uno.tenuto = uno.tenuto and acceso
+                    uno.bloccato = uno.tenuto
+                return self._suo(chi).bloccato
         with self._lucchetto:
             schermo = self._suo(chi)
             if schermo.bloccato:
@@ -94,6 +101,17 @@ class Guardia:
                 schermo.bloccato = True
                 schermo.bloccato_dal = time.monotonic()
                 registro.evento("blocco.scattato")
+
+    def e_entrato_il_portatile(self) -> None:
+        adesso = time.monotonic()
+        with self._lucchetto:
+            portatile, fisso = self._suo(PORTATILE), self._suo(QUI)
+            portatile.bloccato = portatile.tenuto = False
+            portatile.ultimo = adesso
+            if not fisso.bloccato:
+                fisso.bloccato_dal = adesso
+            fisso.bloccato = fisso.tenuto = True
+        registro.evento("blocco.fisso_bloccato_dal_portatile")
 
     def blocca_tutti(self) -> None:
         adesso = time.monotonic()
@@ -119,7 +137,7 @@ class Guardia:
             return False
         with self._lucchetto:
             schermo = self._suo(chi)
-            schermo.bloccato = False
+            schermo.bloccato = schermo.tenuto = False
             schermo.ultimo = time.monotonic()
         registro.evento("blocco.aperto")
         return True
@@ -134,10 +152,12 @@ guardia = Guardia()
 
 
 def chi_e(richiesta) -> str:
+    if schermo.dal_portatile():
+        return PORTATILE
     cliente = richiesta.client.host if richiesta.client else "?"
     try:
         if ipaddress.ip_address(cliente).is_loopback:
-            return "qui"
+            return QUI
     except ValueError:
         pass
     return cliente

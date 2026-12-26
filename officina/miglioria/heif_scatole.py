@@ -83,6 +83,8 @@ def _numero(dati: bytes, dove: int, quanti: int) -> tuple[int, int]:
         return 0, dove
     if quanti not in (2, 4, 8):
         raise ScatolaStrana("numero di misura strana")
+    if dove + quanti > len(dati):
+        raise ScatolaStrana("numero oltre la fine")
     return int.from_bytes(dati[dove:dove + quanti], "big"), dove + quanti
 
 

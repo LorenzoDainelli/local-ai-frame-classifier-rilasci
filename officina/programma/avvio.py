@@ -140,6 +140,10 @@ def quanto_si_scarica(esame: scheda.Esame, manca: list[str]) -> str:
     return f"circa {peso(totale)}" if totale else "niente"
 
 
+ARCHIVIO_ROVINATO = ("Il file dell'archivio è rovinato e non si legge. Le foto sul disco non "
+                    "c'entrano. Puoi rimettere una copia di sicurezza.")
+COPIA_NON_RIMESSA = ("Non sono riuscito a rimettere la copia. Le copie sono ancora tutte al loro "
+                     "posto. Premi «Copia i dettagli tecnici» e mandameli.")
 TORCH_VECCHIO = ("Il motore delle reti neurali che hai in casa (torch {versione}) è "
                  "troppo vecchio: con lui un file di pesi costruito apposta può far "
                  "eseguire codice sul computer. Scarico da solo quello nuovo. ")
@@ -657,10 +661,15 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         try:
             indirizzo = self._accendi_e_segna(password)
         except ErroreOfficina as errore:
-            self._mostra_il_guasto(errore.messaggio)
+            self._mostra_il_guasto(errore.messaggio, rimetti=self._copia_da_rimettere(
+                errore, password))
             return
         except Exception as guasto:
             registro.errore("programma.apertura_rotta", **registro.dove_si_e_rotto(guasto))
+            rimetti = self._copia_da_rimettere(guasto, password)
+            if rimetti:
+                self._mostra_il_guasto(ARCHIVIO_ROVINATO, rimetti=rimetti)
+                return
             self._mostra_il_guasto(
                 "L'archivio non si è aperto per un guasto che non avevo "
                 "previsto. Chiudi il programma e riaprilo. Se torna, premi "
@@ -668,6 +677,56 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
                 tecnico=_per_claude(self.versione, guasto))
             return
         self._mostra_la_principale(indirizzo)
+
+    _parola_per_rimettere: tuple | None = None
+
+    def _copia_da_rimettere(self, errore: Exception, password: str | None) -> str:
+        from officina.archivio import copie
+        from officina.impostazioni import REALE, posizione
+        from officina.sicuro import sempre
+
+        self._parola_per_rimettere = None
+        if (getattr(errore, "codice", None) != sempre.DATABASE_ROTTO
+                and not copie.database_rovinato(errore)):
+            return ""
+        trovate = copie.elenco(posizione(REALE))
+        if not trovate:
+            return ""
+        self._parola_per_rimettere = (password,)
+        return trovate[0].quando
+
+    def rimetti_una_copia(self) -> dict:
+        tenuta, self._parola_per_rimettere = self._parola_per_rimettere, None
+        if tenuta is None:
+            raise ErroreOfficina("Chiudi il programma e riaprilo.")
+        self.apertura = {"titolo": "Rimetto la copia di sicurezza",
+                         "detto": "Prima la controllo tutta: può volerci qualche minuto."}
+        self.guasto = ""
+        self._apertura_comincia()
+        self.principale.load_html(pagine.attesa(
+            self.apertura["titolo"], self.apertura["detto"], versione=self.versione))
+        threading.Thread(target=self._rimetti_e_apri, args=tenuta, name="rimetti_copia",
+                         daemon=True).start()
+        return {"parte": True}
+
+    def _rimetti_e_apri(self, password: str | None) -> None:
+        from officina import forziere
+        from officina.archivio import motore
+        from officina.impostazioni import REALE, posizione
+        from officina.sicuro import sempre
+
+        try:
+            sempre.rimetti_una_copia(forziere.per(posizione(REALE)), password)
+        except ErroreOfficina as errore:
+            self._mostra_il_guasto(errore.messaggio)
+        except (*motore.DatabaseError, OSError, ValueError) as guasto:
+            registro.errore("programma.copia_non_rimessa", **registro.dove_si_e_rotto(guasto))
+            self._mostra_il_guasto(COPIA_NON_RIMESSA, tecnico=_per_claude(self.versione, guasto))
+        else:
+            self._apri_e_mostra(password)
+            return
+        if self._apertura_finita is not None:
+            self._apertura_finita.set()
 
     def accendi(self, password: str | None = None) -> str:
         from officina.archivio import accesso
@@ -714,8 +773,10 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
                         archivio_ms=round(aperto_in * 1000),
                         tutto_ms=round((time.monotonic() - partenza) * 1000))
         from officina.web import origine
+        from officina.web.strade import impostazioni
 
-        return origine.indirizzo_per_entrare(self.servitore.indirizzo)
+        dove = "/forziere/creata" if archivio.impostazione(impostazioni.DA_SCRIVERE) else "/"
+        return origine.indirizzo_per_entrare(self.servitore.indirizzo, dove)
 
     def _il_sicuro(self):
         with self._lucchetto_sicuro:
@@ -1060,12 +1121,12 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
             except Exception as guasto:
                 registro.errore("copie.in_sottofondo_fallita", **registro.dove_si_e_rotto(guasto))
 
-    def _mostra_il_guasto(self, messaggio: str, tecnico: str = "") -> None:
+    def _mostra_il_guasto(self, messaggio: str, tecnico: str = "", rimetti: str = "") -> None:
         self.guasto = messaggio
         if self.principale is not None:
             self.principale.load_html(pagine.attesa(
                 "Non sono riuscito ad aprire l'archivio", messaggio, gira=False,
-                versione=self.versione, tecnico=tecnico))
+                versione=self.versione, tecnico=tecnico, rimetti=rimetti))
         elif self.finestrina is not None:
             self.finestrina.evaluate_js("window.location.reload()")
 
@@ -1192,7 +1253,7 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         from officina import forziere
         from officina.sicuro import bitlocker
 
-        if not forziere.per(dove).acceso:
+        if not forziere.per(dove).protetto:
             return
         if bitlocker.stato(dove.radice) != bitlocker.SPENTO:
             return
@@ -1236,7 +1297,7 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
             archivio = accesso.vero()
         except ErroreOfficina:
             return False
-        if archivio.dove.nome != REALE or not forziere.per(archivio.dove).acceso:
+        if archivio.dove.nome != REALE or not forziere.per(archivio.dove).protetto:
             return False
         minuti_blocco = int(archivio.impostazione("blocco_dopo_minuti") or 0)
         minuti_chiusura = sonno.minuti_di_chiusura(
@@ -1413,7 +1474,7 @@ class Programma(ColFisso, Finestre, Aggiornarsi):
         from officina.archivio import accesso
 
         aperto = accesso.aperto() if self._c_e_un_archivio_aperto() else None
-        con_forziere = aperto is not None and forziere.per(aperto.dove).acceso
+        con_forziere = aperto is not None and forziere.per(aperto.dove).protetto
         passi = ["Fermo i lavori in corso"]
         if aperto is not None:
             passi.append("Faccio la copia, perché oggi è cambiato qualcosa"

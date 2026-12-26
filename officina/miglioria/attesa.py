@@ -4,6 +4,7 @@ import os
 import sqlite3
 from pathlib import Path
 
+from officina import forziere
 from officina.importazione import scansione
 
 NOME = ".in-revisione"
@@ -19,6 +20,19 @@ def _stesso_disco(una: Path, altra: Path) -> bool:
 
 
 def cartella(connessione: sqlite3.Connection, originale: Path,
+             riserva: Path | None = None) -> Path:
+    if (riserva is not None and not originale.is_file()
+            and forziere.chiave_aperta(Path(riserva)) is not None):
+        return Path(riserva) / NOME
+    return _accanto(connessione, originale, riserva)
+
+
+def cantieri(connessione: sqlite3.Connection, originale: Path, riserva: Path) -> list[Path]:
+    return list(dict.fromkeys((Path(riserva) / NOME,
+                               _accanto(connessione, originale, riserva))))
+
+
+def _accanto(connessione: sqlite3.Connection, originale: Path,
              riserva: Path | None = None) -> Path:
     sopra = originale.parent
     c_e = sopra.is_dir()

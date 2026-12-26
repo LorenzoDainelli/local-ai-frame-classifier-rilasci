@@ -22,6 +22,12 @@ def scrivi_tutto(percorso: Path, dati: bytes) -> None:
         provvisorio.unlink(missing_ok=True)
 
 
+def fissa(percorso: Path) -> None:
+    with open(percorso, "r+b") as file:
+        os.fsync(file.fileno())
+    fissa_cartella(Path(percorso).parent)
+
+
 def fissa_cartella(cartella: Path) -> None:
     if os.name == "nt":
         return

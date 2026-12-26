@@ -19,7 +19,7 @@ from officina.schermo import STRADA as STRADA_AL_PORTATILE
 from officina.schermo import dal_portatile
 from officina.sicuro import avanzamento
 from officina.web import blocco, origine
-from officina.web import statici_timbrati, tempi
+from officina.web import passaggio, statici_timbrati, tempi
 
 from officina.web.strade import (albero, aspetto, banco_prove, base, benvenuto, chiavi,
                                  copia_esterna,
@@ -40,6 +40,10 @@ app = FastAPI(title="LocBox", version=VERSIONE, openapi_url=None,
               docs_url=None, redoc_url=None)
 
 LIMITE_DEL_CORPO = 2 ** 20
+LIMITE_DAL_CAVO = 256 * 2 ** 20
+STRADA_DEL_CAVO = "/api/telefono/cavo/rispondi"
+SPAZIO_DA_LASCIARE = 2 * 2 ** 30
+SEMPRE_AMMESSI = 64 * 2 ** 20
 
 POLITICA_DEI_CONTENUTI = (
     "default-src 'self'; script-src 'self' 'unsafe-inline'; "
@@ -50,6 +54,10 @@ POLITICA_DEI_CONTENUTI = (
 TROPPO_GRANDE = ("Questa richiesta è troppo grande: il programma accetta al massimo "
                  "1 MB alla volta. Se stavi scegliendo tante foto insieme, usa "
                  "«tutti i risultati» invece di selezionarle una per una.")
+
+SENZA_POSTO = ("Sul disco non c'è posto per questi file: devono restare liberi almeno 2 GB. "
+               "Non ho aggiunto niente.")
+DAL_CAVO_TROPPO = "La risposta del portatile è troppo grande."
 
 SOLO_DALLA_FINESTRA = (
     "Questo programma si apre solo dalla sua finestra. Se l'hai chiusa, riaprilo "
@@ -106,6 +114,16 @@ def _intestazione(scope, nome: bytes) -> str | None:
     return None
 
 
+def _limite_dei_file(scope) -> tuple[int, str]:
+    if scope.get("path") == STRADA_DEL_CAVO:
+        return LIMITE_DAL_CAVO, DAL_CAVO_TROPPO
+    try:
+        dove = accesso.aperto().dove
+    except ErroreOfficina:
+        dove = None
+    return max(SEMPRE_AMMESSI, passaggio.spazio_libero(dove) - SPAZIO_DA_LASCIARE), SENZA_POSTO
+
+
 class CorpoLimitato:
 
     def __init__(self, app_dentro):
@@ -113,12 +131,15 @@ class CorpoLimitato:
 
     async def __call__(self, scope, receive, send):
         tipo = (_intestazione(scope, b"content-type") or "").lower()
-        if scope["type"] != "http" or tipo.startswith("multipart/form-data"):
+        if scope["type"] != "http":
             await self.app_dentro(scope, receive, send)
             return
+        limite, detto = LIMITE_DEL_CORPO, TROPPO_GRANDE
+        if tipo.startswith("multipart/form-data"):
+            limite, detto = _limite_dei_file(scope)
         dichiarata = (_intestazione(scope, b"content-length") or "").strip()
-        if dichiarata.isdecimal() and int(dichiarata) > LIMITE_DEL_CORPO:
-            await JSONResponse({"messaggio": TROPPO_GRANDE}, status_code=413)(
+        if dichiarata.isdecimal() and int(dichiarata) > limite:
+            await JSONResponse({"messaggio": detto}, status_code=413)(
                 scope, receive, send)
             return
         letti = 0
@@ -128,8 +149,8 @@ class CorpoLimitato:
             messaggio = await receive()
             if messaggio["type"] == "http.request":
                 letti += len(messaggio.get("body", b""))
-                if letti > LIMITE_DEL_CORPO:
-                    raise HTTPException(status_code=413, detail=TROPPO_GRANDE)
+                if letti > limite:
+                    raise HTTPException(status_code=413, detail=detto)
             return messaggio
 
         await self.app_dentro(scope, ricevi, send)
@@ -157,7 +178,7 @@ def _c_e_un_forziere() -> bool:
     if sonno.dorme():
         return True
     try:
-        return forziere.per(accesso.aperto().dove).acceso
+        return forziere.per(accesso.aperto().dove).protetto
     except ErroreOfficina:
         return False
 
@@ -199,9 +220,12 @@ async def _chi_puo_entrare(richiesta: Request, prosegui):
             and "text/html" in (richiesta.headers.get("accept") or "")
             and base.la_porta().collegato() is not None):
         return RedirectResponse("/schermo/coperta", status_code=303)
+    if (percorso in blocco.DALLA_COPERTA and not base.dal_portatile()
+            and base.la_porta().collegato() is not None):
+        return await prosegui(richiesta)
     if not blocco.passa_comunque(percorso):
         quanti = archivio.impostazione("blocco_dopo_minuti") or 0
-        c_e_un_forziere = forziere.per(archivio.dove).acceso
+        c_e_un_forziere = forziere.per(archivio.dove).protetto
         chi = blocco.chi_e(richiesta)
         if blocco.guardia.controlla(chi, int(quanti), c_e_un_forziere):
             if richiesta.headers.get("accept", "").startswith("application/json"):

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from officina import cartelle
+from officina.sicuro.dall_archivio import in_lettura, si_apre_a_parte
 
 SETTE = "7b"
 TRE = "3b"
@@ -39,11 +40,16 @@ def file_volto(cartella: Path, base: str | None, volti: str | None) -> Path:
     return Path(cartella) / "volto" / f"{nome}.png"
 
 
+def _testo(posto: Path) -> str:
+    if si_apre_a_parte(posto):
+        return posto.read_bytes().decode("utf-8")
+    return cartelle.leggi_testo(Path(posto))
+
+
 def leggi_json_severo(posto: Path, vuoto):
-    posto = Path(posto)
     if not posto.exists():
         return vuoto
-    dati = json.loads(cartelle.leggi_testo(posto))
+    dati = json.loads(_testo(posto))
     if not isinstance(dati, type(vuoto)):
         raise TypeError(posto.name)
     return dati
@@ -51,7 +57,7 @@ def leggi_json_severo(posto: Path, vuoto):
 
 def leggi_json(posto: Path, vuoto):
     try:
-        dati = json.loads(cartelle.leggi_testo(Path(posto)))
+        dati = json.loads(_testo(posto))
     except (OSError, ValueError):
         return vuoto
     return dati if isinstance(dati, type(vuoto)) else vuoto
@@ -59,7 +65,7 @@ def leggi_json(posto: Path, vuoto):
 
 def impronta_del_file(posto: Path) -> str:
     impronta = hashlib.sha256()
-    with open(posto, "rb") as aperto:
+    with in_lettura(posto) as aperto:
         for pezzo in iter(lambda: aperto.read(1 << 20), b""):
             impronta.update(pezzo)
     return impronta.hexdigest()

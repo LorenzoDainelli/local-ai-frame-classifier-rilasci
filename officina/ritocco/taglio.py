@@ -59,10 +59,10 @@ def _av():
 
 @contextlib.contextmanager
 def apri(sorgente):
-    from officina.sicuro.dall_archivio import attento, per_av
+    from officina.sicuro.dall_archivio import apri_av, attento, per_av
 
     av = _av()
-    with attento(sorgente), per_av(sorgente) as letto, av.open(letto) as contenitore:
+    with attento(sorgente), per_av(sorgente) as letto, apri_av(av, letto) as contenitore:
         yield contenitore
 
 

@@ -98,7 +98,7 @@
     for (const scatola of document.querySelectorAll("[data-chiave]")) {
         const tasto = scatola.querySelector("[data-copia]");
         const testo = scatola.querySelector("[data-chiave-testo]");
-        tasto.addEventListener("click", () => copiaDalTasto(tasto, testo, { fatto: "Copiata" }));
+        tasto.addEventListener("click", () => copiaDalTasto(tasto, testo, { fatto: "Copiata", segreto: true }));
     }
     </script>
     {% endif %}

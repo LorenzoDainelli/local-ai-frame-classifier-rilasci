@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import json
 import secrets
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from officina import forziere, registro, tasti
-from officina.archivio import accesso
+from officina.archivio import accesso, riserva
 from officina.archivio.database import tutti, uno
 from officina.errori import ErroreOfficina
 from officina.impostazioni import (PAROLE_AMMESSE, PREDEFINITE, SOLO_QUESTA_MACCHINA,
@@ -166,10 +167,16 @@ def azzera_addestramento():
 
 
 @strada.post("/impostazioni/riporta-i-valori", dependencies=qui_o_portatile)
-def riporta_i_valori():
+def riporta_i_valori(richiesta: Request):
     archivio = accesso.aperto()
+    restano = [] if base.e_questo_computer(richiesta) else sorted(IMPOSTAZIONI_DEL_COMPUTER)
+    restano.append(riserva.IDENTITA)
     with archivio.scrittura() as connessione:
-        connessione.execute("DELETE FROM impostazioni")
+        connessione.execute(
+            "DELETE FROM impostazioni WHERE NOT EXISTS (SELECT 1 FROM json_each(?) AS resta "
+            "WHERE impostazioni.chiave = resta.value "
+            "OR substr(impostazioni.chiave, 1, length(resta.value) + 1) = resta.value || '@')",
+            (json.dumps(restano),))
     archivio._scrivi_valori_di_partenza()
     return RedirectResponse("/impostazioni?rimesse=1", status_code=303)
 
@@ -323,7 +330,7 @@ def apri_il_blocco(richiesta: Request, password: str = Form("")):
 @strada.post("/blocco/adesso")
 def blocca_adesso(richiesta: Request):
     archivio = accesso.aperto()
-    if not forziere.per(archivio.dove).acceso:
+    if not forziere.per(archivio.dove).protetto:
         raise ErroreOfficina(
             "Non c'è un forziere su questo archivio: senza password non ci "
             "sarebbe modo di rientrare. Si accende da Impostazioni.")
@@ -349,7 +356,7 @@ def _slega_da_windows(nome: str) -> None:
         registro.errore("forziere.sigillo_non_tolto", **registro.dove_si_e_rotto(guasto))
 
 
-_DA_MOSTRARE: dict[str, tuple[str, str]] = {}
+DA_SCRIVERE = "password_creata_da_scrivere"
 LETTERE_CHIARE = "abcdefghjkmnpqrstuvwxyz23456789"
 SENZA_WINDOWS = ("Su questo computer non trovo né Windows Hello né la password di Windows, "
                  "quindi non posso tenerla io: scrivi tu una password.")
@@ -397,13 +404,12 @@ def accendi_il_forziere(password: str = Form(""), ancora: str = Form(""),
             _slega_da_windows(nome)
         accesso.apri(nome)
         raise
-    accesso.apri(nome, password)
+    riaperto = accesso.apri(nome, password)
+    if creata:
+        riaperto.imposta(DA_SCRIVERE, dove)
     telefono_web.dimentica_le_cartelle()
     if creata:
-        gettone = secrets.token_urlsafe(24)
-        _DA_MOSTRARE.clear()
-        _DA_MOSTRARE[gettone] = (password, dove)
-        return RedirectResponse(f"/forziere/creata?g={gettone}", status_code=303)
+        return RedirectResponse("/forziere/creata", status_code=303)
     return RedirectResponse(dove, status_code=303)
 
 
@@ -412,20 +418,27 @@ def _password_a_caso() -> str:
 
 
 @strada.get("/forziere/creata", response_class=HTMLResponse, dependencies=solo_qui)
-def mostra_la_password_creata(richiesta: Request, g: str = ""):
-    trovata = _DA_MOSTRARE.pop(g, None) if g else None
-    if trovata is None:
+def mostra_la_password_creata(richiesta: Request):
+    archivio = accesso.aperto()
+    password = archivio.parola_del_forziere
+    if not password or not archivio.impostazione(DA_SCRIVERE):
         return RedirectResponse("/impostazioni#c6", status_code=303)
-    password, dove = trovata
     risposta = base.pagine.TemplateResponse(richiesta, "forziere-creato.html", {
         "request": richiesta,
         "attributi_aspetto": aspetto.attributi_html(aspetto.leggi()),
         "impostazioni": accesso.aperto().tutte_le_impostazioni(),
         "password": password,
-        "dove": dove,
     })
     risposta.headers["Cache-Control"] = "no-store"
     return risposta
+
+
+@strada.post("/forziere/creata", dependencies=solo_qui)
+def ho_scritto_la_password_creata():
+    archivio = accesso.aperto()
+    dove = base.torna_a(archivio.impostazione(DA_SCRIVERE) or "", "/impostazioni#c6")
+    archivio.imposta(DA_SCRIVERE, "")
+    return RedirectResponse(dove, status_code=303)
 
 
 @strada.post("/api/tasti", dependencies=qui_o_portatile)

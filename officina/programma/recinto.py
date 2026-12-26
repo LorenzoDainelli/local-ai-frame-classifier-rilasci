@@ -28,7 +28,8 @@ SEGRETI_NELL_AMBIENTE = ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HUGGINGFACEHUB_A
 COSE_NOSTRE = frozenset({
     FILE_DEL_SEGNO, "dati", "registro", "finestra", "scaricati", "scatti", "da-aggiungere",
     "librerie", "temporanei",
-    "autori.txt", "preparazione.json", "scatti.json", "programma.json", "una-sola.blocco",
+    "autori.txt", "preparazione.json", "scatti.json", "programma.json",
+    "programma.copia.json", "una-sola.blocco",
     "avvio.json", "ultimo-avvio.json", "chiusura.json", "ultima-chiusura.json", "schermo",
     DA_BUTTARE, "preparazione.json.parte",
 })

@@ -250,6 +250,26 @@ def per_av(percorso):
     return contextlib.nullcontext(str(percorso))
 
 
+ELENCHI = frozenset({"concat", "concatf", "hls", "applehttp", "dash", "webm_dash_manifest",
+                     "sdp", "imf"})
+NON_SI_LEGGE = "Questo video non si riesce a leggere."
+
+
+def apri_av(av, sorgente):
+    contenitore = av.open(sorgente)
+    formato = getattr(getattr(contenitore, "format", None), "name", "") or ""
+    if ELENCHI & set(str(formato).split(",")) or _senza_decodificatore(contenitore):
+        contenitore.close()
+        raise av.error.InvalidDataError(1094995529, NON_SI_LEGGE)
+    return contenitore
+
+
+def _senza_decodificatore(contenitore) -> bool:
+    return any(getattr(traccia, "type", "") == "video"
+               and getattr(traccia, "codec_context", True) is None
+               for traccia in getattr(contenitore, "streams", ()))
+
+
 @contextlib.contextmanager
 def scrivi_av(av, verso, **come):
     if not isinstance(verso, DaScrivere):

@@ -3,7 +3,7 @@ from __future__ import annotations
 import threading
 
 from fastapi import APIRouter, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from officina.archivio import accesso
 from officina.errori import ErroreOfficina
@@ -146,4 +146,4 @@ async def api_vista(foto_id: int, domanda: str, lettera: str, tutta: bool = Fals
                                   lettera, tutta)
     if posto is None:
         return JSONResponse({"messaggio": "Non c'è ancora."}, status_code=404)
-    return FileResponse(posto, media_type="image/jpeg", headers=SENZA_CACHE)
+    return base.foto_dal_disco(posto, "image/jpeg", SENZA_CACHE)

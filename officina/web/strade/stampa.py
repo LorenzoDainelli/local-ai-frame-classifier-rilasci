@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import tempfile
 import threading
 from pathlib import Path
 
@@ -11,6 +10,7 @@ from starlette.background import BackgroundTask
 from officina.archivio import accesso
 from officina.errori import ErroreOfficina
 from officina.immagini import consegna
+from officina.web import passaggio
 from officina.web.strade import base
 
 strada = APIRouter()
@@ -127,20 +127,22 @@ async def api_vista(foto_id: int, quale: str):
     posto = await consegna.subito(la_stampa(accesso.aperto()).vista, foto_id, quale)
     if posto is None:
         return JSONResponse({"messaggio": "Non c'è ancora."}, status_code=404)
-    return FileResponse(posto, media_type="image/jpeg", headers=SENZA_CACHE)
+    return base.foto_dal_disco(posto, "image/jpeg", SENZA_CACHE)
 
 
 def _fai_lo_zip() -> tuple[Path, int]:
-    cartella = Path(tempfile.mkdtemp(prefix="stampa-"))
+    archivio = accesso.aperto()
+    cartella = passaggio.nuova(archivio.dove)
     verso = cartella / "foto-da-stampare.zip"
-    quante = la_stampa(accesso.aperto()).zip(verso)
-    return verso, quante
+    try:
+        return verso, la_stampa(archivio).zip(verso)
+    except BaseException:
+        passaggio.butta(cartella)
+        raise
 
 
 def _butta(verso: Path) -> None:
-    import shutil
-
-    shutil.rmtree(verso.parent, ignore_errors=True)
+    passaggio.butta(verso.parent)
 
 
 @strada.get("/api/stampa/scarica")

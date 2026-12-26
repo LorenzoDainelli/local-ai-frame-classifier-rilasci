@@ -554,6 +554,7 @@ def pagina_persona(richiesta: Request, persona_id: int):
 
 @strada.post("/persone/{persona_id}/insegna", dependencies=qui_o_portatile)
 def insegna_altre_facce(persona_id: int, cartella: str = Form("")):
+    base.niente_rete_scritta_a_mano(cartella)
     scritto = base.cartella_per_intero(cartella)
     if not scritto:
         raise ErroreOfficina(

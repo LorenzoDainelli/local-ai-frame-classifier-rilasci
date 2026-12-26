@@ -22,10 +22,10 @@
     <div class="dentro-il-blocco">
         {{ fotina('grande') }}
         <h1>Questa è la password del forziere.</h1>
-        <p>L'ho creata io e l'ho legata a Windows: di solito non ti servirà. Te la mostro solo adesso, poi non la vede più nessuno.</p>
+        <p>L'ho creata io e l'ho legata a Windows: di solito non ti servirà. Te la mostro finché non mi dici che l'hai scritta, poi non la vede più nessuno.</p>
         <p data-password-creata style="font:500 1.4rem/1.4 ui-monospace,monospace;user-select:all;letter-spacing:.04em;margin:var(--s3) 0">{{ password }}</p>
         <p>Scrivila su carta o in un posto che non è questo computer. Serve se Windows si rompe e per il telefono la prima volta.</p>
-        <a class="tasto-comando principale" href="{{ dove }}">L'ho scritta, vai avanti</a>
+        <form method="post" action="/forziere/creata"><button class="tasto-comando principale" type="submit">L'ho scritta, vai avanti</button></form>
     </div>
 </main>
 </body>

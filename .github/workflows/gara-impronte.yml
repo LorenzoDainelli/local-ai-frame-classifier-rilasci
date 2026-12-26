@@ -42,7 +42,8 @@ jobs:
         if: steps.prima.outputs.cache-matched-key == '' || github.event.inputs.solo == '' || github.event.inputs.solo == 'tutti'
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-        run: python strumenti/gara_impronte.py foto --cartella foto-gara --quante "${{ github.event.inputs.quante || '1000' }}"
+          QUANTE: ${{ github.event.inputs.quante || '1000' }}
+        run: python strumenti/gara_impronte.py foto --cartella foto-gara --quante "$QUANTE"
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: foto-gara

@@ -413,13 +413,14 @@ def ripara(archivio) -> dict:
     with archivio.scrittura() as connessione:
         interrotte = coda.riprendi_interrotte(connessione)
         in_scambio = coda.in_stato(connessione, coda.IN_SCAMBIO)
-        cartelle = {riga["id"]: attesa.cartella(connessione,
+        cartelle = {riga["id"]: attesa.cantieri(connessione,
                                                 Path(riga["percorso_originale"]),
                                                 archivio.dove.radice)
                     for riga in interrotte}
     for riga in interrotte:
         with presta(archivio, percorsi_della_miglioria(archivio, riga["id"])):
-            togli_i_parziali(cartelle[riga["id"]], riga["id"])
+            for dove in cartelle[riga["id"]]:
+                togli_i_parziali(dove, riga["id"])
     finiti, fermi = 0, 0
     for riga in in_scambio:
         try:

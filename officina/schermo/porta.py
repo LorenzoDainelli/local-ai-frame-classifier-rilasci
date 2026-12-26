@@ -72,10 +72,11 @@ def portatili() -> dict[str, dict]:
 
 
 def dimentica(id_portatile: str) -> None:
-    tutti = portatili()
-    tutti.pop(id_portatile, None)
-    carta.aggiorna(portatili=tutti)
-    porta.stacca(id_portatile)
+    with porta.fermo():
+        tutti = portatili()
+        tutti.pop(id_portatile, None)
+        carta.aggiorna(portatili=tutti)
+        porta.stacca(id_portatile)
 
 
 class Porta:
@@ -143,6 +144,7 @@ class Porta:
                                     porta=self.porta_tcp,
                                     certificato=self.certificato.certificato,
                                     chiave=self.certificato.chiave,
+                                    parola_della_chiave=self.certificato.parola,
                                     tieni_aperta=TIENI_APERTA)
         self._servitore.parti()
 
@@ -298,6 +300,15 @@ class Porta:
         return {"prova": patto.prova(chiave, patto.CHI_FISSO, impronta),
                 "gettone": patto.chiudi_il_gettone(chiave, gettone)}
 
+    def fermo(self):
+        return self._lucchetto
+
+    @staticmethod
+    def _abbinato(id_portatile: str, gettone: str) -> bool:
+        suo = portatili().get(id_portatile)
+        return suo is not None and patto.uguali(patto.impronta_del_gettone(gettone),
+                                                suo.get("gettone") or "")
+
     def serve_la_password(self) -> bool:
         return self.chi_password is not None and self.chi_password.serve()
 
@@ -305,9 +316,7 @@ class Porta:
         with self._lucchetto:
             if not self.aperta:
                 raise NoDallaPorta(PORTA_CHIUSA)
-        suo = portatili().get(id_portatile)
-        if suo is None or not patto.uguali(patto.impronta_del_gettone(gettone),
-                                           suo.get("gettone") or ""):
+        if not self._abbinato(id_portatile, gettone):
             registro.avviso("schermo.portatile_sconosciuto")
             raise NoDallaPorta(NON_TI_FA_ENTRARE)
         if self.serve_la_password() and not self.chi_password.e_giusta(password):
@@ -315,12 +324,17 @@ class Porta:
             raise NoDallaPorta(NON_TI_FA_ENTRARE)
         sessione = secrets.token_urlsafe(32)
         with self._lucchetto:
+            if not self._abbinato(id_portatile, gettone):
+                registro.avviso("schermo.portatile_sconosciuto")
+                raise NoDallaPorta(NON_TI_FA_ENTRARE)
             self._sessioni = {sessione: _Sessione(id_portatile)}
-        tutti = portatili()
-        if id_portatile in tutti:
+            tutti = portatili()
             tutti[id_portatile]["ultima_volta"] = time.strftime("%Y-%m-%d %H:%M")
             carta.aggiorna(portatili=tutti)
         registro.evento("schermo.collegato")
+        entrato = getattr(self.chi_password, "e_entrato", None)
+        if entrato is not None:
+            entrato()
         return sessione
 
     def chi_e(self, sessione: str | None) -> str | None:

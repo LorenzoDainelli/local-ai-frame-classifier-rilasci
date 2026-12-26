@@ -107,6 +107,9 @@ class PontePrincipale:
     def __init__(self, programma: Programma):
         self._programma = programma
 
+    def rimetti_una_copia(self) -> dict:
+        return self._programma.fai(self._programma.rimetti_una_copia)
+
     def versione(self) -> str:
         return self._programma.versione
 
@@ -122,11 +125,11 @@ class PontePrincipale:
     def rifiuta_aggiornamento(self) -> dict:
         return self._programma.fai(self._programma.rifiuta_aggiornamento)
 
-    def copia_negli_appunti(self, testo: str) -> dict:
+    def copia_negli_appunti(self, testo: str, segreto: bool = False) -> dict:
         from officina.programma import appunti
 
         try:
-            appunti.copia(testo)
+            (appunti.copia_un_segreto if segreto else appunti.copia)(testo)
         except (appunti.AppuntiOccupati, ValueError, OSError):
             return {"copiato": False}
         return {"copiato": True}

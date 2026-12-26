@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import os
 import secrets
@@ -11,7 +12,14 @@ from pathlib import Path
 from officina import forziere, registro
 from officina.archivio import in_anticipo, motore
 from officina.errori import ErroreOfficina
-from officina.sicuro import avanzamento, blocchi, cache_cifrata, figli, originali_chiusi
+from officina.sicuro import (
+    avanzamento,
+    blocchi,
+    cache_cifrata,
+    cassetto,
+    figli,
+    originali_chiusi,
+)
 
 TESTA_DI_RISERVA = ".forziere-testa"
 SEGNO = forziere.SEGNO_SEMPRE
@@ -41,8 +49,9 @@ ROVINATO = (
     "tocco niente. Se hai una copia esterna (regola 42), è il momento di usarla.")
 NON_SI_LEGGE = (
     "La password è giusta, ma il database dell'archivio non si legge con la sua "
-    "chiave: il file è rovinato. Non ho toccato niente. Nelle Impostazioni, alla "
-    "voce delle copie, puoi rimettere una copia di sicurezza.")
+    "chiave: il file è rovinato. Non ho toccato niente. Puoi rimettere una copia "
+    "di sicurezza.")
+DATABASE_ROTTO = "database_rotto"
 GIORNALE_MUTO = (
     "Il programma si era fermato mentre sistemava l'archivio, e il foglietto che dice a che "
     "punto era («{nome}») adesso non si legge. Mi fermo qui: non ho cancellato e non ho creato "
@@ -227,6 +236,49 @@ def apri_la_busta(file: Path, password: str, corpo: dict | None = None) -> bytes
     return chiave
 
 
+def _apre(file: Path, password: str, chiave: bytes) -> bool:
+    try:
+        return hmac.compare_digest(apri_la_busta(file, password), bytes(chiave))
+    except (OSError, ErroreOfficina):
+        return False
+
+
+def apre_questa_chiave(cassa, password: str, chiave: bytes) -> bool:
+    if _apre(cassa.file, password, chiave):
+        return True
+    riserva = _riserva(cassa)
+    if _testa_buona(riserva) == _testa_buona(cassa.file):
+        return False
+    if not _apre(riserva, password, chiave):
+        return False
+    registro.avviso("forziere.testa_rimessa_dalla_riserva")
+    try:
+        if cassa.file.exists():
+            os.replace(cassa.file, cassa.file.with_name(
+                f"{cassa.file.name}.estraneo-{time.strftime('%Y%m%d-%H%M%S')}"))
+        _scrivi_sicuro(cassa.file, riserva.read_bytes())
+    except OSError as errore:
+        registro.avviso("forziere.testa_non_rimessa", **forziere._motivo(errore))
+    return True
+
+
+def torna_dalla_riserva(cassa, password: str) -> bool:
+    riserva = _riserva(cassa)
+    corpo = _testa_buona(riserva)
+    if corpo is None or cassa.file.exists() or not (cassa.cartella / SEGNO).exists():
+        return False
+    try:
+        _controlla_il_database(cassa, apri_la_busta(riserva, password, corpo))
+        _scrivi_sicuro(cassa.file, riserva.read_bytes())
+    except forziere.PasswordSbagliata:
+        return False
+    except (ErroreOfficina, OSError) as errore:
+        registro.avviso("forziere.testa_non_rimessa", **registro.dove_si_e_rotto(errore))
+        return False
+    registro.avviso("forziere.testa_rimessa_dalla_riserva")
+    return True
+
+
 def _scrivi_la_testa(cassa, password: str, chiave: bytes, dove: Path | None = None) -> None:
     dati = testa(password, chiave)
     if apri_la_busta(Path("."), password, leggi_la_testa(dati)) != bytes(chiave):
@@ -247,13 +299,26 @@ def _controlla_il_database(cassa, chiave: bytes) -> None:
         prova = motore.connetti(database, forziere.figlia(chiave, forziere.DATABASE),
                                 isolation_level=None)
     except motore.Error as errore:
-        raise ErroreOfficina(NON_SI_LEGGE) from errore
+        raise ErroreOfficina(NON_SI_LEGGE, codice=DATABASE_ROTTO) from errore
     try:
         motore.si_legge(prova)
     except motore.Error as errore:
-        raise ErroreOfficina(NON_SI_LEGGE) from errore
+        raise ErroreOfficina(NON_SI_LEGGE, codice=DATABASE_ROTTO) from errore
     finally:
         prova.close()
+
+
+def rimetti_una_copia(cassa, password: str | None):
+    from officina.archivio import copie
+
+    if not cassa.protetto:
+        return copie.ripristina_l_ultima_buona(cassa.posizione)
+    chiave = apri_la_busta(cassa.file, password or "", _la_testa(cassa))
+    forziere.tieni_la_chiave(cassa.cartella, chiave, password or "", cassa.file)
+    try:
+        return copie.ripristina_l_ultima_buona(cassa.posizione)
+    finally:
+        forziere.dimentica_la_chiave(cassa.cartella)
 
 
 def apri(cassa, password: str) -> None:
@@ -1040,6 +1105,8 @@ def spegni(cassa, password: str) -> None:
     _richiudi_gli_avanzi(cassa, chiave)
     togli_il_cestino(cassa)
     try:
+        cassetto.riapri_tutto(cassa.posizione,
+                              forziere.figlia(chiave, forziere.FILE + cassetto.USO))
         _costruisci_o_butta(cassa, chiave, False, "Tolgo la cifratura")
     except OSError as errore:
         raise ErroreOfficina(forziere.perche(errore)) from errore

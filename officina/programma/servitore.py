@@ -30,11 +30,12 @@ class Servitore:
 
     def __init__(self, app="officina.web.server:app", host: str = "127.0.0.1",
                  porta: int | None = None, certificato=None, chiave=None,
-                 tieni_aperta: int = 5):
+                 tieni_aperta: int = 5, parola_della_chiave: bytes | None = None):
         self.app = app
         self.tieni_aperta = tieni_aperta
         self.certificato = certificato
         self.chiave = chiave
+        self.parola_della_chiave = parola_della_chiave
         self.host = host
         self.porta = porta or porta_libera(host=host)
         self._server = None
@@ -60,7 +61,8 @@ class Servitore:
                                         timeout_keep_alive=self.tieni_aperta,
                                         ssl_certfile=(str(self.certificato)
                                                       if self.certificato else None),
-                                        ssl_keyfile=str(self.chiave) if self.chiave else None)
+                                        ssl_keyfile=str(self.chiave) if self.chiave else None,
+                                        ssl_keyfile_password=self.parola_della_chiave)
         self._server = uvicorn.Server(configurazione)
         self._server.install_signal_handlers = lambda: None
         self._filo = threading.Thread(target=self._dentro, name="servitore", daemon=True)

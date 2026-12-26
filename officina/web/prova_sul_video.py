@@ -17,7 +17,7 @@ from officina.web import (
 )
 
 COSA = "la prova sul video"
-VERSIONE = "9"
+VERSIONE = "10"
 VERDETTI = "3"
 
 VECCHIA = "vecchia"
@@ -39,7 +39,7 @@ CON_IL_DOVE = (LONTANE_FUTURO, PRUDENTE, DENTRO)
 CON_IL_MANCA = (PRUDENTE, DENTRO)
 PRUDENZE = (0.0, 2.0, 4.0)
 PRUDENZA_DENTRO = 2.0
-GUIDA_CONTRO_OGGI = ("5", "6", "7", "8", VERSIONE)
+GUIDA_CONTRO_OGGI = ("5", "6", "7", "8", "9", VERSIONE)
 MISURE = {DUE_LATI: (VECCHIA, AVANTI), FUTURO: (FUTURO, VECCHIA),
           LONTANE_FUTURO: (LONTANE_FUTURO, VECCHIA),
           "insieme_e_lontane": (LONTANE_FUTURO, LONTANE),
@@ -977,6 +977,13 @@ class ProvaSulVideo:
         vuoti = {int(f): b"" for f in assenti if int(f) not in maschere}
         return maschere, vuoti
 
+    def _le_tue(self, file_id: int, chiave: int) -> set[int]:
+        from officina.web import seguire_sagome
+
+        with self.archivio.lettura() as connessione:
+            return {int(f) for f in seguire_sagome.scelte_dell_utente(
+                connessione, file_id, chiave)}
+
     def _riga(self, file_id: int, fotogramma: int, preparato: dict) -> dict:
         istanti = list(preparato.get("istanti") or [])
         inizio = int(preparato.get("inizio") or 0)
@@ -1246,7 +1253,8 @@ class ProvaSulVideo:
         base = LONTANE_FUTURO if LONTANE_FUTURO in finiti else FUTURO
         self._cerca_la_causa(video, file_id, chiave, risposte, tenute, letti,
                              {f: finiti[base][0][posti[f]] for f in letti}, base, modi[base],
-                             fatto)
+                             fatto, {modo: {f: dati[0][posti[f]] for f in letti}
+                                     for modo, dati in finiti.items()})
 
     @staticmethod
     def _quanto_dura_la_causa(tempi: dict[str, float], nascoste: int) -> float:
@@ -1256,7 +1264,7 @@ class ProvaSulVideo:
 
     def _cerca_la_causa(self, video: tuple, file_id: int, chiave: int, risposte: dict,
                         tenute: dict, letti: list[int], di_base: dict[int, dict], base: str,
-                        opz: dict, fatto: dict) -> None:
+                        opz: dict, fatto: dict, dei_modi: dict[str, dict[int, dict]]) -> None:
         cerca = causa_dell_errore
         causa = {"modo": base, "di_base": cerca.media(di_base, letti)}
         fatto["causa"] = causa
@@ -1266,7 +1274,8 @@ class ProvaSulVideo:
             return
         self.lavoro.fase("causa")
         self.lavoro.di("cerco da dove viene l'errore")
-        causa.update(cerca.senza_scheda(risposte, tenute, di_base))
+        causa.update(cerca.senza_scheda(risposte, tenute, di_base,
+                                        self._le_tue(file_id, chiave), dei_modi))
         salva_l_esito(self.archivio, file_id, chiave, fatto)
         con_sagoma = [f for f in letti if risposte[f]]
         doppie = cerca.a_meta(tenute, con_sagoma)

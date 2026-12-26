@@ -8,6 +8,7 @@ from pathlib import Path, PureWindowsPath
 from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Request
+from fastapi.responses import FileResponse, Response
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
 
@@ -110,7 +111,7 @@ def comune(richiesta: Request, qui: str = "") -> dict:
         "giro_passo": giro.stato.passo_adesso(),
         "giro_quanti": len(giro.PASSI),
         "giro_tasti": giro.TASTI_DA_RICORDARE,
-        "forziere_acceso": forziere.per(archivio.dove).acceso,
+        "forziere_acceso": forziere.per(archivio.dove).protetto,
         "da_questo_computer": e_questo_computer(richiesta),
         "comanda": qui_o_dal_portatile(richiesta),
         "sfoglia_nella_pagina": dal_portatile(),
@@ -319,6 +320,25 @@ def e_un_percorso_di_rete(percorso: str) -> bool:
 
 def e_di_rete_e_non_scelto(percorso: str) -> bool:
     return e_un_percorso_di_rete(percorso) and percorso.strip() not in _scelte_col_selettore
+
+
+def foto_dal_disco(posto: Path, tipo: str, intestazioni: dict):
+    from officina.sicuro.dall_archivio import si_apre_a_parte
+
+    if si_apre_a_parte(posto):
+        return Response(posto.read_bytes(), media_type=tipo, headers=intestazioni)
+    return FileResponse(posto, media_type=tipo, headers=intestazioni)
+
+
+def niente_rete_scritta_a_mano(percorso: str, *gia_scelte: str) -> None:
+    pulito = (percorso or "").strip().strip('"')
+    for scelta in gia_scelte:
+        scelta = (scelta or "").strip().rstrip("\\/")
+        if scelta and ".." not in pulito and (
+                pulito == scelta or pulito.startswith((scelta + "\\", scelta + "/"))):
+            return
+    if e_di_rete_e_non_scelto(pulito):
+        raise ErroreOfficina(NO_AL_PERCORSO_DI_RETE)
 
 
 def la_porta():

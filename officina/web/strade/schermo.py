@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from officina import forziere
 from officina.archivio import accesso
-
+from officina.web import blocco
 from officina.web.strade import base, comune, tentativi
 
 strada = APIRouter()
@@ -55,7 +55,7 @@ def _pagina_non_da_qui(richiesta: Request):
 class _PasswordDelForziere:
 
     def serve(self) -> bool:
-        return forziere.per(accesso.aperto().dove).acceso
+        return forziere.per(accesso.aperto().dove).protetto
 
     def e_giusta(self, password: str) -> bool:
         from officina.schermo.porta import NoDallaPorta
@@ -70,6 +70,10 @@ class _PasswordDelForziere:
         if not provata and attesa:
             raise NoDallaPorta(tentativi.messaggio_di_attesa(attesa))
         return giusta
+
+    def e_entrato(self) -> None:
+        if self.serve():
+            blocco.guardia.e_entrato_il_portatile()
 
 
 def apri_la_porta_del_portatile() -> None:

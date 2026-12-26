@@ -8,7 +8,7 @@ from officina import registro
 from officina.archivio.accesso import Archivio
 from officina.immagini import colori_video, fotogrammi
 from officina.importazione import quicktime
-from officina.sicuro.dall_archivio import per_av, scrivi_av
+from officina.sicuro.dall_archivio import apri_av, per_av, scrivi_av
 
 LATO_MASSIMO = 1920
 
@@ -171,7 +171,7 @@ def _ricodifica(originale: Path, verso: Path, al_passo=None, lato: int = LATO_MA
                 secondi: float | None = None, bit_al_secondo: int | None = None,
                 un_filo: bool = False) -> None:
     av = fotogrammi.decodificatore()
-    with (per_av(originale) as sorgente, av.open(sorgente) as dentro,
+    with (per_av(originale) as sorgente, apri_av(av, sorgente) as dentro,
           scrivi_av(av, verso) as fuori):
         entrata = dentro.streams.video[0]
         entrata.thread_type = "AUTO"

@@ -25,32 +25,31 @@ def test_una_copia_rovinata_viene_riconosciuta(archivio, tmp_path):
         copie.verifica(rovinata)
 
 
-def test_se_ne_tengono_le_cinque_recenti_e_una_per_settimana(archivio, monkeypatch):
-    import os
-    import time
+@pytest.mark.parametrize("al_giorno", [1, 6])
+def test_restano_le_tre_recenti_e_la_prima_di_ognuna_delle_quattro_settimane(al_giorno):
+    from pathlib import Path
 
-    vera_potatura = copie.pota
-    monkeypatch.setattr(copie, "pota", lambda posizione, adesso=None: 0)
-
-    adesso = time.time()
     giorno = 24 * 3600
-    eta_in_giorni = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 1, 2, 8, 9, 15, 22, 23, 29, 36, 50]
-    nate = {}
-    for eta in eta_in_giorni:
-        copia = archivio.copia_adesso("prova")
-        quando = adesso - eta * giorno
-        os.utime(copia.percorso, (quando, quando))
-        nate[copia.nome] = eta
-    vera_potatura(archivio.dove, adesso)
-    rimaste = sorted(nate[c.nome] for c in archivio.copie_esistenti() if c.nome in nate)
-    assert rimaste == [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 8, 15, 22, 29]
-    assert len(rimaste) <= copie.QUANTE_SE_NE_TENGONO
+    lunedi = copie.PRIMO_LUNEDI + 2900 * copie.UNA_SETTIMANA
+    tutte = []
+    for turno in range(60 * al_giorno):
+        quando = lunedi + 3600 + turno * giorno / al_giorno
+        tutte.insert(0, copie.Copia(Path(f"{turno}.sqlite"), str(turno), "chiusura", 1, quando))
+        tenute = copie.da_tenere(tutte, quando)
+        tutte = [copia for copia in tutte if copia.nome in tenute]
+        assert len(tutte) <= copie.QUANTE_SE_NE_TENGONO == 7
+        if turno >= 28 * al_giorno:
+            assert quando - tutte[-1].nato_il >= 21 * giorno
+            settimane = {copie._settimana(copia.nato_il) for copia in tutte}
+            assert len(settimane) == copie.SETTIMANE
+            assert all((min(c.nato_il for c in tutte if copie._settimana(c.nato_il) == una)
+                        - 3600 - lunedi) % copie.UNA_SETTIMANA == 0 for una in settimane)
 
 
-def test_tante_copie_dello_stesso_giorno_ne_restano_sei(archivio):
+def test_tante_copie_dello_stesso_giorno_ne_restano_quattro(archivio):
     for _ in range(14):
         archivio.copia_adesso("prova")
-    assert len(archivio.copie_esistenti()) == 6
+    assert len(archivio.copie_esistenti()) == 4
 
 
 def test_le_copie_in_piu_si_tolgono_gia_all_apertura(tmp_path, monkeypatch):

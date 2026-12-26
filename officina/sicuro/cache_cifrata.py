@@ -455,8 +455,13 @@ def cifra_le_vecchie(archivio) -> int:
 
 def in_sottofondo(archivio) -> threading.Thread:
     def gira() -> None:
+        from officina.sicuro import cassetto
+        from officina.web import passaggio
+
         try:
+            passaggio.pulisci(archivio.dove)
             cifra_le_vecchie(archivio)
+            cassetto.chiudi_gli_avanzi(archivio.dove)
         except Exception as guasto:
             registro.errore("miniature.cifratura_ferma", **registro.dove_si_e_rotto(guasto))
 

@@ -9,6 +9,7 @@ from officina.miglioria import gara_motori as gm
 from officina.miglioria import gara_motori_file as gs
 from officina.miglioria import gara_motori_resoconto as rs
 from officina.miglioria import stampa
+from officina.sicuro import cassetto
 
 CARTELLA = "confronto-pezzi"
 QUARTO = "quarto"
@@ -31,8 +32,7 @@ class ConfrontoPezzi(gm.GaraMotori):
         return [gs.nome_di(modo, gs.NIENTE) for modo in MODI]
 
     def _salva(self, stato: dict) -> None:
-        self.cartella.mkdir(parents=True, exist_ok=True)
-        stampa._scrivi_json(self.cartella / gm.STATO, stato)
+        self._scrivi(self.cartella / gm.STATO, stato)
 
     def _per_la_pagina(self, uno: dict) -> dict:
         return {**super()._per_la_pagina(uno), "senza_volto": True,
@@ -100,6 +100,7 @@ class ConfrontoPezzi(gm.GaraMotori):
                 raise ErroreOfficina(f"«{pulito}» non si apre come foto.",
                                      codice="confronto_non_foto") from guasto
             os.replace(provvisorio, dove)
+            cassetto.chiudi(self._dove, self.cartella, dove)
             uno = {"id": numero, "nome": pulito, "file": file,
                    "larghezza": larghezza, "altezza": altezza, "arrivo": None}
             if scatto is not None:
@@ -115,7 +116,7 @@ class ConfrontoPezzi(gm.GaraMotori):
             restano = []
             for uno in stato["foto"]:
                 if int(uno["id"]) == int(foto_id):
-                    (self.cartella / gm.ORIGINALI / uno["file"]).unlink(missing_ok=True)
+                    self._butta(self.cartella / gm.ORIGINALI / uno["file"])
                     shutil.rmtree(self.cartella_di(uno), ignore_errors=True)
                     shutil.rmtree(self.cartella / gm.VISTE / str(int(uno["id"])),
                                   ignore_errors=True)
@@ -130,16 +131,24 @@ class ConfrontoPezzi(gm.GaraMotori):
             self._salva_il_voto(voto)
 
     def originale_di(self, uno: dict) -> Path:
-        return self.cartella / gm.ORIGINALI / uno["file"]
+        return self._posto(self.cartella / gm.ORIGINALI / uno["file"])
+
+    def al_lavoro(self):
+        return cassetto.al_lavoro(self._dove, self.cartella)
+
+    def originale_per_il_lavoro(self, uno: dict) -> Path:
+        return cassetto.per_il_lavoro(self._dove, self.cartella,
+                                      self.cartella / gm.ORIGINALI / uno["file"])
 
     def da_fare(self) -> list[tuple[dict, str]]:
         coppie = []
         for uno in self._stato()["foto"]:
-            guasti = gs.leggi_json(self.cartella_di(uno) / gs.GUASTI, {})
+            guasti = gs.leggi_json(self._posto(self.cartella_di(uno) / gs.GUASTI), {})
             for modo in MODI:
                 if modo in guasti:
                     continue
-                if not gs.file_fatto(self.cartella_di(uno), modo, gs.NIENTE).is_file():
+                if not self._posto(gs.file_fatto(self.cartella_di(uno), modo,
+                                                  gs.NIENTE)).is_file():
                     coppie.append((uno, modo))
         return coppie
 
@@ -156,34 +165,35 @@ class ConfrontoPezzi(gm.GaraMotori):
         immagine = metadati.apri(parziale).immagine
         immagine.save(provvisorio, "PNG")
         os.replace(provvisorio, verso)
+        cassetto.chiudi(self._dove, self.cartella, verso)
         parziale.unlink(missing_ok=True)
         with self._serratura:
-            misure = gs.leggi_json(cartella / MISURE, {})
+            misure = gs.leggi_json(self._posto(cartella / MISURE), {})
             misure[modo] = _numeri_di(fatto)
-            stampa._scrivi_json(cartella / MISURE, misure)
+            self._scrivi(cartella / MISURE, misure)
 
     def guasto(self, uno: dict, modo: str, codice: str) -> None:
         cartella = self.cartella_di(uno)
         cartella.mkdir(parents=True, exist_ok=True)
         with self._serratura:
-            guasti = gs.leggi_json(cartella / gs.GUASTI, {})
+            guasti = gs.leggi_json(self._posto(cartella / gs.GUASTI), {})
             guasti[modo] = str(codice)
-            stampa._scrivi_json(cartella / gs.GUASTI, guasti)
+            self._scrivi(cartella / gs.GUASTI, guasti)
 
     def riprova(self) -> None:
         with self._serratura:
             for uno in self._stato()["foto"]:
-                (self.cartella_di(uno) / gs.GUASTI).unlink(missing_ok=True)
+                self._butta(self.cartella_di(uno) / gs.GUASTI)
 
     def _resoconto_di(self, posto: int, uno: dict) -> list[str]:
         pagina = self._per_la_pagina(uno)
         misura = rs.misura([uno.get("larghezza"), uno.get("altezza")])
         fatte = f"{pagina['fatte'][gm.INTERA]}/{pagina['da_fare'][gm.INTERA]}"
         righe = [f"Foto {posto}: {misura} · fatte {fatte}"]
-        guasti = gs.leggi_json(self.cartella_di(uno) / gs.GUASTI, {})
+        guasti = gs.leggi_json(self._posto(self.cartella_di(uno) / gs.GUASTI), {})
         for modo in sorted(guasti):
             righe.append(f"  non riuscito {rs.parola(modo)}: {rs.parola(guasti[modo])}")
-        misure = gs.leggi_json(self.cartella_di(uno) / MISURE, {})
+        misure = gs.leggi_json(self._posto(self.cartella_di(uno) / MISURE), {})
         for modo, quanto in MODI.items():
             if isinstance(misure.get(modo), dict):
                 righe.append(f"  {modo} ({quanto}): {rs.numeri(misure[modo])}")

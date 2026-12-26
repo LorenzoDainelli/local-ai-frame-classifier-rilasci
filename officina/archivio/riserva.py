@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import threading
 import time
 from dataclasses import dataclass, field
@@ -12,6 +13,7 @@ from pathlib import Path
 from officina import registro
 from officina.archivio.database import adesso, tutti
 from officina.errori import ErroreOfficina
+from officina.sicuro import disco
 from officina.sicuro.dall_archivio import in_lettura
 from officina.sicuro.ricevuti import sul_disco
 
@@ -19,6 +21,8 @@ CARTELLA = "LocBox"
 CARTELLA_DI_PRIMA = "Local AI Frame Classifier"
 ELENCO = "elenco.json"
 ULTIMA = "ultima.json"
+IDENTITA = "identita_archivio"
+DI_CHI = "di-chi.json"
 IN_ARRIVO = ".in-arrivo"
 PEZZO = 1024 * 1024
 SALVA_OGNI = 200
@@ -28,6 +32,8 @@ NON_C_E = ("Il disco della copia non si trova. Collegalo, oppure scegli di nuovo
            "la cartella.")
 NON_C_E_LA_COPIA = ("Qui non trovo una copia esterna di questo archivio. Scegli la cartella "
                     "dove l'avevi fatta. Non ho toccato niente.")
+SENZA_LA_TESTA = ("Manca il file della cassaforte: così la copia non si potrebbe riaprire. Blocca il "
+                  "programma, rimetti la password (il file torna da solo) e rifai la copia.")
 GIA_IN_CORSO = "Una copia è già in corso: aspetta che finisca."
 DENTRO_GLI_ORIGINALI = ("Questa cartella è dentro una cartella degli originali. Scegline una su "
                         "un altro disco: dentro gli originali il programma non scrive mai.")
@@ -186,6 +192,7 @@ def _leggi_l_elenco(casa: Path) -> dict:
 def _scrivi_json(file: Path, contenuto) -> None:
     provvisorio = file.with_name(file.name + IN_ARRIVO)
     provvisorio.write_text(json.dumps(contenuto, ensure_ascii=False), "utf-8")
+    disco.fissa(provvisorio)
     os.replace(provvisorio, file)
 
 
@@ -236,7 +243,57 @@ def rimetti(posizione, destinazione: Path, password: str) -> list[Path]:
     return copia_intera.rimetti(cassa, copia, password)
 
 
-def _copia_l_archivio(archivio, casa: Path, lavoro: Lavoro) -> None:
+def _identita(archivio) -> str:
+    letta = archivio.impostazione(IDENTITA)
+    if not isinstance(letta, str) or not letta:
+        letta = secrets.token_hex(16)
+        archivio.imposta(IDENTITA, letta)
+    return letta
+
+
+def _libero(posto: Path) -> Path:
+    base = posto.with_name(f"{posto.name}-di-prima-{time.strftime('%Y%m%d-%H%M%S')}")
+    scelto, contatore = base, 1
+    while scelto.exists():
+        scelto = base.with_name(f"{base.name}-{contatore}")
+        contatore += 1
+    return scelto
+
+
+def _lascia_stare_la_copia_di_un_altro(archivio, casa: Path, lavoro: Lavoro) -> bool:
+    mia = _identita(archivio)
+    segno = casa / DI_CHI
+    try:
+        sua = json.loads(segno.read_text("utf-8")).get("archivio")
+    except FileNotFoundError:
+        sua = None
+    except (ValueError, AttributeError):
+        sua = ""
+    if sua == mia:
+        return False
+    if sua is not None:
+        vecchia = _libero(casa)
+        os.rename(casa, vecchia)
+        lavoro.sbaglio("Su questo disco c'era la copia di un altro archivio con lo stesso nome. "
+                       f"Non l'ho toccata: adesso si chiama «{vecchia.name}».")
+        registro.avviso("riserva.di_un_altro_archivio")
+        casa.mkdir(parents=True, exist_ok=True)
+    return sua is None
+
+
+def _tieni_l_archivio_di_prima(casa: Path) -> None:
+    cartella = casa / "archivio"
+    vecchi = [file for file in cartella.iterdir() if not file.name.endswith(IN_ARRIVO)]
+    if not vecchi:
+        return
+    tenuti = _libero(cartella)
+    tenuti.mkdir()
+    for file in vecchi:
+        os.rename(file, tenuti / file.name)
+    registro.evento("riserva.archivio_di_prima_tenuto")
+
+
+def _copia_l_archivio(archivio, casa: Path, lavoro: Lavoro, senza_nome: bool = False) -> None:
     from officina import forziere
 
     lavoro.fase = "archivio"
@@ -247,13 +304,19 @@ def _copia_l_archivio(archivio, casa: Path, lavoro: Lavoro) -> None:
             _copia_intera(archivio, cassa, verso)
         else:
             _copia_controllata(cassa.file, verso)
+        if senza_nome:
+            _tieni_l_archivio_di_prima(casa)
         _metti_al_posto(verso)
         for vecchia in (cassa.file.name + DATABASE_CIFRATO, f"{archivio.dove.nome}.sqlite"):
             (casa / "archivio" / vecchia).unlink(missing_ok=True)
         return
+    if cassa.protetto:
+        raise ErroreOfficina(SENZA_LA_TESTA)
     fatta = archivio.copia_adesso("esterna")
     verso = casa / "archivio" / f"{archivio.dove.nome}.sqlite"
     _copia_controllata(fatta.percorso, verso)
+    if senza_nome:
+        _tieni_l_archivio_di_prima(casa)
     _metti_al_posto(verso)
 
 
@@ -266,6 +329,20 @@ def _i_file(archivio) -> list[tuple[str, str]]:
              ORDER BY p.id
         """)
     return [(riga["percorso"], riga["impronta"]) for riga in righe]
+
+
+def _nella_copia_e_giusto(verso: Path, voce: dict | None, attesa: str) -> bool:
+    if not verso.is_file():
+        return False
+    if voce and voce.get("impronta") == attesa:
+        return True
+    try:
+        return _impronta(verso) == attesa
+    except _Fermato:
+        _scarta(verso)
+        raise
+    except OSError:
+        return False
 
 
 def _una_foto(sorgente: Path, attesa: str, verso: Path, voce: dict | None,
@@ -281,12 +358,12 @@ def _una_foto(sorgente: Path, attesa: str, verso: Path, voce: dict | None,
         lavoro.uguali += 1
         return voce
     letto = _copia_controllata(sorgente, verso)
-    if letto != attesa and verso.is_file() and voce and voce.get("impronta") == attesa:
+    if letto != attesa and _nella_copia_e_giusto(verso, voce, attesa):
         _scarta(verso)
         lavoro.diversi += 1
         lavoro.sbaglio(f"«{sorgente.name}» è diverso da come era quando l'hai importato: "
                        "tengo la copia vecchia, che è quella giusta.")
-        return voce
+        return voce if voce and voce.get("impronta") == attesa else None
     _metti_al_posto(verso)
     if letto != attesa:
         lavoro.diversi += 1
@@ -342,7 +419,9 @@ def _fai(archivio, destinazione: Path, anche_il_ricontrollo: bool, lavoro: Lavor
     casa = dove_va(destinazione, archivio.dove.nome)
     try:
         casa.mkdir(parents=True, exist_ok=True)
-        _copia_l_archivio(archivio, casa, lavoro)
+        senza_nome = _lascia_stare_la_copia_di_un_altro(archivio, casa, lavoro)
+        _copia_l_archivio(archivio, casa, lavoro, senza_nome)
+        _scrivi_json(casa / DI_CHI, {"archivio": _identita(archivio)})
         _copia_le_foto(archivio, casa, lavoro)
         if anche_il_ricontrollo:
             _ricontrolla(casa, lavoro)

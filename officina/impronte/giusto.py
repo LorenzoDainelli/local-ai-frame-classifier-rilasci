@@ -16,7 +16,7 @@ from officina.importazione import metadati
 from officina.impronte.motore import _il_file_da_guardare
 from officina.modello import file_media, fotocamere, salute_file, segnalazioni
 from officina.modello.scatti import marca_senza_data
-from officina.sicuro import dall_archivio, originali_chiusi, ricevuti
+from officina.sicuro import dall_archivio, disco, originali_chiusi, ricevuti
 from officina.sicuro.dall_archivio import DallArchivio, in_lettura
 
 CARTELLA = "giusti-in-arrivo"
@@ -269,6 +269,7 @@ def _nome_libero(cartella: Path, nome: str) -> Path:
 
 def _copia_controllata(da: Path, a: Path, segno: str) -> None:
     ricevuti.copia_fuori(da, a)
+    disco.fissa(a)
     if impronta_file.del_file(a) != segno:
         a.unlink(missing_ok=True)
         raise SostituzioneFerma("La copia non è venuta identica: non ho toccato niente. "
@@ -355,6 +356,7 @@ def _sostituisci_uno(archivio, scatto_id: int) -> dict:
         provvisorio.unlink(missing_ok=True)
         _copia_controllata(file, provvisorio, segno)
         os.replace(provvisorio, bersaglio)
+        disco.fissa_cartella(bersaglio.parent)
     except OSError as errore:
         raise SostituzioneFerma(
             f"Non sono riuscito a sostituire «{guasto['nome']}»: "

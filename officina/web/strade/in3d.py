@@ -20,7 +20,7 @@ LATO_MASSIMO_DELLA_FOTO = 16384
 def _cosa_tenere(uso: str, se_spenta: str) -> str:
     dove = accesso.aperto().dove
     stato, _ = cache_cifrata.stato(dove, uso)
-    if stato != cache_cifrata.SPENTA or forziere.per(dove).acceso:
+    if stato != cache_cifrata.SPENTA or forziere.per(dove).protetto:
         return scatto_web.NON_SI_TIENE
     return se_spenta
 

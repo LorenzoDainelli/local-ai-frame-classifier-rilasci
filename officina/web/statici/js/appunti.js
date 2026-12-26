@@ -35,10 +35,10 @@ function colBrowser(pronto) {
     return Promise.resolve(false);
 }
 
-async function colProgramma(testo) {
+async function colProgramma(testo, segreto = false) {
     await aspettaIlPonte();
     if (!ponte()) return false;
-    const esito = await window.pywebview.api.copia_negli_appunti(testo).catch(() => null);
+    const esito = await window.pywebview.api.copia_negli_appunti(testo, segreto).catch(() => null);
     return Boolean(esito && esito.copiato);
 }
 
@@ -65,7 +65,7 @@ function scrivi(tasto, parola, perQuanto) {
     if (perQuanto) orologi.set(tasto, setTimeout(() => { tasto.textContent = etichette.get(tasto); }, perQuanto));
 }
 
-export async function copiaDalTasto(tasto, testo, { prendi = null, fatto = "Copiato" } = {}) {
+export async function copiaDalTasto(tasto, testo, { prendi = null, fatto = "Copiato", segreto = false } = {}) {
     if (occupati.has(tasto)) return false;
     if (!etichette.has(tasto)) etichette.set(tasto, tasto.textContent);
     occupati.add(tasto);
@@ -74,7 +74,7 @@ export async function copiaDalTasto(tasto, testo, { prendi = null, fatto = "Copi
     pronto.catch(() => {});
     if (prendi) scrivi(tasto, "Preparo…", 0);
     try {
-        let copiato = await colBrowser(pronto);
+        let copiato = segreto ? false : await colBrowser(pronto);
         let scritto;
         try {
             scritto = await pronto;
@@ -82,7 +82,8 @@ export async function copiaDalTasto(tasto, testo, { prendi = null, fatto = "Copi
             scrivi(tasto, errore.message || "Non sono riuscito a preparare il testo.", DOPO_NON_COPIATO_MS);
             return false;
         }
-        if (!copiato) copiato = await colProgramma(scritto);
+        if (!copiato) copiato = await colProgramma(scritto, segreto);
+        if (!copiato && segreto) copiato = await colBrowser(pronto);
         if (copiato) {
             scrivi(tasto, fatto, DOPO_COPIATO_MS);
             return true;

@@ -1,7 +1,66 @@
 [
   {
-    "numero": 38,
+    "numero": 39,
     "versione": null,
+    "data": "26 dicembre",
+    "titolo": "Più sicuro contro chi tocca il computer",
+    "semplice": [
+      [
+        "scudo",
+        "Il blocco resta chiuso anche se qualcuno sposta il file della password. Dal portatile non si cambiano più i tempi di blocco del fisso, e la pagina Chiavi rallenta chi prova tante password."
+      ],
+      [
+        "scudo",
+        "La copia esterna di un altro archivio non viene più coperta: resta sul disco con un altro nome. Le impostazioni del programma non si perdono più se il loro file è occupato."
+      ],
+      [
+        "scudo",
+        "Le copie del database adesso arrivano davvero a quattro settimane fa: si tengono le tre più recenti e una per ognuna delle ultime quattro settimane."
+      ],
+      [
+        "scudo",
+        "Con la cassaforte accesa, le foto di «Stampa», «Confronto pezzi» e «Gara motori» adesso sono cifrate sul disco, coi nomi nascosti. Quelle già lì si cifrano da sole all'apertura."
+      ],
+      [
+        "scudo",
+        "Un video con un formato sconosciuto non fa più chiudere il programma. Nella copia esterna un file rovinato non prende il posto di quello buono, neanche se manca l'elenco."
+      ],
+      [
+        "chiave",
+        "Una chiave copiata dalla pagina Chiavi non resta nella cronologia di Windows e sparisce dagli appunti dopo 30 secondi. Un portatile tolto mentre sta entrando resta fuori."
+      ],
+      [
+        "scudo",
+        "Se il file dell'archivio si rovina, alla partenza puoi rimettere l'ultima copia buona con un tasto. Il file rotto resta da parte. Una foto cambiata per sbaglio durante un lavoro non copre più quella buona."
+      ],
+      [
+        "chiave",
+        "Se la password la crea il programma, te la mostra finché non dici che l'hai scritta, anche dopo una chiusura improvvisa. Prima si vedeva una volta sola."
+      ],
+      [
+        "scudo",
+        "Quando entri dal portatile, il fisso resta bloccato. Se qualcuno preme «Chiudi il collegamento» sul fisso, per rientrare serve Windows Hello o la password."
+      ],
+      [
+        "scintilla",
+        "Prova sul video: ora dice quanto sbaglia l'IA sulle sagome fatte da te e su quelle fatte da SAM, e quali delle tue sono più piccole del solito. I numeri dei fotogrammi sono gli stessi della pagina Sagome."
+      ]
+    ],
+    "tecnico": [
+      "Forziere aperto: la password si confronta con la chiave in memoria; se la testa manca o è di un altro, torna dalla riserva.",
+      "Copia esterna: <code>di-chi.json</code> con un numero a caso dell'archivio. <code>programma.json</code> ha una copia di riserva.",
+      "Percorsi di rete scritti a mano rifiutati in cinque strade in più. HEIC con numeri oltre la fine: rifiutati subito.",
+      "<code>sicuro/cassetto.py</code>: file delle tre cartelle cifrati, aperti solo durante il lavoro del processo a parte. Le copie in attesa di foto chiuse vanno in <code>.in-revisione</code> dell'archivio.",
+      "Video: gli elenchi travestiti da video e le tracce senza decodificatore si rifiutano prima di leggere. Orologio spostato indietro: le copie delle settimane restano.",
+      "Chiave del collegamento cifrata, con la parola protetta da Windows: il portatile resta abbinato. File di passaggio in <code>in-partenza</code>, svuotata all'avvio.",
+      "Caricamenti: devono restare liberi 2 GB sul disco. Risposte del cavo fino a 256 MB.",
+      "Blocco: fisso e portatile hanno uno stato ciascuno. Con lo schermo coperto, dalla finestra del fisso rispondono solo le strade di quella pagina.",
+      "<code>causa_dell_errore.py</code>, versione 10 della prova: i conti di ogni modo divisi per chi ha fatto la sagoma, con i modi già misurati ripresi dagli esiti salvati."
+    ]
+  },
+  {
+    "numero": 38,
+    "versione": "2.0.0-beta.337",
     "data": "26 dicembre",
     "titolo": "Prova sul video: da dove viene l'errore",
     "semplice": [

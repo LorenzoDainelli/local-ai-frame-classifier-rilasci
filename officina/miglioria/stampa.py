@@ -13,6 +13,8 @@ from typing import Callable
 
 from officina import cartelle, registro
 from officina.errori import ErroreOfficina
+from officina.sicuro import cassetto
+from officina.sicuro.dall_archivio import in_lettura, si_apre_a_parte
 
 COSA = "stampa_veloce"
 CARTELLA = "stampa-veloce"
@@ -60,21 +62,20 @@ def nome_pulito(nome: str) -> str:
     return base[:120] or "foto"
 
 
-def _scrivi_json(percorso: Path, dati) -> None:
-    provvisorio = percorso.with_name(percorso.name + ".nuovo")
-    provvisorio.write_text(json.dumps(dati, ensure_ascii=False, indent=1), encoding="utf-8")
-    cartelle.sostituisci(provvisorio, percorso)
+def _testo_json(dati) -> bytes:
+    return json.dumps(dati, ensure_ascii=False, indent=1).encode("utf-8")
 
 
-def vista_di(sorgente: Path, verso: Path) -> None:
+def vista_di(sorgente: Path) -> bytes:
+    import io
+
     from officina.miglioria import metadati
 
     aperta = metadati.apri(sorgente)
     immagine = in_srgb(aperta.immagine, aperta.metadati.icc)
-    verso.parent.mkdir(parents=True, exist_ok=True)
-    provvisorio = verso.with_name(verso.name + ".nuovo")
-    immagine.save(provvisorio, "JPEG", quality=QUALITA_VISTA)
-    cartelle.sostituisci(provvisorio, verso)
+    fuori = io.BytesIO()
+    immagine.save(fuori, "JPEG", quality=QUALITA_VISTA)
+    return fuori.getvalue()
 
 
 def in_srgb(immagine, icc: bytes | None):
@@ -91,6 +92,12 @@ def in_srgb(immagine, icc: bytes | None):
     except Exception as guasto:
         registro.avviso("stampa.colori_non_convertiti", **registro.dove_si_e_rotto(guasto))
         return immagine
+
+
+def _leggi_testo(posto: Path) -> str:
+    if si_apre_a_parte(posto):
+        return posto.read_bytes().decode("utf-8")
+    return cartelle.leggi_testo(posto)
 
 
 class Stampa:
@@ -120,9 +127,9 @@ class Stampa:
         return self._turno
 
     def _stato(self) -> dict:
-        posto = self.cartella / STATO
+        posto = self._posto(self.cartella / STATO)
         try:
-            dati = json.loads(cartelle.leggi_testo(posto)) if posto.exists() else {}
+            dati = json.loads(_leggi_testo(posto)) if posto.exists() else {}
         except (OSError, ValueError) as guasto:
             raise ErroreOfficina("Non riesco a leggere l'elenco delle foto: non lo tocco. "
                                  "Riprova tra poco.", codice="stampa_illeggibile") from guasto
@@ -137,20 +144,29 @@ class Stampa:
                 "prossimo": int(dati.get("prossimo") or 1) if isinstance(dati, dict) else 1}
 
     def _salva(self, stato: dict) -> None:
-        self.cartella.mkdir(parents=True, exist_ok=True)
-        _scrivi_json(self.cartella / STATO, stato)
+        cassetto.scrivi(self.archivio.dove, self.cartella, self.cartella / STATO,
+                        _testo_json(stato))
+
+    def _posto(self, file: Path) -> Path:
+        return cassetto.posto(self.archivio.dove, self.cartella, file)
+
+    def _butta(self, file: Path) -> None:
+        cassetto.butta(self.archivio.dove, self.cartella, Path(file))
+
+    def _per_il_lavoro(self, file: Path) -> str:
+        return str(cassetto.per_il_lavoro(self.archivio.dove, self.cartella, Path(file)))
 
     def file_di(self, foto: dict, quale: str) -> Path:
         if quale == ORIGINALI:
-            return self.cartella / ORIGINALI / foto["file"]
-        return self.cartella / quale / f"{foto['id']}.png"
+            return self._posto(self.cartella / ORIGINALI / foto["file"])
+        return self._posto(self.cartella / quale / f"{foto['id']}.png")
 
     def controllo_di(self, foto: dict) -> Path:
-        return self.cartella / CONTROLLI / f"{foto['id']}.json"
+        return self._posto(self.cartella / CONTROLLI / f"{foto['id']}.json")
 
     def _controllo(self, foto: dict) -> dict | None:
         try:
-            dati = json.loads(self.controllo_di(foto).read_text(encoding="utf-8"))
+            dati = json.loads(self.controllo_di(foto).read_bytes().decode("utf-8"))
         except (OSError, ValueError):
             return None
         return dati if isinstance(dati, dict) else None
@@ -161,14 +177,14 @@ class Stampa:
         uno = self._una(foto_id)
         if uno is None:
             return None
-        posto = self.cartella / VISTE / f"{uno['id']}-{quale}.jpg"
+        posto = self._posto(self.cartella / VISTE / f"{uno['id']}-{quale}.jpg")
         if posto.is_file():
             return posto
         sorgente = self.file_di(uno, quale)
         if not sorgente.is_file():
             return None
-        vista_di(sorgente, posto)
-        return posto
+        cassetto.scrivi(self.archivio.dove, self.cartella, posto, vista_di(sorgente))
+        return self._posto(posto)
 
     def _una(self, foto_id: int) -> dict | None:
         for uno in self._stato()["foto"]:
@@ -196,6 +212,7 @@ class Stampa:
                 raise ErroreOfficina(f"«{pulito}» non si apre come foto.",
                                      codice="stampa_non_foto") from guasto
             os.replace(provvisorio, dove)
+            cassetto.chiudi(self.archivio.dove, self.cartella, dove)
             larghezza, altezza = aperta.immagine.size
             arrivo = misura_di(larghezza, altezza)
             uno = {"id": numero, "nome": pulito, "file": file,
@@ -234,10 +251,9 @@ class Stampa:
             for uno in stato["foto"]:
                 if int(uno["id"]) == int(foto_id):
                     for quale in TUTTE:
-                        self.file_di(uno, quale).unlink(missing_ok=True)
-                        (self.cartella / VISTE / f"{uno['id']}-{quale}.jpg").unlink(
-                            missing_ok=True)
-                    self.controllo_di(uno).unlink(missing_ok=True)
+                        self._butta(self.file_di(uno, quale))
+                        self._butta(self.cartella / VISTE / f"{uno['id']}-{quale}.jpg")
+                    self._butta(self.controllo_di(uno))
                 else:
                     restano.append(uno)
             stato["foto"] = restano
@@ -282,7 +298,7 @@ class Stampa:
                     nome = f"{uno['id']}-{nome}"
                 usati.add(nome)
                 if quale == ORIGINALI:
-                    archivio_zip.write(sorgente, nome)
+                    archivio_zip.writestr(nome, sorgente.read_bytes())
                 else:
                     archivio_zip.writestr(nome, self._jpeg(uno, sorgente, metadati))
                 quante += 1
@@ -294,7 +310,7 @@ class Stampa:
         from PIL import Image
 
         originale = metadati.apri(self.file_di(uno, ORIGINALI))
-        with Image.open(sorgente) as aperta:
+        with in_lettura(sorgente) as dentro, Image.open(dentro) as aperta:
             immagine = aperta.convert("RGB")
         immagine = in_srgb(immagine, originale.metadati.icc)
         larghezza, altezza = immagine.size
@@ -357,7 +373,8 @@ class Stampa:
         self._finito = False
         sosta.guarda(lambda: not self._finito)
         try:
-            self._corri(sosta)
+            with cassetto.al_lavoro(self.archivio.dove, self.cartella):
+                self._corri(sosta)
         except Fermata:
             self.lavoro.di("fermato: riparte da dove era")
         finally:
@@ -389,10 +406,11 @@ class Stampa:
                 continue
             if all(q in uno["fatte"] for q in FATTE) and self.controllo_di(uno).is_file():
                 continue
-            da_fare.append({"id": uno["id"], "originale": str(self.file_di(uno, ORIGINALI)),
-                            "seedvr2": str(self.file_di(uno, SEEDVR2)),
-                            "grana": str(self.file_di(uno, GRANA)),
-                            "controllo": str(self.controllo_di(uno)),
+            da_fare.append({"id": uno["id"],
+                            "originale": self._per_il_lavoro(self.file_di(uno, ORIGINALI)),
+                            "seedvr2": self._per_il_lavoro(self.file_di(uno, SEEDVR2)),
+                            "grana": self._per_il_lavoro(self.file_di(uno, GRANA)),
+                            "controllo": self._per_il_lavoro(self.controllo_di(uno)),
                             "larghezza": uno["arrivo"][0], "altezza": uno["arrivo"][1]})
         if not da_fare:
             if not giri:

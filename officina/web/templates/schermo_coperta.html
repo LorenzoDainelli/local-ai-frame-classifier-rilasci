@@ -34,7 +34,7 @@
     const guarda = async () => {
         try {
             const stato = await fetch("/api/schermo");
-            if (stato.ok && !(await stato.json()).collegato) { window.location.href = "/"; return; }
+            if (stato.status === 403 || (stato.ok && !(await stato.json()).collegato)) { window.location.href = "/"; return; }
             const risposta = await fetch("/api/in-corso");
             if (!risposta.ok) return;
             const dati = await risposta.json();

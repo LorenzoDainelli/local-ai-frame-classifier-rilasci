@@ -40,6 +40,7 @@ def com_e() -> dict:
 
 @strada.post("/copia-esterna/cartella", dependencies=qui_o_portatile)
 def scegli_la_cartella(percorso: str = Form("")):
+    base.niente_rete_scritta_a_mano(percorso, str(scelta() or ""))
     archivio = accesso.aperto()
     dove = riserva.controlla_la_cartella(percorso, _originali(archivio), archivio.dove.radice)
     carta.aggiorna(copia_esterna=str(dove))

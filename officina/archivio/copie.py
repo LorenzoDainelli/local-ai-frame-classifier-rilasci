@@ -16,12 +16,15 @@ from officina.archivio.database import ora_a_parole
 from officina.errori import DatabaseIncoerente
 from officina.impostazioni import Posizione
 
-LE_PIU_RECENTI = 5
-SETTIMANE = 5
+LE_PIU_RECENTI = 3
+SETTIMANE = 4
 QUANTE_SE_NE_TENGONO = LE_PIU_RECENTI + SETTIMANE
-UNA_SETTIMANA = 7 * 24 * 3600
+UN_GIORNO = 24 * 3600
+UNA_SETTIMANA = 7 * UN_GIORNO
+PRIMO_LUNEDI = 4 * 24 * 3600
 MOTIVO_AMMESSO = re.compile(r"^[a-z_]{1,24}$")
 IN_ARRIVO = ".in-arrivo"
+ROTTO = ".rotto-"
 COMPAGNI = ("", "-wal", "-shm", "-journal")
 PEZZO_DELLA_COPIA = 64 * 1024 * 1024
 CACHE_DEL_CONTROLLO_KIB = 1024 * 1024
@@ -262,15 +265,26 @@ def elenco(posizione: Posizione) -> list[Copia]:
 
 
 def da_tenere(tutte: list[Copia], adesso: float) -> set[str]:
-    tenute = {copia.nome for copia in tutte[:LE_PIU_RECENTI]}
-    for settimana in range(SETTIMANE):
-        fine = adesso - settimana * UNA_SETTIMANA
-        inizio = fine - UNA_SETTIMANA
-        scelta = next((copia for copia in tutte
-                       if inizio < copia.nato_il <= fine and copia.nome not in tenute), None)
-        if scelta is not None:
-            tenute.add(scelta.nome)
+    limite = adesso + UN_GIORNO
+    del_futuro = [copia for copia in tutte if copia.nato_il > limite]
+    normali = [copia for copia in tutte if copia.nato_il <= limite]
+    tenute = _da_tenere_fra(normali, adesso)
+    if del_futuro:
+        tenute |= _da_tenere_fra(del_futuro, del_futuro[0].nato_il)
+        tenute |= _da_tenere_fra(tutte, del_futuro[0].nato_il)
     return tenute
+
+
+def _da_tenere_fra(copie: list[Copia], adesso: float) -> set[str]:
+    questa = _settimana(adesso)
+    prime = {_settimana(copia.nato_il): copia.nome for copia in copie}
+    return ({copia.nome for copia in copie[:LE_PIU_RECENTI]}
+            | {nome for settimana, nome in prime.items()
+               if questa - SETTIMANE < settimana <= questa})
+
+
+def _settimana(istante: float) -> int:
+    return int((istante - PRIMO_LUNEDI) // UNA_SETTIMANA)
 
 
 def pota(posizione: Posizione, adesso: float | None = None) -> int:
@@ -292,17 +306,53 @@ def pota(posizione: Posizione, adesso: float | None = None) -> int:
     return tolte
 
 
+GUASTI = (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
+
+
+def database_rovinato(errore: BaseException) -> bool:
+    if isinstance(errore, DatabaseIncoerente):
+        return True
+    if not isinstance(errore, motore.DatabaseError):
+        return False
+    codice = getattr(errore, "sqlite_errorcode", None)
+    if codice is None:
+        parole = str(errore).lower()
+        return "not a database" in parole or "malformed" in parole
+    return codice & 0xFF in GUASTI
+
+
+def _metti_da_parte(database: Path) -> Path:
+    istante = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    verso = Path(f"{database}{ROTTO}{istante}")
+    contatore = 1
+    while verso.exists():
+        verso = Path(f"{database}{ROTTO}{istante}-{contatore}")
+        contatore += 1
+    for compagno in ("-wal", "-shm"):
+        accanto = Path(str(database) + compagno)
+        if accanto.exists():
+            shutil.copy2(accanto, Path(str(verso) + compagno))
+    shutil.copy2(database, verso)
+    return verso
+
+
 def ripristina(posizione: Posizione, nome: str) -> Copia:
     sorgente = posizione.copie / nome
     verifica(sorgente)
 
     if posizione.database.exists():
         rete = posizione.copie / _nome_copia("prima_del_ripristino", posizione.copie)
-        vecchia = motore.apri(posizione.database)
         try:
-            _copia_verificata(vecchia, rete)
-        finally:
-            vecchia.close()
+            vecchia = motore.apri(posizione.database)
+            try:
+                _copia_verificata(vecchia, rete)
+            finally:
+                vecchia.close()
+        except (*motore.DatabaseError, DatabaseIncoerente) as errore:
+            if not database_rovinato(errore):
+                raise
+            _metti_da_parte(posizione.database)
+            registro.avviso("copie.database_rotto_messo_da_parte")
 
     arrivo = Path(str(posizione.database) + IN_ARRIVO)
     try:
@@ -321,6 +371,19 @@ def ripristina(posizione: Posizione, nome: str) -> Copia:
     return Copia(sorgente, pezzi[0], pezzi[1], informazioni.st_size, informazioni.st_mtime)
 
 
+def ripristina_l_ultima_buona(posizione: Posizione) -> Copia:
+    for copia in elenco(posizione):
+        try:
+            verifica(copia.percorso)
+        except DatabaseIncoerente:
+            registro.avviso("copie.rovinata_saltata")
+            continue
+        return ripristina(posizione, copia.nome)
+    raise DatabaseIncoerente(NESSUNA_BUONA)
+
+
+NESSUNA_BUONA = ("Nessuna delle copie di sicurezza accanto all'archivio si apre. Non ho cambiato "
+                 "niente. Se hai una copia esterna, è il momento di usarla.")
 PRENOTAZIONE = "da_rimettere.txt"
 
 
@@ -350,8 +413,11 @@ def rimetti_se_prenotata(posizione: Posizione) -> Copia | None:
     nome = prenotata(posizione)
     if nome is None:
         return None
-    disdici(posizione)
     if nome not in {copia.nome for copia in elenco(posizione)}:
+        disdici(posizione)
         registro.errore("copie.prenotata_sparita")
         return None
-    return ripristina(posizione, nome)
+    try:
+        return ripristina(posizione, nome)
+    finally:
+        disdici(posizione)

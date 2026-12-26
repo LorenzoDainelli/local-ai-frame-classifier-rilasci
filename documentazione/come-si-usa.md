@@ -295,8 +295,8 @@ catalogazione e le foto arrivate dal portatile, che stanno dentro. Tutti i detta
 ## Le copie di sicurezza
 
 Il database viene copiato **a ogni chiusura** e la copia viene subito riaperta e
-controllata (regole 42, 131). Si tengono le cinque più recenti e una per
-ciascuna delle ultime cinque settimane.
+controllata (regole 42, 131). Si tengono le tre più recenti e una per
+ciascuna delle ultime quattro settimane: la prima di ogni settimana.
 
 Per tornare indietro si sceglie una copia da **Impostazioni › Dettagli tecnici** (viene rimessa
 alla prossima apertura), oppure:

@@ -15,7 +15,7 @@ from PIL import Image
 from officina import istruzioni
 from officina.immagini import colori_video
 from officina.importazione import quicktime
-from officina.sicuro.dall_archivio import per_av
+from officina.sicuro.dall_archivio import apri_av, per_av
 
 SECONDI_FRA_CANDIDATI = 2.0
 CANDIDATI_MASSIMI = 900
@@ -339,7 +339,7 @@ def _da_decodificatore(percorso: Path,
 
     fuori: list[Fotogramma] = []
     with (per_av(percorso) as sorgente,      # pragma: no cover - serve PyAV
-          av.open(sorgente) as contenitore):
+          apri_av(av, sorgente) as contenitore):
         traccia = _la_traccia(contenitore)
         if traccia is None:
             return []
@@ -377,7 +377,7 @@ def _in_fila(percorso: Path, numeri: set[int], lato: int | None) -> dict[int, Im
     ultimo = max(numeri)
     trovati: dict[int, Image.Image] = {}
     with (per_av(percorso) as sorgente,      # pragma: no cover - serve PyAV
-          av.open(sorgente) as contenitore):
+          apri_av(av, sorgente) as contenitore):
         traccia = _la_traccia(contenitore)
         if traccia is None:
             return trovati
@@ -395,7 +395,7 @@ def _dal_decodificatore_a_misura(percorso: Path, scelti: list[Fotogramma],
 
     trovati: dict[int, Image.Image] = {}
     with (per_av(percorso) as sorgente,      # pragma: no cover - serve PyAV
-          av.open(sorgente) as contenitore):
+          apri_av(av, sorgente) as contenitore):
         traccia = _la_traccia(contenitore)
         if traccia is None:
             return scelti
@@ -547,7 +547,7 @@ def _uno_col_decodificatore(percorso: Path, numero: int, istante_ms: int | None,
     av = _av()      # pragma: no cover - serve PyAV
 
     try:
-        with per_av(percorso) as sorgente, av.open(sorgente) as contenitore:
+        with per_av(percorso) as sorgente, apri_av(av, sorgente) as contenitore:
             traccia = _la_traccia(contenitore, FILI_PER_UNO)
             if traccia is None:
                 return None
@@ -564,7 +564,7 @@ def _uno_col_decodificatore(percorso: Path, numero: int, istante_ms: int | None,
 def in_fila(percorso: Path, lato: int | None, resa: str = colori_video.SCENA,
             ) -> Iterator[tuple[float | None, Image.Image]]:
     av = _av()
-    with per_av(percorso) as sorgente, av.open(sorgente) as contenitore:
+    with per_av(percorso) as sorgente, apri_av(av, sorgente) as contenitore:
         traccia = _la_traccia(contenitore, FILI_PER_UNO)
         if traccia is None:
             return
@@ -594,7 +594,7 @@ def in_ordine(percorso: Path, richieste: Iterable[tuple[int, int | None]],
         return
     av = _av()
     try:
-        with per_av(percorso) as sorgente, av.open(sorgente) as contenitore:
+        with per_av(percorso) as sorgente, apri_av(av, sorgente) as contenitore:
             traccia = _la_traccia(contenitore, FILI_IN_FILA)
             if traccia is not None:
                 yield from _via_via(contenitore, traccia, restano, lato, resa)
@@ -649,7 +649,7 @@ def tanti(percorso: Path, richieste: Iterable[tuple[int, int | None]],
             try:
                 if contenitore is None:
                     sorgente = aperto.enter_context(per_av(percorso))
-                    contenitore = aperto.enter_context(av.open(sorgente))
+                    contenitore = aperto.enter_context(apri_av(av, sorgente))
                     traccia = _la_traccia(contenitore, FILI_PER_UNO)
                 immagine = (None if traccia is None else
                             _all_istante(contenitore, traccia, istante, lato, resa))

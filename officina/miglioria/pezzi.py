@@ -8,6 +8,7 @@ from typing import Iterator
 
 from officina.errori import ErroreOfficina
 from officina.miglioria import attesa
+from officina.sicuro.dall_archivio import apri_av
 
 CARTELLA = ".pezzi"
 FLUIDI = ".fluidi"
@@ -147,7 +148,7 @@ class Pezzi:
         for _inizio, quanti, file in file_in_fila:
             letti = 0
             try:
-                with av.open(str(file)) as dentro:
+                with apri_av(av, str(file)) as dentro:
                     for fotogramma in dentro.decode(video=0):
                         letti += 1
                         profondo = fotogramma.format.name == FORMATO_PROFONDO

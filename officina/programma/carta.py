@@ -5,6 +5,7 @@ import os
 import sqlite3
 import sys
 import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -14,6 +15,8 @@ from officina.programma import NOME, NOME_DI_PRIMA
 
 VERSIONE_CARTA = 1
 FILE_CARTA = "programma.json"
+PROVE_DI_LETTURA = 20
+PAUSA_DI_LETTURA = 0.1
 _case_nuove: set[str] = set()
 
 _lucchetto = threading.RLock()
@@ -75,17 +78,55 @@ def _testo_della_carta(dove: Path) -> str:
 def leggi() -> dict:
     with _lucchetto:
         try:
-            testo = _testo_della_carta(file_carta())
+            testo = _testo_con_pazienza(file_carta())
         except (FileNotFoundError, NotADirectoryError):
             return {}
-        except OSError:
-            return {}
+        except (OSError, UnicodeDecodeError) as guasto:
+            if isinstance(guasto, UnicodeDecodeError):
+                return _rifai_dalla_copia()
+            return _dalla_copia() or {}
         try:
             dentro = json.loads(testo)
         except ValueError:
-            _metti_da_parte_la_rovinata()
-            return {}
+            return _rifai_dalla_copia()
         return dentro if isinstance(dentro, dict) else {}
+
+
+def file_copia() -> Path:
+    return file_carta().with_suffix(".copia.json")
+
+
+def _testo_con_pazienza(dove: Path) -> str:
+    for giro in range(PROVE_DI_LETTURA):
+        try:
+            return _testo_della_carta(dove)
+        except (FileNotFoundError, NotADirectoryError):
+            raise
+        except OSError:
+            if giro == PROVE_DI_LETTURA - 1:
+                raise
+            time.sleep(PAUSA_DI_LETTURA)
+    raise OSError("la carta non si legge")
+
+
+def _rifai_dalla_copia() -> dict:
+    _metti_da_parte_la_rovinata()
+    dentro = _dalla_copia()
+    if dentro is None:
+        return {}
+    try:
+        scrivi(dentro)
+    except OSError:
+        pass
+    return dentro
+
+
+def _dalla_copia() -> dict | None:
+    try:
+        dentro = json.loads(file_copia().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return dentro if isinstance(dentro, dict) else None
 
 
 def _metti_da_parte_la_rovinata() -> None:
@@ -108,11 +149,19 @@ def scrivi(carta: dict) -> None:
             os.fsync(f.fileno())
         os.replace(provvisorio, dove)
         _letta[0] = None
+        try:
+            provvisorio.write_text(testo, encoding="utf-8")
+            os.replace(provvisorio, file_copia())
+        except OSError:
+            pass
 
 
 def aggiorna(**campi) -> dict:
     with _lucchetto:
         carta = leggi()
+        if not carta and file_carta().exists():
+            _testo_con_pazienza(file_carta())
+            carta = leggi()
         for chiave, valore in campi.items():
             if valore is None:
                 carta.pop(chiave, None)

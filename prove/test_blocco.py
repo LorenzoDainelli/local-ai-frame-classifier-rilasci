@@ -78,6 +78,7 @@ def come_se_ci_fosse_un_forziere(monkeypatch, archivio_pieno):
 
     class Finto:
         acceso = True
+        protetto = True
         aperto = False
 
     monkeypatch.setattr(base.forziere, "per", lambda dove: Finto())

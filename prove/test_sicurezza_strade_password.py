@@ -112,6 +112,7 @@ GIUSTA = "cavallo-verde-quaranta"
 
 class _ForziereFinto:
     acceso = True
+    protetto = True
     aperto = False
     chiamate = 0
 

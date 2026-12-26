@@ -387,7 +387,7 @@ def _prima_i_nuovi(file: Path) -> bool:
 
 
 def _chiudi_i_chiari(radice: Path, chiave: bytes, base: Path, mio: _Prestito | None,
-                     pulito: bool = False) -> tuple[dict[str, str], bool]:
+                     pulito: bool = False, e_estraneo=None) -> tuple[dict[str, str], bool]:
     chiusi, tutto = {}, True
     for chiaro in sorted(_i_file(base), key=_prima_i_nuovi):
         if chiaro.name.endswith((originali_chiusi.CODA, originali_chiusi.NON_SI_APRE)):
@@ -396,6 +396,11 @@ def _chiudi_i_chiari(radice: Path, chiave: bytes, base: Path, mio: _Prestito | N
         if _prestato_da_altri(radice, nome, mio):
             continue
         try:
+            if (e_estraneo is not None and mio is not None and nome in mio.nomi
+                    and _prima_i_nuovi(chiaro)
+                    and not originali_chiusi._e_provvisorio(chiaro) and e_estraneo(chiaro)):
+                chiaro = _a_parte(chiaro)
+                nome = originali_chiusi._nome(radice, chiaro)
             if originali_chiusi._e_provvisorio(chiaro):
                 if _di_un_chiuso(chiaro):
                     continue
@@ -415,11 +420,11 @@ def _chiudi_i_chiari(radice: Path, chiave: bytes, base: Path, mio: _Prestito | N
     return chiusi, tutto
 
 
-def _rendi(prestito: _Prestito, chiave: bytes, non_serve_piu=None) -> bool:
+def _rendi(prestito: _Prestito, chiave: bytes, non_serve_piu=None, e_estraneo=None) -> bool:
     radice = prestito.radice
     mancanti = [nome for nome in prestito.nomi if not os.path.lexists(radice / nome)]
     chiusi, tutto = _chiudi_i_chiari(radice, chiave, radice.joinpath(*prestito.cima), prestito,
-                                     non_serve_piu is not None)
+                                     non_serve_piu is not None, e_estraneo)
     for nome in mancanti:
         resto = radice / (nome + originali_chiusi.CODA)
         if not resto.is_file() or _prestato_da_altri(radice, nome, prestito):
@@ -473,6 +478,30 @@ def _nessuno_lo_vuole(archivio, percorso: Path) -> bool:
         registro.avviso("forziere.prestito_senza_archivio", tipo=registro.tipo_di(errore))
         return False
     return True
+
+
+def _a_parte(chiaro: Path) -> Path:
+    altro = originali_chiusi.nome_libero(chiaro)
+    os.rename(chiaro, altro)
+    registro.avviso("forziere.originale_cambiato_messo_a_parte")
+    return altro
+
+
+def _non_e_quello_scritto(archivio, percorso: Path) -> bool:
+    from officina.archivio import accesso
+    from officina.archivio.database import uno
+    from officina.importazione import impronta
+
+    try:
+        archivio = archivio or accesso.aperto()
+        with archivio.lettura() as connessione:
+            riga = uno(connessione, "SELECT f.impronta FROM percorsi p JOIN file_media f "
+                       "ON f.id = p.file_id WHERE p.percorso = ? AND p.presente = 1",
+                       str(percorso))
+    except (ErroreOfficina, OSError) as errore:
+        registro.avviso("forziere.prestito_senza_archivio", tipo=registro.tipo_di(errore))
+        return False
+    return riga is not None and impronta.del_file(percorso) != riga["impronta"]
 
 
 DOMANDE = (
@@ -577,8 +606,11 @@ def lascia_qui(archivio, quale: tuple, pulito: bool) -> None:
         chiave = forziere.chiave_aperta(quale[0])
         if chiave is None:
             return
-        _rendi(prestito, chiave,
-               functools.partial(_nessuno_lo_vuole, archivio) if prestito.pulito else None)
+        if prestito.pulito:
+            _rendi(prestito, chiave, functools.partial(_nessuno_lo_vuole, archivio),
+                   functools.partial(_non_e_quello_scritto, archivio))
+        else:
+            _rendi(prestito, chiave)
 
 
 def percorsi_del_file(archivio, file_id: int | None) -> list[str]:

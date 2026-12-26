@@ -73,6 +73,10 @@ body:has(.per-claude) { overflow: auto; }
     <div class="linea gira"><span></span></div>
     {% endif %}
     {% if detto %}<p>{{ detto }}</p>{% endif %}
+    {% if rimetti %}
+    <button class="tasto-comando accento" type="button" id="rimetti-copia">Rimetti la copia del {{ rimetti }}</button>
+    <p class="piccolo tenue" id="rimetti-detto" role="status">Se è rovinata anche quella, prendo la più recente che si apre. Il file rotto resta da parte.</p>
+    {% endif %}
     {% if tecnico %}
     <div class="per-claude">
         <pre id="testo-tecnico">{{ tecnico }}</pre>
@@ -81,6 +85,21 @@ body:has(.per-claude) { overflow: auto; }
     {% endif %}
 </main>
 <script>{{ scene }}</script>
+{% if rimetti %}
+<script>
+(function () {
+    var tasto = document.getElementById("rimetti-copia");
+    var detto = document.getElementById("rimetti-detto");
+    tasto.addEventListener("click", function () {
+        if (!window.pywebview || !window.pywebview.api) { return; }
+        tasto.disabled = true;
+        window.pywebview.api.rimetti_una_copia().then(function (r) {
+            if (r && r.errore) { detto.textContent = r.errore; tasto.disabled = false; }
+        }, function () { tasto.disabled = false; });
+    });
+})();
+</script>
+{% endif %}
 {% if tecnico %}
 <script>
 (function () {

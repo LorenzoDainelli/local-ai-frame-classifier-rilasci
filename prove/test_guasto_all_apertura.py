@@ -37,3 +37,37 @@ def test_la_pagina_del_guasto_ha_il_tasto_copia_per_claude():
     assert 'id="copia-tecnico"' in pagina and "Guasto: X" in pagina
     senza = pagine.attesa("Titolo", "detto", gira=False)
     assert 'id="copia-tecnico"' not in senza
+
+
+def test_col_database_rotto_la_finestra_offre_di_rimettere_la_copia(monkeypatch):
+    from officina.programma import avvio
+    from officina.sicuro import sempre
+
+    con = pagine.attesa("Titolo", "detto", gira=False, rimetti="26 dicembre")
+    assert "Rimetti la copia del 26 dicembre" in con and "rimetti_una_copia" in con
+    assert "rimetti_una_copia" not in pagine.attesa("Titolo", "detto", gira=False)
+
+    fatti = []
+
+    class Prova(avvio.Programma):
+        def __init__(self):
+            self.guasto = ""
+
+        def _mostra_il_guasto(self, messaggio, tecnico="", rimetti=""):
+            fatti.append(("guasto", messaggio, bool(tecnico)))
+
+        def _apri_e_mostra(self, password):
+            fatti.append(("apre", password))
+
+    monkeypatch.setattr(sempre, "rimetti_una_copia", lambda cassa, password: None)
+    Prova()._rimetti_e_apri("parola")
+    assert fatti == [("apre", "parola")]
+
+    def rompe(cassa, password):
+        raise OSError("disco pieno")
+
+    monkeypatch.setattr(sempre, "rimetti_una_copia", rompe)
+    programma = Prova()
+    programma.versione = "0"
+    programma._rimetti_e_apri("parola")
+    assert fatti[1:] == [("guasto", avvio.COPIA_NON_RIMESSA, True)]

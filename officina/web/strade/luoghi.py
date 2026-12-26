@@ -380,14 +380,18 @@ def _la_stanza(connessione, posto_id: int) -> dict:
 
 def _aggiungi_un_aiuto(sorgente, nome: str, archivio, di_chi: dict) -> dict:
     import shutil
-    import tempfile
     from pathlib import Path
 
-    with tempfile.TemporaryDirectory() as cartella:
-        provvisorio = Path(cartella) / f"arrivo{Path(nome).suffix.lower()}"
+    from officina.web import passaggio
+
+    cartella = passaggio.nuova(archivio.dove)
+    try:
+        provvisorio = cartella / f"arrivo{Path(nome).suffix.lower()}"
         with open(provvisorio, "wb") as fuori:
             shutil.copyfileobj(sorgente, fuori, 1 << 20)
         return aiuti.aggiungi(archivio, provvisorio, nome, **di_chi)
+    finally:
+        passaggio.butta(cartella)
 
 
 async def _carica(richiesta: Request, a_lotti: bool = False, **di_chi) -> dict:
@@ -450,7 +454,7 @@ async def miniatura_aiuto(aiuto_id: int):
         return Response(status_code=404, headers={"Cache-Control": "no-store"})
     dati, tipo = fatta
     archivio = accesso.aperto()
-    if aiuti.cifratura(archivio)[0] != "spenta" or forziere.per(archivio.dove).acceso:
+    if aiuti.cifratura(archivio)[0] != "spenta" or forziere.per(archivio.dove).protetto:
         return Response(dati, media_type=tipo, headers={"Cache-Control": "no-store"})
     return Response(dati, media_type=tipo, headers={"Cache-Control": "private, max-age=86400"})
 

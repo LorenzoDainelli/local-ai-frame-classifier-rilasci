@@ -3,13 +3,15 @@ from __future__ import annotations
 import datetime
 import hashlib
 import os
-from dataclasses import dataclass
+import secrets
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from officina import registro
 
 ANNI = 20
 NUOVO = ".nuovo"
+CHIUSA = b"ENCRYPTED PRIVATE KEY"
 
 
 @dataclass(frozen=True)
@@ -18,6 +20,7 @@ class Certificato:
     chiave: Path
     pem: str
     impronta: str
+    parola: bytes | None = field(default=None, repr=False)
 
 
 def impronta_di(der: bytes) -> str:
@@ -63,6 +66,46 @@ def _scrivi_al_sicuro(dove: Path, dati: bytes) -> None:
         provvisorio.unlink(missing_ok=True)
 
 
+def _windows():
+    from officina.programma import sigillo
+
+    porta = sigillo.PortaWindows()
+    return porta if porta.c_e() else None
+
+
+def _segreto(chiave: Path) -> Path:
+    return chiave.with_name("fisso.chiave.segreto")
+
+
+def _parola(chiave: Path) -> bytes | None:
+    porta = _windows()
+    if porta is None or CHIUSA not in chiave.read_bytes():
+        return None
+    return porta.sproteggi(_segreto(chiave).read_bytes())
+
+
+def _proteggi(chiave: Path) -> None:
+    from cryptography.hazmat.primitives import serialization
+
+    porta = _windows()
+    if porta is None:
+        return
+    try:
+        dati = chiave.read_bytes()
+        if CHIUSA in dati:
+            return
+        privata = serialization.load_pem_private_key(dati, password=None)
+        parola = secrets.token_hex(32).encode("ascii")
+        _scrivi_al_sicuro(_segreto(chiave), porta.proteggi(parola))
+        if porta.sproteggi(_segreto(chiave).read_bytes()) != parola:
+            raise OSError("La parola della chiave non si rilegge.")
+        _scrivi_al_sicuro(chiave, privata.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+            serialization.BestAvailableEncryption(parola)))
+    except (OSError, ValueError, TypeError) as guasto:
+        registro.avviso("schermo.chiave_non_protetta", **registro.dove_si_e_rotto(guasto))
+
+
 def _leggi(certificato: Path, chiave: Path) -> tuple[str, bytes] | None:
     import ssl
 
@@ -73,7 +116,8 @@ def _leggi(certificato: Path, chiave: Path) -> tuple[str, bytes] | None:
         pem = certificato.read_text(encoding="ascii")
         der = ssl.PEM_cert_to_DER_cert(pem)
         pubblica = x509.load_der_x509_certificate(der).public_key()
-        privata = serialization.load_pem_private_key(chiave.read_bytes(), password=None)
+        privata = serialization.load_pem_private_key(chiave.read_bytes(),
+                                                     password=_parola(chiave))
     except (OSError, ValueError, TypeError, UnicodeDecodeError):
         return None
     formato = (serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
@@ -93,5 +137,6 @@ def carica_o_crea(cartella: Path) -> Certificato:
         letto = _leggi(certificato, chiave)
         if letto is None:
             raise OSError("Il certificato appena creato non si rilegge.")
+    _proteggi(chiave)
     pem, der = letto
-    return Certificato(certificato, chiave, pem, impronta_di(der))
+    return Certificato(certificato, chiave, pem, impronta_di(der), _parola(chiave))
