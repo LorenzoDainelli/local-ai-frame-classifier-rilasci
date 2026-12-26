@@ -3,8 +3,8 @@
 **Le tue foto e i tuoi video, ordinati dall'intelligenza artificiale, tutto
 sul tuo computer.**
 
-**[⬇ Scarica per Windows](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.333/LocBox-2.0.0-beta.333.exe)** · versione 2.0.0-beta.333 · 95 MB ·
-[tutte le versioni](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases) · **[English](README.md)**
+**[⬇ Scarica per Windows](https://github.com/LorenzoDainelli/LocBox/releases/download/v2.0.0-beta.334/LocBox-2.0.0-beta.334.exe)** · versione 2.0.0-beta.334 · 95 MB ·
+[tutte le versioni](https://github.com/LorenzoDainelli/LocBox/releases) · **[English](README.md)**
 
 > **Beta.** Il programma funziona e si aggiorna da solo, ma è ancora in
 > collaudo.
@@ -64,7 +64,7 @@ nessun modello.
 
 ## Si installa in tre passi
 
-1. **[Scarica l'installatore](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.333/LocBox-2.0.0-beta.333.exe)** (95 MB).
+1. **[Scarica l'installatore](https://github.com/LorenzoDainelli/LocBox/releases/download/v2.0.0-beta.334/LocBox-2.0.0-beta.334.exe)** (95 MB).
 2. Doppio clic. Windows può dire *«PC protetto»*, perché il file non è ancora
    firmato: premi **Ulteriori informazioni → Esegui comunque**.
 3. Apri **LocBox** dal menu Start. Al primo avvio prepara i
@@ -114,7 +114,7 @@ foto e video pubblici. I tuoi non entrano mai.
 ## Aiuto e suggerimenti
 
 Hai trovato un errore o hai un'idea?
-[Apri una segnalazione](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/issues/new/choose). **Non allegare mai le tue
+[Apri una segnalazione](https://github.com/LorenzoDainelli/LocBox/issues/new/choose). **Non allegare mai le tue
 foto**, e non scrivere i nomi delle persone o delle categorie del tuo
 archivio: bastano la descrizione di cosa è successo e il numero di versione.
 

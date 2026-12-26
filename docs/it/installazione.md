@@ -15,8 +15,8 @@ lento, ma i risultati sono gli stessi.
 ## Installa
 
 1. Scarica l'ultimo installatore:
-   **[LocBox-2.0.0-beta.333.exe](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.333/LocBox-2.0.0-beta.333.exe)**.
-   Le versioni precedenti sono nella [pagina dei rilasci](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases).
+   **[LocBox-2.0.0-beta.334.exe](https://github.com/LorenzoDainelli/LocBox/releases/download/v2.0.0-beta.334/LocBox-2.0.0-beta.334.exe)**.
+   Le versioni precedenti sono nella [pagina dei rilasci](https://github.com/LorenzoDainelli/LocBox/releases).
 2. Doppio clic sul file.
 3. Windows può mostrare **«PC protetto»**. Succede perché l'installatore non è
    ancora firmato digitalmente, non perché ci sia qualcosa che non va. Premi
@@ -45,7 +45,7 @@ dell'installatore. Per confrontarla apri PowerShell nella cartella dei file
 scaricati e scrivi:
 
 ```powershell
-Get-FileHash .\LocBox-2.0.0-beta.333.exe
+Get-FileHash .\LocBox-2.0.0-beta.334.exe
 ```
 
 Il valore deve essere uguale a quello del file `.sha256`. È un passo
@@ -57,4 +57,4 @@ facoltativo: il programma controlla da solo l'impronta di ogni aggiornamento.
 - **Il primo avvio si è fermato mentre scaricava i motori.** Controlla la
   connessione e riapri il programma: ricomincia a scaricarli.
 - Per tutto il resto: le [domande frequenti](domande.md), oppure
-  [apri una segnalazione](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/issues/new/choose).
+  [apri una segnalazione](https://github.com/LorenzoDainelli/LocBox/issues/new/choose).

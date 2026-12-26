@@ -14,8 +14,8 @@ is slower but gives the same results.
 
 ## Install
 
-1. Download the latest installer: **[LocBox-2.0.0-beta.333.exe](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.333/LocBox-2.0.0-beta.333.exe)**.
-   Older versions are on the [releases page](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases).
+1. Download the latest installer: **[LocBox-2.0.0-beta.334.exe](https://github.com/LorenzoDainelli/LocBox/releases/download/v2.0.0-beta.334/LocBox-2.0.0-beta.334.exe)**.
+   Older versions are on the [releases page](https://github.com/LorenzoDainelli/LocBox/releases).
 2. Double-click the file.
 3. Windows may show **"Windows protected your PC"**. This happens because the
    installer is not digitally signed yet, not because something is wrong.
@@ -44,7 +44,7 @@ Every release also contains a `.sha256` file with the fingerprint of the
 installer. To compare it, open PowerShell in the download folder and run:
 
 ```powershell
-Get-FileHash .\LocBox-2.0.0-beta.333.exe
+Get-FileHash .\LocBox-2.0.0-beta.334.exe
 ```
 
 The value must match the one in the `.sha256` file. This step is optional:
@@ -56,4 +56,4 @@ the program checks the fingerprint of every update on its own.
 - **The first start stopped while downloading the engines.** Check your
   connection and open the program again: it starts the download again.
 - Anything else: see the [FAQ](faq.md) or
-  [open an issue](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/issues/new/choose).
+  [open an issue](https://github.com/LorenzoDainelli/LocBox/issues/new/choose).

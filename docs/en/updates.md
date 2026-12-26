@@ -37,6 +37,6 @@ anything else.
 
 ## Where the versions come from
 
-From this page's [releases](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases), and nowhere else. Every version
+From this page's [releases](https://github.com/LorenzoDainelli/LocBox/releases), and nowhere else. Every version
 comes with its `.sha256` fingerprint and the program's signature, both checked
 before installing.

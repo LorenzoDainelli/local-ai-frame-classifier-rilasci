@@ -73,7 +73,7 @@ copies it to the phone over the cable. There is no Android app yet.
 
 ### I found a bug. How do I report it?
 
-[Open an issue](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/issues/new/choose) and write the version number
+[Open an issue](https://github.com/LorenzoDainelli/LocBox/issues/new/choose) and write the version number
 (it is in **Impostazioni**), what you did and what happened. **Never attach
 your personal photos**, and don't write the names of people or categories
 from your library.

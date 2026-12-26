@@ -68,7 +68,7 @@ Android non c'è ancora un'app.
 
 ### Ho trovato un errore. Come lo segnalo?
 
-[Apri una segnalazione](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/issues/new/choose) e scrivi il numero di
+[Apri una segnalazione](https://github.com/LorenzoDainelli/LocBox/issues/new/choose) e scrivi il numero di
 versione (lo trovi in **Impostazioni**), cosa hai fatto e cosa è successo.
 **Non allegare mai le tue foto**, e non scrivere i nomi delle persone o
 delle categorie del tuo archivio.

@@ -2,8 +2,8 @@
 
 **Sort your photos and videos with AI, entirely on your own computer.**
 
-**[⬇ Download for Windows](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.333/LocBox-2.0.0-beta.333.exe)** · version 2.0.0-beta.333 · 95 MB ·
-[all versions](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases) · **[Italiano](README.it.md)**
+**[⬇ Download for Windows](https://github.com/LorenzoDainelli/LocBox/releases/download/v2.0.0-beta.334/LocBox-2.0.0-beta.334.exe)** · version 2.0.0-beta.334 · 95 MB ·
+[all versions](https://github.com/LorenzoDainelli/LocBox/releases) · **[Italiano](README.it.md)**
 
 > **Beta.** The program works and updates itself, but it is still being
 > tested. The interface is in **Italian**; these guides explain every
@@ -64,7 +64,7 @@ label anything and runs no AI model.
 
 ## Install in three steps
 
-1. **[Download the installer](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.333/LocBox-2.0.0-beta.333.exe)** (95 MB).
+1. **[Download the installer](https://github.com/LorenzoDainelli/LocBox/releases/download/v2.0.0-beta.334/LocBox-2.0.0-beta.334.exe)** (95 MB).
 2. Double-click it. Windows may say *"Windows protected your PC"* because the
    file is not signed yet: click **More info → Run anyway**.
 3. Open **LocBox** from the Start menu. On the first start
@@ -115,7 +115,7 @@ contest there, it downloads public photos and videos. Yours are never used.
 ## Help and feedback
 
 Found a bug or have an idea?
-[Open an issue](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/issues/new/choose). **Never attach your personal photos**,
+[Open an issue](https://github.com/LorenzoDainelli/LocBox/issues/new/choose). **Never attach your personal photos**,
 and never include the names of people or categories from your library: a
 description of what happened and the version number are enough.
 

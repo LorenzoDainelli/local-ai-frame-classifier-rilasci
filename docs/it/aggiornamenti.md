@@ -34,6 +34,6 @@ né dagli aggiornamenti, né da nient'altro.
 
 ## Da dove arrivano le versioni
 
-Dai [rilasci](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases) di questa pagina, e da nessun'altra parte. Ogni
+Dai [rilasci](https://github.com/LorenzoDainelli/LocBox/releases) di questa pagina, e da nessun'altra parte. Ogni
 versione ha la sua impronta `.sha256` e la firma del programma, che vengono
 controllate prima di installare.
