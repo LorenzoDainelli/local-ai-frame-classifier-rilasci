@@ -14,7 +14,7 @@ is slower but gives the same results.
 
 ## Install
 
-1. Download the latest installer: **[LocBox-2.0.0-beta.335.exe](https://github.com/LorenzoDainelli/LocBox/releases/download/v2.0.0-beta.335/LocBox-2.0.0-beta.335.exe)**.
+1. Download the latest installer: **[LocBox-2.0.0-beta.336.exe](https://github.com/LorenzoDainelli/LocBox/releases/download/v2.0.0-beta.336/LocBox-2.0.0-beta.336.exe)**.
    Older versions are on the [releases page](https://github.com/LorenzoDainelli/LocBox/releases).
 2. Double-click the file.
 3. Windows may show **"Windows protected your PC"**. This happens because the
@@ -44,7 +44,7 @@ Every release also contains a `.sha256` file with the fingerprint of the
 installer. To compare it, open PowerShell in the download folder and run:
 
 ```powershell
-Get-FileHash .\LocBox-2.0.0-beta.335.exe
+Get-FileHash .\LocBox-2.0.0-beta.336.exe
 ```
 
 The value must match the one in the `.sha256` file. This step is optional:
