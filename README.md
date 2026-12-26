@@ -2,7 +2,7 @@
 
 **Sort your photos and videos with AI, entirely on your own computer.**
 
-**[⬇ Download for Windows](https://github.com/LorenzoDainelli/LocBox/releases/download/v2.0.0-beta.337/LocBox-2.0.0-beta.337.exe)** · version 2.0.0-beta.337 · 95 MB ·
+**[⬇ Download for Windows](https://github.com/LorenzoDainelli/LocBox/releases/download/v2.0.0-beta.338/LocBox-2.0.0-beta.338.exe)** · version 2.0.0-beta.338 · 95 MB ·
 [all versions](https://github.com/LorenzoDainelli/LocBox/releases) · **[Italiano](README.it.md)**
 
 > **Beta.** The program works and updates itself, but it is still being
@@ -64,7 +64,7 @@ label anything and runs no AI model.
 
 ## Install in three steps
 
-1. **[Download the installer](https://github.com/LorenzoDainelli/LocBox/releases/download/v2.0.0-beta.337/LocBox-2.0.0-beta.337.exe)** (95 MB).
+1. **[Download the installer](https://github.com/LorenzoDainelli/LocBox/releases/download/v2.0.0-beta.338/LocBox-2.0.0-beta.338.exe)** (95 MB).
 2. Double-click it. Windows may say *"Windows protected your PC"* because the
    file is not signed yet: click **More info → Run anyway**.
 3. Open **LocBox** from the Start menu. On the first start

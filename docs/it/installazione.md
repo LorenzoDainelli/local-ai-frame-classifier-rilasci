@@ -15,7 +15,7 @@ lento, ma i risultati sono gli stessi.
 ## Installa
 
 1. Scarica l'ultimo installatore:
-   **[LocBox-2.0.0-beta.337.exe](https://github.com/LorenzoDainelli/LocBox/releases/download/v2.0.0-beta.337/LocBox-2.0.0-beta.337.exe)**.
+   **[LocBox-2.0.0-beta.338.exe](https://github.com/LorenzoDainelli/LocBox/releases/download/v2.0.0-beta.338/LocBox-2.0.0-beta.338.exe)**.
    Le versioni precedenti sono nella [pagina dei rilasci](https://github.com/LorenzoDainelli/LocBox/releases).
 2. Doppio clic sul file.
 3. Windows può mostrare **«PC protetto»**. Succede perché l'installatore non è
@@ -45,7 +45,7 @@ dell'installatore. Per confrontarla apri PowerShell nella cartella dei file
 scaricati e scrivi:
 
 ```powershell
-Get-FileHash .\LocBox-2.0.0-beta.337.exe
+Get-FileHash .\LocBox-2.0.0-beta.338.exe
 ```
 
 Il valore deve essere uguale a quello del file `.sha256`. È un passo
