@@ -12,7 +12,7 @@ from officina.errori import ErroreOfficina
 from officina.web import cede_il_passo, esiti_tenuti, tempi_della_prova
 
 COSA = "la prova sul video"
-VERSIONE = "5"
+VERSIONE = "6"
 VERDETTI = "3"
 
 VECCHIA = "vecchia"
@@ -22,13 +22,19 @@ INSIEME = "insieme"
 AVANTI = "avanti"
 FUTURO = "futuro"
 LONTANE_FUTURO = "lontane_futuro"
+CORRETTO = "corretto"
+TRE = "tre"
 DUE_LATI = "due_lati"
-MODI = (VECCHIA, LONTANE, IMPARA, INSIEME, AVANTI, FUTURO, LONTANE_FUTURO)
-SEMPRE = (VECCHIA, LONTANE, AVANTI, FUTURO, LONTANE_FUTURO)
+MODI = (VECCHIA, LONTANE, IMPARA, INSIEME, AVANTI, FUTURO, LONTANE_FUTURO, CORRETTO, TRE)
+SEMPRE = (VECCHIA, LONTANE, AVANTI, FUTURO, LONTANE_FUTURO, CORRETTO, TRE)
+CON_IL_DOVE = (LONTANE_FUTURO, CORRETTO, TRE)
+GUIDA_CONTRO_OGGI = ("5", VERSIONE)
 MISURE = {DUE_LATI: (VECCHIA, AVANTI), FUTURO: (FUTURO, VECCHIA),
           LONTANE_FUTURO: (LONTANE_FUTURO, VECCHIA),
           "insieme_e_lontane": (LONTANE_FUTURO, LONTANE),
-          "insieme_e_futuro": (LONTANE_FUTURO, FUTURO)}
+          "insieme_e_futuro": (LONTANE_FUTURO, FUTURO),
+          CORRETTO: (CORRETTO, VECCHIA), TRE: (TRE, VECCHIA),
+          "tre_e_due": (TRE, LONTANE_FUTURO)}
 NUOVE = (LONTANE, IMPARA)
 GRUPPI = ("totale", "difficili", "vicine", "lontane")
 CHIAVI = ("con", "iou", "trovati", "persi", "senza", "inventati", "troppo", "manca")
@@ -584,7 +590,7 @@ def dettagli(voci: list[dict], esiti_: dict, stato: dict) -> str:
                          f"{esito_.get('versione')}")
         for modo, dati in (esito_.get("misure") or {}).items():
             nuovo, contro = MISURE.get(modo, (modo, AVANTI))
-            if modo == FUTURO and esito_.get("versione") != VERSIONE:
+            if modo == FUTURO and esito_.get("versione") not in GUIDA_CONTRO_OGGI:
                 contro = AVANTI
             righe.append(f"  {modo}: {nuovo} contro {contro} · esito {dati.get('motivo')}")
             righe.extend(_righe_dei_conti(dati, contro, nuovo))
@@ -600,6 +606,14 @@ def dettagli(voci: list[dict], esiti_: dict, stato: dict) -> str:
             righe.append("  dove sta il troppo (vecchia, parti del troppo):")
             for gruppo in GRUPPI:
                 dove = esito_["dove"].get(gruppo)
+                if dove:
+                    numeri = " · ".join(f"{k} {dove.get(k)}"
+                                        for k in ("fotogrammi", "pieno", *POSTI))
+                    righe.append(f"    {gruppo}: {numeri}")
+        for modo, dove_suo in (esito_.get("dove_nei_modi") or {}).items():
+            righe.append(f"  dove sta il troppo ({modo}, parti del troppo):")
+            for gruppo in GRUPPI:
+                dove = dove_suo.get(gruppo)
                 if dove:
                     numeri = " · ".join(f"{k} {dove.get(k)}"
                                         for k in ("fotogrammi", "pieno", *POSTI))
@@ -981,7 +995,13 @@ class ProvaSulVideo:
         return descrittore, carta, descrittore is not None
 
     def _corri(self, file_id: int, chiave: int, video: tuple) -> None:
-        from officina.ritocco import gia_seguiti, memoria_lunga, segui, visti
+        from officina.ritocco import (
+            correttore,
+            gia_seguiti,
+            memoria_lunga,
+            segui,
+            visti,
+        )
 
         cartella, percorso, chiave_video, preparato = video
         quanti = int(preparato["quanti"])
@@ -1055,6 +1075,9 @@ class ProvaSulVideo:
         modi[FUTURO] = {segui.GUIDA_DAVANTI: True}
         if nome:
             modi[LONTANE_FUTURO] = {**modi[LONTANE], segui.GUIDA_DAVANTI: True}
+        modi[CORRETTO] = {correttore.CORRETTORE: True}
+        if nome:
+            modi[TRE] = {**modi[LONTANE_FUTURO], correttore.CORRETTORE: True}
         percorsi = {modo: avanti if modo == AVANTI else tratti for modo in modi}
         letti = [f for f in nascoste if f in posti]
         segni = {modo: esiti_tenuti.firma(risposte, tenute_f, letti, percorsi[modo], opz)
@@ -1114,6 +1137,8 @@ class ProvaSulVideo:
             if modo == VECCHIA:
                 soglie, dove = self._somma_il_troppo(quadri, troppi, tutti_)
                 altro = {"soglie": soglie, "dove": dove}
+            elif modo in CON_IL_DOVE:
+                altro = {"dove": self._somma_il_troppo(quadri, troppi, tutti_)[1]}
             finiti[modo] = tutti_, altro
             esiti_tenuti.tieni(self.archivio, file_id, chiave, modo, segni[modo], tutti_, altro)
             esiti_tenuti.butta_i_pezzi(self.archivio, file_id, chiave, modo)
@@ -1141,7 +1166,7 @@ class ProvaSulVideo:
                 dentro = _dentro(partenze[da], letti)
                 esiti_ = {n: esito(risposte[f], trovate.get(f)) for n, f in enumerate(dentro)}
                 altro = (self._il_troppo(dentro, risposte, trovate, alle_soglie)
-                         if modo == VECCHIA else {})
+                         if modo == VECCHIA or modo in CON_IL_DOVE else {})
                 pezzi[modo][da] = (esiti_, altro)
                 esiti_tenuti.tieni(self.archivio, file_id, chiave, esiti_tenuti.pezzo(modo, da),
                                    firme[modo, da], esiti_, altro)
@@ -1175,7 +1200,9 @@ class ProvaSulVideo:
             "ripresi": len(modi) - len(per_modo),
             "risultati": risultati, "accesi": {c: accesi[c] for c in NUOVE if c in risultati},
             "misure": misura(quadri, esiti_per_modo),
-            "soglie": soglie, "dove": dove})
+            "soglie": soglie, "dove": dove,
+            "dove_nei_modi": {modo: finiti[modo][1]["dove"] for modo in CON_IL_DOVE
+                              if modo in finiti and finiti[modo][1].get("dove")}})
         registro.evento("sagome.prova_sul_video", nascoste=len(nascoste),
                         lontane=bool(accesi.get(LONTANE)), impara=bool(accesi.get(IMPARA)))
 

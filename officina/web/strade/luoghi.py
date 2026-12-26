@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+import secrets
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -388,13 +390,17 @@ def _aggiungi_un_aiuto(sorgente, nome: str, archivio, di_chi: dict) -> dict:
         return aiuti.aggiungi(archivio, provvisorio, nome, **di_chi)
 
 
-async def _carica(richiesta: Request, **di_chi) -> dict:
+async def _carica(richiesta: Request, a_lotti: bool = False, **di_chi) -> dict:
     from pathlib import Path
 
     from officina.immagini import consegna
 
     modulo = await richiesta.form()
     archivio = accesso.aperto()
+    if a_lotti:
+        lotto = str(modulo.get("lotto") or "")
+        di_chi["lotto"] = lotto if re.fullmatch(r"[0-9a-f]{8,64}", lotto) else secrets.token_hex(12)
+        di_chi["nome"] = str(modulo.get("nome") or "")[:200] or "Foto scelte da te"
     messe, scartate, perche = 0, 0, []
     for arrivato in modulo.getlist("file"):
         if not hasattr(arrivato, "filename"):

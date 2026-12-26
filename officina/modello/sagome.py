@@ -146,8 +146,9 @@ def unisci_un_altro(vecchia: bytes, altra: bytes) -> bytes | None:
 
 
 def aggiungi_un_altro(connessione, file_id: int, nodo_id: int,
-                      altre: dict[int, bytes]) -> dict[int, str]:
+                      altre: dict[int, bytes], disegnato: int | None = None) -> dict[int, str]:
     ora = adesso()
+    segnati = assenti(connessione, file_id, nodo_id)
     righe = {riga["fotogramma"]: riga for riga in tutti(
         connessione,
         "SELECT id, fotogramma, maschera, come, origine_id, cambiata_il FROM sagome "
@@ -159,7 +160,9 @@ def aggiungi_un_altro(connessione, file_id: int, nodo_id: int,
             continue
         riga = righe.get(fotogramma)
         if riga is None:
-            if togli_assente(connessione, file_id, fotogramma, nodo_id) or e_vuota(
+            if fotogramma in segnati and fotogramma != disegnato:
+                esiti[fotogramma] = "non_c_e"
+            elif togli_assente(connessione, file_id, fotogramma, nodo_id) or e_vuota(
                     connessione, file_id, nodo_id, fotogramma):
                 togli_vuota(connessione, file_id, nodo_id, fotogramma)
                 esiti[fotogramma] = "da_rifare"

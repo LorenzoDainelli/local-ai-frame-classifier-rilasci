@@ -11,10 +11,11 @@ from officina.errori import ErroreOfficina
 
 PESO_MASSIMO = 2 * 1024 * 1024 * 1024
 MASSIMI_PER_POSTO = 300
-MASSIMI_PER_PERSONA = 120
+MASSIMI_PER_PERSONA = 500
 FOTOGRAMMI_DA_UN_VIDEO = 24
 LATO_DEI_FOTOGRAMMI = 3840
 LATO_MINIMO = 256
+DI_PRIMA = "prima"
 QUALITA_DEI_FOTOGRAMMI = 95
 APRI_L_ARCHIVIO = ("l'Archivio sicuro è chiuso: aprilo, così la foto di aiuto si salva "
                    "cifrata")
@@ -135,7 +136,8 @@ def _salva_un_fotogramma(cartella: Path, immagine,
 
 
 def aggiungi(archivio, percorso: Path, nome_originale: str, *, posto_id: int | None = None,
-             persona_id: int | None = None) -> dict:
+             persona_id: int | None = None, lotto: str | None = None,
+             nome: str | None = None) -> dict:
     from officina.immagini import lettura
 
     from officina.sicuro import cache_cifrata
@@ -162,8 +164,8 @@ def aggiungi(archivio, percorso: Path, nome_originale: str, *, posto_id: int | N
             return {"messe": 0, "scartate": 1, "perche": "dal video non esce nessuna immagine"}
         file = []
         for immagine in immagini[:massimi - gia]:
-            nome, impronta = _salva_un_fotogramma(cartella, immagine, chiave)
-            file.append((nome, impronta, "video", immagine.size))
+            salvato, impronta = _salva_un_fotogramma(cartella, immagine, chiave)
+            file.append((salvato, impronta, "video", immagine.size))
     else:
         immagine = _una_foto(percorso)
         if immagine is None:
@@ -171,18 +173,68 @@ def aggiungi(archivio, percorso: Path, nome_originale: str, *, posto_id: int | N
         impronta = _impronta(percorso)
         if estensione not in lettura.ESTENSIONI_IMMAGINE:
             estensione = ".jpg"
-        nome = _metti_il_file(cartella, percorso, impronta, estensione, chiave)
-        file = [(nome, impronta, "foto", immagine.size)]
+        salvato = _metti_il_file(cartella, percorso, impronta, estensione, chiave)
+        file = [(salvato, impronta, "foto", immagine.size)]
     messe = 0
     with archivio.scrittura() as connessione:
         _controlla_chi(connessione, colonna, chi)
-        for nome, impronta, origine, (larga, alta) in file:
+        for salvato, impronta, origine, (larga, alta) in file:
             fatto = connessione.execute(
                 f"INSERT OR IGNORE INTO aiuti ({colonna}, file, impronta, origine, larghezza, altezza, "
-                "scattata_il, messa_il) VALUES (?,?,?,?,?,?,?,?)",
-                (chi, nome, impronta, origine, int(larga), int(alta), quando, adesso()))
+                "scattata_il, messa_il, lotto, nome) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (chi, salvato, impronta, origine, int(larga), int(alta), quando, adesso(), lotto, nome))
             messe += fatto.rowcount
+    _butta_se_non_servono(archivio, {f[0] for f in file})
     return {"messe": messe, "scartate": len(file) - messe, "perche": "c'era già" if messe < len(file) else ""}
+
+
+def _butta_se_non_servono(archivio, nomi) -> None:
+    from officina.sicuro import cache_cifrata
+
+    nomi = {nome for nome in nomi if nome}
+    with archivio.lettura() as connessione:
+        orfani = [nome for nome in nomi if uno(connessione, "SELECT 1 FROM aiuti WHERE file = ?", nome) is None]
+    for nome in orfani:
+        cache_cifrata.butta(archivio.dove.aiuti / Path(nome).name)
+
+
+def _togli_quelle(archivio, quali) -> int:
+    with archivio.scrittura() as connessione:
+        righe = quali(connessione)
+        for riga in righe:
+            connessione.execute("DELETE FROM volti_riferimento WHERE da_file = ?", (f"aiuto-{riga['id']}",))
+            connessione.execute("DELETE FROM aiuti WHERE id = ?", (riga["id"],))
+    _butta_se_non_servono(archivio, [riga["file"] for riga in righe])
+    return len(righe)
+
+
+def rinuncia(archivio, persona_id: int) -> int:
+    return _togli_quelle(archivio, lambda connessione: tutti(
+        connessione, "SELECT id, file FROM aiuti WHERE persona_id = ? AND lotto IS NOT NULL "
+                     "AND guardato IS NULL", persona_id))
+
+
+def togli_lotto(archivio, persona_id: int, lotto: str) -> int:
+    return _togli_quelle(archivio, lambda connessione: tutti(
+        connessione, "SELECT id, file FROM aiuti WHERE persona_id = ? AND coalesce(lotto, ?) = ?",
+        persona_id, DI_PRIMA, lotto))
+
+
+def lotti(connessione: sqlite3.Connection, persona_id: int) -> list[dict]:
+    from officina.corpi.figure import ASPETTO
+
+    return [dict(r) for r in tutti(
+        connessione,
+        "SELECT lotto, coalesce(max(nome), 'Foto di aiuto di prima') AS nome, count(*) AS quante, sum(guardato IS NULL) AS da_guardare, "
+        "sum(volto) AS volti, sum(corpo) AS corpi, sum(figura) AS figure, "
+        "sum(guardato IS NOT NULL AND NOT volto AND NOT corpo) AS saltate FROM ("
+        "SELECT a.id, coalesce(a.lotto, ?) AS lotto, a.nome, a.guardato, "
+        "EXISTS (SELECT 1 FROM volti_riferimento v WHERE v.persona_id = a.persona_id "
+        "AND v.da_file = 'aiuto-' || a.id) AS volto, "
+        "EXISTS (SELECT 1 FROM aspetti_di_aiuto d WHERE d.aiuto_id = a.id AND d.modello != ?) AS corpo, "
+        "EXISTS (SELECT 1 FROM aspetti_di_aiuto d WHERE d.aiuto_id = a.id AND d.modello = ?) AS figura "
+        "FROM aiuti a WHERE a.persona_id = ?) "
+        "GROUP BY lotto ORDER BY max(id) DESC", DI_PRIMA, ASPETTO, ASPETTO, persona_id)]
 
 
 def _a_voce(riga) -> dict:

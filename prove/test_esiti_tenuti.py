@@ -20,7 +20,7 @@ from prove.test_prova_sul_video import (  # noqa: F401
 )
 
 RITOCCO = Path(prova_sul_video.__file__).parent.parent / "ritocco"
-CODICE_CHE_MISURA = "d8b8e52b16d8762b"
+CODICE_CHE_MISURA = "22161ee0b3d19e7f"
 
 
 def _esito(pronto):  # noqa: F811
@@ -228,7 +228,7 @@ def test_chiudendo_a_meta_di_un_modo_si_rifa_al_massimo_una_partenza(
     _corri(nuova, pronto)
     assert len(tutte) > 9 and len(set(tutte)) == len(tutte)
     assert set(prima[:-1]).isdisjoint(dopo_) and set(prima) | set(dopo_) == set(tutte)
-    assert percento[0] >= (len(prima) - 1) / len(tutte) * 0.4 and percento[-1] == 1.0
+    assert percento[0] >= round((len(prima) - 1) / len(tutte) * 0.4, 4) and percento[-1] == 1.0
     esito = _esito(pronto)
     esito.pop("ripresi")
     assert esito == intera

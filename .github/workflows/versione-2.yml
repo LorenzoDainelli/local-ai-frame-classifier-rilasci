@@ -402,12 +402,21 @@ jobs:
           VERSIONE: ${{ needs.costruzione.outputs.versione }}
         run: |
           $vecchio = Join-Path $env:RUNNER_TEMP "local-ai-frame-classifier-2.0.0-beta.332.exe"
-          Invoke-WebRequest -Uri "https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases/download/v2.0.0-beta.332/local-ai-frame-classifier-2.0.0-beta.332.exe" -OutFile $vecchio
+          Invoke-WebRequest -Uri "https://github.com/LorenzoDainelli/LocBox/releases/download/v2.0.0-beta.332/local-ai-frame-classifier-2.0.0-beta.332.exe" -OutFile $vecchio
           Start-Process -Wait -FilePath $vecchio -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=desktop'
           $programmi = [Environment]::GetFolderPath('Programs')
           $scrivania = [Environment]::GetFolderPath('Desktop')
           $prima = Join-Path $env:LOCALAPPDATA "Programs\Local AI Frame Classifier"
           if (-not (Test-Path "$prima\python\pythonw.exe")) { Write-Output "la 332 non si è installata"; exit 1 }
+          $barra = Join-Path $env:APPDATA "Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"
+          New-Item -ItemType Directory -Force $barra | Out-Null
+          Copy-Item "$programmi\Local AI Frame Classifier.lnk" "$barra\Local AI Frame Classifier.lnk"
+          Copy-Item "$programmi\Officina prova.lnk" "$barra\Officina prova.lnk"
+          Copy-Item "$programmi\Local AI Frame Classifier.lnk" "$scrivania\Le mie foto.lnk"
+          $guscio = New-Object -ComObject WScript.Shell
+          $altra = $guscio.CreateShortcut("$barra\Blocco note.lnk")
+          $altra.TargetPath = "$env:WINDIR\System32\notepad.exe"
+          $altra.Save()
           $datiPrima = Join-Path $env:LOCALAPPDATA "Local AI Frame Classifier"
           $datiDopo = Join-Path $env:LOCALAPPDATA "LocBox"
           if (Test-Path $datiDopo) { Remove-Item -Recurse -Force $datiDopo }
@@ -425,6 +434,12 @@ jobs:
           foreach ($nuovo in @("$programmi\LocBox.lnk", "$programmi\LocBox prova.lnk", "$scrivania\LocBox.lnk")) {
             if (-not (Test-Path $nuovo)) { Write-Output "manca $nuovo"; exit 1 }
           }
+          foreach ($icona in @("$barra\Local AI Frame Classifier.lnk", "$barra\Officina prova.lnk", "$scrivania\Le mie foto.lnk")) {
+            $letta = $guscio.CreateShortcut($icona)
+            if ($letta.TargetPath -ne "$casa\python\pythonw.exe") { Write-Output "$icona apre ancora $($letta.TargetPath)"; exit 1 }
+            if ($letta.Arguments.Contains("officina_prova") -ne $icona.Contains("prova")) { Write-Output "$icona apre il programma sbagliato"; exit 1 }
+          }
+          if ($guscio.CreateShortcut("$barra\Blocco note.lnk").TargetPath -notlike "*notepad.exe") { Write-Output "toccata un'icona di un altro programma"; exit 1 }
           Push-Location "$casa\app"
           & "$casa\python\python.exe" -c "from officina.programma import trasloco, carta; print(trasloco.rinomina_la_casa()); print(carta.cartella_dati())"
           Pop-Location

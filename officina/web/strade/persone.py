@@ -5,7 +5,7 @@ import threading
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, Body, Depends, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from officina import registro
@@ -13,6 +13,7 @@ from officina.archivio import accesso
 from officina.archivio.database import uno
 from officina.corpi import aiuti_persona, fascicolo
 from officina.errori import ErroreOfficina
+from officina.corpi import rilevatore as corpi_rilevatore
 from officina.immagini import consegna, lettura, ritagli
 from officina.modello import aiuti, file_media, foto_profilo, non_volti, persone, scatti
 from officina.volti import gruppi as volti_gruppi
@@ -26,6 +27,8 @@ from officina.web.strade import base, comune
 from officina.web.strade import scatto as strade_scatto
 
 strada = APIRouter()
+
+SENZA_CARTELLA = Path("")
 
 qui_o_portatile = [Depends(base.solo_qui_o_dal_portatile)]
 
@@ -532,8 +535,7 @@ def pagina_persona(richiesta: Request, persona_id: int):
         coppie = suo["compagni"][:fascicolo.COPPIE_DA_MOSTRARE]
         insegnate = [r for r in volti_riferimento.elenco(connessione, persona_id)
                      if not str(r["da_file"]).startswith(aiuti_persona.PREFISSO)]
-        di_aiuto = aiuti.di_persona(connessione, persona_id)
-        conti_di_aiuto = aiuti_persona.quanti_di_persona(connessione, persona_id)
+        imparati = aiuti.lotti(connessione, persona_id)
     return base.pagine.TemplateResponse(richiesta, "persona.html", {
         **base.comune(richiesta, "persone"),
         "chi": chi,
@@ -544,11 +546,9 @@ def pagina_persona(richiesta: Request, persona_id: int):
         "dove": dove,
         "dove_vederli": _in_galleria(persona_id, **dove["dove_guardare"]),
         "insegnate": insegnate,
-        "di_aiuto": di_aiuto,
-        "conti_di_aiuto": conti_di_aiuto,
-        "manca_il_modello": volti_rilevatore.cosa_manca(archivio.dove.modelli),
+        "imparati": imparati,
+        "manca_il_modello": _manca_per_imparare(archivio),
         "lavoro": comune.lavoro_riferimento.come_va(),
-        "quante_al_massimo": volti_riferimento.TROPPE,
     })
 
 
@@ -561,6 +561,11 @@ def insegna_altre_facce(persona_id: int, cartella: str = Form("")):
             "con i suoi ritratti.")
     insegna_le_facce(accesso.aperto(), persona_id, scritto)
     return RedirectResponse(f"/persone/{persona_id}#insegna", status_code=303)
+
+
+def _manca_per_imparare(archivio) -> str:
+    modelli = archivio.dove.modelli
+    return volti_rilevatore.cosa_manca(modelli) or corpi_rilevatore.cosa_manca(modelli)
 
 
 def insegna_le_facce(archivio, persona_id: int, cartella: str) -> bool:
@@ -605,7 +610,21 @@ def ferma_le_facce_di_la() -> None:
     comune.facce_basta.set()
 
 
+def _guarda_le_foto_date(archivio) -> None:
+    lavoro = comune.lavoro_riferimento
+    passata = aiuti_persona.Passata(archivio, fermato=comune.facce_basta.is_set, solo_nuove=True)
+
+    def al_passo(avanzamento) -> None:
+        lavoro.numeri = {"fatti": avanzamento.fatti + avanzamento.saltati, "totale": avanzamento.totale}
+
+    if passata.esegui(al_passo=al_passo).totale:
+        lavoro.di(passata.avanzamento.a_parole())
+
+
 def _impara_le_facce(archivio, persona_id: int, cartella: Path) -> None:
+    if cartella == SENZA_CARTELLA:
+        _guarda_le_foto_date(archivio)
+        return
     raccolto = volti_riferimento.insegna(archivio, persona_id, cartella,
                                          fermato=comune.facce_basta.is_set)
     comune.lavoro_riferimento.di(raccolto.a_parole())
@@ -622,7 +641,26 @@ def _impara_le_facce(archivio, persona_id: int, cartella: Path) -> None:
 async def api_aggiungi_aiuti_della_persona(richiesta: Request, persona_id: int):
     from officina.web.strade.luoghi import _carica
 
-    return JSONResponse(await _carica(richiesta, persona_id=persona_id))
+    return JSONResponse(await _carica(richiesta, a_lotti=True, persona_id=persona_id))
+
+
+@strada.post("/api/persone/{persona_id}/aiuti/guarda")
+def api_guarda_gli_aiuti(persona_id: int):
+    return {"partito": insegna_le_facce(accesso.aperto(), persona_id, "")}
+
+
+@strada.post("/api/persone/{persona_id}/aiuti/ferma")
+def api_ferma_gli_aiuti(persona_id: int):
+    sosta.per_la_copia.fermato_da_te(sosta.FACCE)
+    ferma_le_facce()
+    return {"tolte": aiuti.rinuncia(accesso.aperto(), persona_id)}
+
+
+@strada.post("/api/persone/{persona_id}/imparato/togli")
+def api_togli_imparato(persona_id: int, quale: Annotated[str, Body(embed=True)]):
+    if not aiuti.togli_lotto(accesso.aperto(), persona_id, quale):
+        raise ErroreOfficina("Questo l'avevi già tolto.")
+    return {"tolto": True}
 
 
 @strada.post("/persone/insegnata/{riferimento_id}/togli")

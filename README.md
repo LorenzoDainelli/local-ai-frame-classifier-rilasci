@@ -9,7 +9,7 @@ Beta · Windows 10 e 11 (64 bit) · interfaccia in italiano ·
 Questo è il deposito del **codice**, privato. Chi usa il programma non passa
 di qui: la pagina pubblica, con le guide in italiano e in inglese e il file da
 scaricare, è
-[**local-ai-frame-classifier-rilasci**](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci).
+[**LocBox**](https://github.com/LorenzoDainelli/LocBox).
 Il suo contenuto si scrive qui, nella cartella [`vetrina/`](vetrina/), e la
 costruzione lo pubblica da sola a ogni versione (regola 471).
 
@@ -18,7 +18,7 @@ costruzione lo pubblica da sola a ogni versione (regola 471).
 ## Scarica
 
 L'ultima versione è sempre nella pagina dei
-[**rilasci**](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases):
+[**rilasci**](https://github.com/LorenzoDainelli/LocBox/releases):
 un solo file `.exe`. Il suo peso è scritto nelle note di ogni rilascio.
 Doppio clic, e non serve altro: né Python, né il prompt dei comandi, né la
 password dell'amministratore, perché il programma si installa solo per il tuo

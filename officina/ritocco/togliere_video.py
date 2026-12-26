@@ -170,6 +170,8 @@ def togli_nel_video(sorgente: Path, strato: pellicola.Strato, motore, verso: Pat
     scrittore = _Scrittore(parziale, zona.larghezza, zona.altezza)
     attesa: list[tuple[Image.Image, object]] = []
     coda_di_prima: list[Image.Image] = []
+    visti_prima: list[tuple[Image.Image, Image.Image]] = []
+    a_pezzi_interi = bool(getattr(motore, "vuole_pezzi_interi", False))
     letti = [0]
     in_scrittura: deque = deque()
     fila = ThreadPoolExecutor(max_workers=1, thread_name_prefix="scrittura")
@@ -184,14 +186,19 @@ def togli_nel_video(sorgente: Path, strato: pellicola.Strato, motore, verso: Pat
         in_scrittura.append(fila.submit(consegna, rifatto, ritaglio, dentro))
 
     def lavora(pezzi: list, ultimi: bool) -> None:
-        nonlocal coda_di_prima
+        nonlocal coda_di_prima, visti_prima
         partito = time.monotonic()
         quadri = [ritaglio.resize((lavoro_larga, lavoro_alta), Image.Resampling.LANCZOS)
                   for ritaglio, _ in pezzi]
         buchi = [togliere._allargata(buco, togliere.ALLARGA).resize(
             (lavoro_larga, lavoro_alta), Image.Resampling.NEAREST) for _, buco in pezzi]
+        in_piu = finestra - len(pezzi) if ultimi and visti_prima else 0
+        davanti = visti_prima[:-SOVRAPPOSTI][-in_piu:] if in_piu > 0 else []
+        usciti = fai([quadro for quadro, _ in davanti] + quadri,
+                     [buco for _, buco in davanti] + buchi)[len(davanti):]
+        visti_prima = list(zip(quadri, buchi, strict=True)) if a_pezzi_interi else []
         rifatti = []
-        for (ritaglio, buco), rifatto in zip(pezzi, fai(quadri, buchi), strict=True):
+        for (ritaglio, buco), rifatto in zip(pezzi, usciti, strict=True):
             rifatto = rifatto.convert("RGB")
             if rifatto.size != (zona.larghezza, zona.altezza):
                 rifatto = rifatto.resize((zona.larghezza, zona.altezza),

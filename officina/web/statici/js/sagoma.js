@@ -185,6 +185,10 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
                             <button type="button" class="sg-la-foto" data-sg="alla-foto" title="Torna alla foto, a piena qualità">Foto</button>` : ""}
                         <div class="sg-striscia" id="sg-striscia" role="listbox" aria-label="Fotogrammi del video"></div>
                         ${live === "movimento" ? "</div>" : ""}
+                        <div class="sg-video-riga" id="sg-riga-guarda" hidden>
+                            <span class="sg-seguita" id="sg-da-guardare" role="status"></span>
+                            <button type="button" data-sg="guarda" id="sg-guarda" title="Vai al prossimo fotogramma dove hai segnato «Non c'è» e l'IA vede l'altro uguale">Guarda</button>
+                        </div>
                         <div class="sg-video-riga">
                             <button type="button" class="tasto-comando piccolo" data-sg="aggiungi" id="sg-aggiungi" title="Nel video c'è un'altra cosa uguale: disegnala qui e l'IA la segue in tutto il video, aggiungendola alle sagome che hai già">Aggiungi un altro uguale</button>
                             <span class="sg-spazio"></span>
@@ -229,7 +233,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         gesti: [], inCorso: null, samUsato: false, manoUsata: false, guardata: null,
         chiedendo: 0, vivo: true, basta: new AbortController(), cambiata: false, mostraBordo: true, inFila: new Map(), fermi: 0,
         video: null, fotogramma: -1, righe: [], seguita: null, giro: null, caricando: 0, aggiunta: null,
-        multi: null, vuoti: new Map(), proposta: null,
+        multi: null, vuoti: new Map(), guardati: new Set(), proposta: null,
     };
     const vc = { acceso: false, pronti: new Map(), votati: new Map(), daButtare: [], mostrato: -1,
         mostratoDa: 0, caricaMs: CARICA_MS_DI_PARTENZA, passoMs: PASSO_MS_DI_PARTENZA, ultimoPasso: 0, verso: 1,
@@ -986,6 +990,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
         else if (b.dataset.sg === "copia") copiaIDettagli();
         else if (b.dataset.sg === "finito") hoFinito(b);
         else if (b.dataset.sg === "aggiungi") aggiungiUnAltro();
+        else if (b.dataset.sg === "guarda") guardaIlProssimo();
         else if (b.dataset.sg === "rispondi") rispondiAParole(b);
         else if (b.dataset.sg === "di-no") chiediIlPercheNo(b.dataset.sgNodo);
         else if (b.dataset.sg === "proposto") rispondiAlProposto(b);
@@ -1077,8 +1082,33 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
     function testoDelleAggiunte(conti) {
         const unite = conti.unita || 0;
         const rifare = conti.da_rifare || 0;
+        if (!unite && !rifare && conti.non_c_e) return "L'altro uguale non ha aggiunto niente alle sagome.";
         if (!unite && !rifare) return "L'altro uguale non ha aggiunto niente: forse è già dentro le sagome, o l'IA non l'ha trovato.";
         return `Altro uguale aggiunto in ${unite} fotogrammi: tornano da controllare, scorrili per confermarli.${rifare ? ` In ${rifare} fotogrammi dove prima non c'era niente l'IA lo cercherà di nuovo.` : ""}`;
+    }
+
+    function daGuardare() {
+        const quali = (s.seguita && s.seguita.da_guardare) || [];
+        return quali.filter((f) => vuotoQui(f) && !s.guardati.has(`${nodo}:${f}`));
+    }
+
+    function mostraDaGuardare() {
+        const quali = inCorso() ? [] : daGuardare();
+        const primi = quali.slice(0, 5).map((f) => f + 1).join(", ");
+        const altri = quali.length > 5 ? ` e altri ${quali.length - 5}` : "";
+        $("sg-da-guardare").textContent = !quali.length ? ""
+            : quali.length === 1 ? `Il tuo «Non c'è» è rimasto, ma l'IA vede l'altro uguale nel fotogramma ${primi}.`
+            : `I tuoi «Non c'è» sono rimasti, ma l'IA vede l'altro uguale in ${quali.length} fotogrammi: ${primi}${altri}.`;
+        $("sg-riga-guarda").hidden = !quali.length;
+    }
+
+    function guardaIlProssimo() {
+        const quali = daGuardare();
+        if (!quali.length) return;
+        const f = quali.find((x) => x >= s.fotogramma) ?? quali[0];
+        s.guardati.add(`${nodo}:${f}`);
+        vaiA(f);
+        scrivi(`Fotogramma ${f + 1}: hai segnato «Non c'è», l'IA vede l'altro uguale. Se c'è, premi «C'è» e disegnalo. Se non c'è, lascia così.`);
     }
 
     async function aggiungiUnAltro() {
@@ -1134,6 +1164,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
             const dati = await chiedi(`/api/sagome/video/${foto}/${nodo}/aggiungi`, json({ larghezza, altezza, ...pezzo, fotogramma: s.fotogramma }));
             if (!s.vivo) return;
             if (dati.seguita) s.seguita = dati.seguita;
+            s.guardati.clear();
             lasciaLAggiunta("L'IA segue l'altro uguale in tutto il video e lo aggiunge alle tue sagome.");
             await aggiorna();
         } catch (errore) {
@@ -1207,6 +1238,7 @@ export function apriSagoma({ scatto, nodo, nome, sagoma, foto, quandoCambia, vid
             : seguita.stato === "seguita" && seguita.aggiunte ? testoDelleAggiunte(seguita.aggiunte)
             : seguita.stato === "seguita" && seguita.mancano > 0 ? `Seguiti ${BLOCCO_DEL_SEGUITO} alla volta: ne mancano ${seguita.mancano}, partono da soli quando ti avvicini.`
             : insieme() ? testoInsieme() : testoDellaProposta();
+        mostraDaGuardare();
         const passi = seguita.stato === "guasta" ? (seguita.dettaglio || "") : "";
         $("sg-dettaglio").hidden = !passi;
         $("sg-passi").textContent = passi ? `Sagome nel video\n${seguita.guasto || ""}\n${passi}` : "";

@@ -123,3 +123,29 @@ def test_una_finestra_piena_si_fa_una_volta_sola(tmp_path: Path, finestra, giri)
                                    motore, verso, fermati=mai)
     assert motore.giri == giri and motore.fermati is mai
     assert len(list(togliere_video.leggi(verso))) == QUANTI
+
+
+def test_l_ultimo_pezzo_corto_si_riempie_con_i_fotogrammi_di_prima(tmp_path: Path) -> None:
+    class Interi(togliere.Finto):
+        finestra = QUANTI - 1
+        vuole_pezzi_interi = True
+
+        def __init__(self):
+            super().__init__()
+            self.giri = []
+
+        def video(self, quadri, buchi):
+            self.giri.append([quadro.tobytes() for quadro in quadri])
+            return quadri
+
+    con, senza = Interi(), Interi()
+    senza.vuole_pezzi_interi = False
+    sorgente = _video(tmp_path / "giro.mp4")
+    for motore, nome in ((con, "con.mkv"), (senza, "senza.mkv")):
+        togliere_video.togli_nel_video(sorgente, _strato(range(QUANTI)), motore, tmp_path / nome)
+    assert [len(giro) for giro in con.giri] == [QUANTI - 1, QUANTI - 1]
+    assert con.giri[1][:-1] == con.giri[0][1:]
+    assert con.giri[1][-5:] == senza.giri[1]
+    usciti = [[quadro.tobytes() for quadro in togliere_video.leggi(tmp_path / nome)]
+              for nome in ("con.mkv", "senza.mkv")]
+    assert usciti[0] == usciti[1] and len(usciti[0]) == QUANTI

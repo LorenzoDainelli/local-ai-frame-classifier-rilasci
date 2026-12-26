@@ -710,11 +710,11 @@ def test_nessun_comando_resta_scritto_a_mano_nei_messaggi():
 def test_il_deposito_dei_rilasci_si_sceglie_alla_costruzione(tmp_path, monkeypatch):
     file = tmp_path / "costruzione.json"
     monkeypatch.setattr(aggiornamenti, "FILE_COSTRUZIONE", file)
-    assert aggiornamenti.deposito_dei_rilasci() == "LorenzoDainelli/Local-AI-Frame-Classifier"
+    assert aggiornamenti.deposito_dei_rilasci() == "LorenzoDainelli/LocBox"
     file.write_text(json.dumps({"rilasci": "Qualcuno/Rilasci-Pubblici"}), encoding="utf-8")
     assert "repos/Qualcuno/Rilasci-Pubblici/releases" in aggiornamenti.indirizzo_dei_rilasci()
     file.write_text(json.dumps({"rilasci": "https://male.example/x"}), encoding="utf-8")
-    assert aggiornamenti.deposito_dei_rilasci() == "LorenzoDainelli/Local-AI-Frame-Classifier"
+    assert aggiornamenti.deposito_dei_rilasci() == "LorenzoDainelli/LocBox"
 
 
 def test_fermare_uccide_subito_pip(casa):

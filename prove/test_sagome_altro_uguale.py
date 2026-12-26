@@ -59,7 +59,7 @@ def test_l_altro_si_unisce_senza_toccare_il_primo_e_senza_rifare_le_confermate(p
             0: ALTRO, 1: ALTRO, 2: _maschera(3, 3, 8, 8), 3: ALTRO, 4: b"", 5: ALTRO,
             7: ALTRO})
     assert esiti == {0: "unita", 1: "unita", 2: "gia_dentro", 3: "unita", 5: "da_rifare",
-                     7: "da_rifare"}
+                     7: "non_c_e"}
     dopo = _righe(archivio, file_id, nodo)
     for f in (0, 1, 3):
         assert numpy.array_equal(_piena(dopo[f]["maschera"]),
@@ -72,11 +72,22 @@ def test_l_altro_si_unisce_senza_toccare_il_primo_e_senza_rifare_le_confermate(p
     assert (dopo[3]["controllata"], dopo[3]["buona"], dopo[3]["da_controllare"]) == (1, 1, 1)
     with archivio.lettura() as connessione:
         assert sagome.vuote(connessione, file_id, nodo) == {}
-        assert sagome.assenti(connessione, file_id, nodo) == {}
+        assert set(sagome.assenti(connessione, file_id, nodo)) == {7}
         progetto = seguire_sagome.SeguitoreDelleSagome()._piano(
             connessione, file_id, nodo, 8, 0, None)[1]
     assert not set(progetto.da_togliere) & {dopo[f]["id"] for f in (1, 2, 3, 4, 6)}
-    assert progetto.da_scrivere == {5, 7}
+    assert progetto.da_scrivere == {5}
+
+
+def test_dove_disegno_io_l_altro_il_non_c_e_lascia_il_posto(pronto):
+    file_id, nodo, scatto = pronto["file_id"], pronto["nodo"], pronto["scatto_id"]
+    with pronto["archivio"].scrittura() as connessione:
+        for f in (3, 7):
+            sagome.segna_assente(connessione, scatto_id=scatto, file_id=file_id, nodo_id=nodo,
+                                 fotogramma=f)
+        assert sagome.aggiungi_un_altro(connessione, file_id, nodo, {3: ALTRO, 7: ALTRO}, 7) == {
+            3: "non_c_e", 7: "da_rifare"}
+        assert set(sagome.assenti(connessione, file_id, nodo)) == {3}
 
 
 def test_un_altro_dentro_il_primo_non_aggiunge_niente():

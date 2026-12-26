@@ -197,7 +197,7 @@ def test_con_piu_facce_non_si_impara_il_volto_e_togliendo_l_aiuto_sparisce_tutto
         assert connessione.execute("SELECT count(*) FROM aspetti_di_aiuto").fetchone()[0] == 0
 
 
-def test_la_pagina_della_persona_mostra_le_foto_di_aiuto(archivio_pieno, cliente):
+def test_la_pagina_della_persona_ha_una_voce_sola(archivio_pieno, cliente):
     persona_id = _una_persona(archivio_pieno)
     scritto = io.BytesIO()
     Image.new("RGB", (640, 480), (200, 30, 30)).save(scritto, "JPEG")
@@ -205,4 +205,61 @@ def test_la_pagina_della_persona_mostra_le_foto_di_aiuto(archivio_pieno, cliente
                             files=[("file", ("uno.jpg", scritto.getvalue(), "image/jpeg"))])
     assert risposta.json()["messe"] == 1
     pagina = cliente.get(f"/persone/{persona_id}")
-    assert pagina.status_code == 200 and "Foto di aiuto" in pagina.text and "/aiuti/" in pagina.text
+    assert pagina.status_code == 200 and "Aiuta a riconoscerla" in pagina.text and "/aiuti/" not in pagina.text
+
+
+def _file_in(archivio):
+    cartella = archivio.dove.aiuti
+    return [p for p in cartella.iterdir() if p.is_file()] if cartella.exists() else []
+
+
+def test_le_foto_date_per_una_persona_restano_e_si_riguardano_se_cambia_il_modello(archivio_pieno, tmp_path):
+    from officina.corpi import aiuti_persona
+
+    persona_id = _una_persona(archivio_pieno)
+    foto = _una_foto(tmp_path / "a.jpg")
+    aiuti.aggiungi(archivio_pieno, foto, "a.jpg", persona_id=persona_id, lotto="ab" * 8, nome="Ritratti")
+    corpi = _Corpi([_Corpo((0.3, 0.0, 0.4, 0.9))])
+    aiuti_persona.Passata(archivio_pieno, volti=_Volti([_Faccia()]), rilevatore=corpi, figure=None,
+                          solo_nuove=True).esegui()
+    assert len(_file_in(archivio_pieno)) == 1
+    with archivio_pieno.lettura() as connessione:
+        lotto = aiuti.lotti(connessione, persona_id)[0]
+    assert (lotto["nome"], lotto["volti"], lotto["corpi"], lotto["saltate"]) == ("Ritratti", 1, 1, 0)
+    nuovi = _Volti([_Faccia()])
+    nuovi.versione = "nuova"
+    foto.unlink()
+    assert aiuti_persona.Passata(archivio_pieno, volti=nuovi, rilevatore=corpi, figure=None).esegui().volti == 1
+    with archivio_pieno.lettura() as connessione:
+        assert [r[0] for r in connessione.execute("SELECT versione FROM volti_riferimento")] == ["nuova"]
+    assert aiuti.togli_lotto(archivio_pieno, persona_id, "ab" * 8) == 1
+    with archivio_pieno.lettura() as connessione:
+        assert connessione.execute("SELECT count(*) FROM volti_riferimento").fetchone()[0] == 0
+        assert connessione.execute("SELECT count(*) FROM aspetti_di_aiuto").fetchone()[0] == 0
+    assert _file_in(archivio_pieno) == []
+
+
+def test_le_foto_di_aiuto_di_prima_si_tolgono_e_quelle_di_gruppo_si_saltano(archivio_pieno, tmp_path):
+    from officina.corpi import aiuti_persona
+
+    persona_id = _una_persona(archivio_pieno)
+    aiuti.aggiungi(archivio_pieno, _una_foto(tmp_path / "a.jpg"), "a.jpg", persona_id=persona_id)
+    aiuti.aggiungi(archivio_pieno, _una_foto(tmp_path / "b.jpg", colore=(1, 2, 3)), "b.jpg", persona_id=persona_id,
+                   lotto="ab" * 8, nome="Festa")
+    aiuti_persona.Passata(archivio_pieno, volti=_Volti([_Faccia(), _Faccia((0.0, 0.0, 0.1, 0.1))]),
+                          rilevatore=_Corpi([_Corpo((0.1, 0.1, 0.3, 0.8))]), figure=None).esegui()
+    with archivio_pieno.lettura() as connessione:
+        festa, prima = aiuti.lotti(connessione, persona_id)
+    assert (festa["volti"], festa["corpi"], festa["saltate"]) == (0, 0, 1)
+    assert (prima["lotto"], prima["nome"], prima["corpi"]) == (aiuti.DI_PRIMA, "Foto di aiuto di prima", 1)
+    assert aiuti.togli_lotto(archivio_pieno, persona_id, aiuti.DI_PRIMA) == 1
+    assert len(_file_in(archivio_pieno)) == 1
+
+
+def test_fermando_spariscono_solo_le_foto_non_ancora_guardate(archivio_pieno, tmp_path):
+    persona_id = _una_persona(archivio_pieno)
+    aiuti.aggiungi(archivio_pieno, _una_foto(tmp_path / "a.jpg"), "a.jpg", persona_id=persona_id)
+    aiuti.aggiungi(archivio_pieno, _una_foto(tmp_path / "b.jpg", colore=(1, 2, 3)), "b.jpg", persona_id=persona_id,
+                   lotto="ab" * 8, nome="Festa")
+    assert aiuti.rinuncia(archivio_pieno, persona_id) == 1
+    assert len(_file_in(archivio_pieno)) == 1

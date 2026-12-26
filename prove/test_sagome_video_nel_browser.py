@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 import pytest
 
 from officina.archivio.database import tutti, uno
@@ -476,6 +478,50 @@ def test_aggiungi_un_altro_uguale_dalla_pagina(apri, pronto):  # noqa: F811
     dopo = _aree(pronto)
     assert set(dopo) == set(prima)
     assert all(dopo[f] > prima[f] for f in dopo)
+
+
+@pytest.mark.parametrize("larga,alta", SCHERMI)
+def test_l_altro_uguale_lascia_i_non_c_e_e_dice_dove_guardare(
+        apri, pronto, larga, alta):  # noqa: F811
+    cliente = apri()
+    with sync_api.sync_playwright() as p:
+        browser, pagina, errori = _apri(p, cliente, larga, alta)
+        _apri_le_sagome(pagina, pronto)
+        quanti = pagina.locator(".sg-fg").count()
+        pagina.mouse.click(*_punto(pagina, 0.2, 0.3))
+        _aspetta_fatto(pagina)
+        pagina.keyboard.press("Enter")
+        pagina.wait_for_function(
+            f"() => document.querySelectorAll('.sg-fg.sicura').length === {quanti - 1}",
+            timeout=30000)
+        with pronto["archivio"].scrittura() as connessione:
+            for f in (quanti - 2, quanti - 1):
+                sagome.segna_assente(connessione, scatto_id=pronto["scatto_id"],
+                                     file_id=pronto["file_id"], nodo_id=pronto["nodo"],
+                                     fotogramma=f)
+        avviso = pagina.locator("#sg-riga-guarda")
+        assert not avviso.is_visible()
+        pagina.locator("#sg-aggiungi").click()
+        pagina.mouse.click(*_punto(pagina, 0.7, 0.7))
+        _aspetta_fatto(pagina)
+        pagina.keyboard.press("Enter")
+        avviso.wait_for(state="visible", timeout=30000)
+        assert (f"in 2 fotogrammi: {quanti - 1}, {quanti}." in
+                pagina.locator("#sg-da-guardare").text_content())
+        if os.environ.get("FOTO_DELLA_PROVA"):
+            pagina.screenshot(path=f"{os.environ['FOTO_DELLA_PROVA']}_{larga}.png")
+        pagina.locator("#sg-guarda").click()
+        pagina.wait_for_function(
+            f"() => document.getElementById('sg-qui').textContent.includes('{quanti - 1} di')")
+        assert pagina.locator("#sg-non-ce").text_content() == "C'è"
+        assert f"nel fotogramma {quanti}." in pagina.locator("#sg-da-guardare").text_content()
+        pagina.locator("#sg-guarda").click()
+        avviso.wait_for(state="hidden")
+        assert not errori, errori
+        browser.close()
+    with pronto["archivio"].lettura() as connessione:
+        assert set(sagome.assenti(connessione, pronto["file_id"], pronto["nodo"])) == {
+            quanti - 2, quanti - 1}
 
 
 def _aree(pronto) -> dict[int, float]:

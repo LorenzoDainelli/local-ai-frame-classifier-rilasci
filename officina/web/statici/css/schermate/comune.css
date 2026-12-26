@@ -1679,11 +1679,6 @@ a.carta:hover { transform: translateY(-1px); }
 .an-tasti { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 .trovati[hidden], .scegli-nodo .trovati[hidden] { display: none; }
 
-.ps-aiuti-provini { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-.ps-aiuti-provini .provino { position: relative; width: 56px; height: 56px; border-radius: 7px; overflow: hidden; }
-.ps-aiuti-provini .provino img { width: 100%; height: 100%; object-fit: cover; }
-.ps-aiuti-provini .provino button { position: absolute; top: 1px; right: 1px; min-width: 0; padding: 0 5px; background: var(--pozzo); }
-.ps-aiuti label { cursor: pointer; }
 
 img[data-si-ingrandisce] { cursor: zoom-in; }
 .velo-ingrandita {

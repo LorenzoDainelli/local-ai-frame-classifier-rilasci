@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy
 import pytest
+from PIL import Image
 
 from officina.ritocco import gara_video, togliere
 from prove.test_ritocco_coda import ALTA, ALTEZZA_Y, LARGA, LATO, _righe, _x
@@ -204,8 +205,60 @@ def test_un_giro_di_foto_e_poi_i_video(archivio, tmp_path):
     assert json.loads(archivio.impostazione(gara_video.SCELTI_FOTO)) == ["finto", "pigro"]
     assert json.loads(archivio.impostazione(gara_video.SCELTI)) == ["finto"]
     assert gara.come_va()["primi"] == {"foto": ["finto", "pigro"], "video": ["finto"]}
+    letti = gara.come_va()["voti"]
+    assert [voce["titolo"] for voce in letti["foto"]] == ["finto", "pigro"]
+    assert letti["video"][0]["uguale"] == voti["finita"]["classifica"][0]["uguale"]
+    assert "difficili" in letti["foto"][0]
     assert gara_video.titolo("qwen") == "Qwen-Image 2.1 con Pruna"
     assert not (cartella / "prove").exists()
+
+
+class _Grigio(togliere.Finto):
+
+    def togli(self, immagine, maschera):
+        return Image.new("RGB", immagine.size, (90, 90, 90))
+
+
+class _Chiaro(togliere.Finto):
+
+    def togli(self, immagine, maschera):
+        return Image.new("RGB", immagine.size, (110, 110, 110))
+
+
+def test_per_le_foto_live_vince_la_coppia_che_non_fa_saltare_lo_sfondo(archivio, tmp_path):
+    cartella = tmp_path / "gara"
+    for nome in ("uno", "due"):
+        _clip(cartella, nome)
+    motori = {"grigio": _Grigio, "chiaro": _Chiaro}
+    gara = gara_video.Gara(archivio, cartella, candidati=("chiaro",), foto=("grigio", "chiaro"),
+                           apri=lambda nome, **_: motori[nome](), turno=_Turno())
+    gara._pronti = lambda: list(gara.giri)
+    _corri(gara)
+    voti = json.loads((cartella / gara_video.VOTI).read_text(encoding="utf-8"))
+    assert voti["foto"]["finita"]["primi"] == ["grigio", "chiaro"]
+    [prima, seconda] = voti["live"]
+    assert (prima["foto"], prima["video"], prima["quante"]) == ("chiaro", "chiaro", 2)
+    assert prima["salto"] < 2 and 15 < seconda["salto"] < 25
+    assert json.loads(archivio.impostazione(gara_video.SCELTI_LIVE)) == ["chiaro", "chiaro"]
+    stato = gara.come_va()
+    assert stato["live"] == ["chiaro + chiaro"] and len(stato["voti"]["live"]) == 2
+    assert not (cartella / "fatti").exists()
+
+
+def test_i_pezzi_delle_live_aspettano_il_giro_dei_video(archivio, tmp_path):
+    cartella = tmp_path / "gara"
+    _clip(cartella, "uno")
+    gara = _gara(archivio, cartella, candidati=("finto",), foto=("finto",))
+    gara._pronti = lambda: gara.giri[:1]
+    _corri(gara)
+    assert "live" not in json.loads((cartella / gara_video.VOTI).read_text(encoding="utf-8"))
+    assert len(list((cartella / "fatti" / "live" / "uno").glob("foto-finto-*.png"))) == 3
+    _clip(cartella, "uno")
+    gara._pronti = lambda: list(gara.giri)
+    _corri(gara)
+    [riga] = json.loads((cartella / gara_video.VOTI).read_text(encoding="utf-8"))["live"]
+    assert (riga["foto"], riga["video"], riga["quante"]) == ("finto", "finto", 1)
+    assert not (cartella / "fatti").exists()
 
 
 def test_le_foto_non_mangiano_il_tempo_dei_video(archivio, tmp_path):
@@ -376,3 +429,32 @@ def test_i_video_scelti_sono_quasi_tutti_difficili():
     assert len(gara_raccolta.VIDEO) == 30 and len(difficili) >= 20
     assert all(len(impronta) == 64 for _casi, impronte in gara_raccolta.VIDEO.values()
                for impronta in impronte)
+
+
+@pytest.mark.parametrize("scheda", [True, False])
+def test_i_pesi_guasti_tolgono_un_modello_e_la_scheda_assente_ferma(archivio, tmp_path, monkeypatch,
+                                                                   scheda):
+    from officina.ritocco import togli_wan
+
+    cartella = tmp_path / "gara"
+    _clip(cartella, "uno")
+
+    class _Guasto(togliere.Finto):
+        def togli(self, immagine, maschera):
+            raise togli_wan.MancaWan("I pesi non combaciano.")
+
+    gara = _gara(archivio, cartella, candidati=("guasto", "finto"))
+    gara._apri = lambda nome, **_altro: _Guasto() if nome == "guasto" else togliere.Finto()
+    monkeypatch.setattr(gara, "_scheda_pronta", lambda: scheda)
+    if scheda:
+        _corri(gara)
+        finita = json.loads((cartella / gara_video.VOTI).read_text(encoding="utf-8"))["finita"]
+        assert finita["primi"] == ["finto"]
+        assert finita["fuori"]["guasto"] == "I pesi non combaciano."
+        assert gara.come_va()["voti"]["video"][-1] == {"titolo": "guasto",
+                                                       "fuori": "I pesi non combaciano."}
+        return
+    assert gara.parti() and gara.lavoro.aspetta_che_finisca(120)
+    voti = json.loads((cartella / gara_video.VOTI).read_text(encoding="utf-8"))
+    assert gara.lavoro.guasto and "finita" not in voti
+    assert "non_pronto" not in voti["candidati"]["guasto"]

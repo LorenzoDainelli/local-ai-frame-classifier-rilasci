@@ -31,9 +31,12 @@ def lungo(tratti: list) -> int:
 
 
 def previsti(tempi: dict[str, float], nascoste: int, lunghi: dict[str, int]) -> float | None:
-    if PREPARA not in tempi or any(modo not in tempi for modo in lunghi):
+    noti = [tempi[modo] for modo in lunghi if modo in tempi]
+    if PREPARA not in tempi or (lunghi and not noti):
         return None
-    return tempi[PREPARA] * nascoste + sum(tempi[modo] * n for modo, n in lunghi.items())
+    medio = sum(noti) / len(noti) if noti else 0.0
+    return tempi[PREPARA] * nascoste + sum(tempi.get(modo, medio) * n
+                                           for modo, n in lunghi.items())
 
 
 def misure_di(connessione, file_id: int, chiave: int) -> tuple[int, int]:

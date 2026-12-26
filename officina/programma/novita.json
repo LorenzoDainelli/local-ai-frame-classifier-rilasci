@@ -1,7 +1,43 @@
 [
   {
-    "numero": 34,
+    "numero": 35,
     "versione": null,
+    "data": "24 dicembre",
+    "titolo": "Prova sul video: il correttore dei bordi",
+    "semplice": [
+      [
+        "scintilla",
+        "Prova sul video: nuova misura, il «Correttore dei bordi». Impara dalle tue sagome dove finisce l'oggetto e toglie quello che SAM prende in più. Per ora è solo una prova: le tue sagome non cambiano."
+      ],
+      [
+        "scintilla",
+        "Sagome, «Aggiungi un altro uguale»: i «Non c'è» che hai segnato tu non spariscono più. Se l'IA lì vede l'altro oggetto, te lo dice alla fine e «Guarda» ti porta al fotogramma."
+      ],
+      [
+        "scintilla",
+        "Banco prove, gara di «Togli»: con «I voti» leggi come va ogni modello sulle foto e sui video difficili, ombre comprese. Se un modello ha i file guasti esce solo lui e la gara continua. Alla fine sceglie anche la coppia migliore per le foto live, quella che fa cambiare meno lo sfondo fra foto e movimento."
+      ],
+      [
+        "persone",
+        "Persone: «Insegna da una cartella» e «Foto di aiuto» sono una voce sola, «Aiuta a riconoscerla». Dai foto, video o una cartella intera, anche dal portatile: impara volto, corpo, vestiti e figura in 3D. Tiene una copia, così se cambia il modello le riguarda da solo. Non vanno in Galleria."
+      ],
+      [
+        "scintilla",
+        "Le icone bloccate sulla barra di Windows col nome di prima tornano ad aprire il programma: le aggiusta l'aggiornamento."
+      ]
+    ],
+    "tecnico": [
+      "<code>ritocco/correttore.py</code>: piccola rete allenata per ogni video sulle sole sagome tenute, con sagome rovinate apposta. Lavora dentro il seguito, prima che la sagoma entri nella memoria di SAM, e può solo togliere. Modi nuovi: <code>corretto</code> (contro oggi) e <code>tre</code> (con memoria lunga e guida dal futuro). I modi già misurati si riprendono.",
+      "<code>sagome.aggiungi_un_altro</code> non cancella più le righe di <code>sagome_assenti</code>, tranne nel fotogramma dove l'altro è disegnato a mano. I fotogrammi in disaccordo arrivano alla pagina in <code>da_guardare</code>.",
+      "<code>togliere_video</code>: l'ultimo pezzo corto di un video si riempie con i fotogrammi veri di prima, non ripetendo l'ultimo. <code>gara_video</code>: <code>MancaWan</code> esclude il solo modello, tranne quando manca la scheda video; <code>come_va</code> dà anche <code>voti</code>.",
+      "<code>aiuti</code> ha le colonne <code>lotto</code> e <code>nome</code> (archivio 121). Il lavoro gira con <code>aiuti_persona.Passata(solo_nuove=True)</code>; se cambia la versione dei modelli le copie si riguardano nel giro dell'intelligenza artificiale. Le foto di gruppo si saltano.",
+      "<code>ritocco/gara_live.py</code>: la gara tiene i ritagli rifatti sugli stessi fotogrammi nei due giri e misura la differenza media dentro la sagoma. La coppia scelta va in <code>togli_live_motori</code>.",
+      "<code>locbox.iss</code>: dopo l'installazione i collegamenti che puntano alla cartella di prima si sostituiscono con quello nuovo, sulla barra, nel menu Start e sul desktop."
+    ]
+  },
+  {
+    "numero": 34,
+    "versione": "2.0.0-beta.333",
     "data": "24 dicembre",
     "titolo": "Il programma adesso si chiama LocBox",
     "semplice": [

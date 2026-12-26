@@ -1,0 +1,83 @@
+from __future__ import annotations
+
+import pytest
+
+from officina.ritocco import correttore
+
+torch = pytest.importorskip("torch")
+
+
+def test_quello_che_corregge_puo_solo_togliere_e_mai_svuotare():
+    class _Rete:
+
+        def __init__(self, valore):
+            self.valore = valore
+
+        def __call__(self, dati):
+            fuori = torch.full((1, 1, correttore.LATO, correttore.LATO), 9.0)
+            fuori[..., :int(correttore.LATO * self.valore), :] = -9.0
+            return fuori
+
+    bassa = torch.full((2, 1, 288, 288), -5.0)
+    bassa[:, :, 100:200, 120:180] = 5.0
+    viste = [torch.zeros(1, 1, 288, 288), torch.zeros(1, 1, 144, 144)]
+    uno = [torch.zeros(1), torch.zeros(1)], [torch.ones(1), torch.ones(1)]
+    fuori = correttore.Correttore(_Rete(0.4), *uno).correggi(viste, bassa)
+    assert (fuori[0] <= bassa[0]).all() and torch.equal(fuori[1], bassa[1])
+    assert 0 < int((fuori[0] > 0).sum()) < int((bassa[0] > 0).sum())
+    troppo = correttore.Correttore(_Rete(1.0), *uno)
+    assert troppo.correggi(viste, bassa) is bassa and troppo.lasciati == 1
+    vuota = torch.full((1, 1, 288, 288), -5.0)
+    assert troppo.correggi(viste, vuota) is vuota
+
+
+def test_impara_dove_finisce_un_oggetto_che_non_ha_bordo_sopra():
+    y = torch.arange(288.0)[:, None].expand(288, 288)
+    x = torch.arange(288.0)[None].expand(288, 288)
+
+    def quadro(cx, cy):
+        corpo = ((x - cx).abs() < 30) & (y > cy - 90) & (y < cy + 30)
+        segno = ((x - cx).abs() < 8) & (y > cy - 10) & (y < cy + 10)
+        vista = torch.stack([corpo.float(), segno.float()])[None]
+        return ([vista, vista[..., ::2, ::2]], (corpo & (y > cy - 30)).float()[None, None],
+                corpo.float()[None, None])
+
+    impara = [quadro(cx, cy) for cx, cy in ((90, 130), (150, 180), (200, 150), (120, 220))]
+    fatto = correttore.allena([v for v, _, _ in impara], torch.cat([g for _, g, _ in impara]))
+    viste, giusta, larga = quadro(170, 200)
+    dopo = fatto.correggi(viste, larga * 16 - 8) > 0
+    area = giusta.sum()
+    assert float((larga * (1 - giusta)).sum() / area) > 0.9
+    assert float((dopo * (1 - giusta)).sum() / area) < 0.05
+    assert float((giusta * ~dopo).sum() / area) < 0.03
+    assert correttore.allena([v for v, _, _ in impara[:1]], impara[0][1]) is None
+    assert correttore.allena([v for v, _, _ in impara], torch.cat([g for _, g, _ in impara]),
+                             lambda: True) is None
+
+
+def test_il_gancio_corregge_solo_il_seguito_e_poi_sparisce():
+    class _Modello:
+
+        image_size = 1008
+
+        def _forward_sam_heads(self, viste, **altro):
+            return {"low_res_masks": torch.ones(1, 1, 288, 288), "high_res_masks": "di prima",
+                    "obj_ptr": "suo"}
+
+    class _Meta:
+
+        def correggi(self, viste, bassa):
+            fuori = bassa.clone()
+            fuori[..., :144, :] = -1.0
+            return fuori
+
+    modello = _Modello()
+    correttore.aggancia(modello, _Meta())
+    fuori = modello._forward_sam_heads(None, propagation_high_res_features=["viste"])
+    assert fuori["obj_ptr"] == "suo" and fuori["high_res_masks"].shape == (1, 1, 1008, 1008)
+    assert int((fuori["high_res_masks"] > 0).sum()) == 1008 * 504
+    clic = modello._forward_sam_heads(None, propagation_high_res_features=["viste"],
+                                      point_inputs={})
+    assert clic["high_res_masks"] == "di prima"
+    correttore.aggancia(modello, None)
+    assert "_forward_sam_heads" not in vars(modello)

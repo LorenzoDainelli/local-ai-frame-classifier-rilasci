@@ -156,6 +156,59 @@ begin
   RemoveDir(Casa);
 end;
 
+procedure AggiustaLeIcone(Guscio: Variant; Dove: String);
+var
+  Trovato: TFindRec;
+  Icona: Variant;
+  Vecchia, Nuova, Verso, Apre, Prima: String;
+begin
+  Prima := Lowercase(CasaDiPrima + '\');
+  if not FindFirst(Dove + '\*.lnk', Trovato) then
+    Exit;
+  try
+    repeat
+      Vecchia := Dove + '\' + Trovato.Name;
+      try
+        Icona := Guscio.CreateShortcut(Vecchia);
+        Verso := Icona.TargetPath;
+        Apre := Icona.Arguments;
+        if Pos(Prima, Lowercase(Verso)) = 1 then
+        begin
+          Nuova := ExpandConstant('{autoprograms}\{#NomeApp}.lnk');
+          if Pos('officina_prova', Apre) > 0 then
+            Nuova := ExpandConstant('{autoprograms}\{#NomeApp} prova.lnk');
+          if FileCopy(Nuova, Vecchia, False) then
+            Log('Icona aggiustata: ' + Vecchia)
+          else
+            Log('Icona non aggiustata: ' + Vecchia);
+        end;
+      except
+        Log('Icona saltata: ' + GetExceptionMessage);
+      end;
+    until not FindNext(Trovato);
+  finally
+    FindClose(Trovato);
+  end;
+end;
+
+procedure AggiustaLeIconeBloccate;
+var
+  Guscio: Variant;
+  Veloci: String;
+begin
+  try
+    Guscio := CreateOleObject('WScript.Shell');
+    Veloci := ExpandConstant('{userappdata}\Microsoft\Internet Explorer\Quick Launch');
+    AggiustaLeIcone(Guscio, Veloci);
+    AggiustaLeIcone(Guscio, Veloci + '\User Pinned\TaskBar');
+    AggiustaLeIcone(Guscio, Veloci + '\User Pinned\StartMenu');
+    AggiustaLeIcone(Guscio, ExpandConstant('{autodesktop}'));
+    AggiustaLeIcone(Guscio, ExpandConstant('{autoprograms}'));
+  except
+    Log('Icone non controllate: ' + GetExceptionMessage);
+  end;
+end;
+
 function Sposta(Da, A: String): Boolean;
 var
   Prova: Integer;
@@ -544,6 +597,7 @@ begin
     DelTree(ExpandConstant('{app}\app.vecchia'), True, True, True);
     DelTree(ExpandConstant('{app}\python.vecchia'), True, True, True);
     TogliLaCasaDiPrima;
+    AggiustaLeIconeBloccate;
     if Vestita then
     begin
       Quota := 100;

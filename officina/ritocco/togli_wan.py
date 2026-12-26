@@ -160,6 +160,7 @@ class MotoreWan:
     nome = ""
     lato = 832
     finestra = FOTOGRAMMI
+    vuole_pezzi_interi = True
 
     def __init__(self, cartella_modelli: str | None = None, **_opzioni) -> None:
         if not cartella_modelli or not pesi_gara.e_in_casa(Path(cartella_modelli), self.nome):

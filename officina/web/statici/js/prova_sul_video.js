@@ -7,7 +7,7 @@ const OGNI_LAVORANDO = 3000;
 const OGNI_FERMA = 20000;
 const $ = (id) => document.getElementById(id);
 const NOMI = { lontane: "Memoria lunga", impara: "Impara mentre lavori", insieme: "Tutti e due" };
-const NOMI_MISURE = { due_lati: "Dai due lati", futuro: "Guida dal futuro", lontane_futuro: "Memoria lunga e guida dal futuro insieme", insieme_e_lontane: "Insieme, contro la sola memoria lunga", insieme_e_futuro: "Insieme, contro la sola guida dal futuro", pulita: "Memoria pulita (tolta)", tutte: "Tutte e tre (tolta)" };
+const NOMI_MISURE = { due_lati: "Dai due lati", futuro: "Guida dal futuro", lontane_futuro: "Memoria lunga e guida dal futuro insieme", insieme_e_lontane: "Insieme, contro la sola memoria lunga", insieme_e_futuro: "Insieme, contro la sola guida dal futuro", corretto: "Correttore dei bordi", tre: "Memoria lunga, guida dal futuro e correttore", tre_e_due: "Tutti e tre, contro i due senza correttore", pulita: "Memoria pulita (tolta)", tutte: "Tutte e tre (tolta)" };
 const MOTIVI = {
     batte: "fa meglio di oggi",
     non_batte_sul_totale: "in tutto non fa meglio di oggi",
@@ -17,7 +17,7 @@ const MOTIVI = {
     nessuna_lontana: "fra le risposte nascoste nessuna è lontana dalle tue sagome tenute",
     niente_da_provare: "non c'era niente da provare",
 };
-const PRIMA = { due_lati: "Solo in avanti", insieme_e_lontane: "Memoria lunga", insieme_e_futuro: "Guida dal futuro" };
+const PRIMA = { due_lati: "Solo in avanti", insieme_e_lontane: "Memoria lunga", insieme_e_futuro: "Guida dal futuro", tre_e_due: "Senza correttore" };
 const MOTIVI_MISURE = {
     ...MOTIVI,
     batte: "fa meglio",
@@ -199,10 +199,11 @@ function scriviMisure(dove, esito) {
         return;
     }
     if (!esito.misure.lontane_futuro) dove.append(elemento("p", "Qui manca «Memoria lunga e guida dal futuro insieme»: rifai la prova per averla.", "ds tenue"));
+    else if (!esito.misure.corretto) dove.append(elemento("p", "Qui manca «Correttore dei bordi»: rifai la prova per averlo. I modi già misurati non si rifanno.", "ds tenue"));
     for (const [cosa, dati] of misure) {
         const nome = NOMI_MISURE[cosa] || cosa;
-        const insieme = cosa.startsWith("insieme_e_");
-        dove.append(elemento("p", `${nome}: ${MOTIVI_MISURE[dati.motivo] || dati.motivo}.`, "ds"), tabellaDi(insieme ? "Insieme" : nome, dati, esito.misure.lontane_futuro ? PRIMA[cosa] : "Solo in avanti"));
+        const corto = cosa.startsWith("insieme_e_") ? "Insieme" : cosa.startsWith("tre") ? "Tutti e tre" : nome;
+        dove.append(elemento("p", `${nome}: ${MOTIVI_MISURE[dati.motivo] || dati.motivo}.`, "ds"), tabellaDi(corto, dati, esito.misure.lontane_futuro ? PRIMA[cosa] : "Solo in avanti"));
     }
 }
 

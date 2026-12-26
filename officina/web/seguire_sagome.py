@@ -25,7 +25,7 @@ GUASTA = "guasta"
 FERMATA = "fermata"
 
 MENTRE_DISEGNI = "mentre_disegni"
-TENUTI_NELLO_STATO = ("mancano", "prossimo", "ms_per_fotogramma")
+TENUTI_NELLO_STATO = ("mancano", "prossimo", "ms_per_fotogramma", "da_guardare")
 
 
 def scelte_dell_utente(connessione, file_id: int, nodo_id: int) -> dict[int, dict]:
@@ -638,15 +638,16 @@ class SeguitoreDelleSagome:
             return True
         arrivate.setdefault(da, aggiunta["maschera"])
         with archivio.scrittura() as connessione:
-            esiti = sagome.aggiungi_un_altro(connessione, file_id, nodo_id, arrivate)
+            esiti = sagome.aggiungi_un_altro(connessione, file_id, nodo_id, arrivate, da)
         if any(esito_ == "unita" for esito_ in esiti.values()):
             riallena_sagome.riallenatore.conta(file_id, nodo_id)
         fermato = bool(esito.get("fermato") or lasciato)
         conti = {quale: sum(1 for esito_ in esiti.values() if esito_ == quale)
-                 for quale in ("unita", "gia_dentro", "da_rifare")}
+                 for quale in ("unita", "gia_dentro", "da_rifare", "non_c_e")}
+        da_guardare = [f for f, esito_ in esiti.items() if esito_ == "non_c_e"]
         resta = self._resta(archivio, file_id, [nodo_id], quanti, da)[nodo_id]
         self._segna(chi, stato=FERMATA if fermato else SEGUITA, aggiunta=False,
-                    aggiunte=conti, mancano=resta.mancano, prossimo=resta.prossimo,
+                    aggiunte=conti, da_guardare=da_guardare, mancano=resta.mancano, prossimo=resta.prossimo,
                     dove=esito.get("dove"), attesa=None)
         registro.evento("sagome.aggiunto_un_altro", file=file_id, **conti,
                         fatti=esito.get("fatti", 0))

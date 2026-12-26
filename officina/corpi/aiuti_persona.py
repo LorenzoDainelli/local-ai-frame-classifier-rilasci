@@ -34,6 +34,13 @@ def versione(volti, rilevatore) -> str:
     return f"{getattr(volti, 'versione', '')}|{getattr(rilevatore, 'versione', '')}|{ASPETTO}"
 
 
+def nuove(connessione) -> list[dict]:
+    return [dict(r) for r in tutti(
+        connessione,
+        "SELECT a.* FROM aiuti a JOIN persone p ON p.id = a.persona_id "
+        "WHERE p.stato != 'cestino' AND a.guardato IS NULL ORDER BY a.id")]
+
+
 def da_fare(connessione, quale: str) -> list[dict]:
     return [dict(r) for r in tutti(
         connessione,
@@ -76,12 +83,13 @@ def dimentica(connessione, aiuto_id: int) -> None:
 class Passata:
 
     def __init__(self, archivio, volti=None, rilevatore=None, figure=None,
-                 fermato: Callable[[], bool] | None = None):
+                 fermato: Callable[[], bool] | None = None, solo_nuove: bool = False):
         self.archivio = archivio
         self._volti = volti
         self._rilevatore = rilevatore
         self._figure = figure
         self._fuori = fermato
+        self._solo_nuove = solo_nuove
         self._fermati = threading.Event()
         self.avanzamento = Avanzamento()
 
@@ -113,14 +121,17 @@ class Passata:
                              "SELECT a.id FROM aiuti a JOIN persone p ON p.id = a.persona_id "
                              "WHERE p.stato != 'cestino' AND a.guardato IS NULL"))
 
+    def _da_guardare(self, quale: str) -> list[dict]:
+        with self.archivio.lettura() as connessione:
+            return nuove(connessione) if self._solo_nuove else da_fare(connessione, quale)
+
     def esegui(self, al_passo: Callable[[Avanzamento], None] | None = None) -> Avanzamento:
         with self.archivio.lettura() as connessione:
             if not tutti(connessione, "SELECT 1 FROM aiuti WHERE persona_id IS NOT NULL LIMIT 1"):
                 return self.avanzamento
         self._apri()
         quale = versione(self._volti, self._rilevatore)
-        with self.archivio.lettura() as connessione:
-            lavoro = da_fare(connessione, quale)
+        lavoro = self._da_guardare(quale)
         self.avanzamento.totale = len(lavoro)
         if not lavoro:
             return self.avanzamento
@@ -128,7 +139,8 @@ class Passata:
             accendi = getattr(self._rilevatore, "accendi", None)
             if accendi is not None:
                 accendi()
-            for voce in lavoro:
+            while lavoro:
+                voce = lavoro.pop(0)
                 if self.fermata or self._archivio_chiuso():
                     break
                 try:
@@ -142,6 +154,9 @@ class Passata:
                     self._segna(voce["id"], quale)
                 if al_passo:
                     al_passo(self.avanzamento)
+                if not lavoro and self._solo_nuove:
+                    lavoro = self._da_guardare(quale)
+                    self.avanzamento.totale += len(lavoro)
         finally:
             for pezzo in (self._volti, self._rilevatore, self._figure):
                 spegni = getattr(pezzo, "spegni", None)
@@ -171,7 +186,8 @@ class Passata:
         intera = lettura.copia_di_lavoro(percorso).convert("RGB")
         facce = [f for f in self._volti.guarda(lettura.copia_di_lavoro(percorso, LATO_DEI_VOLTI)) if f.impronta is not None]
         volto = facce[0] if len(facce) == 1 else None
-        corpo = scegli_il_corpo(self._trova_i_corpi(intera), volto)
+        di_gruppo = voce.get("lotto") is not None and len(facce) > 1
+        corpo = None if di_gruppo else scegli_il_corpo(self._trova_i_corpi(intera), volto)
         figura = self._figura(percorso, intera, corpo) if corpo is not None else None
         self._salva(voce, quale, volto, corpo, figura)
         self.avanzamento.fatti += 1

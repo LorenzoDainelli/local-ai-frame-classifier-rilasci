@@ -177,105 +177,58 @@
 
     <div class="carta ps-riga">
         <span class="ps-riga-icona">{{ icona('volto', 20) }}</span>
-        <span class="ps-riga-testo">
-            <b>La riconosce male?</b>
-            <span class="minuscolo tenue">Insegnagli la sua faccia da una cartella di ritratti.
-                {% if insegnate %}{{ insegnate|length|numero }} {{ 'faccia insegnata' if insegnate|length == 1 else 'facce insegnate' }} finora.{% else %}Di solito non serve.{% endif %}</span>
-        </span>
-        <button class="tasto-comando" type="button" data-apri-finestra="insegna">
-            {% if lavoro.sta_lavorando %}<span class="gira-poco"></span> Sta leggendo{% else %}Insegna da una cartella{% endif %}</button>
+        <span class="ps-riga-testo"><b>La riconosce male?</b></span>
+        <button class="tasto-comando" type="button" data-apri-finestra="insegna">Aiuta a riconoscerla</button>
     </div>
 
-    <div class="carta ps-riga ps-aiuti" id="aiuti">
-        <span class="ps-riga-icona">{{ icona('volto', 20) }}</span>
-        <span class="ps-riga-testo">
-            <b>Foto di aiuto</b>
-            <span class="minuscolo tenue">Foto e video solo di questa persona: migliorano la sua figura in 3D e la riconoscono meglio da volto, corpo e vestiti. Non entrano nella galleria.
-                {% if di_aiuto %}{{ di_aiuto|length|numero }} finora, {{ conti_di_aiuto.guardate|numero }} già guardate dall'IA.{% endif %}</span>
-            {% if di_aiuto %}
-            <span class="ps-aiuti-provini">
-                {% for a in di_aiuto %}
-                <span class="provino"><img src="/aiuti/{{ a.aiuto_id }}/miniatura" alt="" loading="lazy">
-                    <button class="tasto-comando piccolo nudo" type="button" data-togli-aiuto="{{ a.aiuto_id }}" title="Togli">×</button></span>
-                {% endfor %}
-            </span>
-            {% endif %}
-        </span>
-        <label class="tasto-comando">Aggiungi foto
-            <input id="scegli-aiuti" type="file" multiple accept="image/*,video/*" hidden></label>
-    </div>
-
-    <dialog class="finestra" id="insegna" aria-label="Insegna da una cartella">
+    <dialog class="finestra" id="insegna" aria-label="Aiuta a riconoscerla" data-persona="{{ chi.id }}"{% if lavoro.sta_lavorando %} data-lavora="1"{% endif %}>
         <header>
-            <h2>Insegna da una cartella{% call spiega("Cosa resta, e cosa no") %}
-                <p><b>Quando servono.</b> Quando in archivio viene sempre male &mdash;
-                di tre quarti, controluce, da lontano &mdash; e il riconoscimento
-                esita.</p>
-                <p><b>Cosa resta.</b> Di ogni foto letta restano i numeri e il nome del
-                file, e nient'altro: nessuna immagine copiata qui dentro, nessun
-                ritaglio, nessun indirizzo di cartella ricordato.</p>
-                <p><b>Cosa non sono.</b> Non sono scatti: non si etichettano, non
-                compaiono in Galleria, non contano fra i suoi esempi.</p>
-            {% endcall %}</h2>
+            <h2>Aiuta a riconoscere {{ chi.nome or 'questa persona' }}</h2>
             <button class="tasto-comando nudo piccolo" type="button" data-chiudi-finestra aria-label="Chiudi">{{ icona('x', 18) }}</button>
         </header>
         <div class="finestra-dentro">
-            <p class="piccolo attenuato">Facce prese da fotografie che <b>non entrano nell'archivio</b>: una cartella di ritratti buoni, solo perché il programma impari com'è fatta questa persona.</p>
-
+            <p class="piccolo attenuato">Dai foto e video dove si vede bene. Imparo volto, corpo, vestiti e figura in 3D.</p>
             {% if manca_il_modello %}
-            <div class="avviso" style="white-space:pre-line">{{ manca_il_modello }}</div>
-            {% elif not comanda %}
-            <p class="piccolo tenue">Questa scelta si fa dal computer dove gira il programma.</p>
+            <div class="avviso im-manca">{{ manca_il_modello }}</div>
             {% else %}
-            <form method="post" action="/persone/{{ chi.id }}/insegna" class="ps-modulo">
-                <label class="minuscolo tenue" for="cartella">
-                    Il percorso della cartella, per esempio <span class="numeri">C:\Users\...\ritratti</span>: si copia dalla barra
-                    dell'indirizzo di Esplora file. Solo le immagini lì dentro, non le sottocartelle, e non più di {{ quante_al_massimo }}.
-                </label>
-                <div class="ps-campo">
-                    <input type="text" name="cartella" id="cartella" class="campo"
-                           placeholder="Il percorso della cartella" autocomplete="off">
-                    <button class="tasto-comando" type="button" data-esplora-campo="cartella" data-esplora-titolo="La cartella dei ritratti">{{ icona('cartella', 15) }}Sfoglia…</button>
-                    <button class="tasto-comando principale" type="submit" id="tasto-insegna"
-                            {% if lavoro.sta_lavorando %}disabled{% endif %}>
-                        {% if lavoro.sta_lavorando %}Sta leggendo{% else %}Leggi la cartella{% endif %}
-                    </button>
+            <div class="im-qui" id="im-zona">
+                <b>Trascina qui foto, video o una cartella</b>
+                <div>
+                    <button class="tasto-comando principale" type="button" id="im-scegli-file">Scegli i file</button>
+                    <button class="tasto-comando" type="button" id="im-scegli-cartella">Scegli una cartella</button>
                 </div>
-            </form>
-
-            <div id="corso-insegna" {% if not lavoro.sta_lavorando and not lavoro.righe %}class="nascosto"{% endif %}>
-                <div class="righe-lavoro" id="righe-insegna">{{ lavoro.righe | join("\n") }}</div>
-                {% if lavoro.guasto %}
-                <div class="avviso" style="white-space:pre-line;margin-top:var(--s3)">{{ lavoro.guasto }}</div>
+                <input id="im-file" type="file" multiple accept="image/*,video/*" hidden>
+                <input id="im-cartella" type="file" webkitdirectory hidden>
+            </div>
+            <div class="im-corso" id="im-corso" hidden>
+                <div>
+                    <b id="im-titolo" aria-live="polite">Guardo le foto</b>
+                    <span class="ps-barra"><i id="im-barra"></i></span>
+                    <small id="im-conto"></small>
+                </div>
+                <button class="tasto-comando" type="button" id="im-ferma">Ferma</button>
+            </div>
+            {% endif %}
+            <p class="piccolo tenue">Tengo una copia, così se cambia il modello le riguardo da solo. Non vanno in Galleria.</p>
+            <p class="piccolo" id="im-esito" role="status"></p>
+            <div id="im-ha" class="im-ha">
+                {% if imparati or insegnate %}
+                <h3>Imparato finora</h3>
+                <ul>
+                    {% for x in imparati %}
+                    <li><span><b>{{ x.nome }}</b><small>{% if x.da_guardare %}{{ x.da_guardare|numero }} da guardare{% else %}{{ x.volti|numero }} {{ 'volto' if x.volti == 1 else 'volti' }}{% if x.corpi %}, {{ x.corpi|numero }} {{ 'corpo con vestiti' if x.corpi == 1 else 'corpi con vestiti' }}{% endif %}{% if x.figure %}, {{ x.figure|numero }} {{ 'figura' if x.figure == 1 else 'figure' }} in 3D{% endif %}{% if x.saltate %} · {{ x.saltate|numero }} {{ 'saltata' if x.saltate == 1 else 'saltate' }}: nessuna persona, o più di una{% endif %}{% endif %}</small></span>
+                        <button class="tasto-linea quieto" type="button" data-togli-imparato="{{ x.lotto }}" data-nome="{{ x.nome }}">Togli</button></li>
+                    {% endfor %}
+                    {% for una in insegnate %}
+                    <li><span><b>{{ una.da_file }}</b><small>1 volto</small></span>
+                        <form method="post" action="/persone/insegnata/{{ una.id }}/togli">
+                            <input type="hidden" name="persona_id" value="{{ chi.id }}">
+                            <button class="tasto-linea quieto" type="submit">Togli</button>
+                        </form></li>
+                    {% endfor %}
+                </ul>
                 {% endif %}
             </div>
-            {% endif %}
-
-            {% if insegnate %}
-            <div class="ps-insegnate">
-                <span class="etichetta">{{ insegnate|length|numero }} {{ 'faccia insegnata' if insegnate|length == 1 else 'facce insegnate' }}</span>
-                {% for una in insegnate %}
-                <span class="pillola">{{ una.da_file }}
-                    <form method="post" action="/persone/insegnata/{{ una.id }}/togli">
-                        <input type="hidden" name="persona_id" value="{{ chi.id }}">
-                        <button class="via" type="submit" title="Togli questa faccia">{{ icona('x', 13) }}</button>
-                    </form></span>
-                {% endfor %}
-            </div>
-            <p class="minuscolo tenue">Se una è sbagliata &mdash; capita: nella foto c'era qualcun altro &mdash; toglila con la ×: da quel momento smette di contare.</p>
-            {% else %}
-            <p class="minuscolo tenue">Nessuna, per ora. Non è una mancanza: la maggior parte delle persone non ne ha bisogno.</p>
-            {% endif %}
-
-            <p class="minuscolo tenue"><b>Una foto con dentro più di una faccia viene saltata</b>, e ti dico quale.{% call spiega("Perché viene saltata") %}
-                <p>Il senso di una cartella di riferimento è &laquo;queste sono
-                tutte lei&raquo;. Se in una foto ce ne sono due, quale delle due sia
-                lei lo sai solo tu.</p>
-                <p>Tirare a indovinare qui vorrebbe dire insegnare la faccia di
-                un'altra persona: l'errore più difficile da scoprire di tutto il
-                programma, perché non si vede da nessuna parte finché un giorno
-                il filtro non tira fuori qualcun altro.</p>
-            {% endcall %}</p>
         </div>
     </dialog>
 
@@ -296,47 +249,5 @@
         document.getElementById("ps-indietro").click();
     });
 </script>
-<script type="module">
-
-    const zona = document.getElementById("corso-insegna");
-    const righe = document.getElementById("righe-insegna");
-    const tasto = document.getElementById("tasto-insegna");
-    let orologio = null;
-
-    async function guarda() {
-        const risposta = await fetch("/api/riferimento");
-        if (!risposta.ok) return;
-        const dati = await risposta.json();
-        righe.textContent = dati.righe.join("\n");
-        righe.scrollTop = righe.scrollHeight;
-        if (dati.sta_lavorando) return;
-
-        clearInterval(orologio);
-        if (tasto) { tasto.disabled = false; tasto.textContent = "Leggi la cartella"; }
-
-        if (!dati.guasto) setTimeout(() => window.location.reload(), 1200);
-    }
-
-    const sceltaAiuti = document.getElementById("scegli-aiuti");
-    if (sceltaAiuti) sceltaAiuti.addEventListener("change", async () => {
-        if (!sceltaAiuti.files.length) return;
-        const corpo = new FormData();
-        Array.from(sceltaAiuti.files).forEach((f) => corpo.append("file", f, f.name));
-        const risposta = await fetch("/api/persone/{{ chi.id }}/aiuti", { method: "POST", body: corpo,
-                                                                          headers: { "Accept": "application/json" } });
-        if (risposta.ok) window.location.reload();
-    });
-    document.querySelectorAll("[data-togli-aiuto]").forEach((bottone) => {
-        bottone.addEventListener("click", async () => {
-            const risposta = await fetch(`/api/luoghi/aiuto/${bottone.dataset.togliAiuto}/togli`,
-                                         { method: "POST", headers: { "Accept": "application/json" } });
-            if (risposta.ok) window.location.reload();
-        });
-    });
-
-    if (zona && !zona.classList.contains("nascosto")) {
-        orologio = setInterval(guarda, 1500);
-        guarda();
-    }
-</script>
+<script type="module" src="{{ statico('/statici/js/aiuta_a_riconoscerla.js') }}"></script>
 {% endblock %}

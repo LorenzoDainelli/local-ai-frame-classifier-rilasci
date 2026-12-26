@@ -2451,6 +2451,11 @@ def _versione_119(connessione: sqlite3.Connection) -> None:
         "WHERE genere = 'video' HAVING max(id) IS NOT NULL")
 
 
+def _versione_121(connessione: sqlite3.Connection) -> None:
+    connessione.execute("ALTER TABLE aiuti ADD COLUMN lotto TEXT")
+    connessione.execute("ALTER TABLE aiuti ADD COLUMN nome TEXT")
+
+
 def _versione_120(connessione: sqlite3.Connection) -> None:
     connessione.execute(
         """
@@ -2696,6 +2701,7 @@ MIGRAZIONI: list[Migrazione] = [
     Migrazione(119, "le anteprime dei video specchiati si rifanno nel verso giusto",
                _versione_119),
     Migrazione(120, "le facce che non sono facce, segnate a mano", _versione_120),
+    Migrazione(121, "le foto che insegnano una persona si guardano e non si conservano", _versione_121),
 ]
 
 

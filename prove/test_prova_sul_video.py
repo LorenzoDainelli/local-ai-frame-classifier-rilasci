@@ -13,8 +13,8 @@ from officina.corpi import imparate
 from officina.corpi import oggetti_imparati as imp
 from officina.errori import ErroreOfficina
 from officina.modello import oggetti, sagome
+from officina.ritocco import correttore, segui, visti
 from officina.ritocco import memoria_lunga as ml
-from officina.ritocco import segui, visti
 from officina.web import lavori, prova_sul_video, seguire_sagome, tempi_della_prova
 from officina.web import ritocco as ritocco_web
 from prove.test_oggetti_imparati import (
@@ -68,6 +68,8 @@ def _modo(opzioni) -> str:
         return prova_sul_video.VECCHIA
     if not opzioni:
         return prova_sul_video.AVANTI
+    if opzioni.get(correttore.CORRETTORE):
+        return prova_sul_video.TRE if opzioni.get(ml.LONTANE) else prova_sul_video.CORRETTO
     if opzioni.get(segui.GUIDA_DAVANTI):
         return (prova_sul_video.LONTANE_FUTURO if opzioni.get(ml.LONTANE)
                 else prova_sul_video.FUTURO)
@@ -274,7 +276,7 @@ def test_confronta_vecchio_1_2_e_1_piu_2_e_accende_solo_chi_batte_su_tutti_e_due
     assert 0 < esito["difficili"] < len(nascoste)
     assert set(esito["cause"]) == {"buia", "mossa", "piccola"}
     assert max(esito["cause"].values()) <= esito["difficili"] <= sum(esito["cause"].values())
-    assert 0 < esito["lontane"] < len(nascoste) and esito["versione"] == "5"
+    assert 0 < esito["lontane"] < len(nascoste) and esito["versione"] == "6"
     risultati = esito["risultati"]
     assert risultati["lontane"]["motivo"] == "batte"
     assert risultati["impara"]["motivo"] == "non_batte_sui_difficili"
@@ -296,7 +298,7 @@ def test_senza_modello_imparato_si_provano_solo_vecchio_e_memoria_lunga(pronto, 
                             imparato=None)
     prova._corri(pronto["file_id"], pronto["chiave"], pronto["video"])
     assert [_modo(c["opzioni"]) for c in al_clic.chiamate] == [
-        "vecchia", "lontane", "avanti", "futuro", "lontane_futuro"]
+        "vecchia", "lontane", "avanti", "futuro", "lontane_futuro", "corretto", "tre"]
     esito = prova_sul_video.esiti_salvati(pronto["archivio"])[
         f"{pronto['file_id']}:{pronto['chiave']}"]
     assert esito["imparato"] is False and esito["accesi"] == {"lontane": False}
@@ -348,7 +350,7 @@ def test_i_dettagli_tecnici_hanno_solo_numeri(pronto, monkeypatch):
     for riga in ("totale vecchia:", "difficili lontane:", "lontane lontane:", "troppo 0.0",
                  f"una tenuta ogni {4 * FINESTRA_DI_PROVA}", "riallena ogni 8",
                  "video per accendere 2", "lontane: esito batte · acceso si",
-                 "confronti (solo misura) · versione 5",
+                 "confronti (solo misura) · versione 6",
                  "  futuro: futuro contro vecchia · esito batte",
                  "  insieme_e_lontane: lontane_futuro contro lontane", "totale avanti:", "difficili lontane_futuro:",
                  "pause della prova", "nessuna da quando il programma è aperto", "in mano niente"):
@@ -892,14 +894,19 @@ def test_i_confronti_usano_gli_stessi_tratti_e_non_accendono_niente(pronto, monk
         ml.DESCRITTORE: "disegnato", ml.LONTANE: True, segui.GUIDA_DAVANTI: True}
     assert all(segui.MEMORIA_PULITA not in (c["opzioni"] or {}) for c in al_clic.chiamate)
     tratti = per_modo["vecchia"]["tratti"]
-    for modo in ("lontane", "futuro", "lontane_futuro"):
+    assert _solo_sue(per_modo["corretto"]["opzioni"]) == {correttore.CORRETTORE: True}
+    assert _solo_sue(per_modo["tre"]["opzioni"]) == {
+        **_solo_sue(per_modo["lontane_futuro"]["opzioni"]), correttore.CORRETTORE: True}
+    for modo in ("lontane", "futuro", "lontane_futuro", "corretto", "tre"):
         assert per_modo[modo]["tratti"] == tratti
     assert per_modo["avanti"]["tratti"] != tratti
     esito = prova_sul_video.esiti_salvati(pronto["archivio"])[
         f"{pronto['file_id']}:{pronto['chiave']}"]
     assert {cosa: d["motivo"] for cosa, d in esito["misure"].items()} == {
         "due_lati": "non_batte_sul_totale", "futuro": "non_batte_sui_difficili",
-        "lontane_futuro": "batte", "insieme_e_lontane": "batte", "insieme_e_futuro": "batte"}
+        "lontane_futuro": "batte", "insieme_e_lontane": "batte", "insieme_e_futuro": "batte",
+        "corretto": "non_batte_sul_totale", "tre": "non_batte_sul_totale",
+        "tre_e_due": "non_batte_sul_totale"}
     assert set(esito["risultati"]) == {"lontane", "impara", "insieme"}
     assert esito["accesi"] == {"lontane": False, "impara": False}
     assert prova_sul_video.opzioni(pronto["archivio"], pronto["file_id"],
@@ -930,13 +937,15 @@ def test_i_tempi_si_ricordano_e_danno_la_previsione_della_coda(pronto, monkeypat
     for cosa in (tempi_della_prova.PREPARA, *prova_sul_video.SEMPRE):
         tempi_della_prova.ricorda(archivio, cosa, 200.0, 100)
     tempi = tempi_della_prova.salvati(archivio)
-    assert tempi_della_prova.previsti(tempi, 100, lunghi) == 1200.0
+    assert tempi_della_prova.previsti(tempi, 100, lunghi) == 1600.0
+    senza_uno = {k: t for k, t in tempi.items() if k != prova_sul_video.TRE}
+    assert tempi_della_prova.previsti(senza_uno, 100, lunghi) == 1600.0
     prova, _ = _prova(pronto, _bravi(), monkeypatch)
     assert prova._manca_alla_coda(60) is None
     prova._coda.append((1, 2, None))
     assert prova._manca_alla_coda(60) is None
     prova._misure[(1, 2)] = (100, 100)
-    assert prova._manca_alla_coda(60) == 1260
+    assert prova._manca_alla_coda(60) == 1660
     assert prova._manca_alla_coda(None) is None
     archivio.imposta(tempi_della_prova.CHIAVE, "[1]")
     assert tempi_della_prova.salvati(archivio) == {}

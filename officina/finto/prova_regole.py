@@ -19,7 +19,7 @@ FUORI = ("Nell'archivio di prova si aggiungono solo le cartelle che stanno dentr
          "prova. Per provare l'importazione scegli «da-aggiungere»: «{dove}».")
 
 CHIUSE = tuple((re.compile(modello), frase) for modello, frase in (
-    (r"/persone/trova|/persone/\d+/insegna|/api/persone/\d+/aiuti|/api/riaddestra", MOTORI),
+    (r"/persone/trova|/persone/\d+/insegna|/api/persone/\d+/aiuti(/guarda)?|/api/riaddestra", MOTORI),
     (r"/api/luoghi/luogo/\d+/aiuti|/misura/impronte|/modelli/.+", MOTORI),
     (r"/parole/leggi|/intelligenza/avvia|/intelligenza/(parti|oggetti)/prova", MOTORI),
     (r"/miglioramento/(modelli|avvia|ram)|/api/miglioramento/qualita/controlla", MOTORI),

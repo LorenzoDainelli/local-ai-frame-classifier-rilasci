@@ -16,7 +16,7 @@ from pathlib import Path
 
 SEME = 7
 AGENTE = ("LocBoxGara/1.0 "
-          "(https://github.com/LorenzoDainelli/Local-AI-Frame-Classifier)")
+          "(https://github.com/LorenzoDainelli/LocBox-Code)")
 LATO_WIKI = 1024
 INSIEMI_GEOCALIB = {
     "megadepth": "https://cvg-data.inf.ethz.ch/GeoCalib_ECCV2024/megadepth2k.zip",

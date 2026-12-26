@@ -12,7 +12,7 @@
             <p>Prova due aiuti per il seguito delle sagome, sul tuo video, con le tue sagome come risposte giuste.</p>
             <p><b>Memoria lunga</b>: oltre alle sagome vicine, SAM guarda anche le tue sagome lontane del video, quelle dove la scena somiglia di più al punto che sta seguendo.</p>
             <p><b>Impara mentre lavori</b>: quando, lontano dalle tue sagome, SAM perde l'oggetto o ne sbaglia molto la misura, il modello imparato gli ridà il riquadro di dove sta. Mentre sagomi si riallena da solo ogni 8 correzioni.</p>
-            <p><b>I confronti di SAM</b>: misura anche altri modi di sbagliare meno. <b>Dai due lati</b>: SAM parte dalle tue sagome prima e dopo, e i due pezzi si incontrano a metà. <b>Guida dal futuro</b>: guarda anche la tua sagoma che viene dopo, non solo quelle prima. <b>Insieme</b>: memoria lunga e guida dal futuro nello stesso giro. Questi non si accendono da soli: escono solo i numeri.</p>
+            <p><b>I confronti di SAM</b>: misura anche altri modi di sbagliare meno. <b>Dai due lati</b>: SAM parte dalle tue sagome prima e dopo, e i due pezzi si incontrano a metà. <b>Guida dal futuro</b>: guarda anche la tua sagoma che viene dopo, non solo quelle prima. <b>Insieme</b>: memoria lunga e guida dal futuro nello stesso giro. <b>Correttore dei bordi</b>: impara dalle tue sagome tenute dove finisce l'oggetto, e a ogni fotogramma toglie quello che SAM prende in più, prima di passare al successivo. Può solo togliere, mai aggiungere. Questi non si accendono da soli: escono solo i numeri.</p>
             <p>Gira tutta qui sul fisso. Le tue foto e i tuoi video non escono mai.</p>
         {% endcall %}</h1>
         <p class="sottotitolo">I due aiuti si accendono da soli solo se fanno meglio di oggi. I confronti di SAM si misurano e basta.</p>
@@ -33,7 +33,7 @@
         <p class="ds">Servono almeno 2 sagome tue nello stesso video, disegnate o segnate Buona.{% call spiega("Cosa nasconde") %}
             <p>Mette in fila le tue risposte del video (sagome e «Non c'è») e ne tiene una ogni 200 fotogrammi, come se avessi corretto solo lì. Tutte quelle in mezzo le nasconde.</p>
             <p>Così una risposta nascosta può stare fino a 100 fotogrammi dalla tenuta più vicina. I risultati escono a parte per le vicine (fino a 50 fotogrammi) e per le lontane (oltre 50), dove serve la memoria lunga.</p>
-            <p>Poi rifà il seguito dalle risposte tenute: come oggi e con la memoria lunga; se c'è un modello imparato, anche con quello e con tutti e due. Per i tre confronti di SAM lo rifà solo in avanti, come nelle Sagome, e poi con ognuna delle tre idee e con tutte insieme. Confronta il risultato con le risposte nascoste.</p>
+            <p>Poi rifà il seguito dalle risposte tenute: come oggi e con la memoria lunga; se c'è un modello imparato, anche con quello e con tutti e due. Per i confronti di SAM lo rifà anche solo in avanti, come nelle Sagome, e poi con ogni idea, da sola e insieme alle altre. Confronta il risultato con le risposte nascoste.</p>
             <p>«Di troppo» è quanto SAM prende oltre la tua sagoma, «Manca» quanto ne lascia fuori, tutti e due rispetto alla grandezza della tua sagoma. Un modo nuovo si accende solo se fa meglio di oggi in tutto, sui difficili e sulle lontane, e non prende più di troppo.</p>
             <p>Il modello imparato della prova impara solo dalle risposte tenute e dagli altri video: quelle nascoste non le vede mai.</p>
         {% endcall %}</p>

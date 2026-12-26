@@ -7,7 +7,14 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 from officina.errori import ErroreOfficina
-from officina.ritocco import gia_seguiti, maschere, memoria_lunga, memoria_pulita, visti
+from officina.ritocco import (
+    correttore,
+    gia_seguiti,
+    maschere,
+    memoria_lunga,
+    memoria_pulita,
+    visti,
+)
 
 TENUTI = 32
 BLOCCO = 100
@@ -22,7 +29,8 @@ SOGLIE_IN_PIU = "soglie_in_piu"
 GUIDA_DAVANTI = "guida_davanti"
 MEMORIA_PULITA = "memoria_pulita"
 DA_CAPO = "da_capo"
-SOLO_DEL_SEGUITO = (SOGLIE_IN_PIU, GUIDA_DAVANTI, MEMORIA_PULITA, DA_CAPO, visti.VISTI)
+SOLO_DEL_SEGUITO = (SOGLIE_IN_PIU, GUIDA_DAVANTI, MEMORIA_PULITA, DA_CAPO, visti.VISTI,
+                    correttore.CORRETTORE)
 SCHEDA = "scheda"
 PROCESSORE = "processore"
 
@@ -275,6 +283,8 @@ class Seguitore:
         self._ricorda_i_visti = False
         self._gia = gia_seguiti.GiaSeguiti()
         self._oltre: tuple = ()
+        self._corregge: str | None = None
+        self._correttori: dict[tuple, object] = {}
         self.apri_descrittore: Callable[[str], tuple] | None = None
         self.libera: Callable[[], int | None] | None = None
         self.max_guide: int | None = None
@@ -307,6 +317,7 @@ class Seguitore:
         self._ricordi.clear()
         self._visti.svuota()
         self._gia.svuota()
+        self._correttori.clear()
         self._ricorda_i_visti = False
         if self._modello is None:
             return
@@ -355,12 +366,35 @@ class Seguitore:
         self._tieni_i_visti(chiave, (opzioni or {}).get(visti.VISTI))
         aiuto = self._aiuto(filmato, chiave, opzioni)
         try:
+            if (opzioni or {}).get(correttore.CORRETTORE) \
+                    and not self._impara_a_correggere(filmato, scelte, fermati, chiave):
+                return 0
             return self._segui(filmato, scelte, tratti, al_fotogramma, fermati, chiave, aiuto,
                                soglie_in_piu(opzioni), bool((opzioni or {}).get(GUIDA_DAVANTI)),
                                (opzioni or {}).get(MEMORIA_PULITA))
         finally:
+            if self._corregge is not None:
+                self._corregge = None
+                correttore.aggancia(self._modello, None)
             if aiuto is not None:
                 aiuto.chiudi()
+
+    def _impara_a_correggere(self, filmato, scelte: dict, fermati, chiave: str | None) -> bool:
+        import torch
+
+        segno = correttore.segno(scelte)
+        chi = (chiave, segno)
+        if chiave is None or chi not in self._correttori:
+            self._correttori.clear()
+            fatto = correttore.impara(
+                self._modello, self._stato_vuoto(filmato, torch.device(self._dispositivo)),
+                scelte, fermati)
+            if fermati():
+                return False
+            self._correttori[chi] = fatto
+        self._corregge = segno
+        correttore.aggancia(self._modello, self._correttori[chi])
+        return True
 
     def _tieni_i_visti(self, chiave: str | None, quali: dict | None) -> None:
         self._ricorda_i_visti = bool(quali)
@@ -419,7 +453,7 @@ class Seguitore:
 
     def _si_ricorda(self, chiave, tratto: Tratto, aiuto, pulita) -> bool:
         return (self._ricorda_i_visti and chiave is not None and pulita is None
-                and gia_seguiti.in_un_verso(tratto)
+                and self._corregge is None and gia_seguiti.in_un_verso(tratto)
                 and not (aiuto is not None and aiuto.con_imparati))
 
     def _guide_oltre_il_limite(self, quante: int, allarga: bool) -> bool:
@@ -652,20 +686,24 @@ class Seguitore:
         finally:
             giro.close()
 
-    def _nuovo_stato(self, filmato, da: int, scelte: list, dispositivo,
-                     guide: list | None = None, indietro: bool = False,
-                     lontane: list | None = None) -> dict:
+    def _stato_vuoto(self, filmato, dispositivo) -> dict:
         from officina.ritocco import sam31
 
-        modello = self._modello
-        stato = modello.init_state(video_height=filmato.altezza, video_width=filmato.larghezza,
-                                   num_frames=filmato.quanti)
+        stato = self._modello.init_state(video_height=filmato.altezza,
+                                         video_width=filmato.larghezza,
+                                         num_frames=filmato.quanti)
         stato["device"] = dispositivo
         stato["storage_device"] = dispositivo
         stato["images"] = sam31.Quadri(filmato)
         if self._ricorda_i_visti:
             stato["images"] = visti.InAnticipo(stato["images"], self._visti.__contains__)
             stato[visti.NELLO_STATO] = self._visti
+        return stato
+
+    def _nuovo_stato(self, filmato, da: int, scelte: list, dispositivo,
+                     guide: list | None = None, indietro: bool = False,
+                     lontane: list | None = None) -> dict:
+        stato = self._stato_vuoto(filmato, dispositivo)
         punti: dict[int, list] = {}
         for oggetto, fotogramma, maschera in guide or ():
             if (int(fotogramma) > da) if indietro else (int(fotogramma) < da):
@@ -761,7 +799,7 @@ class Seguitore:
         dispositivo = torch.device(self._dispositivo)
         impronta = _impronta(chiave, filmato, da, scelte, chi, vuoti,
                              [*(guide or ()), *(lontane or ())],
-                             _segno(aiuto, pulita))
+                             _segno(aiuto, pulita, self._corregge))
         ripresa = self._riprese.pop(impronta, None) if impronta is not None else None
         forma = tuple(numpy.asarray(scelte[0][1]).shape)
         fatti = 0
@@ -941,8 +979,10 @@ def _c_e(maschera) -> bool:
     return bool(numpy.asarray(maschera, dtype=bool).any())
 
 
-def _segno(aiuto, pulita: dict | None):
+def _segno(aiuto, pulita: dict | None, corregge: str | None = None):
     segno = None if aiuto is None else aiuto.segno()
+    if corregge is not None:
+        segno = repr((segno, correttore.CORRETTORE, corregge))
     if pulita is None:
         return segno
     return repr((segno, MEMORIA_PULITA, tuple(pulita[memoria_pulita.TROPPO]),

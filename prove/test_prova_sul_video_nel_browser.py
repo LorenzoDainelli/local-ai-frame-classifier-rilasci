@@ -44,10 +44,11 @@ def test_la_pagina_mostra_i_confronti_e_quando_finisce_la_coda(
     assert _guarda(navigatore, cliente, "/prova-sul-video", leggi) == []
     assert "tutta la coda finisce" in letti["dove"] and "circa 2 h" in letti["dove"]
     for scritta in ("Memoria lunga e guida dal futuro insieme: fa meglio.",
-                    "Insieme, contro la sola memoria lunga", "Solo in avanti"):
+                    "Insieme, contro la sola memoria lunga", "Solo in avanti",
+                    "Correttore dei bordi", "Tutti e tre, contro i due senza correttore"):
         assert scritta in letti["tabelle"], scritta
     assert "undefined" not in letti["tabelle"] and letti["largo"]
-    assert len(prova_sul_video.MISURE) == 5
+    assert len(prova_sul_video.MISURE) == 8
 
 
 def test_la_fila_salvata_si_riprende_e_si_svuota(

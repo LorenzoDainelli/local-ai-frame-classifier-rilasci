@@ -18,7 +18,7 @@ processore ed è più lento.
 **I passi**
 
 1. Dalla pagina dei
-   [rilasci](https://github.com/LorenzoDainelli/local-ai-frame-classifier-rilasci/releases)
+   [rilasci](https://github.com/LorenzoDainelli/LocBox/releases)
    si scarica l'ultimo `LocBox-….exe`.
 2. Doppio clic. La prima volta Windows dice «PC protetto», perché il file non
    è ancora firmato: si passa con **Ulteriori informazioni → Esegui
@@ -59,7 +59,7 @@ Per chi sviluppa, ed è com'era la versione 1.
 
 ```bash
 git clone <indirizzo del repository>
-cd Local-AI-Frame-Classifier
+cd LocBox-Code
 pip install -r requirements.txt
 python -m officina scorciatoia
 ```
